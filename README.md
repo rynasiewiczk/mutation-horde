@@ -39,6 +39,24 @@ excluded). That run mutates every file in the folder but picks tests only for th
 *changed* ones, so survivors in unchanged siblings may be false. Read only the
 changed files' rows.
 
+## Options
+
+These go before `--` and work in both modes. Leaving them out keeps the defaults.
+
+| Flag | Default | Effect |
+|---|---|---|
+| `--tests 'a_test.dart;b_test.dart'` | import tracing | Run these test files per mutant instead of the ones `related_tests.dart` picks. The log line shows `(--tests)`. |
+| `--history FILE` | `tool/mutation/HISTORY.md` | Where the run's row is appended. |
+| `--reports-dir DIR` | `mutation-reports/runs` | Where each run's JSON report is kept. |
+| `--timeout SECS` | `120` | Per-mutant test timeout passed to dart_mutant. |
+
+```bash
+tool/mutation/run.sh path lib/navigation --tests 'test/navigation/compass_math_test.dart' -- --sample 5
+```
+
+`tool/mutation/run_test.sh` checks these flags (one real `--sample 1` run, about half a
+minute).
+
 ## History
 
 Every run except `--dry-run` appends a row to [`HISTORY.md`](HISTORY.md) (created on
@@ -46,6 +64,10 @@ first run, committed): when, which folder, nested or not, the commit (`+dirty` i
 folder had uncommitted changes), test-file count, mutant counts, score, extra args,
 and whether dart_mutant failed. A `--sample` run is marked by its extra args, so
 partial runs aren't mistaken for full coverage.
+
+Each such run also keeps dart_mutant's Stryker-format JSON report as
+`<reports-dir>/<utc-timestamp>_<folder>.json` (e.g. `20261026T140512Z_lib_navigation.json`).
+Every run is kept; the directory is gitignored.
 
 ## Manual runs
 

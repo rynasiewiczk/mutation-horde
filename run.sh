@@ -7,14 +7,23 @@
 #   tool/mutation/run.sh path lib --no-recursive    # a folder's own files only
 #   tool/mutation/run.sh path lib/x -- --sample 20  # extra dart_mutant args after --
 #
-# Run from mobile/app. Each run is appended to tool/mutation/HISTORY.md.
+#   --tests 'test/a_test.dart;test/b_test.dart'     # these tests instead of import tracing
+#   --history FILE                                  # default tool/mutation/HISTORY.md
+#   --reports-dir DIR                               # default mutation-reports/runs
+#   --timeout SECS                                  # per mutant, default 120
+#
+# Run from mobile/app. Each run is appended to the history file, and its JSON report is
+# kept as <reports-dir>/<utc-timestamp>_<folder>.json.
 set -euo pipefail
 
 here="tool/mutation"
 history="$here/HISTORY.md"
+reports_dir="mutation-reports/runs"
+timeout=120
+tests_override="" has_tests=0
 [[ -f pubspec.yaml && -f "$here/dart_shim.dart" ]] || { echo "Run from mobile/app." >&2; exit 64; }
 
-usage() { sed -n '2,10p' "$0" >&2; exit 64; }
+usage() { sed -n '2,16p' "$0" >&2; exit 64; }
 
 mode="${1:-}"; shift || true
 staged=0 recursive=1 target="" extra=()
@@ -23,6 +32,15 @@ while (($#)); do
     --staged) staged=1 ;;
     --no-recursive) recursive=0 ;;
     --recursive) recursive=1 ;;
+    --history | --reports-dir | --timeout | --tests)
+      (($# >= 2)) || { echo "$1 needs a value." >&2; usage; }
+      case "$1" in
+        --history) history="$2" ;;
+        --reports-dir) reports_dir="${2%/}" ;;
+        --timeout) [[ "$2" =~ ^[0-9]+$ ]] || { echo "--timeout: need whole seconds." >&2; usage; }; timeout="$2" ;;
+        --tests) tests_override="$2" has_tests=1 ;;
+      esac
+      shift ;;
     --) shift; extra=("$@"); break ;;
     -*) echo "Unknown arg: $1" >&2; usage ;;
     *) [[ -z "$target" ]] || usage; target="${1%/}" ;;
@@ -47,18 +65,32 @@ run_dir() {
   local exclude_args=()
   for e in "${excludes[@]}"; do exclude_args+=(--exclude "$e"); done
 
-  # shellcheck disable=SC2086
-  local tests
-  tests=$(dart run tool/related_tests.dart --list $files | tail -n +2 | sed 's/^ *//' | paste -sd';')
+  local tests source=""
+  if ((has_tests)); then
+    tests="$tests_override" source=" (--tests)"
+  else
+    # shellcheck disable=SC2086
+    tests=$(dart run tool/related_tests.dart --list $files | tail -n +2 | sed 's/^ *//' | paste -sd';')
+  fi
   local n_tests; n_tests=$(tr ';' '\n' <<<"$tests" | grep -c . || true)
-  printf '\n=== %s\n' "$dir ($( ((rec)) && echo nested || echo own files only)) -> $n_tests test file(s)"
+  printf '\n=== %s\n' "$dir ($( ((rec)) && echo nested || echo own files only)) -> $n_tests test file(s)$source"
 
+  local out="mutation-reports/${dir//\//_}"
+  local cmd=(dart_mutant --path "$dir" -j 1 -t "$timeout" "${exclude_args[@]}" -o "$out" --html --json "${extra[@]}")
+  echo "+ ${cmd[*]}"
   local log; log=$(mktemp)
-  local rc=0
-  PATH="$PWD/$here/bin:$PATH" DART_MUTANT_TESTS="$tests" \
-    dart_mutant --path "$dir" -j 1 -t 120 "${exclude_args[@]}" \
-      -o "mutation-reports/${dir//\//_}" --html "${extra[@]}" 2>&1 | tee "$log" || rc=1
-  [[ " ${extra[*]:-} " == *" --dry-run "* ]] || record "$dir" "$rec" "$n_tests" "$log" "$rc"
+  local rc=0 started; started=$(date -u '+%Y%m%dT%H%M%SZ')
+  # A stale report from an earlier run must not be stored as this one's.
+  rm -f "$out"/*.json
+  PATH="$PWD/$here/bin:$PATH" DART_MUTANT_TESTS="$tests" "${cmd[@]}" 2>&1 | tee "$log" || rc=1
+  if [[ " ${extra[*]:-} " != *" --dry-run "* ]]; then
+    record "$dir" "$rec" "$n_tests" "$log" "$rc"
+    local report; report=$(find "$out" -maxdepth 1 -name '*.json' 2>/dev/null | head -1)
+    if [[ -n "$report" ]]; then
+      mkdir -p "$reports_dir"
+      cp "$report" "$reports_dir/${started}_${dir//\//_}.json"
+    fi
+  fi
   rm -f "$log"
   return $rc
 }
