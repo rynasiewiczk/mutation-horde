@@ -5,6 +5,7 @@
 #   tool/mutation/run.sh changed --staged           # dirs of staged files only
 #   tool/mutation/run.sh path lib/comparison        # a folder, nested folders included
 #   tool/mutation/run.sh path lib --no-recursive    # a folder's own files only
+#   tool/mutation/run.sh path lib/x/y.dart          # a single file
 #   tool/mutation/run.sh path lib/x -- --sample 20  # extra dart_mutant args after --
 #
 #   --tests 'test/a_test.dart;test/b_test.dart'     # these tests instead of import tracing
@@ -23,7 +24,7 @@ timeout=120
 tests_override="" has_tests=0
 [[ -f pubspec.yaml && -f "$here/dart_shim.dart" ]] || { echo "Run from mobile/app." >&2; exit 64; }
 
-usage() { sed -n '2,16p' "$0" >&2; exit 64; }
+usage() { sed -n '2,17p' "$0" >&2; exit 64; }
 
 mode="${1:-}"; shift || true
 staged=0 recursive=1 target="" extra=()
@@ -53,15 +54,18 @@ default_excludes=('**/*.g.dart' '**/*.freezed.dart' '**/*.mocks.dart' '**/genera
 
 # Lib files dart_mutant would mutate under $1 (non-recursive when $2 is 0).
 lib_files() {
+  if [[ -f "$1" ]]; then echo "$1"; return; fi
   local depth=(); (($2)) || depth=(-maxdepth 1)
   find "$1" "${depth[@]}" -name '*.dart' | grep -vE '\.(g|freezed|mocks)\.dart$' | sort
 }
 
-# Run dart_mutant on one folder; args: dir, recursive (1/0), lib files to pick tests for.
+scope_label() { if [[ -f "$1" ]]; then echo file; elif (($2)); then echo nested; else echo own files only; fi; }
+
+# Run dart_mutant on one folder or file; args: path, recursive (1/0), lib files to pick tests for.
 run_dir() {
   local dir="$1" rec="$2" files="$3"
   local excludes=("${default_excludes[@]}")
-  ((rec)) || excludes+=("$dir/*/**")
+  ((rec)) || [[ -f "$dir" ]] || excludes+=("$dir/*/**")
   local exclude_args=()
   for e in "${excludes[@]}"; do exclude_args+=(--exclude "$e"); done
 
@@ -73,7 +77,7 @@ run_dir() {
     tests=$(dart run tool/related_tests.dart --list $files | tail -n +2 | sed 's/^ *//' | paste -sd';')
   fi
   local n_tests; n_tests=$(tr ';' '\n' <<<"$tests" | grep -c . || true)
-  printf '\n=== %s\n' "$dir ($( ((rec)) && echo nested || echo own files only)) -> $n_tests test file(s)$source"
+  printf '\n=== %s\n' "$dir ($(scope_label "$dir" "$rec")) -> $n_tests test file(s)$source"
 
   local out="mutation-reports/${dir//\//_}"
   local cmd=(dart_mutant --path "$dir" -j 1 -t "$timeout" "${exclude_args[@]}" -o "$out" --html --json "${extra[@]}")
@@ -82,7 +86,23 @@ run_dir() {
   local rc=0 started; started=$(date -u '+%Y%m%dT%H%M%SZ')
   # A stale report from an earlier run must not be stored as this one's.
   rm -f "$out"/*.json
-  PATH="$PWD/$here/bin:$PATH" DART_MUTANT_TESTS="$tests" "${cmd[@]}" 2>&1 | tee "$log" || rc=1
+  # The shim logs one line per `flutter test` (baseline first); report each mutant as it starts.
+  local progress; progress=$(mktemp)
+  (
+    shown=0
+    while sleep 1; do
+      n=$(grep -c . "$progress" || true)
+      total=$(grep -a 'mutations selected for testing' "$log" | sed 's/.*count[^=]*=[^0-9]*\([0-9]*\).*/\1/' | tail -1)
+      while ((n - 1 > shown)); do
+        shown=$((shown + 1))
+        echo "mutant $shown/${total:-?} running"
+      done
+    done
+  ) &
+  local watcher=$!
+  PATH="$PWD/$here/bin:$PATH" DART_MUTANT_TESTS="$tests" DART_MUTANT_PROGRESS="$progress" "${cmd[@]}" 2>&1 | tee "$log" || rc=1
+  kill "$watcher" 2>/dev/null || true
+  rm -f "$progress"
   if [[ " ${extra[*]:-} " != *" --dry-run "* ]]; then
     record "$dir" "$rec" "$n_tests" "$log" "$rc"
     local report; report=$(find "$out" -maxdepth 1 -name '*.json' 2>/dev/null | head -1)
@@ -126,6 +146,9 @@ HDR
     "${extras:--}" "$outcome" >> "$history"
 }
 
+# Braced so bash parses the whole block up front: editing this file mid-run (an 11 minute
+# mutation run is long enough) must not make it resume reading at a stale offset.
+{
 case "$mode" in
   changed)
     [[ -z "$target" && $recursive -eq 1 ]] || usage
@@ -139,8 +162,9 @@ case "$mode" in
     ;;
   path)
     ((!staged)) || usage
-    [[ -n "$target" && -d "$target" ]] || { echo "path: need an existing folder." >&2; usage; }
-    [[ "$target" == lib || "$target" == lib/* ]] || { echo "path: folder must be lib/ or under it." >&2; exit 64; }
+    [[ -n "$target" && ( -d "$target" || -f "$target" ) ]] || { echo "path: need an existing folder or file." >&2; usage; }
+    [[ "$target" == lib || "$target" == lib/* ]] || { echo "path: target must be lib/ or under it." >&2; exit 64; }
+    [[ ! -f "$target" || "$target" == *.dart ]] || { echo "path: a file must be a .dart file." >&2; exit 64; }
     [[ -n "$(lib_files "$target" "$recursive")" ]] || { echo "No Dart files in $target."; exit 0; }
     ;;
   *) usage ;;
@@ -162,3 +186,4 @@ else
   done
 fi
 exit $status
+}

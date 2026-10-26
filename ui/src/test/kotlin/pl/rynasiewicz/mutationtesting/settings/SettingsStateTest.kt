@@ -23,7 +23,7 @@ class SettingsStateTest {
         assertEquals("mutation-reports/runs", state.reportsDir)
         assertEquals("tool/mutation/HISTORY.md", state.historyFile)
         assertEquals(true, state.defaultRecursive)
-        assertEquals("", state.defaultSample)
+        assertEquals("30", state.defaultSample)
         assertEquals(120, state.timeoutSecs)
     }
 

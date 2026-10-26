@@ -22,6 +22,13 @@ check "defaults trace imports" 'grep -q "lib/navigation (nested) -> [1-9][0-9]* 
 out=$("$run" path lib/navigation --tests 'test/a_test.dart;test/b_test.dart' -- --dry-run 2>&1)
 check "--tests count logged" 'grep -q "lib/navigation (nested) -> 2 test file(s) (--tests)$" <<<"$out"'
 
+# A single file: mutated alone, logged as a file run.
+out=$("$run" path lib/navigation/compass_math.dart --tests 'test/navigation/compass_math_test.dart' -- --dry-run 2>&1)
+check "a file target runs as a file" 'grep -q "^=== lib/navigation/compass_math.dart (file) -> 1 test file(s) (--tests)$" <<<"$out"'
+check "dart_mutant gets the file as --path" 'grep -q "^+ dart_mutant --path lib/navigation/compass_math.dart " <<<"$out"'
+"$run" path lib/navigation/nope.dart >/dev/null 2>&1; rc=$?
+check "a missing file exits 64" '((rc == 64))'
+
 # A real one-mutant run into temp history and reports dirs.
 "$run" path lib/navigation --no-recursive --history "$tmp/H.md" --reports-dir "$tmp/runs" \
   --timeout 60 --tests 'test/navigation/compass_math_test.dart' -- --sample 1 >"$tmp/log" 2>&1

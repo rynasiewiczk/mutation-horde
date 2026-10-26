@@ -82,4 +82,11 @@ class CommandsTest {
         assertEquals("/c/a b/c", bashPath(Path.of("""C:\a b\c""")))
         assertEquals("rel/x", bashPath(Path.of("rel/x")))
     }
+
+    @Test
+    fun `plugin build runs gradle in the plugin folder`() {
+        val c = commands.pluginBuild()
+        assertEquals("./gradlew buildPlugin", c.script)
+        assertEquals(Path.of("""C:\My Repo\mobile\app\tool\mutation\ui"""), c.workDir)
+    }
 }

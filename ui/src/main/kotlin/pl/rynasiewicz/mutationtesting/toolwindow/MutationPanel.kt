@@ -11,11 +11,15 @@ import com.intellij.openapi.actionSystem.AnActionEvent
 import com.intellij.openapi.actionSystem.DefaultActionGroup
 import com.intellij.openapi.application.ApplicationManager
 import com.intellij.openapi.options.ShowSettingsUtil
+import com.intellij.openapi.ide.CopyPasteManager
 import com.intellij.openapi.project.DumbAwareAction
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.ui.DialogWrapper
 import com.intellij.openapi.ui.SimpleToolWindowPanel
 import com.intellij.openapi.util.Disposer
+import com.intellij.openapi.vfs.VirtualFileManager
+import com.intellij.openapi.vfs.newvfs.BulkFileListener
+import com.intellij.openapi.vfs.newvfs.events.VFileEvent
 import com.intellij.ui.DoubleClickListener
 import com.intellij.ui.OnePixelSplitter
 import com.intellij.ui.PopupHandler
@@ -33,6 +37,10 @@ import pl.rynasiewicz.mutationtesting.run.BashCommand
 import pl.rynasiewicz.mutationtesting.run.Commands
 import pl.rynasiewicz.mutationtesting.run.ConsoleLauncher
 import pl.rynasiewicz.mutationtesting.run.RunController
+import pl.rynasiewicz.mutationtesting.run.SessionRun
+import pl.rynasiewicz.mutationtesting.run.runMark
+import pl.rynasiewicz.mutationtesting.run.runPassed
+import pl.rynasiewicz.mutationtesting.run.snapshotFiles
 import pl.rynasiewicz.mutationtesting.run.loadTree
 import pl.rynasiewicz.mutationtesting.run.TestStatus
 import pl.rynasiewicz.mutationtesting.run.parseTestReport
@@ -41,11 +49,15 @@ import pl.rynasiewicz.mutationtesting.settings.MutationConfigurable
 import pl.rynasiewicz.mutationtesting.settings.MutationProjectSettings
 import pl.rynasiewicz.mutationtesting.settings.message
 import pl.rynasiewicz.mutationtesting.settings.validateSample
-import pl.rynasiewicz.mutationtesting.update.updatePlugin
+import pl.rynasiewicz.mutationtesting.update.DISTRIBUTIONS_DIR
+import pl.rynasiewicz.mutationtesting.update.installPlugin
 import java.awt.BorderLayout
 import java.awt.event.MouseEvent
 import java.nio.file.Files
+import java.awt.datatransfer.StringSelection
 import java.nio.file.Path
+import java.time.Instant
+import java.time.ZoneId
 import javax.swing.BoxLayout
 import javax.swing.Icon
 import javax.swing.JComponent
@@ -57,17 +69,33 @@ class MutationPanel(private val project: Project) : SimpleToolWindowPanel(true, 
     private val treeScroll = ScrollPaneFactory.createScrollPane(tree)
     private val treeArea = JPanel(BorderLayout())
     private val console: ConsoleView = TextConsoleBuilderFactory.getInstance().createBuilder(project).console
-    private val runs = RunController(ConsoleLauncher(console)) {
+    private val runs = RunController(ConsoleLauncher(console) { progress ->
+        ApplicationManager.getApplication().invokeLater({ tree.showProgress(progress) }, project.disposed)
+    }) { code ->
         ApplicationManager.getApplication().invokeLater({
             finishTestRun()
+            finishPluginBuild(code)
+            pendingMutation = pendingMutation?.copy(exitCode = code)
+            tree.mutatingFolder = null
+            tree.mutatingTests = emptySet()
             reload()
         }, project.disposed)
     }
+    private val tabs = JBTabbedPane()
     private val survivors = SurvivorsPanel(project) {
         MutationProjectSettings.getInstance(project).resolvedPaths().appRoot
     }
     private var loading = false
     private var pendingReport: Pair<Path, List<String>>? = null
+    private var pendingInstall: Path? = null
+    private var pendingMutation: PendingMutation? = null
+
+    /** This session's finished mutation runs, oldest first. */
+    private val sessionRuns = mutableListOf<SessionRun>()
+
+    private data class PendingMutation(
+        val folder: String, val nested: Boolean, val tests: List<String>, val started: Instant, val exitCode: Int? = null,
+    )
 
     private fun openSettings() =
         ShowSettingsUtil.getInstance().showSettingsDialog(project, MutationConfigurable::class.java)
@@ -76,8 +104,9 @@ class MutationPanel(private val project: Project) : SimpleToolWindowPanel(true, 
         Disposer.register(this, console)
         val mutationRun = MutationRunAction()
         val testRun = TestRunAction()
-        val actions = DefaultActionGroup(mutationRun, testRun, CancelAction(), RefreshAction(), SettingsAction(), UpdateAction())
-        PopupHandler.installPopupMenu(tree, DefaultActionGroup(mutationRun, testRun), "DartMutationTestingTree")
+        val copyForClaude = CopyForClaudeAction()
+        val actions = DefaultActionGroup(mutationRun, testRun, CancelAction(), RefreshAction(), copyForClaude, SettingsAction(), BuildAndUpdateAction())
+        PopupHandler.installPopupMenu(tree, DefaultActionGroup(mutationRun, testRun, copyForClaude), "DartMutationTestingTree")
         object : DoubleClickListener() {
             override fun onDoubleClick(event: MouseEvent): Boolean {
                 val item = tree.selectedItem as? TestItem ?: return false
@@ -90,12 +119,25 @@ class MutationPanel(private val project: Project) : SimpleToolWindowPanel(true, 
             .also { it.targetComponent = this }.component
         setContent(OnePixelSplitter(true, 0.6f).apply {
             firstComponent = treeArea
-            secondComponent = JBTabbedPane().apply {
-                addTab("Console", console.component)
+            secondComponent = tabs.apply {
+                addTab("Console", JPanel(BorderLayout()).also { panel ->
+                    // The console's own actions: scroll to end, soft-wrap, clear, copy-friendly print settings.
+                    val consoleBar = ActionManager.getInstance()
+                        .createActionToolbar("DartMutationTestingConsole", DefaultActionGroup(*console.createConsoleActions()), false)
+                    consoleBar.targetComponent = console.component
+                    panel.add(consoleBar.component, BorderLayout.WEST)
+                    panel.add(console.component, BorderLayout.CENTER)
+                })
                 addTab("Survivors", survivors)
             }
         })
-        tree.addTreeSelectionListener { survivors.show(selectedFolder()) }
+        tree.addTreeSelectionListener { showSurvivors() }
+        project.messageBus.connect(this).subscribe(VirtualFileManager.VFS_CHANGES, object : BulkFileListener {
+            // dart_mutant rewrites lib/ files mid-run; the snapshot taken after it decides what changed.
+            override fun after(events: List<VFileEvent>) {
+                if (!runs.isRunning && sessionRuns.isNotEmpty()) refreshMarks()
+            }
+        })
     }
 
     private fun commands(): Commands {
@@ -131,13 +173,21 @@ class MutationPanel(private val project: Project) : SimpleToolWindowPanel(true, 
                 when (result) {
                     is TreeLoad.Loaded -> {
                         tree.show(result.root)
-                        survivors.show(selectedFolder())
+                        finishMutationRun(result.root)
+                        showSurvivors()
                         showInTreeArea(treeScroll)
                     }
                     is TreeLoad.Failed -> showInTreeArea(messagePanel(listOf(result.message), settingsLink = true))
                 }
             }, project.disposed)
         }
+    }
+
+    /** Fills the Survivors tab and switches to it when the selected folder has survivors to show. */
+    private fun showSurvivors() {
+        val folder = selectedFolder()
+        survivors.show(folder)
+        if (folder?.lastRun?.survivors?.isNotEmpty() == true) tabs.selectedComponent = survivors
     }
 
     /** The selected folder, or the folder of the selected test file. */
@@ -176,6 +226,47 @@ class MutationPanel(private val project: Project) : SimpleToolWindowPanel(true, 
         tree.repaint()
     }
 
+    /** Once the tree reloads after a mutation run, records its result and the files it covered. */
+    private fun finishMutationRun(root: FolderNode) {
+        val pending = pendingMutation ?: return
+        val exitCode = pending.exitCode ?: return
+        pendingMutation = null
+        val passed = runPassed(findFolder(root, pending.folder)?.lastRun, pending.started, exitCode)
+        val appRoot = MutationProjectSettings.getInstance(project).resolvedPaths().appRoot
+        ApplicationManager.getApplication().executeOnPooledThread {
+            val snapshot = snapshotFiles(appRoot, pending.folder, pending.nested, pending.tests)
+            ApplicationManager.getApplication().invokeLater({
+                sessionRuns += SessionRun(pending.folder, pending.nested, pending.tests, passed, snapshot)
+                refreshMarks()
+            }, project.disposed)
+        }
+    }
+
+    private fun findFolder(node: FolderNode, path: String): FolderNode? =
+        if (node.path == path) node else node.children.firstNotNullOfOrNull { findFolder(it, path) }
+
+    /** Re-hashes every session run's files off the EDT and repaints the tree's dots. */
+    private fun refreshMarks() {
+        val runsNow = sessionRuns.toList()
+        val appRoot = MutationProjectSettings.getInstance(project).resolvedPaths().appRoot
+        ApplicationManager.getApplication().executeOnPooledThread {
+            val marked = runsNow.map { it to runMark(it, snapshotFiles(appRoot, it.folder, it.nested, it.tests)) }
+            ApplicationManager.getApplication().invokeLater({
+                // Later runs overwrite earlier ones for the same folder or test.
+                tree.folderMarks = marked.associate { (run, mark) -> run.folder to mark }
+                tree.testMarks = marked.flatMap { (run, mark) -> run.tests.map { it to mark } }.toMap()
+                tree.repaint()
+            }, project.disposed)
+        }
+    }
+
+    /** After a successful Build and Update, installs the zip it just built. */
+    private fun finishPluginBuild(exitCode: Int) {
+        val source = pendingInstall ?: return
+        pendingInstall = null
+        if (exitCode == 0) installPlugin(project, source)
+    }
+
     private fun messagePanel(lines: List<String>, error: Boolean = true, settingsLink: Boolean = false): JComponent {
         val panel = JPanel().apply {
             layout = BoxLayout(this, BoxLayout.Y_AXIS)
@@ -206,7 +297,7 @@ class MutationPanel(private val project: Project) : SimpleToolWindowPanel(true, 
     }
 
     private inner class MutationRunAction :
-        PanelAction("Run Mutation Testing", "Mutation-test the selected folder", AllIcons.Actions.Execute, RunAction.MUTATION_RUN) {
+        PanelAction("Run Mutation Testing", "Mutation-test the selected folder", AllIcons.Actions.StartDebugger, RunAction.MUTATION_RUN) {
         override fun actionPerformed(e: AnActionEvent) {
             val folder = (tree.selectedItem as? FolderItem)?.node ?: return
             mutationRun(folder)
@@ -249,7 +340,13 @@ class MutationPanel(private val project: Project) : SimpleToolWindowPanel(true, 
                 console.print("No ticked tests cover ${folder.path}'s own files.\n", ConsoleViewContentType.ERROR_OUTPUT)
                 return
             }
-            start(commands().mutationRun(folder.path, options.nested, parseSample(options.sample), options.tests))
+            val started = Instant.now()
+            if (start(commands().mutationRun(folder.path, options.nested, parseSample(options.sample), options.tests))) {
+                pendingMutation = PendingMutation(folder.path, options.nested, options.tests, started)
+                tree.mutatingFolder = folder.path
+                tree.mutatingTests = options.tests.toSet()
+                tree.repaint()
+            }
         }
     }
 
@@ -268,14 +365,29 @@ class MutationPanel(private val project: Project) : SimpleToolWindowPanel(true, 
         override fun actionPerformed(e: AnActionEvent) = openSettings()
     }
 
-    private inner class UpdateAction :
-        PanelAction("Update Plugin", "Reinstall this plugin from its zip, then offer a restart", AllIcons.Actions.Install, null) {
+    private inner class BuildAndUpdateAction :
+        PanelAction("Build and Update Plugin", "Run ./gradlew buildPlugin, then install the new zip and offer a restart", AllIcons.Actions.Compile, null) {
         override fun update(e: AnActionEvent) {
             e.presentation.isEnabled = !runs.isRunning
         }
 
-        override fun actionPerformed(e: AnActionEvent) =
-            updatePlugin(project, MutationProjectSettings.getInstance(project).resolvedPaths().appRoot)
+        override fun actionPerformed(e: AnActionEvent) {
+            val paths = MutationProjectSettings.getInstance(project).resolvedPaths()
+            if (start(commands().pluginBuild())) pendingInstall = paths.appRoot.resolve(DISTRIBUTIONS_DIR)
+        }
+    }
+
+    private inner class CopyForClaudeAction :
+        PanelAction("Copy for Claude", "Copy the selected folder's last run, tests and survivors as a Claude Code prompt", AllIcons.Actions.Copy, null) {
+        override fun update(e: AnActionEvent) {
+            e.presentation.isEnabled = selectedFolder() != null
+        }
+
+        override fun actionPerformed(e: AnActionEvent) {
+            val folder = selectedFolder() ?: return
+            val prompt = claudePrompt(folder, tree.tickedTests(folder, nested = true), ZoneId.systemDefault())
+            CopyPasteManager.getInstance().setContents(StringSelection(prompt))
+        }
     }
 
     private inner class RefreshAction :
@@ -286,7 +398,7 @@ class MutationPanel(private val project: Project) : SimpleToolWindowPanel(true, 
     /** Nested on/off and sample size for one mutation run, defaulted from the settings. */
     private inner class MutationRunDialog(private val folder: FolderNode) : DialogWrapper(project) {
         private val defaults = MutationProjectSettings.getInstance(project).state
-        var nested = defaults.defaultRecursive
+        var nested = defaults.defaultRecursive && !folder.isFile
         var sample = defaults.defaultSample
         val tests get() = tree.tickedTests(folder, nested)
 
@@ -296,7 +408,7 @@ class MutationPanel(private val project: Project) : SimpleToolWindowPanel(true, 
         }
 
         override fun createCenterPanel() = panel {
-            row { checkBox("Include nested folders").bindSelected(::nested) }
+            row { checkBox("Include nested folders").bindSelected(::nested) }.visible(!folder.isFile)
             row("Sample size:") {
                 textField().bindText(::sample)
                     .comment("Empty runs every mutant")

@@ -38,4 +38,74 @@ class SurvivorsTest {
     fun `survivor label`() {
         assertEquals("12:3  ArithmeticOperator -> -", survivorLabel(Survivor("lib/a.dart", 12, 3, "ArithmeticOperator", "-", "d")))
     }
+
+    @Test
+    fun `details carry the full multi-line description`() {
+        val d = survivorDetails(Survivor("lib/a.dart", 3, 5, "Op", "a - b", "line one\nline two"))
+        assertEquals("lib/a.dart:3:5\n\nMutator:     Op\nReplacement: a - b\n\nline one\nline two", d)
+    }
+
+    @Test
+    fun `group details list every survivor`() {
+        val d = groupDetails(SurvivorGroup("lib/a.dart", listOf(s("lib/a.dart", 1), s("lib/a.dart", 2))))
+        assert(d.startsWith("lib/a.dart: 2 survivor(s)") && d.contains("lib/a.dart:1:1") && d.contains("lib/a.dart:2:1"))
+    }
+}
+
+class SurvivorActionsTest {
+    private val s = Survivor("lib/x/foo.dart", 12, 3, "BinaryOp", "a - b", "changed + to -")
+
+    @Test
+    fun `tests named after the file are picked`() {
+        assertEquals(
+            listOf("test/x/foo_test.dart"),
+            survivorTests(s, listOf("test/x/bar_test.dart", "test/x/foo_test.dart", "test/x/foo_bar_test.dart")),
+        )
+    }
+
+    @Test
+    fun `no name match falls back to every related test`() {
+        assertEquals(listOf("test/a_test.dart", "test/b_test.dart"), survivorTests(s, listOf("test/a_test.dart", "test/b_test.dart")))
+    }
+
+    @Test
+    fun `prompt carries location, mutation, source and tests`() {
+        val p = survivorPrompt(s, listOf("test/x/foo_test.dart"), "  return a + b;  ")
+        listOf("lib/x/foo.dart:12:3", "Source line: return a + b;", "BinaryOp", "a - b", "changed + to -", "- test/x/foo_test.dart")
+            .forEach { assert(it in p) { "missing '$it' in:\n$p" } }
+    }
+
+    @Test
+    fun `prompt without tests or source says so`() {
+        val p = survivorPrompt(s, emptyList(), null)
+        assert("(none found)" in p)
+        assert("Source line" !in p)
+    }
+
+    private val testFile = """
+        import 'package:app/a.dart';
+
+        void main() {
+          test('formats a date', () {
+            expect(formatDate(d), '1 Jan');
+          });
+
+          testWidgets('ranks by distance', (tester) async {
+            expect(rankByDistance(points, origin).first, near);
+          });
+        }
+    """.trimIndent().lines()
+
+    @Test
+    fun `opens the test that uses the most names from the mutated line`() {
+        assertEquals(7, testLineFor("  return rankByDistance(points, origin);", testFile))
+        assertEquals(3, testLineFor("final s = formatDate(date);", testFile))
+    }
+
+    @Test
+    fun `falls back to the first test, then to the top`() {
+        assertEquals(3, testLineFor("unrelated();", testFile))
+        assertEquals(3, testLineFor(null, testFile))
+        assertEquals(0, testLineFor("x", listOf("void main() {}")))
+    }
 }

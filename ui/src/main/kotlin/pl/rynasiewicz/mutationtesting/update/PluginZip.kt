@@ -4,8 +4,11 @@ import java.nio.file.Path
 
 private val ZIP_NAME = Regex("""dart-mutation-testing-(\d+(?:\.\d+)*)\.zip""")
 
+/** This plugin's Gradle project, relative to the app root. */
+const val PLUGIN_DIR = "tool/mutation/ui"
+
 /** Where `./gradlew buildPlugin` puts the zip, relative to the app root. */
-const val DISTRIBUTIONS_DIR = "tool/mutation/ui/build/distributions"
+const val DISTRIBUTIONS_DIR = "$PLUGIN_DIR/build/distributions"
 
 /** The zip named in the settings, else the build folder to pick the newest zip from. */
 fun pluginZipSource(pluginZip: String, appRoot: Path): Path =

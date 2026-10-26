@@ -42,6 +42,9 @@ and press **Update Plugin** on the tool window's toolbar: it installs the *Plugi
 the newest zip in `build/distributions`) and asks whether to restart. Installing the new zip
 from disk also works.
 
+**Build and Update Plugin**, next to it, runs `./gradlew buildPlugin` in the console first and,
+if the build succeeds, installs the newest zip it produced the same way.
+
 ## Settings
 
 *Settings > Tools > Dart Mutation Testing*, or the gear button on the tool window's toolbar. Relative paths resolve against the app
@@ -57,7 +60,7 @@ root; absolute paths are accepted. *Reset to Defaults* restores every field.
 | Reports folder | project | `mutation-reports/runs` |
 | History file | project | `tool/mutation/HISTORY.md` |
 | Recursive by default | project | on |
-| Default sample | project | empty (all mutants) |
+| Default sample | project | 30 (empty = all mutants) |
 | Timeout (s) | project | `120` |
 
 Project settings live in `.idea/workspace.xml`, so they are never committed.
@@ -77,9 +80,17 @@ Project settings live in `.idea/workspace.xml`, so they are never committed.
 - *Run Tests* runs `flutter test` on the selected test, or on a folder's ticked tests.
   Each test then shows its result icon (running, passed, failed), as in the IDE's test
   runner; a folder shows the worst of its tests. Results last until the IDE closes.
+- After a mutation run, its folder and the tests it used get a dot: green when the run
+  finished with no survivors, red when it failed or left survivors, blue once the folder's
+  `lib/` Dart files or those tests change on disk after it. A folder with no run of its own
+  shows the worst dot beneath it (red, then blue, then green). Dots last until the IDE closes.
+- *Copy for Claude* (toolbar or right-click) copies the selected folder's last run, ticked
+  tests and survivors as a prompt to paste into Claude Code. Claude can also read the tree
+  itself through the `mutation-status` skill (`mobile/app/.claude/skills/`).
 - Only one run at a time. *Cancel Run* kills bash, dart_mutant and flutter test.
 - The *Survivors* tab lists the selected folder's latest surviving mutants by file;
-  double-click one to open it at its line.
+  selecting a mutant (or file) shows its full text in the right-hand pane, as in Rider's
+  test runner; double-click or Enter opens it at its line.
 
 ## Troubleshooting
 

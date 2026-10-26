@@ -2,6 +2,7 @@ package pl.rynasiewicz.mutationtesting.run
 
 import pl.rynasiewicz.mutationtesting.settings.AppSettingsState
 import pl.rynasiewicz.mutationtesting.settings.ResolvedPaths
+import pl.rynasiewicz.mutationtesting.update.PLUGIN_DIR
 import java.nio.file.Path
 
 /** A Git Bash invocation: `exe -c script`, run in [workDir]. */
@@ -9,7 +10,7 @@ data class BashCommand(val exe: String, val script: String, val workDir: Path) {
     val args get() = listOf("-c", script)
 }
 
-/** Builds the tree load, mutation run and plain test run commands from the settings. */
+/** Builds the tree load, mutation run, plain test run and plugin build commands from the settings. */
 class Commands(
     private val app: AppSettingsState,
     private val paths: ResolvedPaths,
@@ -39,6 +40,9 @@ class Commands(
         val reporter = report?.let { "--file-reporter " + quote("json:" + it.toString().replace('\\', '/')) + " " }.orEmpty()
         return bash("flutter test " + reporter + tests.joinToString(" ") { quote(it) })
     }
+
+    /** Builds this plugin's zip into its build/distributions folder. */
+    fun pluginBuild() = BashCommand(app.gitBashPath, "./gradlew buildPlugin", paths.appRoot.resolve(PLUGIN_DIR))
 
     /** run.sh calls `dart_mutant` by name, so a configured path contributes its folder to PATH. */
     private fun dartMutantPathPrefix(): String {

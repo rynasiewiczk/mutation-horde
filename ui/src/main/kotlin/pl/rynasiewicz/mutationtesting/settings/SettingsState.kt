@@ -22,7 +22,7 @@ data class ProjectSettingsState(
     var reportsDir: String = "mutation-reports/runs",
     var historyFile: String = "tool/mutation/HISTORY.md",
     var defaultRecursive: Boolean = true,
-    var defaultSample: String = "",
+    var defaultSample: String = "30",
     var timeoutSecs: Int = 120,
 ) {
     fun reset() = ProjectSettingsState()

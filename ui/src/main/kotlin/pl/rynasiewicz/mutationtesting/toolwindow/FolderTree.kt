@@ -5,14 +5,19 @@ import com.intellij.ui.CheckboxTree
 import com.intellij.ui.CheckboxTreeListener
 import com.intellij.ui.CheckedTreeNode
 import com.intellij.ui.AnimatedIcon
+import com.intellij.ui.JBColor
 import com.intellij.ui.SimpleTextAttributes
 import pl.rynasiewicz.mutationtesting.model.FolderNode
+import pl.rynasiewicz.mutationtesting.run.MutantProgress
+import pl.rynasiewicz.mutationtesting.run.RunMark
 import pl.rynasiewicz.mutationtesting.run.TestStatus
+import pl.rynasiewicz.mutationtesting.run.aggregateMark
 import pl.rynasiewicz.mutationtesting.run.aggregateStatus
 import java.time.ZoneId
 import java.awt.event.MouseAdapter
 import java.awt.event.MouseEvent
 import javax.swing.JTree
+import javax.swing.SwingUtilities
 import javax.swing.tree.DefaultMutableTreeNode
 import javax.swing.tree.DefaultTreeModel
 import javax.swing.tree.TreePath
@@ -21,9 +26,14 @@ data class FolderItem(val node: FolderNode)
 
 data class TestItem(val folder: String, val test: String)
 
+/** The live "mutant 4/30" row of a mutation run in progress. */
+data class ProgressItem(val progress: MutantProgress)
+
 /**
  * Folders with their related tests beneath them, all with checkboxes. Toggling a folder toggles every
  * test under it. Unticked tests are remembered per folder across reloads; everything else starts ticked.
+ * A folder's files that have related tests are run-only rows between its subfolders and its tests: no
+ * checkbox, and a file run uses all of the file's related tests.
  */
 class FolderTree(
     private val onInlineRun: (item: Any, action: RunAction) -> Unit,
@@ -32,6 +42,20 @@ class FolderTree(
 
     /** The latest plain test run's result per test file, kept across reloads. */
     val statuses = mutableMapOf<String, TestStatus>()
+
+    /** This session's mutation-run dots: per folder run, and per test from the latest run that used it. */
+    var folderMarks: Map<String, RunMark> = emptyMap()
+    var testMarks: Map<String, RunMark> = emptyMap()
+
+    /** The folder and tests of the mutation run in progress; they show the spinner until it ends. */
+    var mutatingFolder: String? = null
+    var mutatingTests: Set<String> = emptySet()
+
+    /** The worst dot of the folder's own run, its tests and its subfolders. */
+    fun folderMark(folder: FolderNode): RunMark? = aggregateMark(
+        listOf(folderMarks[folder.path]) + folder.nestedTests.map(testMarks::get) +
+            folder.children.map(::folderMark) + folder.files.map(::folderMark),
+    )
 
     init {
         isRootVisible = true
@@ -46,6 +70,13 @@ class FolderTree(
             }
         })
         addMouseListener(object : MouseAdapter() {
+            // The context menu acts on the selection, so a right-click first selects the row under it.
+            override fun mousePressed(e: MouseEvent) {
+                if (!SwingUtilities.isRightMouseButton(e)) return
+                val path = getClosestPathForLocation(e.x, e.y) ?: return
+                if (!isPathSelected(path)) selectionPath = path
+            }
+
             override fun mouseClicked(e: MouseEvent) {
                 if (e.button != MouseEvent.BUTTON1 || e.clickCount != 1) return
                 val path = getPathForLocation(e.x, e.y) ?: return
@@ -71,6 +102,24 @@ class FolderTree(
         return text.getFragmentTagAt(x - bounds.x - text.x) as? RunAction
     }
 
+    /** Shows the running mutant as a spinner row first under the folder being mutated; a reload drops it. */
+    fun showProgress(progress: MutantProgress) {
+        val folder = mutatingFolder ?: return
+        val root = model.root as? DefaultMutableTreeNode ?: return
+        val node = root.depthFirstEnumeration().toList().map { it as DefaultMutableTreeNode }
+            .firstOrNull { (it.userObject as? FolderItem)?.node?.path == folder } ?: return
+        val existing = node.children().toList().map { it as DefaultMutableTreeNode }.firstOrNull { it.userObject is ProgressItem }
+        val treeModel = model as DefaultTreeModel
+        if (existing != null) {
+            existing.userObject = ProgressItem(progress)
+            treeModel.nodeChanged(existing)
+        } else {
+            // A plain node: the checkbox policy only looks at CheckedTreeNodes.
+            treeModel.insertNodeInto(DefaultMutableTreeNode(ProgressItem(progress)), node, 0)
+            expandPath(TreePath(node.path))
+        }
+    }
+
     fun show(root: FolderNode) {
         val expanded = expandedFolders()
         model = DefaultTreeModel(build(root))
@@ -90,11 +139,13 @@ class FolderTree(
         val node = CheckedTreeNode(FolderItem(folder))
         val children = folder.children.map(::build)
         children.forEach(node::add)
+        // Plain nodes: the checkbox policy only looks at CheckedTreeNodes, so files never tick their folder.
+        folder.files.forEach { node.add(DefaultMutableTreeNode(FolderItem(it))) }
         val off = unticked[folder.path].orEmpty()
         folder.nestedTests.forEach { test ->
             node.add(CheckedTreeNode(TestItem(folder.path, test)).apply { isChecked = test !in off })
         }
-        node.isChecked = folderChecked(node.children().toList().map { (it as CheckedTreeNode).isChecked })
+        node.isChecked = folderChecked(node.children().toList().filterIsInstance<CheckedTreeNode>().map { it.isChecked })
         return node
     }
 
@@ -120,6 +171,17 @@ class FolderTree(
             }
         }
 
+        /** Green passed, red failed, blue modified since the run; nothing when not run this session. */
+        fun dot(mark: RunMark?) {
+            val color = when (mark) {
+                RunMark.PASSED -> JBColor.GREEN
+                RunMark.FAILED -> JBColor.RED
+                RunMark.MODIFIED -> JBColor.BLUE
+                null -> return
+            }
+            textRenderer.append("● ", SimpleTextAttributes(SimpleTextAttributes.STYLE_PLAIN, color))
+        }
+
         /** The test-runner icons the IDE's own test tree uses. */
         private fun statusIcon(status: TestStatus?) = when (status) {
             TestStatus.RUNNING -> AnimatedIcon.Default.INSTANCE
@@ -134,15 +196,24 @@ class FolderTree(
             when (val item = (value as? DefaultMutableTreeNode)?.userObject) {
                 is FolderItem -> {
                     val statuses = (tree as FolderTree).statuses
-                    textRenderer.icon = statusIcon(aggregateStatus(item.node.nestedTests.map { statuses[it] }))
-                        ?: AllIcons.Nodes.Folder
+                    val status = if (item.node.path == (tree as FolderTree).mutatingFolder) TestStatus.RUNNING
+                    else aggregateStatus(item.node.nestedTests.map { statuses[it] })
+                    textRenderer.icon = statusIcon(status) ?: if (item.node.isFile) AllIcons.FileTypes.Any_type else AllIcons.Nodes.Folder
+                    dot(tree.folderMark(item.node))
                     textRenderer.append(folderName(item.node.path))
                     textRenderer.append("  " + lastRunLabel(item.node.lastRun, ZoneId.systemDefault()), SimpleTextAttributes.GRAYED_ATTRIBUTES)
                     inlineButtons(listOf(RunAction.MUTATION_RUN, RunAction.TEST_RUN))
                 }
+                is ProgressItem -> {
+                    textRenderer.icon = AnimatedIcon.Default.INSTANCE
+                    val (current, total) = item.progress
+                    textRenderer.append("Mutant $current/${total ?: "?"}")
+                }
                 is TestItem -> {
-                    textRenderer.icon = statusIcon((tree as FolderTree).statuses[item.test])
-                        ?: AllIcons.RunConfigurations.TestNotRan
+                    val status = if (item.test in (tree as FolderTree).mutatingTests) TestStatus.RUNNING
+                    else tree.statuses[item.test]
+                    textRenderer.icon = statusIcon(status) ?: AllIcons.RunConfigurations.TestNotRan
+                    dot(tree.testMarks[item.test])
                     textRenderer.append(testName(item.test))
                     inlineButtons(listOf(RunAction.TEST_RUN))
                     textRenderer.toolTipText = item.test

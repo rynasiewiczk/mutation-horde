@@ -19,8 +19,11 @@ private const val PLUGIN_ID = "pl.rynasiewicz.mutationtesting"
  * Reinstalls this plugin from its zip and offers a restart. The IDE does not record which zip
  * a plugin came from, so the zip is the *Plugin zip* setting, or else the newest build output.
  */
-fun updatePlugin(project: Project, appRoot: Path) {
-    val source = pluginZipSource(MutationAppSettings.getInstance().state.pluginZip, appRoot)
+fun updatePlugin(project: Project, appRoot: Path) =
+    installPlugin(project, pluginZipSource(MutationAppSettings.getInstance().state.pluginZip, appRoot))
+
+/** Installs [source], a zip or a folder to take the newest zip from, and offers a restart. */
+fun installPlugin(project: Project, source: Path) {
     val zip = when {
         source.isDirectory() -> newestPluginZip(source.listDirectoryEntries().map { it.name })?.let(source::resolve)
         Files.isRegularFile(source) -> source

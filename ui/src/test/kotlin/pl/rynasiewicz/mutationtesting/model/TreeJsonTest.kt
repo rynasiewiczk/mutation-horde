@@ -36,6 +36,28 @@ class TreeJsonTest {
     private fun ok(text: String) = (parseTree(text) as TreeLoad.Loaded).root
 
     @Test
+    fun `files are leaf nodes whose tests are both nested and own`() {
+        val root = ok(
+            """
+            {"path": "lib", "tests": {"nested": [], "own": []}, "lastRun": null, "children": [],
+             "files": [{"path": "lib/x.dart", "tests": ["test/x_test.dart"], "lastRun": null}]}
+            """.trimIndent(),
+        )
+        val file = root.files.single()
+        assertEquals("lib/x.dart", file.path)
+        assertTrue(file.isFile)
+        assertEquals(listOf("test/x_test.dart"), file.nestedTests)
+        assertEquals(file.nestedTests, file.ownTests)
+        assertNull(file.lastRun)
+    }
+
+    @Test
+    fun `output without files still loads`() {
+        assertTrue(ok(json).files.isEmpty())
+        assertTrue(!ok(json).isFile)
+    }
+
+    @Test
     fun `folders and their tests`() {
         val root = ok(json)
         assertEquals("lib", root.path)

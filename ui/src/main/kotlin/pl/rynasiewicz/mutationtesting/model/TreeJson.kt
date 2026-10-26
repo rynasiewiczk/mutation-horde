@@ -5,7 +5,11 @@ import com.google.gson.JsonObject
 import com.google.gson.JsonParser
 import java.time.Instant
 
-/** A `lib/` folder as tool/mutation/tree.dart prints it. */
+/**
+ * A `lib/` folder as tool/mutation/tree.dart prints it. A [files] entry is a single Dart file with
+ * related tests, modelled as a leaf node whose tests are both [nestedTests] and [ownTests], so a run,
+ * its survivors and its marks work for a file exactly as they do for a folder.
+ */
 data class FolderNode(
     val path: String,
     /** Tests related to this folder and everything under it. */
@@ -14,6 +18,9 @@ data class FolderNode(
     val ownTests: List<String>,
     val lastRun: LastRun?,
     val children: List<FolderNode>,
+    /** This folder's own files that have related tests. */
+    val files: List<FolderNode> = emptyList(),
+    val isFile: Boolean = false,
 )
 
 data class LastRun(
@@ -66,6 +73,19 @@ private fun folder(o: JsonObject): FolderNode {
         ownTests = tests.req("own").asJsonArray.map { it.asString },
         lastRun = o.opt("lastRun")?.asJsonObject?.let(::lastRun),
         children = o.req("children").asJsonArray.map { folder(it.asJsonObject) },
+        files = o.opt("files")?.asJsonArray?.map { file(it.asJsonObject) }.orEmpty(),
+    )
+}
+
+private fun file(o: JsonObject): FolderNode {
+    val tests = o.req("tests").asJsonArray.map { it.asString }
+    return FolderNode(
+        path = o.req("path").asString,
+        nestedTests = tests,
+        ownTests = tests,
+        lastRun = o.opt("lastRun")?.asJsonObject?.let(::lastRun),
+        children = emptyList(),
+        isFile = true,
     )
 }
 

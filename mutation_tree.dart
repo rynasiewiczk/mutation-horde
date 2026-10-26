@@ -35,8 +35,10 @@ TreeOptions parseTreeArgs(List<String> args) {
 }
 
 /// The `lib` folder node of [appRoot]. Each node is
-/// `{path, tests: {nested, own}, lastRun, children}`; children are sorted by
-/// path and only folders holding Dart files (at any depth) appear.
+/// `{path, tests: {nested, own}, lastRun, children, files}`; children are sorted
+/// by path and only folders holding Dart files (at any depth) appear. `files`
+/// lists the folder's own Dart files that have related tests, each as
+/// `{path, tests, lastRun}`, sorted by path.
 Map<String, Object?> buildMutationTree({
   required String appRoot,
   required String package,
@@ -67,6 +69,17 @@ Map<String, Object?> buildMutationTree({
     }
   }
 
+  // A file without related tests can't be mutation-tested, so it gets no node.
+  Map<String, Object?>? fileNode(String file) {
+    final tests = testsAmong(dependentsOf(graph, {file}));
+    if (tests.isEmpty) return null;
+    return {
+      'path': file,
+      'tests': tests,
+      'lastRun': _lastRun(lastRuns[file], file, reportsDir, reportNames),
+    };
+  }
+
   Map<String, Object?> node(String dir) {
     final children =
         ownFiles.keys
@@ -89,6 +102,10 @@ Map<String, Object?> buildMutationTree({
       },
       'lastRun': _lastRun(lastRuns[dir], dir, reportsDir, reportNames),
       'children': [for (final c in children) node(c)],
+      'files': [
+        for (final file in (ownFiles[dir] ?? const <String>{}).toList()..sort())
+          ?fileNode(file),
+      ],
     };
   }
 

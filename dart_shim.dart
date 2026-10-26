@@ -10,6 +10,11 @@ Future<void> main(List<String> args) async {
   final isTest = args.isNotEmpty && args.first == 'test';
   final Process process;
   if (isTest) {
+    // run.sh tails this file: line 1 is the baseline run, every later line one mutant.
+    final progress = Platform.environment['DART_MUTANT_PROGRESS'];
+    if (progress != null) {
+      File(progress).writeAsStringSync('test\n', mode: FileMode.append);
+    }
     final targets = (Platform.environment['DART_MUTANT_TESTS'] ?? '')
         .split(';')
         .where((t) => t.isNotEmpty);
