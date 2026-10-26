@@ -51,4 +51,10 @@ class ActionStateTest {
     fun `empty folder counts as ticked`() {
         assertEquals(true, folderChecked(emptyList()))
     }
+
+    @Test
+    fun `inline buttons are labelled per run kind`() {
+        assertEquals("\u25B6 Mutate", inlineButtonLabel(MUTATION_RUN))
+        assertEquals("\u25B6 Test", inlineButtonLabel(TEST_RUN))
+    }
 }

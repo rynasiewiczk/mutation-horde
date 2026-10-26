@@ -21,3 +21,10 @@ fun parseSample(text: String): Int? = text.trim().takeIf { it.isNotEmpty() }?.to
 
 /** A folder's own checkbox: ticked only when every child is; an empty folder counts as ticked. */
 fun folderChecked(children: List<Boolean>): Boolean = children.all { it }
+
+/** The clickable text drawn after a tree node's name. */
+fun inlineButtonLabel(action: RunAction): String = when (action) {
+    RunAction.MUTATION_RUN -> "\u25B6 Mutate"
+    RunAction.TEST_RUN -> "\u25B6 Test"
+    RunAction.CANCEL -> "Cancel"
+}

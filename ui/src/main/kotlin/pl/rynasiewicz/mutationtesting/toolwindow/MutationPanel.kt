@@ -49,7 +49,7 @@ import javax.swing.JPanel
 import javax.swing.tree.DefaultMutableTreeNode
 
 class MutationPanel(private val project: Project) : SimpleToolWindowPanel(true, true), Disposable {
-    private val tree = FolderTree()
+    private val tree = FolderTree(::runInline)
     private val treeScroll = ScrollPaneFactory.createScrollPane(tree)
     private val treeArea = JPanel(BorderLayout())
     private val console: ConsoleView = TextConsoleBuilderFactory.getInstance().createBuilder(project).console
@@ -184,6 +184,33 @@ class MutationPanel(private val project: Project) : SimpleToolWindowPanel(true, 
         PanelAction("Run Mutation Testing", "Mutation-test the selected folder", AllIcons.Actions.Execute, RunAction.MUTATION_RUN) {
         override fun actionPerformed(e: AnActionEvent) {
             val folder = (tree.selectedItem as? FolderItem)?.node ?: return
+            mutationRun(folder)
+        }
+    }
+
+    private fun runInline(item: Any, action: RunAction) {
+        if (action !in enabledActions(selection(), runs.isRunning)) {
+            if (runs.isRunning) console.print("\nA run is already in progress.\n", ConsoleViewContentType.ERROR_OUTPUT)
+            return
+        }
+        when (action) {
+            RunAction.MUTATION_RUN -> (item as? FolderItem)?.let { mutationRun(it.node) }
+            RunAction.TEST_RUN -> testRun(item)
+            RunAction.CANCEL -> runs.cancel()
+        }
+    }
+
+    private fun testRun(item: Any?) {
+        val tests = when (item) {
+            is TestItem -> listOf(item.test)
+            is FolderItem -> tree.tickedTests(item.node, nested = true)
+            else -> return
+        }
+        start(commands().testRun(tests))
+    }
+
+    private fun mutationRun(folder: FolderNode) {
+        run {
             val options = MutationRunDialog(folder).takeIf { it.showAndGet() } ?: return
             if (options.tests.isEmpty()) {
                 console.clear()
@@ -196,14 +223,7 @@ class MutationPanel(private val project: Project) : SimpleToolWindowPanel(true, 
 
     private inner class TestRunAction :
         PanelAction("Run Tests", "Run flutter test on the selected test or folder's ticked tests", AllIcons.RunConfigurations.TestState.Run, RunAction.TEST_RUN) {
-        override fun actionPerformed(e: AnActionEvent) {
-            val tests = when (val item = tree.selectedItem) {
-                is TestItem -> listOf(item.test)
-                is FolderItem -> tree.tickedTests(item.node, nested = true)
-                else -> return
-            }
-            start(commands().testRun(tests))
-        }
+        override fun actionPerformed(e: AnActionEvent) = testRun(tree.selectedItem)
     }
 
     private inner class CancelAction :

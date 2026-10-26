@@ -7,6 +7,8 @@ import com.intellij.ui.CheckedTreeNode
 import com.intellij.ui.SimpleTextAttributes
 import pl.rynasiewicz.mutationtesting.model.FolderNode
 import java.time.ZoneId
+import java.awt.event.MouseAdapter
+import java.awt.event.MouseEvent
 import javax.swing.JTree
 import javax.swing.tree.DefaultMutableTreeNode
 import javax.swing.tree.DefaultTreeModel
@@ -20,7 +22,9 @@ data class TestItem(val folder: String, val test: String)
  * Folders with their related tests beneath them, all with checkboxes. Toggling a folder toggles every
  * test under it. Unticked tests are remembered per folder across reloads; everything else starts ticked.
  */
-class FolderTree : CheckboxTree(Renderer(), CheckedTreeNode(), CheckPolicy(true, true, true, true)) {
+class FolderTree(
+    private val onInlineRun: (item: Any, action: RunAction) -> Unit,
+) : CheckboxTree(Renderer(), CheckedTreeNode(), CheckPolicy(true, true, true, true)) {
     private val unticked = mutableMapOf<String, MutableSet<String>>()
 
     init {
@@ -35,6 +39,30 @@ class FolderTree : CheckboxTree(Renderer(), CheckedTreeNode(), CheckPolicy(true,
                 }
             }
         })
+        addMouseListener(object : MouseAdapter() {
+            override fun mouseClicked(e: MouseEvent) {
+                if (e.button != MouseEvent.BUTTON1 || e.clickCount != 1) return
+                val path = getPathForLocation(e.x, e.y) ?: return
+                val action = inlineActionAt(path, e.x) ?: return
+                selectionPath = path
+                onInlineRun((path.lastPathComponent as DefaultMutableTreeNode).userObject, action)
+                e.consume()
+            }
+        })
+    }
+
+    /** The inline run button under [x] in [path]'s row, found by laying the renderer out over it. */
+    private fun inlineActionAt(path: TreePath, x: Int): RunAction? {
+        val bounds = getPathBounds(path) ?: return null
+        val row = getRowForPath(path)
+        val node = path.lastPathComponent
+        val panel = cellRenderer.getTreeCellRendererComponent(
+            this, node, isRowSelected(row), isExpanded(path), model.isLeaf(node), row, false,
+        )
+        panel.setBounds(bounds)
+        panel.doLayout()
+        val text = (cellRenderer as Renderer).textRenderer
+        return text.getFragmentTagAt(x - bounds.x - text.x) as? RunAction
     }
 
     fun show(root: FolderNode) {
@@ -79,6 +107,13 @@ class FolderTree : CheckboxTree(Renderer(), CheckedTreeNode(), CheckPolicy(true,
     }
 
     private class Renderer : CheckboxTreeCellRenderer() {
+        fun inlineButtons(actions: List<RunAction>) {
+            actions.forEach { action ->
+                textRenderer.append("   ")
+                textRenderer.append(inlineButtonLabel(action), SimpleTextAttributes.LINK_ATTRIBUTES, action)
+            }
+        }
+
         override fun customizeRenderer(
             tree: JTree, value: Any, selected: Boolean, expanded: Boolean, leaf: Boolean, row: Int, hasFocus: Boolean,
         ) {
@@ -87,10 +122,12 @@ class FolderTree : CheckboxTree(Renderer(), CheckedTreeNode(), CheckPolicy(true,
                     textRenderer.icon = AllIcons.Nodes.Folder
                     textRenderer.append(folderName(item.node.path))
                     textRenderer.append("  " + lastRunLabel(item.node.lastRun, ZoneId.systemDefault()), SimpleTextAttributes.GRAYED_ATTRIBUTES)
+                    inlineButtons(listOf(RunAction.MUTATION_RUN, RunAction.TEST_RUN))
                 }
                 is TestItem -> {
                     textRenderer.icon = AllIcons.RunConfigurations.TestState.Run
                     textRenderer.append(testName(item.test))
+                    inlineButtons(listOf(RunAction.TEST_RUN))
                     textRenderer.toolTipText = item.test
                 }
             }

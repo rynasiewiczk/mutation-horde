@@ -68,7 +68,7 @@ Project settings live in `.idea/workspace.xml`, so they are never committed.
   for its related tests; untick any you want left out. A folder's own checkbox ticks or
   unticks every test under it.
 - Right-click a folder or test for the run actions (also on the toolbar). Double-click
-  a test to run just that file.
+  a test to run just that file. Each row also has inline `Mutate` / `Test` buttons.
 - *Run Mutation Testing* on a folder asks for nested folders on/off and a sample size,
   then passes the ticked tests as `--tests`.
 - *Run Tests* runs `flutter test` on the selected test, or on a folder's ticked tests.
