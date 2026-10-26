@@ -19,6 +19,7 @@ import com.intellij.openapi.util.Disposer
 import com.intellij.ui.OnePixelSplitter
 import com.intellij.ui.ScrollPaneFactory
 import com.intellij.ui.components.JBLabel
+import com.intellij.ui.components.JBTabbedPane
 import com.intellij.ui.components.labels.LinkLabel
 import com.intellij.ui.dsl.builder.bindSelected
 import com.intellij.ui.dsl.builder.bindText
@@ -42,6 +43,7 @@ import javax.swing.BoxLayout
 import javax.swing.Icon
 import javax.swing.JComponent
 import javax.swing.JPanel
+import javax.swing.tree.DefaultMutableTreeNode
 
 class MutationPanel(private val project: Project) : SimpleToolWindowPanel(true, true), Disposable {
     private val tree = FolderTree()
@@ -50,6 +52,9 @@ class MutationPanel(private val project: Project) : SimpleToolWindowPanel(true, 
     private val console: ConsoleView = TextConsoleBuilderFactory.getInstance().createBuilder(project).console
     private val runs = RunController(ConsoleLauncher(console)) {
         ApplicationManager.getApplication().invokeLater({ reload() }, project.disposed)
+    }
+    private val survivors = SurvivorsPanel(project) {
+        MutationProjectSettings.getInstance(project).resolvedPaths().appRoot
     }
     private var loading = false
 
@@ -62,8 +67,12 @@ class MutationPanel(private val project: Project) : SimpleToolWindowPanel(true, 
             .also { it.targetComponent = this }.component
         setContent(OnePixelSplitter(true, 0.6f).apply {
             firstComponent = treeArea
-            secondComponent = console.component
+            secondComponent = JBTabbedPane().apply {
+                addTab("Console", console.component)
+                addTab("Survivors", survivors)
+            }
         })
+        tree.addTreeSelectionListener { survivors.show(selectedFolder()) }
     }
 
     private fun commands(): Commands {
@@ -99,12 +108,20 @@ class MutationPanel(private val project: Project) : SimpleToolWindowPanel(true, 
                 when (result) {
                     is TreeLoad.Loaded -> {
                         tree.show(result.root)
+                        survivors.show(selectedFolder())
                         showInTreeArea(treeScroll)
                     }
                     is TreeLoad.Failed -> showInTreeArea(messagePanel(listOf(result.message), settingsLink = true))
                 }
             }, project.disposed)
         }
+    }
+
+    /** The selected folder, or the folder of the selected test file. */
+    private fun selectedFolder(): FolderNode? = when (val item = tree.selectedItem) {
+        is FolderItem -> item.node
+        is TestItem -> ((tree.selectionPath?.parentPath?.lastPathComponent as? DefaultMutableTreeNode)?.userObject as? FolderItem)?.node
+        else -> null
     }
 
     private fun selection(): Selection = when (val item = tree.selectedItem) {
