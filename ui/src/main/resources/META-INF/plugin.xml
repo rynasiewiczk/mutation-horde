@@ -1,0 +1,8 @@
+<idea-plugin>
+    <id>pl.rynasiewicz.mutationtesting</id>
+    <name>Dart Mutation Testing</name>
+    <vendor>rynasiewicz</vendor>
+    <description>Runs dart_mutant mutation testing per lib/ folder and shows the results.</description>
+
+    <depends>com.intellij.modules.platform</depends>
+</idea-plugin>
