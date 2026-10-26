@@ -40,4 +40,15 @@ class ActionStateTest {
         assertEquals(null, parseSample("  "))
         assertEquals(5, parseSample(" 5 "))
     }
+
+    @Test
+    fun `folder is ticked only when every child is`() {
+        assertEquals(true, folderChecked(listOf(true, true)))
+        assertEquals(false, folderChecked(listOf(true, false)))
+    }
+
+    @Test
+    fun `empty folder counts as ticked`() {
+        assertEquals(true, folderChecked(emptyList()))
+    }
 }

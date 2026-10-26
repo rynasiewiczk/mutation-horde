@@ -16,7 +16,9 @@ import com.intellij.openapi.project.Project
 import com.intellij.openapi.ui.DialogWrapper
 import com.intellij.openapi.ui.SimpleToolWindowPanel
 import com.intellij.openapi.util.Disposer
+import com.intellij.ui.DoubleClickListener
 import com.intellij.ui.OnePixelSplitter
+import com.intellij.ui.PopupHandler
 import com.intellij.ui.ScrollPaneFactory
 import com.intellij.ui.components.JBLabel
 import com.intellij.ui.components.JBTabbedPane
@@ -38,6 +40,7 @@ import pl.rynasiewicz.mutationtesting.settings.MutationProjectSettings
 import pl.rynasiewicz.mutationtesting.settings.message
 import pl.rynasiewicz.mutationtesting.settings.validateSample
 import java.awt.BorderLayout
+import java.awt.event.MouseEvent
 import java.nio.file.Files
 import javax.swing.BoxLayout
 import javax.swing.Icon
@@ -60,9 +63,18 @@ class MutationPanel(private val project: Project) : SimpleToolWindowPanel(true, 
 
     init {
         Disposer.register(this, console)
-        val actions = DefaultActionGroup(
-            MutationRunAction(), TestRunAction(), CancelAction(), RefreshAction(),
-        )
+        val mutationRun = MutationRunAction()
+        val testRun = TestRunAction()
+        val actions = DefaultActionGroup(mutationRun, testRun, CancelAction(), RefreshAction())
+        PopupHandler.installPopupMenu(tree, DefaultActionGroup(mutationRun, testRun), "DartMutationTestingTree")
+        object : DoubleClickListener() {
+            override fun onDoubleClick(event: MouseEvent): Boolean {
+                val item = tree.selectedItem as? TestItem ?: return false
+                if (RunAction.TEST_RUN !in enabledActions(selection(), runs.isRunning)) return false
+                start(commands().testRun(listOf(item.test)))
+                return true
+            }
+        }.installOn(tree)
         toolbar = ActionManager.getInstance().createActionToolbar("DartMutationTesting", actions, true)
             .also { it.targetComponent = this }.component
         setContent(OnePixelSplitter(true, 0.6f).apply {

@@ -34,6 +34,19 @@ class SettingsStateTest {
     }
 
     @Test
+    fun `appRoot defaults to the project base path when the project is opened at the app`() {
+        val paths = ProjectSettingsState().resolve(base) { it == Path.of(base, "tool/mutation/run.sh") }
+        assertEquals(Path.of(base), paths.appRoot)
+        assertEquals(Path.of(base, "tool/mutation/run.sh"), paths.runScript)
+    }
+
+    @Test
+    fun `an explicit appRoot is not auto-detected`() {
+        val paths = ProjectSettingsState(appRoot = "app").resolve(base) { true }
+        assertEquals(Path.of(base, "app"), paths.appRoot)
+    }
+
+    @Test
     fun `relative paths resolve against appRoot`() {
         val paths = ProjectSettingsState().resolve(base)
         val appRoot = Path.of(base, "mobile", "app")

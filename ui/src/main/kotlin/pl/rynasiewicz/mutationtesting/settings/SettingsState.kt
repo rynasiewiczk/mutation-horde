@@ -1,5 +1,6 @@
 package pl.rynasiewicz.mutationtesting.settings
 
+import java.nio.file.Files
 import java.nio.file.Path
 
 /** IDE-wide settings, stored in the IDE config. */
@@ -12,7 +13,7 @@ data class AppSettingsState(
 
 /**
  * Per-project settings, stored in `.idea/workspace.xml` so they are never committed.
- * An empty [appRoot] means `<project base>/mobile/app`.
+ * An empty [appRoot] means the project base when it is the app, else `<project base>/mobile/app`.
  */
 data class ProjectSettingsState(
     var appRoot: String = "",
@@ -25,10 +26,18 @@ data class ProjectSettingsState(
 ) {
     fun reset() = ProjectSettingsState()
 
-    /** Relative paths resolve against the app root, which itself resolves against [projectBasePath]. */
-    fun resolve(projectBasePath: String): ResolvedPaths {
+    /**
+     * Relative paths resolve against the app root, which itself resolves against [projectBasePath].
+     * A blank [appRoot] is the project base itself when [runScript] [exists] under it (the IDE
+     * project was opened at the app), else `<project base>/mobile/app`.
+     */
+    fun resolve(projectBasePath: String, exists: (Path) -> Boolean = Files::exists): ResolvedPaths {
         val base = Path.of(projectBasePath)
-        val root = if (appRoot.isBlank()) base.resolve("mobile").resolve("app") else base.resolve(appRoot)
+        val root = when {
+            appRoot.isNotBlank() -> base.resolve(appRoot)
+            exists(base.resolve(runScript)) -> base
+            else -> base.resolve("mobile").resolve("app")
+        }
         return ResolvedPaths(
             appRoot = root,
             runScript = root.resolve(runScript),

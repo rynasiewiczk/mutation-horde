@@ -17,19 +17,22 @@ data class FolderItem(val node: FolderNode)
 data class TestItem(val folder: String, val test: String)
 
 /**
- * Folders (no checkbox) with their related tests (checkbox) beneath them. Unticked tests are
- * remembered per folder across reloads; everything else starts ticked.
+ * Folders with their related tests beneath them, all with checkboxes. Toggling a folder toggles every
+ * test under it. Unticked tests are remembered per folder across reloads; everything else starts ticked.
  */
-class FolderTree : CheckboxTree(Renderer(), CheckedTreeNode(), CheckPolicy(false, false, false, false)) {
+class FolderTree : CheckboxTree(Renderer(), CheckedTreeNode(), CheckPolicy(true, true, true, true)) {
     private val unticked = mutableMapOf<String, MutableSet<String>>()
 
     init {
         isRootVisible = true
         addCheckboxTreeListener(object : CheckboxTreeListener {
             override fun nodeStateChanged(node: CheckedTreeNode) {
-                val item = node.userObject as? TestItem ?: return
-                val set = unticked.getOrPut(item.folder) { mutableSetOf() }
-                if (node.isChecked) set.remove(item.test) else set.add(item.test)
+                node.depthFirstEnumeration().toList().forEach { descendant ->
+                    val test = descendant as? CheckedTreeNode ?: return@forEach
+                    val item = test.userObject as? TestItem ?: return@forEach
+                    val set = unticked.getOrPut(item.folder) { mutableSetOf() }
+                    if (test.isChecked) set.remove(item.test) else set.add(item.test)
+                }
             }
         })
     }
@@ -49,13 +52,15 @@ class FolderTree : CheckboxTree(Renderer(), CheckedTreeNode(), CheckPolicy(false
     val selectedItem: Any?
         get() = (selectionPath?.lastPathComponent as? DefaultMutableTreeNode)?.userObject
 
-    private fun build(folder: FolderNode): DefaultMutableTreeNode {
-        val node = DefaultMutableTreeNode(FolderItem(folder))
-        folder.children.forEach { node.add(build(it)) }
+    private fun build(folder: FolderNode): CheckedTreeNode {
+        val node = CheckedTreeNode(FolderItem(folder))
+        val children = folder.children.map(::build)
+        children.forEach(node::add)
         val off = unticked[folder.path].orEmpty()
         folder.nestedTests.forEach { test ->
             node.add(CheckedTreeNode(TestItem(folder.path, test)).apply { isChecked = test !in off })
         }
+        node.isChecked = folderChecked(node.children().toList().map { (it as CheckedTreeNode).isChecked })
         return node
     }
 

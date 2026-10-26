@@ -34,7 +34,7 @@ class MutationConfigurable(private val project: Project) : BoundConfigurable("Da
                 textFieldWithBrowseButton(FileChooserDescriptorFactory.singleDir())
                     .align(AlignX.FILL)
                     .bindText(proj::appRoot)
-                    .comment("Empty means <project>/mobile/app. Relative paths below resolve against it.")
+                    .comment("Empty means the project folder if it holds the run script, else <project>/mobile/app. Relative paths below resolve against it.")
             }
             row("Run script:") { textField().align(AlignX.FILL).bindText(proj::runScript) }
             row("Reports folder:") { textField().align(AlignX.FILL).bindText(proj::reportsDir) }

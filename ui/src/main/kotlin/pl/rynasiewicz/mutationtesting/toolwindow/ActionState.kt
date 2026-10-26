@@ -18,3 +18,6 @@ fun enabledActions(selection: Selection, running: Boolean): Set<RunAction> = whe
 
 /** The sample field, already validated by validateSample: blank means no sampling. */
 fun parseSample(text: String): Int? = text.trim().takeIf { it.isNotEmpty() }?.toInt()
+
+/** A folder's own checkbox: ticked only when every child is; an empty folder counts as ticked. */
+fun folderChecked(children: List<Boolean>): Boolean = children.all { it }

@@ -65,7 +65,10 @@ Project settings live in `.idea/workspace.xml`, so they are never committed.
   runs `dart run tool/mutation/tree.dart`, so the first load after a `pub get` can be
   slow.
 - Each folder shows its last run (date, score, killed / survived, sampled). Expand it
-  for its related tests; untick any you want left out.
+  for its related tests; untick any you want left out. A folder's own checkbox ticks or
+  unticks every test under it.
+- Right-click a folder or test for the run actions (also on the toolbar). Double-click
+  a test to run just that file.
 - *Run Mutation Testing* on a folder asks for nested folders on/off and a sample size,
   then passes the ticked tests as `--tests`.
 - *Run Tests* runs `flutter test` on the selected test, or on a folder's ticked tests.
