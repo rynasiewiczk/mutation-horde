@@ -8,6 +8,7 @@ import com.intellij.openapi.wm.ToolWindowFactory
 import com.intellij.openapi.wm.ex.ToolWindowManagerListener
 import com.intellij.ui.content.ContentFactory
 import pl.rynasiewicz.mutationtesting.settings.MutationSettingsListener
+import pl.rynasiewicz.mutationtesting.update.installedVersion
 
 class MutationToolWindowFactory : ToolWindowFactory, DumbAware {
     override fun createToolWindowContent(project: Project, toolWindow: ToolWindow) {
@@ -21,7 +22,9 @@ class MutationToolWindowFactory : ToolWindowFactory, DumbAware {
                 if (shown.id == toolWindow.id) panel.reload()
             }
         })
-        toolWindow.contentManager.addContent(ContentFactory.getInstance().createContent(panel, "", false))
+        // A single content's display name shows in the header after the tool window title.
+        val version = installedVersion()?.let { "v$it" } ?: ""
+        toolWindow.contentManager.addContent(ContentFactory.getInstance().createContent(panel, version, false))
         panel.reload()
     }
 }

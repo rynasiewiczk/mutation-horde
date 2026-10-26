@@ -15,6 +15,9 @@ import kotlin.io.path.name
 
 private const val PLUGIN_ID = "pl.rynasiewicz.mutationtesting"
 
+/** The version of this plugin as loaded by the IDE; null if its descriptor is not found. */
+fun installedVersion(): String? = PluginManagerCore.getPlugin(PluginId.getId(PLUGIN_ID))?.version
+
 /**
  * Reinstalls this plugin from its zip and offers a restart. The IDE does not record which zip
  * a plugin came from, so the zip is the *Plugin zip* setting, or else the newest build output.

@@ -100,7 +100,7 @@ run_dir() {
     shown=0
     while sleep 1; do
       n=$(grep -c . "$progress" || true)
-      total=$(grep -a 'mutations selected for testing' "$log" | sed 's/.*count[^=]*=[^0-9]*\([0-9]*\).*/\1/' | tail -1)
+      total=$(grep -a 'mutations selected for testing' "$log" | sed 's/\x1b\[[0-9;]*m//g; s/.*count=\([0-9]*\).*/\1/' | tail -1)
       while ((n - 1 > shown)); do
         shown=$((shown + 1))
         echo "mutant $shown/${total:-?} running"
@@ -134,7 +134,8 @@ record() {
   local scored=$((killed + survived + timeout))
   ((scored)) && score="$(( (killed + timeout) * 100 / scored ))%"
   local outcome="ok"
-  ((rc)) && outcome="failed: $(grep -aE '^Error:' "$log" | head -1 | cut -c8- || true)"
+  # dart_mutant also exits non-zero for survivors/threshold; that is a result, not a failed run.
+  ((rc && ! scored)) && outcome="failed:$(grep -aE '^Error:' "$log" | head -1 | cut -c8- || true)"
   local commit; commit=$(git rev-parse --short HEAD)
   git diff --quiet HEAD -- "$dir" || commit+="+dirty"
   local extras="${extra[*]:-}"
