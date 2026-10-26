@@ -66,13 +66,12 @@ class SettingsStateTest {
     }
 
     @Test
-    fun `missing paths are reported per field`() {
+    fun `missing inputs are reported per field`() {
         val paths = ProjectSettingsState().resolve(base)
-        val present = setOf(paths.appRoot, paths.runScript)
-        val missing = paths.missing { it in present }
+        val present = setOf(paths.reportsDir.parent, paths.historyFile.parent)
         assertEquals(
-            listOf(PathField.REPORTS_DIR to paths.reportsDir, PathField.HISTORY_FILE to paths.historyFile),
-            missing.map { it.field to it.path },
+            listOf(PathField.APP_ROOT to paths.appRoot, PathField.RUN_SCRIPT to paths.runScript),
+            paths.missing { it in present }.map { it.field to it.path },
         )
     }
 

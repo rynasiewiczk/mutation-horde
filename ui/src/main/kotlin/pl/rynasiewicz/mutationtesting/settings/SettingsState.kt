@@ -48,11 +48,12 @@ data class ResolvedPaths(
     val reportsDir: Path,
     val historyFile: Path,
 ) {
+    /** Outputs are created by run.sh, so only their parent folder has to exist. */
     private fun byField() = listOf(
         PathField.APP_ROOT to appRoot,
         PathField.RUN_SCRIPT to runScript,
-        PathField.REPORTS_DIR to reportsDir,
-        PathField.HISTORY_FILE to historyFile,
+        PathField.REPORTS_DIR to reportsDir.parent,
+        PathField.HISTORY_FILE to historyFile.parent,
     )
 
     /** The paths [exists] rejects, in field order. */
