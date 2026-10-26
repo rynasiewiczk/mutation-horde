@@ -11,6 +11,9 @@ Run everything from `mobile/app` through `tool/mutation/run.sh`. Anything after 
 goes to dart_mutant, e.g. `-- --sample 20` for a quick check or `-- --dry-run` to
 count mutants. HTML reports go to `mutation-reports/<folder>/` (gitignored).
 
+To drive this from Android Studio instead, build and install the plugin in
+[`ui/`](ui/README.md).
+
 dart_mutant ignores `--glob` and runs tests from `--path`, so the finest scope is a
 folder. Each mutant runs only the tests `tool/related_tests.dart` selects for the
 scoped files (every test that imports them, directly or transitively), not the whole
