@@ -1,0 +1,20 @@
+package pl.rynasiewicz.mutationtesting.toolwindow
+
+enum class RunAction { MUTATION_RUN, TEST_RUN, CANCEL }
+
+sealed interface Selection {
+    data object None : Selection
+    data object TestFile : Selection
+    data class Folder(val tickedTests: Int) : Selection
+}
+
+/** One run at a time: while one runs, only Cancel is available. */
+fun enabledActions(selection: Selection, running: Boolean): Set<RunAction> = when {
+    running -> setOf(RunAction.CANCEL)
+    selection is Selection.TestFile -> setOf(RunAction.TEST_RUN)
+    selection is Selection.Folder && selection.tickedTests > 0 -> setOf(RunAction.MUTATION_RUN, RunAction.TEST_RUN)
+    else -> emptySet()
+}
+
+/** The sample field, already validated by validateSample: blank means no sampling. */
+fun parseSample(text: String): Int? = text.trim().takeIf { it.isNotEmpty() }?.toInt()
