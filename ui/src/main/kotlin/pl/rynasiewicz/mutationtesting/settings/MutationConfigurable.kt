@@ -28,6 +28,12 @@ class MutationConfigurable(private val project: Project) : BoundConfigurable("Da
                     .comment("A bare name is looked up on PATH")
                     .validationOnInput { validateDartMutant(it.text)?.let(::error) }
             }
+            row("Plugin zip:") {
+                textFieldWithBrowseButton(FileChooserDescriptorFactory.singleFile())
+                    .align(AlignX.FILL)
+                    .bindText(app::pluginZip)
+                    .comment("Used by Update. Empty means the newest zip in <app root>/tool/mutation/ui/build/distributions.")
+            }
         }
         group("Project") {
             row("App root:") {

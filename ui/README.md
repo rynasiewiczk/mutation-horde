@@ -37,8 +37,10 @@ org.gradle.java.installations.paths=C:/Program Files/Android/Android Studio/jbr
 2. Pick `build/distributions/<name>-<version>.zip`.
 3. Restart Android Studio.
 
-The **Mutation Testing** tool window appears on the right. To update, install the new
-zip the same way.
+The **Mutation Testing** tool window appears on the right. To update, run `./gradlew buildPlugin`
+and press **Update Plugin** on the tool window's toolbar: it installs the *Plugin zip* (by default
+the newest zip in `build/distributions`) and asks whether to restart. Installing the new zip
+from disk also works.
 
 ## Settings
 
@@ -49,6 +51,7 @@ root; absolute paths are accepted. *Reset to Defaults* restores every field.
 |---|---|---|
 | Git Bash | IDE | `C:\Program Files\Git\bin\bash.exe` |
 | dart_mutant | IDE | `dart_mutant` (looked up on PATH) |
+| Plugin zip | IDE | empty (newest zip in `<app root>/tool/mutation/ui/build/distributions`) |
 | App root | project | `<project>/mobile/app` |
 | Run script | project | `tool/mutation/run.sh` |
 | Reports folder | project | `mutation-reports/runs` |

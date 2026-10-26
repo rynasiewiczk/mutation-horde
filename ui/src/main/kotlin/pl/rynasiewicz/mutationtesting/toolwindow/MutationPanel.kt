@@ -41,6 +41,7 @@ import pl.rynasiewicz.mutationtesting.settings.MutationConfigurable
 import pl.rynasiewicz.mutationtesting.settings.MutationProjectSettings
 import pl.rynasiewicz.mutationtesting.settings.message
 import pl.rynasiewicz.mutationtesting.settings.validateSample
+import pl.rynasiewicz.mutationtesting.update.updatePlugin
 import java.awt.BorderLayout
 import java.awt.event.MouseEvent
 import java.nio.file.Files
@@ -75,7 +76,7 @@ class MutationPanel(private val project: Project) : SimpleToolWindowPanel(true, 
         Disposer.register(this, console)
         val mutationRun = MutationRunAction()
         val testRun = TestRunAction()
-        val actions = DefaultActionGroup(mutationRun, testRun, CancelAction(), RefreshAction(), SettingsAction())
+        val actions = DefaultActionGroup(mutationRun, testRun, CancelAction(), RefreshAction(), SettingsAction(), UpdateAction())
         PopupHandler.installPopupMenu(tree, DefaultActionGroup(mutationRun, testRun), "DartMutationTestingTree")
         object : DoubleClickListener() {
             override fun onDoubleClick(event: MouseEvent): Boolean {
@@ -265,6 +266,16 @@ class MutationPanel(private val project: Project) : SimpleToolWindowPanel(true, 
     private inner class SettingsAction :
         PanelAction("Settings", "Open the Dart Mutation Testing settings", AllIcons.General.Settings, null) {
         override fun actionPerformed(e: AnActionEvent) = openSettings()
+    }
+
+    private inner class UpdateAction :
+        PanelAction("Update Plugin", "Reinstall this plugin from its zip, then offer a restart", AllIcons.Actions.Install, null) {
+        override fun update(e: AnActionEvent) {
+            e.presentation.isEnabled = !runs.isRunning
+        }
+
+        override fun actionPerformed(e: AnActionEvent) =
+            updatePlugin(project, MutationProjectSettings.getInstance(project).resolvedPaths().appRoot)
     }
 
     private inner class RefreshAction :

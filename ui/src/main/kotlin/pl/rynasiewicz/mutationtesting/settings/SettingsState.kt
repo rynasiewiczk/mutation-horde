@@ -7,6 +7,7 @@ import java.nio.file.Path
 data class AppSettingsState(
     var gitBashPath: String = """C:\Program Files\Git\bin\bash.exe""",
     var dartMutantPath: String = "dart_mutant",
+    var pluginZip: String = "",
 ) {
     fun reset() = AppSettingsState()
 }
