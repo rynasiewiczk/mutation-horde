@@ -34,6 +34,8 @@ import pl.rynasiewicz.mutationtesting.run.Commands
 import pl.rynasiewicz.mutationtesting.run.ConsoleLauncher
 import pl.rynasiewicz.mutationtesting.run.RunController
 import pl.rynasiewicz.mutationtesting.run.loadTree
+import pl.rynasiewicz.mutationtesting.run.TestStatus
+import pl.rynasiewicz.mutationtesting.run.parseTestReport
 import pl.rynasiewicz.mutationtesting.settings.MutationAppSettings
 import pl.rynasiewicz.mutationtesting.settings.MutationConfigurable
 import pl.rynasiewicz.mutationtesting.settings.MutationProjectSettings
@@ -42,6 +44,7 @@ import pl.rynasiewicz.mutationtesting.settings.validateSample
 import java.awt.BorderLayout
 import java.awt.event.MouseEvent
 import java.nio.file.Files
+import java.nio.file.Path
 import javax.swing.BoxLayout
 import javax.swing.Icon
 import javax.swing.JComponent
@@ -54,18 +57,25 @@ class MutationPanel(private val project: Project) : SimpleToolWindowPanel(true, 
     private val treeArea = JPanel(BorderLayout())
     private val console: ConsoleView = TextConsoleBuilderFactory.getInstance().createBuilder(project).console
     private val runs = RunController(ConsoleLauncher(console)) {
-        ApplicationManager.getApplication().invokeLater({ reload() }, project.disposed)
+        ApplicationManager.getApplication().invokeLater({
+            finishTestRun()
+            reload()
+        }, project.disposed)
     }
     private val survivors = SurvivorsPanel(project) {
         MutationProjectSettings.getInstance(project).resolvedPaths().appRoot
     }
     private var loading = false
+    private var pendingReport: Pair<Path, List<String>>? = null
+
+    private fun openSettings() =
+        ShowSettingsUtil.getInstance().showSettingsDialog(project, MutationConfigurable::class.java)
 
     init {
         Disposer.register(this, console)
         val mutationRun = MutationRunAction()
         val testRun = TestRunAction()
-        val actions = DefaultActionGroup(mutationRun, testRun, CancelAction(), RefreshAction())
+        val actions = DefaultActionGroup(mutationRun, testRun, CancelAction(), RefreshAction(), SettingsAction())
         PopupHandler.installPopupMenu(tree, DefaultActionGroup(mutationRun, testRun), "DartMutationTestingTree")
         object : DoubleClickListener() {
             override fun onDoubleClick(event: MouseEvent): Boolean {
@@ -142,13 +152,27 @@ class MutationPanel(private val project: Project) : SimpleToolWindowPanel(true, 
         else -> Selection.None
     }
 
-    private fun start(command: BashCommand) {
+    /** False when another run is in progress. */
+    private fun start(command: BashCommand): Boolean {
         if (runs.isRunning) {
             console.print("\nA run is already in progress.\n", ConsoleViewContentType.ERROR_OUTPUT)
-            return
+            return false
         }
         console.clear()
-        if (!runs.start(command)) console.print("A run is already in progress.\n", ConsoleViewContentType.ERROR_OUTPUT)
+        if (runs.start(command)) return true
+        console.print("A run is already in progress.\n", ConsoleViewContentType.ERROR_OUTPUT)
+        return false
+    }
+
+    /** Reads the finished plain test run's JSON report into the tree's per-test statuses. */
+    private fun finishTestRun() {
+        val (report, tests) = pendingReport ?: return
+        pendingReport = null
+        val lines = runCatching { Files.readAllLines(report) }.getOrDefault(emptyList())
+        Files.deleteIfExists(report)
+        val results = parseTestReport(lines, tests)
+        tests.forEach { test -> results[test]?.let { tree.statuses[test] = it } ?: tree.statuses.remove(test) }
+        tree.repaint()
     }
 
     private fun messagePanel(lines: List<String>, error: Boolean = true, settingsLink: Boolean = false): JComponent {
@@ -161,7 +185,7 @@ class MutationPanel(private val project: Project) : SimpleToolWindowPanel(true, 
         }
         if (settingsLink) {
             panel.add(LinkLabel.create("Open settings") {
-                ShowSettingsUtil.getInstance().showSettingsDialog(project, MutationConfigurable::class.java)
+                openSettings()
             })
         }
         return panel
@@ -206,7 +230,14 @@ class MutationPanel(private val project: Project) : SimpleToolWindowPanel(true, 
             is FolderItem -> tree.tickedTests(item.node, nested = true)
             else -> return
         }
-        start(commands().testRun(tests))
+        val report = Files.createTempFile("dart-mutation-tests", ".json")
+        if (!start(commands().testRun(tests, report))) {
+            Files.deleteIfExists(report)
+            return
+        }
+        pendingReport = report to tests
+        tests.forEach { tree.statuses[it] = TestStatus.RUNNING }
+        tree.repaint()
     }
 
     private fun mutationRun(folder: FolderNode) {
@@ -229,6 +260,11 @@ class MutationPanel(private val project: Project) : SimpleToolWindowPanel(true, 
     private inner class CancelAction :
         PanelAction("Cancel Run", "Stop the run and everything it started", AllIcons.Actions.Suspend, RunAction.CANCEL) {
         override fun actionPerformed(e: AnActionEvent) = runs.cancel()
+    }
+
+    private inner class SettingsAction :
+        PanelAction("Settings", "Open the Dart Mutation Testing settings", AllIcons.General.Settings, null) {
+        override fun actionPerformed(e: AnActionEvent) = openSettings()
     }
 
     private inner class RefreshAction :

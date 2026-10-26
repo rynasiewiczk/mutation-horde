@@ -60,6 +60,14 @@ class CommandsTest {
     }
 
     @Test
+    fun `plain test run writes a json report when asked`() {
+        assertEquals(
+            "flutter test --file-reporter 'json:C:/My Repo/x/r.json' 'test/a_test.dart'",
+            commands.testRun(listOf("test/a_test.dart"), Path.of("""C:\My Repo/x/r.json""")).script,
+        )
+    }
+
+    @Test
     fun `a dart_mutant path puts its folder first on PATH`() {
         val c = Commands(AppSettingsState(dartMutantPath = """D:\tools\dart_mutant.exe"""), proj.resolve(""), 120)
         assertEquals(

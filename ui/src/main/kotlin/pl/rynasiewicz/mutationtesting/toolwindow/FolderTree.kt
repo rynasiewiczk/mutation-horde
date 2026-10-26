@@ -4,8 +4,11 @@ import com.intellij.icons.AllIcons
 import com.intellij.ui.CheckboxTree
 import com.intellij.ui.CheckboxTreeListener
 import com.intellij.ui.CheckedTreeNode
+import com.intellij.ui.AnimatedIcon
 import com.intellij.ui.SimpleTextAttributes
 import pl.rynasiewicz.mutationtesting.model.FolderNode
+import pl.rynasiewicz.mutationtesting.run.TestStatus
+import pl.rynasiewicz.mutationtesting.run.aggregateStatus
 import java.time.ZoneId
 import java.awt.event.MouseAdapter
 import java.awt.event.MouseEvent
@@ -26,6 +29,9 @@ class FolderTree(
     private val onInlineRun: (item: Any, action: RunAction) -> Unit,
 ) : CheckboxTree(Renderer(), CheckedTreeNode(), CheckPolicy(true, true, true, true)) {
     private val unticked = mutableMapOf<String, MutableSet<String>>()
+
+    /** The latest plain test run's result per test file, kept across reloads. */
+    val statuses = mutableMapOf<String, TestStatus>()
 
     init {
         isRootVisible = true
@@ -114,18 +120,29 @@ class FolderTree(
             }
         }
 
+        /** The test-runner icons the IDE's own test tree uses. */
+        private fun statusIcon(status: TestStatus?) = when (status) {
+            TestStatus.RUNNING -> AnimatedIcon.Default.INSTANCE
+            TestStatus.FAILED -> AllIcons.RunConfigurations.TestFailed
+            TestStatus.PASSED -> AllIcons.RunConfigurations.TestPassed
+            null -> null
+        }
+
         override fun customizeRenderer(
             tree: JTree, value: Any, selected: Boolean, expanded: Boolean, leaf: Boolean, row: Int, hasFocus: Boolean,
         ) {
             when (val item = (value as? DefaultMutableTreeNode)?.userObject) {
                 is FolderItem -> {
-                    textRenderer.icon = AllIcons.Nodes.Folder
+                    val statuses = (tree as FolderTree).statuses
+                    textRenderer.icon = statusIcon(aggregateStatus(item.node.nestedTests.map { statuses[it] }))
+                        ?: AllIcons.Nodes.Folder
                     textRenderer.append(folderName(item.node.path))
                     textRenderer.append("  " + lastRunLabel(item.node.lastRun, ZoneId.systemDefault()), SimpleTextAttributes.GRAYED_ATTRIBUTES)
                     inlineButtons(listOf(RunAction.MUTATION_RUN, RunAction.TEST_RUN))
                 }
                 is TestItem -> {
-                    textRenderer.icon = AllIcons.RunConfigurations.TestState.Run
+                    textRenderer.icon = statusIcon((tree as FolderTree).statuses[item.test])
+                        ?: AllIcons.RunConfigurations.TestNotRan
                     textRenderer.append(testName(item.test))
                     inlineButtons(listOf(RunAction.TEST_RUN))
                     textRenderer.toolTipText = item.test

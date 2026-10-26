@@ -34,7 +34,11 @@ class Commands(
         return bash(dartMutantPathPrefix() + parts.joinToString(" "))
     }
 
-    fun testRun(tests: List<String>) = bash("flutter test " + tests.joinToString(" ") { quote(it) })
+    /** With [report], flutter also writes its JSON reporter output there for [parseTestReport]. */
+    fun testRun(tests: List<String>, report: Path? = null): BashCommand {
+        val reporter = report?.let { "--file-reporter " + quote("json:" + it.toString().replace('\\', '/')) + " " }.orEmpty()
+        return bash("flutter test " + reporter + tests.joinToString(" ") { quote(it) })
+    }
 
     /** run.sh calls `dart_mutant` by name, so a configured path contributes its folder to PATH. */
     private fun dartMutantPathPrefix(): String {

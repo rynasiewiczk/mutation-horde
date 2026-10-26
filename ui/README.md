@@ -42,7 +42,7 @@ zip the same way.
 
 ## Settings
 
-*Settings > Tools > Dart Mutation Testing.* Relative paths resolve against the app
+*Settings > Tools > Dart Mutation Testing*, or the gear button on the tool window's toolbar. Relative paths resolve against the app
 root; absolute paths are accepted. *Reset to Defaults* restores every field.
 
 | Field | Scope | Default |
@@ -72,6 +72,8 @@ Project settings live in `.idea/workspace.xml`, so they are never committed.
 - *Run Mutation Testing* on a folder asks for nested folders on/off and a sample size,
   then passes the ticked tests as `--tests`.
 - *Run Tests* runs `flutter test` on the selected test, or on a folder's ticked tests.
+  Each test then shows its result icon (running, passed, failed), as in the IDE's test
+  runner; a folder shows the worst of its tests. Results last until the IDE closes.
 - Only one run at a time. *Cancel Run* kills bash, dart_mutant and flutter test.
 - The *Survivors* tab lists the selected folder's latest surviving mutants by file;
   double-click one to open it at its line.
