@@ -190,6 +190,16 @@ class FolderTree(
             null -> null
         }
 
+        /** A text badge for a finished "Run Tests" result, so it reads apart from the mutation run's dot. */
+        private fun testBadge(status: TestStatus?) {
+            val (text, color) = when (status) {
+                TestStatus.PASSED -> "✔ tests passed" to JBColor.GREEN
+                TestStatus.FAILED -> "✘ tests failed" to JBColor.RED
+                else -> return
+            }
+            textRenderer.append("  $text", SimpleTextAttributes(SimpleTextAttributes.STYLE_ITALIC, color))
+        }
+
         override fun customizeRenderer(
             tree: JTree, value: Any, selected: Boolean, expanded: Boolean, leaf: Boolean, row: Int, hasFocus: Boolean,
         ) {
@@ -201,6 +211,7 @@ class FolderTree(
                     textRenderer.icon = statusIcon(status) ?: if (item.node.isFile) AllIcons.FileTypes.Any_type else AllIcons.Nodes.Folder
                     dot(tree.folderMark(item.node))
                     textRenderer.append(folderName(item.node.path))
+                    testBadge(status)
                     textRenderer.append("  " + lastRunLabel(item.node.lastRun, ZoneId.systemDefault()), SimpleTextAttributes.GRAYED_ATTRIBUTES)
                     inlineButtons(listOf(RunAction.MUTATION_RUN, RunAction.TEST_RUN))
                 }
@@ -215,6 +226,7 @@ class FolderTree(
                     textRenderer.icon = statusIcon(status) ?: AllIcons.RunConfigurations.TestNotRan
                     dot(tree.testMarks[item.test])
                     textRenderer.append(testName(item.test))
+                    testBadge(status)
                     inlineButtons(listOf(RunAction.TEST_RUN))
                     textRenderer.toolTipText = item.test
                 }

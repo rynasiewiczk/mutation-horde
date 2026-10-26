@@ -310,7 +310,7 @@ class MutationPanel(private val project: Project) : SimpleToolWindowPanel(true, 
             return
         }
         when (action) {
-            RunAction.MUTATION_RUN -> (item as? FolderItem)?.let { mutationRun(it.node) }
+            RunAction.MUTATION_RUN -> (item as? FolderItem)?.let { mutationRun(it.node, withDialog = false) }
             RunAction.TEST_RUN -> testRun(item)
             RunAction.CANCEL -> runs.cancel()
         }
@@ -332,9 +332,17 @@ class MutationPanel(private val project: Project) : SimpleToolWindowPanel(true, 
         tree.repaint()
     }
 
-    private fun mutationRun(folder: FolderNode) {
+    /** [withDialog] false runs straight away with the settings' defaults (the inline button). */
+    private fun mutationRun(folder: FolderNode, withDialog: Boolean = true) {
         run {
-            val options = MutationRunDialog(folder).takeIf { it.showAndGet() } ?: return
+            val options = if (withDialog) {
+                val dialog = MutationRunDialog(folder).takeIf { it.showAndGet() } ?: return
+                RunOptions(dialog.nested, dialog.sample, dialog.tests)
+            } else {
+                val defaults = MutationProjectSettings.getInstance(project).state
+                val nested = defaults.defaultRecursive && !folder.isFile
+                RunOptions(nested, defaults.defaultSample, tree.tickedTests(folder, nested))
+            }
             if (options.tests.isEmpty()) {
                 console.clear()
                 console.print("No ticked tests cover ${folder.path}'s own files.\n", ConsoleViewContentType.ERROR_OUTPUT)
@@ -394,6 +402,8 @@ class MutationPanel(private val project: Project) : SimpleToolWindowPanel(true, 
         PanelAction("Refresh", "Reload the folder tree", AllIcons.Actions.Refresh, null) {
         override fun actionPerformed(e: AnActionEvent) = reload()
     }
+
+    private class RunOptions(val nested: Boolean, val sample: String, val tests: List<String>)
 
     /** Nested on/off and sample size for one mutation run, defaulted from the settings. */
     private inner class MutationRunDialog(private val folder: FolderNode) : DialogWrapper(project) {

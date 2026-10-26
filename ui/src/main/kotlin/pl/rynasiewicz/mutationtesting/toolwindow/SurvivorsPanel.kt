@@ -105,6 +105,7 @@ class SurvivorsPanel(private val project: Project, private val appRoot: () -> Pa
         val title = when {
             folder == null -> "Select a folder"
             run == null -> "${folder.path}: not run yet"
+            run.failed -> "${folder.path}: latest run failed (${run.outcome})"
             else -> "${folder.path}: ${run.survivors.size} survivor(s) in the latest run"
         }
         val root = DefaultMutableTreeNode(title)

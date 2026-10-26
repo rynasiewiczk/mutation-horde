@@ -66,6 +66,14 @@ run_dir() {
   local dir="$1" rec="$2" files="$3"
   local excludes=("${default_excludes[@]}")
   ((rec)) || [[ -f "$dir" ]] || excludes+=("$dir/*/**")
+  # dart_mutant starts `dart test` in --path, which fails for a file: run on its folder, excluding the rest.
+  local mutant_path="$dir"
+  if [[ -f "$dir" ]]; then
+    mutant_path=$(dirname "$dir")
+    excludes+=("$mutant_path/*/**")
+    local sibling
+    for sibling in "$mutant_path"/*.dart; do [[ "$sibling" == "$dir" ]] || excludes+=("$sibling"); done
+  fi
   local exclude_args=()
   for e in "${excludes[@]}"; do exclude_args+=(--exclude "$e"); done
 
@@ -80,7 +88,7 @@ run_dir() {
   printf '\n=== %s\n' "$dir ($(scope_label "$dir" "$rec")) -> $n_tests test file(s)$source"
 
   local out="mutation-reports/${dir//\//_}"
-  local cmd=(dart_mutant --path "$dir" -j 1 -t "$timeout" "${exclude_args[@]}" -o "$out" --html --json "${extra[@]}")
+  local cmd=(dart_mutant --path "$mutant_path" -j 1 -t "$timeout" "${exclude_args[@]}" -o "$out" --html --json "${extra[@]}")
   echo "+ ${cmd[*]}"
   local log; log=$(mktemp)
   local rc=0 started; started=$(date -u '+%Y%m%dT%H%M%SZ')
