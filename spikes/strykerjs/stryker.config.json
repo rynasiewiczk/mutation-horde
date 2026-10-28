@@ -1,0 +1,9 @@
+{
+  "testRunner": "command",
+  "commandRunner": { "command": "npm test" },
+  "mutate": ["src/**/*.js"],
+  "plugins": ["./events-reporter.mjs"],
+  "reporters": ["controller-events", "json", "progress"],
+  "timeoutMS": 3000,
+  "concurrency": 2
+}

@@ -1,0 +1,9 @@
+{
+  "name": "strykerjs-spike",
+  "private": true,
+  "type": "module",
+  "scripts": { "test": "node --test test/calc.test.js" },
+  "devDependencies": {
+    "@stryker-mutator/core": "^9.3.0"
+  }
+}
