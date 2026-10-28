@@ -42,17 +42,54 @@ Future<void> main(List<String> args) async {
       _emit(eventsPath, {'type': 'mutantStarted', 'id': started['id']});
     }
   }
-  final targets = (Platform.environment['DART_MUTANT_TESTS'] ?? '')
-      .split(';')
-      .where((t) => t.isNotEmpty);
+  if (eventsPath != null) _killOrphans(eventsPath);
+  final hang = int.tryParse(Platform.environment['SPIKE_HANG_MUTANT'] ?? '');
+  final mutantNumber = eventsPath == null
+      ? 0
+      : File(
+          eventsPath,
+        ).readAsLinesSync().where((l) => l.contains('"mutantStarted"')).length;
+  final targets = [
+    ...(Platform.environment['DART_MUTANT_TESTS'] ?? '')
+        .split(';')
+        .where((t) => t.isNotEmpty),
+    if (started != null && hang == mutantNumber)
+      'tool/mutation/spikes/dart_mutant/hang_test.dart',
+  ];
   final process = await Process.start(
     'flutter',
-    ['test', '-r', 'failures-only', ...args.skip(1), ...targets],
+    [
+      'test',
+      '-r',
+      'failures-only',
+      ...args.skip(1),
+      ...targets,
+    ],
     workingDirectory: root,
-    mode: ProcessStartMode.inheritStdio,
     runInShell: true,
   );
+  if (eventsPath != null) {
+    File('$eventsPath.pids').writeAsStringSync(
+      '$pid ${process.pid}\n',
+      mode: FileMode.append,
+    );
+  }
+  // Output is forwarded and scanned: dart_mutant counts a mutant that does not
+  // compile as Killed, the test output is the only place that tells them apart.
+  final output = StringBuffer();
+  final done = [
+    process.stdout.transform(utf8.decoder).forEach((s) {
+      output.write(s);
+      stdout.write(s);
+    }),
+    process.stderr.transform(utf8.decoder).forEach((s) {
+      output.write(s);
+      stderr.write(s);
+    }),
+  ];
   final code = await process.exitCode;
+  await Future.wait(done);
+  final compileError = code != 0 && _compileError.hasMatch(output.toString());
   if (eventsPath != null) {
     if (started == null) {
       _emit(eventsPath, {'type': 'baselineFinished', 'exitCode': code});
@@ -69,10 +106,13 @@ Future<void> main(List<String> args) async {
           'replacement': started['replacement'],
           'status': !stillApplied
               ? 'Timeout'
+              : compileError
+              ? 'CompileError'
               : code == 0
               ? 'Survived'
               : 'Killed',
         },
+        'compileError': compileError,
         'offsets': started['offsets'],
         'exitCode': code,
       });
@@ -80,6 +120,37 @@ Future<void> main(List<String> args) async {
   }
   exit(code);
 }
+
+/// dart_mutant kills only this shim on a per-mutant timeout. The flutter tool
+/// under it dies too, but its flutter_tester keeps running with no living
+/// ancestor (and on Windows holds native DLLs open), so a pid file and
+/// `taskkill /T` cannot reach it. Before each mutant, this kills every
+/// flutter_tester with no living parent created since this run's baseline.
+void _killOrphans(String eventsPath) {
+  final baseline = File('$eventsPath.baseline.json');
+  if (!baseline.existsSync()) return;
+  final since = baseline.lastModifiedSync().toUtc().toIso8601String();
+  final script =
+      '\$since = [datetime]::Parse("$since").ToUniversalTime(); '
+      '\$all = Get-CimInstance Win32_Process; \$ids = \$all.ProcessId; '
+      '\$all | Where-Object { \$_.Name -eq "flutter_tester.exe" -and '
+      '(\$ids -notcontains \$_.ParentProcessId) -and '
+      '\$_.CreationDate.ToUniversalTime() -gt \$since } | '
+      'ForEach-Object { Stop-Process -Id \$_.ProcessId -Force; \$_.ProcessId }';
+  final r = Process.runSync('powershell.exe', [
+    '-NoProfile',
+    '-Command',
+    script,
+  ]);
+  for (final pid in (r.stdout as String).split(RegExp(r'\s+'))) {
+    if (pid.isNotEmpty)
+      _emit(eventsPath, {'type': 'orphanKilled', 'pid': int.parse(pid)});
+  }
+}
+
+final _compileError = RegExp(
+  r'Compilation failed|Error: Compilation|: Error: ',
+);
 
 void _emit(String path, Map<String, Object?> event) =>
     File(path).writeAsStringSync(

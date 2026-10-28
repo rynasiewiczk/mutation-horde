@@ -28,7 +28,7 @@ void main(List<String> args) {
 
   final statuses = <String, int>{};
   final problems = <String>[];
-  var withEvent = 0, statusMatch = 0, total = 0;
+  var withEvent = 0, statusMatch = 0, total = 0, fromReport = 0;
   final reportIds = <String>{};
   for (final file in (report['files'] as Map<String, dynamic>).values) {
     for (final m
@@ -40,7 +40,12 @@ void main(List<String> args) {
       if (!reportIds.add(id)) problems.add('$id: duplicate id in report');
       final event = tested[id];
       if (event == null) {
-        problems.add('$id: no mutantTested event');
+        // Killed on timeout before it could report: the report supplies it.
+        if (started.contains(id) && status == 'Timeout') {
+          fromReport++;
+        } else {
+          problems.add('$id: no mutantTested event');
+        }
         continue;
       }
       withEvent++;
@@ -59,7 +64,10 @@ void main(List<String> args) {
       'mutantTestedEvents': tested.length,
       'reportMutantsWithEvent': withEvent,
       'statusMatches': statusMatch,
-      'mismatchRate': total == 0 ? null : (total - statusMatch) / total,
+      'timeoutsFromReport': fromReport,
+      'mismatchRate': total == 0
+          ? null
+          : (total - statusMatch - fromReport) / total,
       'lateResults': late.length,
       'eventsWithoutReportMutant': [
         for (final id in tested.keys)
