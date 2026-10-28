@@ -1,0 +1,10 @@
+<idea-plugin>
+    <id>pl.rynasiewicz.mutationtestrunner.spike</id>
+    <name>Mutation Test Runner (SMTRunner spike)</name>
+    <vendor>rynasiewicz</vendor>
+    <description>Throwaway spike: a mutation run shown in the platform test console, fed by a fake adapter.</description>
+    <depends>com.intellij.modules.platform</depends>
+    <extensions defaultExtensionNs="com.intellij">
+        <configurationType implementation="spike.MutationConfigurationType"/>
+    </extensions>
+</idea-plugin>
