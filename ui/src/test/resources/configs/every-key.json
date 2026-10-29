@@ -1,0 +1,37 @@
+{
+  "$schema": "./mutation-controller.schema.json",
+  "configVersion": 1,
+  "protocolVersion": 1,
+  "workspaces": [{
+    "name": "plugin",
+    "root": ".",
+    "sources": { "include": ["src/main/**/*.kt"], "exclude": ["**/generated/**"] },
+    "tests": { "include": ["src/test/**/*Test.kt"], "exclude": ["**/fixtures/**"], "naming": ["{name}Test.{ext}"] },
+    "adapter": {
+      "prepare": ["gradle", "classes"],
+      "listTargets": ["gradle", "-q", "listTargets"],
+      "run": ["gradle", "pitest", "-PtargetClasses=${target}"],
+      "cleanup": ["gradle", "pitestCleanup"],
+      "events": "stdout",
+      "eventPrefix": "##mutation ",
+      "reportRoot": "build/reports/pitest",
+      "mutatesInPlace": false,
+      "capabilities": ["sample", "nested", "testSelection", "liveEvents", "fileTarget", "mutantTarget", "mutantTimeout", "stableIds"],
+      "env": { "JAVA_HOME": "${env:JAVA_HOME}" },
+      "windows": { "prepare": ["gradlew.bat", "classes"], "listTargets": ["gradlew.bat", "listTargets"], "run": ["gradlew.bat", "pitest"], "cleanup": ["gradlew.bat", "clean"], "env": { "A": "1" } },
+      "unix": { "run": ["./gradlew", "pitest"], "env": { "B": "2" } }
+    },
+    "results": {
+      "statusMap": { "Killed": "passed", "Survived": "failed", "NoCoverage": "failed", "Timeout": "passed", "CompileError": "ignored", "RuntimeError": "ignored", "Ignored": "ignored" },
+      "thresholds": { "high": 80, "low": 60 }
+    },
+    "storage": { "reports": ".mutation/reports", "reportName": "run-{timestamp}.json", "keepRuns": 50, "keepDays": 30 },
+    "defaults": { "sample": 30, "nested": true, "timeout": 120, "jobs": 2 },
+    "timeouts": { "listTargets": 120, "run": 3600 },
+    "concurrency": { "parallelRuns": 1 },
+    "watch": ["src/**"],
+    "prompts": { "survivors": "Kill the survivors in {target}." },
+    "tree": { "grouping": "file", "defaultFilter": "failed" },
+    "output": { "noisePatterns": ["^\\s*$"] }
+  }]
+}

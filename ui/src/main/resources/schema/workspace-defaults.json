@@ -1,0 +1,14 @@
+{
+  "results": {
+    "statusMap": {
+      "Killed": "passed",
+      "Timeout": "passed",
+      "Survived": "failed",
+      "NoCoverage": "failed",
+      "CompileError": "ignored",
+      "RuntimeError": "ignored",
+      "Ignored": "ignored"
+    },
+    "thresholds": { "high": 80, "low": 60 }
+  }
+}

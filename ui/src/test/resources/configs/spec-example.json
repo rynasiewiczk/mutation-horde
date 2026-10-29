@@ -1,0 +1,22 @@
+{
+  "configVersion": 1,
+  "protocolVersion": 1,
+  "workspaces": [{
+    "name": "app",
+    "root": "mobile/app",
+    "sources": { "include": ["lib/**/*.dart"], "exclude": ["**/*.g.dart", "**/*.freezed.dart", "**/*.mocks.dart", "**/generated/**"] },
+    "tests":   { "include": ["test/**/*_test.dart"], "naming": ["{name}_test.{ext}"] },
+    "adapter": {
+      "prepare":  ["bash", "tool/mutation/prepare.sh"],
+      "listTargets": ["dart", "run", "tool/mutation/tree.dart"],
+      "run":      ["bash", "tool/mutation/run.sh", "path", "${target}", "--tests", "${tests}", "--timeout", "${timeout}", "--events", "${eventsFile}"],
+      "events": "file",
+      "mutatesInPlace": true,
+      "capabilities": ["sample", "nested", "testSelection", "liveEvents", "fileTarget", "mutantTimeout"],
+      "windows": { "env": { "BASH": "${env:GIT_BASH}" } }
+    },
+    "results": { "statusMap": { "RuntimeError": "failed" }, "thresholds": { "high": 80, "low": 60 } },
+    "storage": { "reports": ".mutation/reports", "keepRuns": 50 },
+    "defaults": { "sample": 30, "nested": true, "timeout": 120, "jobs": 1 }
+  }]
+}

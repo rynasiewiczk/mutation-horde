@@ -1,0 +1,120 @@
+package pl.rynasiewicz.mutationtesting.config
+
+import com.fasterxml.jackson.annotation.JsonProperty
+import com.fasterxml.jackson.databind.JsonNode
+
+/**
+ * One configuration layer, or the merged result, as typed values. Every field is nullable because a
+ * layer sets only what it overrides; the schema in [ConfigSchema.RESOURCE] says what is required
+ * once the layers are merged. Property names must stay equal to the schema's (a test checks both ways).
+ */
+data class MutationConfig(
+    @get:JsonProperty("\$schema") @field:JsonProperty("\$schema") val schema: String? = null,
+    val configVersion: Int? = null,
+    val protocolVersion: Int? = null,
+    val workspaces: List<Workspace>? = null,
+) {
+    fun toJson(): JsonNode = ConfigJson.mapper.valueToTree(this)
+
+    companion object {
+        fun fromJson(tree: JsonNode): MutationConfig = ConfigJson.mapper.treeToValue(tree, MutationConfig::class.java)
+    }
+}
+
+data class Workspace(
+    val name: String? = null,
+    val root: String? = null,
+    val sources: SourceFiles? = null,
+    val tests: TestFiles? = null,
+    val adapter: Adapter? = null,
+    val results: Results? = null,
+    val storage: Storage? = null,
+    val defaults: RunDefaults? = null,
+    val timeouts: Timeouts? = null,
+    val concurrency: Concurrency? = null,
+    val watch: List<String>? = null,
+    val prompts: Map<String, String>? = null,
+    val tree: TreeOptions? = null,
+    val output: OutputOptions? = null,
+) {
+    fun toJson(): JsonNode = ConfigJson.mapper.valueToTree(this)
+}
+
+data class SourceFiles(val include: List<String>? = null, val exclude: List<String>? = null)
+
+data class TestFiles(val include: List<String>? = null, val exclude: List<String>? = null, val naming: List<String>? = null)
+
+data class Adapter(
+    val prepare: List<String>? = null,
+    val listTargets: List<String>? = null,
+    val run: List<String>? = null,
+    val cleanup: List<String>? = null,
+    val events: EventChannel? = null,
+    val eventPrefix: String? = null,
+    val reportRoot: String? = null,
+    val mutatesInPlace: Boolean? = null,
+    val capabilities: List<Capability>? = null,
+    val env: Map<String, String>? = null,
+    val windows: OsOverride? = null,
+    val unix: OsOverride? = null,
+)
+
+data class OsOverride(
+    val prepare: List<String>? = null,
+    val listTargets: List<String>? = null,
+    val run: List<String>? = null,
+    val cleanup: List<String>? = null,
+    val env: Map<String, String>? = null,
+)
+
+data class Results(val statusMap: Map<ReportStatus, Display>? = null, val thresholds: Thresholds? = null)
+
+data class Thresholds(val high: Int? = null, val low: Int? = null)
+
+data class Storage(val reports: String? = null, val reportName: String? = null, val keepRuns: Int? = null, val keepDays: Int? = null)
+
+data class RunDefaults(val sample: Int? = null, val nested: Boolean? = null, val timeout: Int? = null, val jobs: Int? = null)
+
+data class Timeouts(val listTargets: Int? = null, val run: Int? = null)
+
+data class Concurrency(val parallelRuns: Int? = null)
+
+data class TreeOptions(val grouping: Grouping? = null, val defaultFilter: TreeFilter? = null)
+
+data class OutputOptions(val noisePatterns: List<String>? = null)
+
+enum class EventChannel {
+    @JsonProperty("stdout") STDOUT,
+    @JsonProperty("file") FILE,
+}
+
+enum class Capability {
+    @JsonProperty("sample") SAMPLE,
+    @JsonProperty("nested") NESTED,
+    @JsonProperty("testSelection") TEST_SELECTION,
+    @JsonProperty("liveEvents") LIVE_EVENTS,
+    @JsonProperty("fileTarget") FILE_TARGET,
+    @JsonProperty("mutantTarget") MUTANT_TARGET,
+    @JsonProperty("mutantTimeout") MUTANT_TIMEOUT,
+    @JsonProperty("stableIds") STABLE_IDS,
+}
+
+/** Final-report statuses of the Stryker mutation-testing-report-schema; Pending never reaches a final report. */
+enum class ReportStatus { Killed, Survived, NoCoverage, Timeout, CompileError, RuntimeError, Ignored }
+
+/** How a status shows in the test tree. */
+enum class Display {
+    @JsonProperty("passed") PASSED,
+    @JsonProperty("failed") FAILED,
+    @JsonProperty("ignored") IGNORED,
+}
+
+enum class Grouping {
+    @JsonProperty("file") FILE,
+    @JsonProperty("directory") DIRECTORY,
+}
+
+enum class TreeFilter {
+    @JsonProperty("all") ALL,
+    @JsonProperty("failed") FAILED,
+}

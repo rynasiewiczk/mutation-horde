@@ -25,6 +25,11 @@ dependencies {
         bundledPlugin("com.intellij.modules.json")
         testFramework(TestFrameworkType.Platform)
     }
+    implementation("com.fasterxml.jackson.core:jackson-databind:2.18.2")
+    implementation("com.networknt:json-schema-validator:1.5.9") {
+        // The platform provides SLF4J; a second copy in the plugin classloader clashes.
+        exclude(group = "org.slf4j")
+    }
     testImplementation("org.junit.jupiter:junit-jupiter:5.13.4")
     testRuntimeOnly("org.junit.platform:junit-platform-launcher")
     // The 2025.3 test framework's JUnit 5 session listener loads junit.framework.TestCase.

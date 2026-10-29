@@ -1,0 +1,151 @@
+package pl.rynasiewicz.mutationtesting.config
+
+import com.fasterxml.jackson.databind.JsonNode
+import com.fasterxml.jackson.databind.node.ArrayNode
+import com.fasterxml.jackson.databind.node.ObjectNode
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.Test
+import org.junit.jupiter.params.ParameterizedTest
+import org.junit.jupiter.params.provider.ValueSource
+
+class ConfigSchemaTest {
+    private fun resource(name: String): JsonNode =
+        ConfigJson.read(javaClass.getResource("/configs/$name")!!.readText())
+
+    private val schemaTree: JsonNode = ConfigJson.read(javaClass.getResource(ConfigSchema.RESOURCE)!!.readText())
+
+    private fun example(): ObjectNode = resource("spec-example.json") as ObjectNode
+    private fun ObjectNode.workspace(): ObjectNode = (this["workspaces"] as ArrayNode)[0] as ObjectNode
+    private fun ObjectNode.adapter(): ObjectNode = workspace()["adapter"] as ObjectNode
+
+    private fun pointers(tree: JsonNode) = ConfigSchema.validate(tree).map { it.pointer }
+
+    @Test
+    fun `the spec example validates`() {
+        assertEquals(emptyList<ConfigError>(), ConfigSchema.validate(example()))
+    }
+
+    @Test
+    fun `a file using every key validates`() {
+        assertEquals(emptyList<ConfigError>(), ConfigSchema.validate(resource("every-key.json")))
+    }
+
+    @ParameterizedTest
+    @ValueSource(
+        strings = [
+            "/properties/configVersion", "/properties/protocolVersion", "/properties/workspaces",
+            "/\$defs/workspace/properties/sources/properties/include", "/\$defs/workspace/properties/sources/properties/exclude",
+            "/\$defs/workspace/properties/tests/properties/include", "/\$defs/workspace/properties/tests/properties/naming",
+            "/\$defs/workspace/properties/adapter/properties/prepare", "/\$defs/workspace/properties/adapter/properties/listTargets",
+            "/\$defs/workspace/properties/adapter/properties/run", "/\$defs/workspace/properties/adapter/properties/cleanup",
+            "/\$defs/workspace/properties/adapter/properties/events", "/\$defs/workspace/properties/adapter/properties/eventPrefix",
+            "/\$defs/workspace/properties/adapter/properties/reportRoot",
+            "/\$defs/workspace/properties/adapter/properties/mutatesInPlace", "/\$defs/workspace/properties/adapter/properties/capabilities",
+            "/\$defs/workspace/properties/results/properties/statusMap", "/\$defs/workspace/properties/results/properties/thresholds",
+            "/\$defs/workspace/properties/storage/properties/keepRuns", "/\$defs/workspace/properties/storage/properties/keepDays",
+            "/\$defs/workspace/properties/storage/properties/reportName", "/\$defs/workspace/properties/watch",
+            "/\$defs/workspace/properties/prompts", "/\$defs/workspace/properties/concurrency/properties/parallelRuns",
+            "/\$defs/workspace/properties/defaults/properties/jobs", "/\$defs/workspace/properties/defaults/properties/timeout",
+            "/\$defs/workspace/properties/timeouts/properties/listTargets", "/\$defs/workspace/properties/timeouts/properties/run",
+            "/\$defs/workspace/properties/tree/properties/grouping", "/\$defs/workspace/properties/tree/properties/defaultFilter",
+            "/\$defs/workspace/properties/output/properties/noisePatterns",
+            "/\$defs/osOverride", "/\$defs/workspace/properties/adapter/properties/windows",
+            "/\$defs/workspace/properties/adapter/properties/unix",
+        ],
+    )
+    fun `every configuration key is in the schema with a description`(pointer: String) {
+        val node = schemaTree.at(pointer)
+        assertTrue(!node.isMissingNode, "missing $pointer")
+        val described = node.has("description") ||
+            (node["\$ref"]?.asText()?.let { schemaTree.at(it.removePrefix("#")).has("description") } ?: false)
+        assertTrue(described, "no description at $pointer")
+    }
+
+    @Test
+    fun `a command given as a string is rejected`() {
+        val tree = example().apply { adapter().put("run", "bash tool/mutation/run.sh") }
+        assertEquals(listOf("/workspaces/0/adapter/run"), pointers(tree))
+    }
+
+    @Test
+    fun `an empty argv is rejected`() {
+        val tree = example().apply { adapter().putArray("run") }
+        assertEquals(listOf("/workspaces/0/adapter/run"), pointers(tree))
+    }
+
+    @Test
+    fun `an unknown capability is rejected`() {
+        val tree = example().apply { (adapter()["capabilities"] as ArrayNode).add("teleport") }
+        assertEquals(listOf("/workspaces/0/adapter/capabilities/6"), pointers(tree))
+    }
+
+    @Test
+    fun `a Pending key in statusMap is rejected`() {
+        val tree = example().apply { (workspace().at("/results/statusMap") as ObjectNode).put("Pending", "ignored") }
+        assertTrue(pointers(tree).all { it.startsWith("/workspaces/0/results/statusMap") } && pointers(tree).isNotEmpty())
+    }
+
+    @Test
+    fun `an unknown display value in statusMap is rejected`() {
+        val tree = example().apply { (workspace().at("/results/statusMap") as ObjectNode).put("Killed", "green") }
+        assertEquals(listOf("/workspaces/0/results/statusMap/Killed"), pointers(tree))
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = ["timeout", "jobs", "sample"])
+    fun `a zero or negative run default is rejected`(key: String) {
+        val zero = example().apply { (workspace()["defaults"] as ObjectNode).put(key, 0) }
+        val negative = example().apply { (workspace()["defaults"] as ObjectNode).put(key, -1) }
+        assertEquals(listOf("/workspaces/0/defaults/$key"), pointers(zero))
+        assertEquals(listOf("/workspaces/0/defaults/$key"), pointers(negative))
+    }
+
+    @Test
+    fun `thresholds with low above high are rejected`() {
+        val tree = example().apply { (workspace().at("/results/thresholds") as ObjectNode).put("low", 90) }
+        assertEquals(listOf("/workspaces/0/results/thresholds"), pointers(tree))
+    }
+
+    @Test
+    fun `a threshold above 100 is rejected`() {
+        val tree = example().apply { (workspace().at("/results/thresholds") as ObjectNode).put("high", 101) }
+        assertEquals(listOf("/workspaces/0/results/thresholds/high"), pointers(tree))
+    }
+
+    @Test
+    fun `an unknown top-level key is rejected`() {
+        val tree = example().apply { put("colour", "red") }
+        assertEquals(listOf(""), pointers(tree))
+    }
+
+    @Test
+    fun `an unknown workspace key is rejected`() {
+        val tree = example().apply { workspace().put("colour", "red") }
+        assertEquals(listOf("/workspaces/0"), pointers(tree))
+    }
+
+    @Test
+    fun `a missing run command is rejected`() {
+        val tree = example().apply { adapter().remove("run") }
+        assertEquals(listOf("/workspaces/0/adapter"), pointers(tree))
+    }
+
+    @Test
+    fun `an unsupported configVersion is rejected`() {
+        val tree = example().apply { put("configVersion", 2) }
+        assertEquals(listOf("/configVersion"), pointers(tree))
+    }
+
+    @Test
+    fun `a missing configVersion is rejected`() {
+        val tree = example().apply { remove("configVersion") }
+        assertEquals(listOf(""), pointers(tree))
+    }
+
+    @Test
+    fun `every error carries a message`() {
+        val tree = example().apply { put("configVersion", 2) }
+        assertTrue(ConfigSchema.validate(tree).single().message.isNotBlank())
+    }
+}

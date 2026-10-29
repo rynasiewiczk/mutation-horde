@@ -1,0 +1,181 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/rynasiewiecz/mutation-test-runner/schema/mutation-controller.schema.json",
+  "title": "Mutation Test Runner configuration",
+  "description": "One layer of the controller configuration: .mutation-controller.json (committed, relative paths only) or .mutation-controller.local.json (gitignored, machine paths). Later layers override earlier ones; objects merge deep, arrays are replaced whole, null unsets a key, workspaces match by name.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["configVersion", "protocolVersion", "workspaces"],
+  "properties": {
+    "$schema": { "type": "string", "description": "Optional schema reference for editors." },
+    "configVersion": { "const": 1, "description": "Version of this configuration format, independent of the plugin and the adapter protocol." },
+    "protocolVersion": { "const": 1, "description": "Version of the adapter protocol the adapters in this file speak." },
+    "workspaces": {
+      "type": "array",
+      "minItems": 1,
+      "description": "Independently configured roots, each with its own adapter. Matched across layers by name.",
+      "items": { "$ref": "#/$defs/workspace" }
+    }
+  },
+  "$defs": {
+    "argv": {
+      "type": "array",
+      "minItems": 1,
+      "items": { "type": "string" },
+      "description": "A command as an argv array, launched without a shell. Elements may use ${variables}; each element stays one argument."
+    },
+    "globs": { "type": "array", "items": { "type": "string" } },
+    "positiveInt": { "type": "integer", "minimum": 1 },
+    "env": {
+      "type": "object",
+      "additionalProperties": { "type": "string" },
+      "description": "Environment variables for the adapter commands. Secrets only as ${env:NAME} references."
+    },
+    "status": { "enum": ["Killed", "Survived", "NoCoverage", "Timeout", "CompileError", "RuntimeError", "Ignored"] },
+    "osOverride": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Applied on top of the adapter on this OS only; each key given replaces the adapter's.",
+      "properties": {
+        "prepare": { "$ref": "#/$defs/argv" },
+        "listTargets": { "$ref": "#/$defs/argv" },
+        "run": { "$ref": "#/$defs/argv" },
+        "cleanup": { "$ref": "#/$defs/argv" },
+        "env": { "$ref": "#/$defs/env" }
+      }
+    },
+    "workspace": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "root", "adapter"],
+      "properties": {
+        "name": { "type": "string", "minLength": 1, "description": "Identifies the workspace across layers." },
+        "root": { "type": "string", "description": "Workspace root, relative to the config file's directory in the committed file." },
+        "sources": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "Files that can be mutated.",
+          "properties": {
+            "include": { "$ref": "#/$defs/globs", "description": "Globs of mutable source files, relative to the workspace root." },
+            "exclude": { "$ref": "#/$defs/globs", "description": "Globs removed from include, e.g. generated code." }
+          }
+        },
+        "tests": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "Test files, used for related-test discovery when the adapter has no listTargets.",
+          "properties": {
+            "include": { "$ref": "#/$defs/globs", "description": "Globs of test files, relative to the workspace root." },
+            "exclude": { "$ref": "#/$defs/globs", "description": "Globs removed from include." },
+            "naming": { "$ref": "#/$defs/globs", "description": "Test file name patterns paired with a source file, using {name} and {ext}." }
+          }
+        },
+        "adapter": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["run"],
+          "description": "How the controller drives the mutation tool.",
+          "properties": {
+            "prepare": { "$ref": "#/$defs/argv", "description": "Runs once before run." },
+            "listTargets": { "$ref": "#/$defs/argv", "description": "Prints the targets and their related tests." },
+            "run": { "$ref": "#/$defs/argv", "description": "Runs the mutation tool. The only required command." },
+            "cleanup": { "$ref": "#/$defs/argv", "description": "Runs after run, also after a cancel, crash or timeout. Must never discard work it did not create." },
+            "events": { "enum": ["stdout", "file"], "description": "Where run writes its newline-delimited JSON events: prefixed stdout lines, or ${eventsFile}." },
+            "eventPrefix": { "type": "string", "minLength": 1, "description": "Prefix marking an event line on stdout when events is stdout." },
+            "reportRoot": { "type": "string", "description": "Directory the final report's file paths are relative to, when it is not the workspace root." },
+            "mutatesInPlace": { "type": "boolean", "description": "The tool rewrites source files; the controller snapshots and restores them and allows one run at a time." },
+            "capabilities": {
+              "type": "array",
+              "uniqueItems": true,
+              "description": "What the adapter supports; gates the UI.",
+              "items": { "enum": ["sample", "nested", "testSelection", "liveEvents", "fileTarget", "mutantTarget", "mutantTimeout", "stableIds"] }
+            },
+            "env": { "$ref": "#/$defs/env" },
+            "windows": { "$ref": "#/$defs/osOverride" },
+            "unix": { "$ref": "#/$defs/osOverride" }
+          }
+        },
+        "results": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "statusMap": {
+              "type": "object",
+              "description": "Presentation only: how each final-report status shows in the test tree. Never changes the score.",
+              "propertyNames": { "$ref": "#/$defs/status" },
+              "additionalProperties": { "enum": ["passed", "failed", "ignored"] }
+            },
+            "thresholds": {
+              "type": "object",
+              "additionalProperties": false,
+              "description": "Stryker score thresholds, in percent; low must not exceed high.",
+              "properties": {
+                "high": { "type": "integer", "minimum": 0, "maximum": 100 },
+                "low": { "type": "integer", "minimum": 0, "maximum": 100 }
+              }
+            }
+          }
+        },
+        "storage": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "Where run reports are kept and for how long.",
+          "properties": {
+            "reports": { "type": "string", "description": "Report directory, relative to the workspace root." },
+            "reportName": { "type": "string", "description": "Report file name pattern." },
+            "keepRuns": { "$ref": "#/$defs/positiveInt", "description": "Number of runs kept." },
+            "keepDays": { "$ref": "#/$defs/positiveInt", "description": "Days a run is kept." }
+          }
+        },
+        "defaults": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "Run options a run configuration or the per-run dialog may change.",
+          "properties": {
+            "sample": { "$ref": "#/$defs/positiveInt", "description": "Mutants sampled per target; passed as ${sample}." },
+            "nested": { "type": "boolean", "description": "Include nested folders of a target." },
+            "timeout": { "$ref": "#/$defs/positiveInt", "description": "Per-mutant timeout in seconds, passed as ${timeout}; enforced by the adapter." },
+            "jobs": { "$ref": "#/$defs/positiveInt", "description": "Parallel jobs inside one run; passed as ${jobs}." }
+          }
+        },
+        "timeouts": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "Timeouts the controller enforces, in seconds.",
+          "properties": {
+            "listTargets": { "$ref": "#/$defs/positiveInt", "description": "Seconds listTargets may take before it is killed." },
+            "run": { "$ref": "#/$defs/positiveInt", "description": "Whole run; on expiry the process tree is killed and cleanup runs." }
+          }
+        },
+        "concurrency": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "parallelRuns": { "$ref": "#/$defs/positiveInt", "description": "Runs at once in this workspace; always one for an adapter that mutates in place." }
+          }
+        },
+        "watch": { "$ref": "#/$defs/globs", "description": "Globs whose changes mark a target's last result stale." },
+        "prompts": {
+          "type": "object",
+          "description": "Copy-as-prompt templates by name.",
+          "additionalProperties": { "type": "string" }
+        },
+        "tree": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "grouping": { "enum": ["file", "directory"], "description": "How mutants are grouped in the results tree." },
+            "defaultFilter": { "enum": ["all", "failed"], "description": "Which mutants the results tree shows first." }
+          }
+        },
+        "output": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "noisePatterns": { "$ref": "#/$defs/globs", "description": "Regular expressions of adapter output lines hidden from the output pane." }
+          }
+        }
+      }
+    }
+  }
+}
