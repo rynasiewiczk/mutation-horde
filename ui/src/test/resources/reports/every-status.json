@@ -1,0 +1,205 @@
+{
+ "schemaVersion": "2",
+ "thresholds": {
+  "high": 80,
+  "low": 60
+ },
+ "files": {
+  "lib/a.dart": {
+   "language": "dart",
+   "source": "a\nb\nc\nd\ne\nf\ng\nh\n",
+   "mutants": [
+    {
+     "id": "1",
+     "mutatorName": "M",
+     "replacement": "r1",
+     "status": "Killed",
+     "location": {
+      "start": {
+       "line": 1,
+       "column": 1
+      },
+      "end": {
+       "line": 1,
+       "column": 2
+      }
+     },
+     "statusReason": "reason 1",
+     "coveredBy": [
+      "t1"
+     ],
+     "killedBy": [
+      "t1"
+     ],
+     "description": "mutant 1"
+    },
+    {
+     "id": "2",
+     "mutatorName": "M",
+     "replacement": "r2",
+     "status": "Killed",
+     "location": {
+      "start": {
+       "line": 2,
+       "column": 1
+      },
+      "end": {
+       "line": 2,
+       "column": 2
+      }
+     },
+     "statusReason": "reason 2",
+     "coveredBy": [
+      "t1"
+     ],
+     "killedBy": [
+      "t1"
+     ],
+     "description": "mutant 2"
+    },
+    {
+     "id": "3",
+     "mutatorName": "M",
+     "replacement": "r3",
+     "status": "Survived",
+     "location": {
+      "start": {
+       "line": 3,
+       "column": 1
+      },
+      "end": {
+       "line": 3,
+       "column": 2
+      }
+     },
+     "statusReason": "reason 3",
+     "coveredBy": [
+      "t1"
+     ],
+     "killedBy": [],
+     "description": "mutant 3"
+    },
+    {
+     "id": "4",
+     "mutatorName": "M",
+     "replacement": "r4",
+     "status": "NoCoverage",
+     "location": {
+      "start": {
+       "line": 4,
+       "column": 1
+      },
+      "end": {
+       "line": 4,
+       "column": 2
+      }
+     },
+     "statusReason": "reason 4",
+     "coveredBy": [
+      "t1"
+     ],
+     "killedBy": [],
+     "description": "mutant 4"
+    },
+    {
+     "id": "5",
+     "mutatorName": "M",
+     "replacement": "r5",
+     "status": "Timeout",
+     "location": {
+      "start": {
+       "line": 5,
+       "column": 1
+      },
+      "end": {
+       "line": 5,
+       "column": 2
+      }
+     },
+     "statusReason": "reason 5",
+     "coveredBy": [
+      "t1"
+     ],
+     "killedBy": [],
+     "description": "mutant 5"
+    },
+    {
+     "id": "6",
+     "mutatorName": "M",
+     "replacement": "r6",
+     "status": "CompileError",
+     "location": {
+      "start": {
+       "line": 6,
+       "column": 1
+      },
+      "end": {
+       "line": 6,
+       "column": 2
+      }
+     },
+     "statusReason": "reason 6",
+     "coveredBy": [
+      "t1"
+     ],
+     "killedBy": [],
+     "description": "mutant 6"
+    },
+    {
+     "id": "7",
+     "mutatorName": "M",
+     "replacement": "r7",
+     "status": "RuntimeError",
+     "location": {
+      "start": {
+       "line": 7,
+       "column": 1
+      },
+      "end": {
+       "line": 7,
+       "column": 2
+      }
+     },
+     "statusReason": "reason 7",
+     "coveredBy": [
+      "t1"
+     ],
+     "killedBy": [],
+     "description": "mutant 7"
+    },
+    {
+     "id": "8",
+     "mutatorName": "M",
+     "replacement": "r8",
+     "status": "Ignored",
+     "location": {
+      "start": {
+       "line": 8,
+       "column": 1
+      },
+      "end": {
+       "line": 8,
+       "column": 2
+      }
+     },
+     "statusReason": "reason 8",
+     "coveredBy": [
+      "t1"
+     ],
+     "killedBy": [],
+     "description": "mutant 8"
+    }
+   ]
+  }
+ },
+ "testFiles": {
+  "test/a_test.dart": {
+   "tests": [
+    {
+     "id": "t1",
+     "name": "a works"
+    }
+   ]
+  }
+ }
+}

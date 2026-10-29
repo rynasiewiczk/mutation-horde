@@ -1,0 +1,19 @@
+{
+ "generator": "mutation-testing-metrics 3.7.3",
+ "pending": 0,
+ "killed": 2,
+ "timeout": 1,
+ "survived": 1,
+ "noCoverage": 1,
+ "runtimeErrors": 1,
+ "compileErrors": 1,
+ "ignored": 1,
+ "totalDetected": 3,
+ "totalUndetected": 2,
+ "totalCovered": 4,
+ "totalValid": 5,
+ "totalInvalid": 2,
+ "mutationScore": 60,
+ "totalMutants": 8,
+ "mutationScoreBasedOnCoveredCode": 75
+}
