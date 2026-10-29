@@ -1,5 +1,7 @@
 package pl.rynasiewicz.mutationtesting.controller
 
+import pl.rynasiewicz.mutationtesting.config.forOs
+import pl.rynasiewicz.mutationtesting.config.Os
 import pl.rynasiewicz.mutationtesting.config.ArgvRules
 import pl.rynasiewicz.mutationtesting.config.Capability
 import pl.rynasiewicz.mutationtesting.config.EventChannel
@@ -100,9 +102,14 @@ class CommandRunner(
     private val launcher: ProcessLauncher,
     private val slots: RunSlots,
     private val editorLock: EditorLock,
+    /** Picks the adapter's `windows` or `unix` override for every command. */
+    private val os: Os = Os.current(),
     private val clock: () -> Long = System::nanoTime,
 ) {
-    fun listTargets(workspace: Workspace, context: RunContext, observer: RunObserver): TargetsOutcome {
+    private fun Workspace.onOs() = copy(adapter = adapter!!.forOs(os))
+
+    fun listTargets(configured: Workspace, context: RunContext, observer: RunObserver): TargetsOutcome {
+        val workspace = configured.onOs()
         val adapter = workspace.adapter!!
         val argv = adapter.listTargets!!
         val (expanded, env) = try {
@@ -132,12 +139,13 @@ class CommandRunner(
      * starts, so the report is read while the adapter's output is still there.
      */
     fun run(
-        workspace: Workspace,
+        configured: Workspace,
         context: RunContext,
         observer: RunObserver,
         cancel: CancelToken = CancelToken(),
         beforeCleanup: (RunResult) -> Unit = {},
     ): RunResult {
+        val workspace = configured.onOs()
         val adapter = workspace.adapter!!
         val inPlace = adapter.mutatesInPlace == true
         val events = mutableListOf<AdapterEvent>()

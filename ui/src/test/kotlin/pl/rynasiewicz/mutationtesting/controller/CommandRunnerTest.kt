@@ -6,6 +6,8 @@ import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
 import pl.rynasiewicz.mutationtesting.config.Adapter
+import pl.rynasiewicz.mutationtesting.config.Os
+import pl.rynasiewicz.mutationtesting.config.OsOverride
 import pl.rynasiewicz.mutationtesting.config.Capability
 import pl.rynasiewicz.mutationtesting.config.Concurrency
 import pl.rynasiewicz.mutationtesting.config.EventChannel
@@ -111,6 +113,20 @@ class CommandRunnerTest {
     )
 
     private fun ok(events: String = "$prefix$tested\n$prefix$finished\n") = Script(stdout = events)
+
+    @Test
+    fun `the OS override replaces every command it gives, for runs and listTargets`() {
+        val ws = workspace(listTargets = listOf("tree")).let { w ->
+            w.copy(adapter = w.adapter!!.copy(windows = OsOverride(listTargets = listOf("tree.bat"), run = listOf("run.bat", "\${target}"))))
+        }
+        val windows = FakeLauncher(mapOf("tree.bat" to Script(stdout = "[]"), "run.bat" to ok(), "cleanup" to Script()))
+        CommandRunner(windows, RunSlots(), editor, Os.WINDOWS) { now }.listTargets(ws, context(), RecordingObserver())
+        CommandRunner(windows, RunSlots(), editor, Os.WINDOWS) { now }.run(ws, context(), RecordingObserver())
+        assertEquals(listOf("tree.bat", "run.bat", "cleanup"), windows.launches.map { it.argv.first() })
+        val unix = FakeLauncher(mapOf("tree" to Script(stdout = "[]")))
+        CommandRunner(unix, RunSlots(), editor, Os.LINUX) { now }.listTargets(ws, context(), RecordingObserver())
+        assertEquals(listOf("tree"), unix.launches.map { it.argv.first() })
+    }
 
     @Test
     fun `commands launch as argv in the workspace root with the merged env`() {
