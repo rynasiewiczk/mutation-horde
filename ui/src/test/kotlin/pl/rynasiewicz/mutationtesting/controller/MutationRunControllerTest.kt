@@ -1,0 +1,134 @@
+package pl.rynasiewicz.mutationtesting.controller
+
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertNull
+import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.io.TempDir
+import pl.rynasiewicz.mutationtesting.config.Adapter
+import pl.rynasiewicz.mutationtesting.config.Capability
+import pl.rynasiewicz.mutationtesting.config.Concurrency
+import pl.rynasiewicz.mutationtesting.config.EventChannel
+import pl.rynasiewicz.mutationtesting.config.Storage
+import pl.rynasiewicz.mutationtesting.config.Workspace
+import pl.rynasiewicz.mutationtesting.history.HistoryStore
+import pl.rynasiewicz.mutationtesting.history.RecordResult
+import pl.rynasiewicz.mutationtesting.protocol.ProtocolFixtures
+import pl.rynasiewicz.mutationtesting.report.Reconciler
+import java.io.ByteArrayInputStream
+import java.io.File
+import java.io.InputStream
+import java.net.URLClassLoader
+import java.nio.file.Files
+import java.nio.file.Path
+import java.time.Duration
+import kotlin.io.path.writeText
+
+class MutationRunControllerTest {
+    @TempDir
+    lateinit var root: Path
+
+    private val prefix = "@@ "
+    private val steps = mutableListOf<String>()
+
+    private class Script(val stdout: String = "", val exit: Int? = 0, val onStart: () -> Unit = {})
+
+    private inner class FakeLauncher(val scripts: Map<String, Script>) : ProcessLauncher {
+        override fun start(argv: List<String>, env: Map<String, String>, workingDir: Path): AdapterProcess {
+            val script = scripts.getValue(argv.first())
+            script.onStart()
+            steps += argv.first()
+            val node = FakeNode(argv.first())
+            return object : AdapterProcess {
+                override val stdout: InputStream = ByteArrayInputStream(script.stdout.toByteArray())
+                override val stderr: InputStream = ByteArrayInputStream(ByteArray(0))
+                override val tree: ProcNode = node
+                override fun waitFor(timeout: Duration) = script.exit != null || !node.alive
+                override fun exitCode() = script.exit ?: -1
+            }
+        }
+    }
+
+    private object NoLock : EditorLock {
+        override fun lock(files: List<Path>) = Unit
+        override fun unlock(files: List<Path>) = Unit
+    }
+
+    private fun workspace() = Workspace(
+        name = "app",
+        adapter = Adapter(
+            prepare = listOf("prepare"), run = listOf("run"), cleanup = listOf("cleanup"), events = EventChannel.STDOUT, eventPrefix = prefix,
+            capabilities = listOf(Capability.LIVE_EVENTS, Capability.STABLE_IDS),
+        ),
+        concurrency = Concurrency(parallelRuns = 1),
+        watch = listOf("lib/**"),
+    )
+
+    private val history by lazy { HistoryStore(root.resolve("history"), "app", Storage(reportName = "{runId}.json")) }
+    private val context by lazy { RunContext(root, mapOf("target" to "lib"), { null }) }
+
+    private fun controller(scripts: Map<String, Script>) = MutationRunController(CommandRunner(FakeLauncher(scripts), RunSlots(), NoLock))
+
+    private fun runScript(report: String = ProtocolFixtures.report().toString()) = Script(
+        stdout = "$prefix${ProtocolFixtures.mutantTested(ProtocolFixtures.mutant("1", 1, "Killed"))}\n$prefix${ProtocolFixtures.runFinished("out/report.json")}\n",
+        onStart = { root.resolve("out").also(Files::createDirectories).resolve("report.json").writeText(report) },
+    )
+
+    @Test
+    fun `a run goes prepare, run, reconcile, store, cleanup`() {
+        Files.createDirectories(root.resolve("lib"))
+        root.resolve("lib/a.dart").writeText("a")
+        val scripts = mapOf(
+            "prepare" to Script(), "run" to runScript(),
+            "cleanup" to Script(onStart = { steps += "stored=" + history.load().entries.size }),
+        )
+        val result = controller(scripts).run(workspace(), "lib", context, RecordingObserver(), history)
+        assertEquals(listOf("prepare", "run", "stored=1", "cleanup"), steps)
+        val stored = (result.record as RecordResult.Stored).entry
+        assertEquals("lib", stored.target)
+        assertEquals(setOf("lib/a.dart"), stored.watched.keys)
+        assertEquals(2, result.reconciled!!.mutants.size)
+    }
+
+    @Test
+    fun `cancel while prepare runs skips run and still runs cleanup`() {
+        val cancel = CancelToken()
+        val scripts = mapOf("prepare" to Script(exit = null, onStart = cancel::cancel), "run" to runScript(), "cleanup" to Script())
+        val result = controller(scripts).run(workspace(), "lib", context, RecordingObserver(), history, cancel)
+        assertEquals(listOf("prepare", "cleanup"), steps)
+        assertTrue(result.run.outcome is RunOutcome.Partial)
+        assertTrue(history.load().entries.isEmpty())
+    }
+
+    @Test
+    fun `a report failing validation is not stored`() {
+        val scripts = mapOf("prepare" to Script(), "run" to runScript(report = """{"schemaVersion":"2"}"""), "cleanup" to Script())
+        val result = controller(scripts).run(workspace(), "lib", context, RecordingObserver(), history)
+        assertTrue((result.record as RecordResult.Skipped).reason.contains("report"))
+        assertTrue(history.load().entries.isEmpty())
+    }
+
+    @Test
+    fun `a run without runFinished is partial and not stored`() {
+        val scripts = mapOf("prepare" to Script(), "run" to Script(exit = 1), "cleanup" to Script())
+        val result = controller(scripts).run(workspace(), "lib", context, RecordingObserver(), history)
+        assertTrue(result.reconciled!!.partial)
+        assertNull(history.lastFor("lib"))
+    }
+
+    @Test
+    fun `the controller loads without the IntelliJ platform on the classpath`() {
+        val urls = System.getProperty("java.class.path").split(File.pathSeparator).map { File(it).toURI().toURL() }
+        val loader = object : URLClassLoader(urls.toTypedArray(), ClassLoader.getPlatformClassLoader()) {
+            override fun loadClass(name: String, resolve: Boolean): Class<*> {
+                if (name.startsWith("com.intellij.")) throw ClassNotFoundException(name)
+                return super.loadClass(name, resolve)
+            }
+        }
+        listOf(MutationRunController::class, CommandRunner::class, HistoryStore::class, Reconciler::class, PromptTemplate::class, Watch::class).forEach {
+            val loaded = Class.forName(it.java.name, true, loader)
+            loaded.declaredMethods
+            loaded.declaredFields
+        }
+    }
+}

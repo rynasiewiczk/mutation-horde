@@ -126,7 +126,17 @@ class CommandRunner(
         return if (code == 0) TargetsOutcome.Listed(out.toString()) else TargetsOutcome.Failed(code)
     }
 
-    fun run(workspace: Workspace, context: RunContext, observer: RunObserver, cancel: CancelToken = CancelToken()): RunResult {
+    /**
+     * [beforeCleanup] gets the run's result once the in-place files are restored and before `cleanup`
+     * starts, so the report is read while the adapter's output is still there.
+     */
+    fun run(
+        workspace: Workspace,
+        context: RunContext,
+        observer: RunObserver,
+        cancel: CancelToken = CancelToken(),
+        beforeCleanup: (RunResult) -> Unit = {},
+    ): RunResult {
         val adapter = workspace.adapter!!
         val inPlace = adapter.mutatesInPlace == true
         val events = mutableListOf<AdapterEvent>()
@@ -150,16 +160,22 @@ class CommandRunner(
         val deadline = workspace.timeouts?.run?.let { clock() + Duration.ofSeconds(it.toLong()).toNanos() }
         if (inPlace) editorLock.lock(context.targetFiles)
         try {
-            val outcome = try {
-                steps(workspace, context, recording, cancel, guard, deadline)
+            var outcome: RunOutcome? = null
+            try {
+                outcome = steps(workspace, context, recording, cancel, guard, deadline)
             } finally {
                 guard?.restore()?.let { if (it is Recovery.Corrupt) observer.warning("Could not restore from ${it.journal}: ${it.reason}") }
+                // A failure here must not skip cleanup.
+                outcome?.let { o ->
+                    runCatching { beforeCleanup(RunResult(o, synchronized(events) { events.toList() }, guard?.invalid == true)) }
+                        .onFailure { observer.warning("Could not process the run's result: ${it.message}") }
+                }
                 adapter.cleanup?.let { argv ->
                     val code = execute(workspace, context, argv, recording, CancelToken(), null)
                     if (code != 0) observer.warning("cleanup exited with code $code")
                 }
             }
-            return RunResult(outcome, synchronized(events) { events.toList() }, guard?.invalid == true)
+            return RunResult(outcome!!, synchronized(events) { events.toList() }, guard?.invalid == true)
         } finally {
             activeGuard = null
             if (inPlace) editorLock.unlock(context.targetFiles)

@@ -46,6 +46,9 @@ import pl.rynasiewicz.mutationtesting.run.TestStatus
 import pl.rynasiewicz.mutationtesting.run.parseTestReport
 import pl.rynasiewicz.mutationtesting.settings.MutationAppSettings
 import pl.rynasiewicz.mutationtesting.settings.MutationConfigurable
+import pl.rynasiewicz.mutationtesting.config.ConfigLoader
+import pl.rynasiewicz.mutationtesting.controller.PromptException
+import com.intellij.openapi.ui.Messages
 import pl.rynasiewicz.mutationtesting.settings.MutationProjectSettings
 import pl.rynasiewicz.mutationtesting.settings.message
 import pl.rynasiewicz.mutationtesting.settings.validateSample
@@ -393,7 +396,15 @@ class MutationPanel(private val project: Project) : SimpleToolWindowPanel(true, 
 
         override fun actionPerformed(e: AnActionEvent) {
             val folder = selectedFolder() ?: return
-            val prompt = claudePrompt(folder, tree.tickedTests(folder, nested = true), ZoneId.systemDefault())
+            val appRoot = MutationProjectSettings.getInstance(project).resolvedPaths().appRoot
+            val workspace = ConfigLoader.load(appRoot, emptyList()).config?.workspaces?.firstOrNull()
+            val template = workspace?.prompts?.values?.firstOrNull()
+                ?: return Messages.showErrorDialog(project, "No prompt template under \"prompts\" in the mutation config", "Copy for Claude")
+            val prompt = try {
+                claudePrompt(template, folder, tree.tickedTests(folder, nested = true), ZoneId.systemDefault(), appRoot.toString())
+            } catch (e: PromptException) {
+                return Messages.showErrorDialog(project, e.message, "Copy for Claude")
+            }
             CopyPasteManager.getInstance().setContents(StringSelection(prompt))
         }
     }

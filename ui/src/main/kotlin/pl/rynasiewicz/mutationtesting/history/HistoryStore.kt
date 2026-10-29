@@ -38,6 +38,10 @@ data class HistoryEntry(
     val stableIds: Boolean = false,
     val mutationScore: Double? = null,
     val statuses: Map<String, MutantStatus> = emptyMap(),
+    /** The target the run was for, as passed in `${target}`. */
+    val target: String? = null,
+    /** The watched files' content hashes when the run started, for staleness. */
+    val watched: Map<String, String> = emptyMap(),
 ) {
     @get:JsonIgnore
     val finishedAt: Instant get() = Instant.ofEpochMilli(finishedAtMillis)
@@ -62,7 +66,15 @@ class HistoryStore(private val dir: Path, private val workspace: String, private
      * Stores a finished run. [report] is null when the report failed validation; [invalid] is set when
      * the user saved a target during the run.
      */
-    fun record(run: ReconciledRun, report: MutationReport?, invalid: Boolean, stableIds: Boolean, sampleSize: Int?): RecordResult {
+    fun record(
+        run: ReconciledRun,
+        report: MutationReport?,
+        invalid: Boolean,
+        stableIds: Boolean,
+        sampleSize: Int?,
+        target: String? = null,
+        watched: Map<String, String> = emptyMap(),
+    ): RecordResult {
         when {
             run.partial -> return RecordResult.Skipped("the run ended without runFinished")
             invalid -> return RecordResult.Skipped("a target file was saved during the run")
@@ -82,6 +94,8 @@ class HistoryStore(private val dir: Path, private val workspace: String, private
             stableIds = stableIds,
             mutationScore = Metrics.of(report.mutants.map { it.mutant.status }).mutationScore,
             statuses = report.mutants.associate { mutantKey(it, stableIds) to it.mutant.status },
+            target = target,
+            watched = watched,
         )
         Files.write(dir.resolve(name + ENTRY_SUFFIX), ConfigJson.mapper.writeValueAsBytes(entry))
         prune()
@@ -102,6 +116,12 @@ class HistoryStore(private val dir: Path, private val workspace: String, private
 
     /** The run whose score is shown: the newest one, so a sampled run never hides a newer full run. */
     fun lastScore(): HistoryEntry? = load().entries.firstOrNull()
+
+    /** The newest stored run for [target]; every stored run is a full one. */
+    fun lastFor(target: String): HistoryEntry? = load().entries.firstOrNull { it.target == target }
+
+    /** The reconciled report stored with [entry]. */
+    fun report(entry: HistoryEntry): MutationReport = MutationReport.read(Files.readString(dir.resolve(entry.report)))
 
     /** Drops runs past `keepRuns` or older than `keepDays`, whichever is stricter; the newest run always stays. */
     fun prune() {

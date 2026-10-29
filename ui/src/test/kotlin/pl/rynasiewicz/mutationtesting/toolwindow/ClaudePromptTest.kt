@@ -1,6 +1,6 @@
 package pl.rynasiewicz.mutationtesting.toolwindow
 
-import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import pl.rynasiewicz.mutationtesting.model.FolderNode
@@ -18,20 +18,19 @@ class ClaudePromptTest {
         outcome = "ok", survivors = listOf(Survivor("lib/a/x.dart", 12, 5, "relational", ">=", "> became >=")),
     )
 
+    private val template = "{target} in {workspaceRoot}\n{lastRun}\n{tests}\n{survivors}"
+
     @Test
-    fun `lists the folder, last run, tests and each survivor at its location`() {
-        val prompt = claudePrompt(folder(run), listOf("test/a_test.dart"), ZoneOffset.UTC)
-        assertTrue("`lib/a`" in prompt)
+    fun `fills the template with the folder, last run, tests and each survivor at its location`() {
+        val prompt = claudePrompt(template, folder(run), listOf("test/a_test.dart"), ZoneOffset.UTC, "/w")
+        assertTrue(prompt.startsWith("lib/a in /w\n"))
         assertTrue("2026-10-26 10:15 · 50% · 1 killed / 1 survived" in prompt)
         assertTrue("- test/a_test.dart" in prompt)
-        assertTrue("- lib/a/x.dart:12:5 relational: > became >= (replaced with `>=`)" in prompt)
+        assertTrue("- lib/a/x.dart:12:5 relational: > became >= -> >=" in prompt)
     }
 
     @Test
-    fun `without survivors there is no survivor section or instruction`() {
-        val prompt = claudePrompt(folder(null), emptyList(), ZoneOffset.UTC)
-        assertTrue("not run yet" in prompt)
-        assertTrue("(none ticked)" in prompt)
-        assertFalse("Surviving" in prompt)
+    fun `without a run or tests the lists are empty`() {
+        assertEquals("lib/a in /w\nnot run yet\n\n", claudePrompt(template, folder(null), emptyList(), ZoneOffset.UTC, "/w"))
     }
 }
