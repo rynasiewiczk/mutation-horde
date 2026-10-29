@@ -12,12 +12,9 @@ import com.intellij.util.ui.FormBuilder
 import pl.rynasiewicz.mutationtesting.config.ConfigLoader
 import pl.rynasiewicz.mutationtesting.config.Workspace
 import pl.rynasiewicz.mutationtesting.config.isTrustedForMutationRuns
-import pl.rynasiewicz.mutationtesting.controller.AdapterEvent
 import pl.rynasiewicz.mutationtesting.controller.CommandRunner
-import pl.rynasiewicz.mutationtesting.controller.EditorLock
 import pl.rynasiewicz.mutationtesting.controller.JavaProcessLauncher
 import pl.rynasiewicz.mutationtesting.controller.RunContext
-import pl.rynasiewicz.mutationtesting.controller.RunObserver
 import pl.rynasiewicz.mutationtesting.discovery.DefaultDiscovery
 import java.nio.file.Path
 import javax.swing.JButton
@@ -113,11 +110,11 @@ class MutationRunEditor(private val project: Project) : SettingsEditor<MutationR
         val selected = selectedWorkspace() ?: return
         ApplicationManager.getApplication().executeOnPooledThread {
             val workspaceRoot = RunRequest.workspaceRoot(root, selected)
-            val runner = CommandRunner(JavaProcessLauncher(), project.service<MutationRuns>().slots, NO_LOCK)
+            val runner = CommandRunner(JavaProcessLauncher(), project.service<MutationRuns>().slots, NoLock)
             val choices = TargetChoices.of(
                 selected,
                 { project.isTrustedForMutationRuns() },
-                { runner.listTargets(selected, RunContext(workspaceRoot, emptyMap(), System::getenv), SILENT) },
+                { runner.listTargets(selected, RunContext(workspaceRoot, emptyMap(), System::getenv), Silent) },
                 { DefaultDiscovery.discover(selected, workspaceRoot) },
             )
             ApplicationManager.getApplication().invokeLater({
@@ -127,18 +124,6 @@ class MutationRunEditor(private val project: Project) : SettingsEditor<MutationR
                 target.selectedItem = typed
                 targetError.text = choices.error.orEmpty()
             }, ModalityState.any())
-        }
-    }
-
-    private companion object {
-        val NO_LOCK = object : EditorLock {
-            override fun lock(files: List<Path>) = Unit
-            override fun unlock(files: List<Path>) = Unit
-        }
-        val SILENT = object : RunObserver {
-            override fun event(event: AdapterEvent) = Unit
-            override fun output(line: String) = Unit
-            override fun warning(message: String) = Unit
         }
     }
 }

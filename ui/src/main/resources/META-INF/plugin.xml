@@ -9,6 +9,7 @@
 
     <extensions defaultExtensionNs="com.intellij">
         <configurationType implementation="pl.rynasiewicz.mutationtesting.runconfig.MutationRunConfigurationType"/>
+        <runConfigurationProducer implementation="pl.rynasiewicz.mutationtesting.runconfig.MutationRunConfigurationProducer"/>
         <projectConfigurable parentId="tools"
                              instance="pl.rynasiewicz.mutationtesting.settings.MutationConfigurable"
                              id="pl.rynasiewicz.mutationtesting.settings"
