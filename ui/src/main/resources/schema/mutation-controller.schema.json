@@ -122,7 +122,7 @@
           "description": "Where run reports are kept and for how long.",
           "properties": {
             "reports": { "type": "string", "description": "Report directory, relative to the workspace root." },
-            "reportName": { "type": "string", "description": "Report file name pattern." },
+            "reportName": { "type": "string", "pattern": "^[^/\\\\]*[{]runId[}][^/\\\\]*$", "description": "Report file name: a plain name with the placeholder {runId} (a sortable UTC timestamp id) and optionally {workspace}." },
             "keepRuns": { "$ref": "#/$defs/positiveInt", "description": "Number of runs kept." },
             "keepDays": { "$ref": "#/$defs/positiveInt", "description": "Days a run is kept." }
           }

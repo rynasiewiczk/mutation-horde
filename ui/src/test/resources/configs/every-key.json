@@ -25,7 +25,7 @@
       "statusMap": { "Killed": "passed", "Survived": "failed", "NoCoverage": "failed", "Timeout": "passed", "CompileError": "ignored", "RuntimeError": "ignored", "Ignored": "ignored" },
       "thresholds": { "high": 80, "low": 60 }
     },
-    "storage": { "reports": ".mutation/reports", "reportName": "run-{timestamp}.json", "keepRuns": 50, "keepDays": 30 },
+    "storage": { "reports": ".mutation/reports", "reportName": "run-{runId}.json", "keepRuns": 50, "keepDays": 30 },
     "defaults": { "sample": 30, "nested": true, "timeout": 120, "jobs": 2 },
     "timeouts": { "listTargets": 120, "run": 3600 },
     "concurrency": { "parallelRuns": 1 },

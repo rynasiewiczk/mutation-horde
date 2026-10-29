@@ -1,0 +1,181 @@
+package pl.rynasiewicz.mutationtesting.history
+
+import com.fasterxml.jackson.databind.node.ObjectNode
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertNotEquals
+import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.io.TempDir
+import pl.rynasiewicz.mutationtesting.config.ConfigJson
+import pl.rynasiewicz.mutationtesting.config.ConfigSchema
+import pl.rynasiewicz.mutationtesting.config.Storage
+import pl.rynasiewicz.mutationtesting.controller.AdapterEvent
+import pl.rynasiewicz.mutationtesting.controller.FileMutant
+import pl.rynasiewicz.mutationtesting.controller.MutantResult
+import pl.rynasiewicz.mutationtesting.controller.MutantStatus
+import pl.rynasiewicz.mutationtesting.protocol.ProtocolFixtures
+import pl.rynasiewicz.mutationtesting.report.MutationReport
+import pl.rynasiewicz.mutationtesting.report.Reconciler
+import java.nio.file.Files
+import java.nio.file.Path
+import java.time.Duration
+import java.time.Instant
+import kotlin.io.path.writeText
+
+class HistoryStoreTest {
+    @TempDir
+    lateinit var root: Path
+
+    private var now = Instant.parse("2026-10-29T10:00:00Z")
+    private val storage = Storage(reports = "mutation-reports/runs", reportName = "{workspace}-{runId}.json")
+
+    private fun store(workspace: String = "app", storage: Storage = this.storage) =
+        HistoryStore(root.resolve(workspace), workspace, storage) { now }
+
+    private fun report(vararg statuses: String) =
+        MutationReport.read(ProtocolFixtures.report("2", *statuses.mapIndexed { i, s -> ProtocolFixtures.mutant("${i + 1}", i + 1, s) }.toTypedArray()))
+
+    private fun record(store: HistoryStore, report: MutationReport = report("Killed", "Survived"), sampled: Boolean = false, stableIds: Boolean = true) =
+        store.record(Reconciler.reconcile(emptyList(), report, sampled), report, invalid = false, stableIds = stableIds, sampleSize = if (sampled) 30 else null)
+            .also { now = now.plus(Duration.ofMinutes(1)) }
+
+    private fun fm(id: String, line: Int, replacement: String = "x") =
+        FileMutant(ProtocolFixtures.FILE, MutantResult.fromJson(ProtocolFixtures.mutant(id, line, "Killed", replacement)))
+
+    @Test
+    fun `mutants are keyed by id with stableIds, else by file, location, mutator and replacement`() {
+        assertEquals(mutantKey(fm("1", 1), stableIds = true), mutantKey(fm("1", 5), stableIds = true))
+        assertNotEquals(mutantKey(fm("1", 1), stableIds = false), mutantKey(fm("1", 2), stableIds = false))
+        assertEquals(mutantKey(fm("1", 1), stableIds = false), mutantKey(fm("7", 1), stableIds = false))
+    }
+
+    @Test
+    fun `without stableIds two replacements at one location keep separate keys`() {
+        assertNotEquals(mutantKey(fm("1", 1, "a"), false), mutantKey(fm("2", 1, "b"), false))
+    }
+
+    @Test
+    fun `without stableIds a mutant whose line moved is a new mutant`() {
+        val older = HistoryEntry(statuses = mapOf(mutantKey(fm("1", 1), false) to MutantStatus.Survived))
+        val newer = HistoryEntry(statuses = mapOf(mutantKey(fm("1", 2), false) to MutantStatus.Survived))
+        assertEquals(emptyMap<String, Change>(), HistoryStore.changes(older, newer))
+    }
+
+    @Test
+    fun `partial, invalid and unvalidated runs are not stored`() {
+        val store = store()
+        val report = report("Killed")
+        val partial = Reconciler.reconcile(listOf(AdapterEvent.MutantStarted("1")), null, sampled = false)
+        assertTrue(store.record(partial, null, invalid = false, stableIds = true, sampleSize = null) is RecordResult.Skipped)
+        val full = Reconciler.reconcile(emptyList(), report, sampled = false)
+        assertTrue(store.record(full, report, invalid = true, stableIds = true, sampleSize = null) is RecordResult.Skipped)
+        assertTrue(store.record(full, null, invalid = false, stableIds = true, sampleSize = null) is RecordResult.Skipped)
+        assertEquals(emptyList<HistoryEntry>(), store.load().entries)
+    }
+
+    @Test
+    fun `the stored report is the reconciled report, named by reportName`() {
+        val report = report("Killed", "Survived")
+        val entry = (record(store(), report) as RecordResult.Stored).entry
+        assertEquals("app-${entry.runId}.json", entry.report)
+        val stored = MutationReport.read(Files.readString(root.resolve("app").resolve(entry.report)))
+        assertEquals(report.toJson(), stored.toJson())
+    }
+
+    @Test
+    fun `keepRuns prunes, never the newest`() {
+        val store = store(storage = storage.copy(keepRuns = 2))
+        repeat(4) { record(store) }
+        assertEquals(2, store.load().entries.size)
+        assertEquals(4, Files.list(root.resolve("app")).use { it.count() }.toInt())
+    }
+
+    @Test
+    fun `keepDays prunes, never the newest`() {
+        val store = store(storage = storage.copy(keepDays = 7))
+        record(store)
+        now = now.plus(Duration.ofDays(30))
+        record(store)
+        assertEquals(1, store.load().entries.size)
+        now = now.plus(Duration.ofDays(30))
+        store.prune()
+        assertEquals(1, store.load().entries.size)
+    }
+
+    @Test
+    fun `the stricter of keepRuns and keepDays wins`() {
+        val byCount = store("a", storage.copy(keepRuns = 1, keepDays = 365))
+        repeat(3) { record(byCount) }
+        assertEquals(1, byCount.load().entries.size)
+        val byAge = store("b", storage.copy(keepRuns = 50, keepDays = 1))
+        record(byAge)
+        now = now.plus(Duration.ofDays(3))
+        record(byAge)
+        assertEquals(1, byAge.load().entries.size)
+    }
+
+    @Test
+    fun `pruning one workspace leaves another untouched`() {
+        val app = store("app", storage.copy(keepRuns = 1))
+        val other = store("plugin", storage.copy(keepRuns = 5))
+        repeat(3) { record(other) }
+        repeat(3) { record(app) }
+        assertEquals(3, other.load().entries.size)
+    }
+
+    @Test
+    fun `history survives a restart`() {
+        record(store())
+        assertEquals(1, store().load().entries.size)
+    }
+
+    @Test
+    fun `a corrupt history file is reported and skipped`() {
+        val store = store()
+        record(store)
+        root.resolve("app").resolve("broken.json" + HistoryStore.ENTRY_SUFFIX).writeText("{not json")
+        val load = store.load()
+        assertEquals(1, load.entries.size)
+        assertTrue(load.problems.single().contains("broken"))
+    }
+
+    @Test
+    fun `a sampled run is labelled with its size and never hides a newer full run`() {
+        val store = store()
+        val sampled = (record(store, sampled = true) as RecordResult.Stored).entry
+        assertTrue(sampled.sampled)
+        assertEquals(30, sampled.sampleSize)
+        record(store)
+        assertEquals(false, store.lastScore()!!.sampled)
+    }
+
+    @Test
+    fun `status changes are computed only for keys in both runs`() {
+        val store = store()
+        record(store, report("Survived", "Killed"))
+        record(store, report("Killed", "Survived", "Survived"))
+        val (newer, older) = store.load().entries
+        assertEquals(mapOf("id:1" to Change.NEWLY_KILLED, "id:2" to Change.NEWLY_SURVIVED), HistoryStore.changes(older, newer))
+    }
+
+    @Test
+    fun `dropping stableIds does not join old id keys to new composite keys`() {
+        val store = store()
+        record(store, report("Survived"), stableIds = true)
+        record(store, report("Killed"), stableIds = false)
+        val (newer, older) = store.load().entries
+        assertEquals(emptyMap<String, Change>(), HistoryStore.changes(older, newer))
+    }
+
+    @Test
+    fun `reportName must contain runId and be a plain file name`() {
+        fun errors(name: String): List<*> {
+            val config = ConfigJson.read(javaClass.getResource("/configs/spec-example.json")!!.readText()) as ObjectNode
+            (config["workspaces"][0]["storage"] as ObjectNode).put("reportName", name)
+            return ConfigSchema.validate(config)
+        }
+        assertEquals(emptyList<Any>(), errors("{workspace}-{runId}.json"))
+        assertTrue(errors("run.json").isNotEmpty())
+        assertTrue(errors("sub/{runId}.json").isNotEmpty())
+    }
+}

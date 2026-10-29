@@ -1,0 +1,150 @@
+package pl.rynasiewicz.mutationtesting.history
+
+import com.fasterxml.jackson.annotation.JsonIgnore
+import pl.rynasiewicz.mutationtesting.config.ConfigJson
+import pl.rynasiewicz.mutationtesting.config.Storage
+import pl.rynasiewicz.mutationtesting.controller.FileMutant
+import pl.rynasiewicz.mutationtesting.controller.MutantStatus
+import pl.rynasiewicz.mutationtesting.report.Metrics
+import pl.rynasiewicz.mutationtesting.report.MutationReport
+import pl.rynasiewicz.mutationtesting.report.ReconciledRun
+import java.nio.file.Files
+import java.nio.file.Path
+import java.time.Duration
+import java.time.Instant
+import java.time.ZoneOffset
+import java.time.format.DateTimeFormatter
+
+/**
+ * How a mutant is recognised across runs: by its report id when the adapter declares `stableIds`,
+ * otherwise by file, location, mutator and replacement, so a mutant whose line moved is a new one.
+ * The two kinds never compare equal, so an adapter that drops `stableIds` starts a fresh history.
+ */
+fun mutantKey(mutant: FileMutant, stableIds: Boolean): String {
+    val m = mutant.mutant
+    if (stableIds) return "id:${m.id}"
+    val l = m.location
+    return "at:${mutant.file}:${l.start.line}:${l.start.column}-${l.end.line}:${l.end.column}|${m.mutatorName}|${m.replacement.orEmpty()}"
+}
+
+/** One stored run. [statuses] maps each mutant key to its final status. */
+data class HistoryEntry(
+    val runId: String = "",
+    val workspace: String = "",
+    val finishedAtMillis: Long = 0,
+    val report: String = "",
+    val sampled: Boolean = false,
+    val sampleSize: Int? = null,
+    val stableIds: Boolean = false,
+    val mutationScore: Double? = null,
+    val statuses: Map<String, MutantStatus> = emptyMap(),
+) {
+    @get:JsonIgnore
+    val finishedAt: Instant get() = Instant.ofEpochMilli(finishedAtMillis)
+}
+
+sealed interface RecordResult {
+    data class Stored(val entry: HistoryEntry) : RecordResult
+    data class Skipped(val reason: String) : RecordResult
+}
+
+data class HistoryLoad(val entries: List<HistoryEntry>, val problems: List<String>)
+
+enum class Change { NEWLY_KILLED, NEWLY_SURVIVED }
+
+/**
+ * A workspace's run history under `storage.reports`: each complete, valid run's reconciled report,
+ * named by `storage.reportName`, beside a small entry file. Partial and invalid runs and runs whose
+ * report failed validation are not results and are never stored.
+ */
+class HistoryStore(private val dir: Path, private val workspace: String, private val storage: Storage, private val now: () -> Instant = Instant::now) {
+    /**
+     * Stores a finished run. [report] is null when the report failed validation; [invalid] is set when
+     * the user saved a target during the run.
+     */
+    fun record(run: ReconciledRun, report: MutationReport?, invalid: Boolean, stableIds: Boolean, sampleSize: Int?): RecordResult {
+        when {
+            run.partial -> return RecordResult.Skipped("the run ended without runFinished")
+            invalid -> return RecordResult.Skipped("a target file was saved during the run")
+            report == null -> return RecordResult.Skipped("the report failed validation")
+        }
+        val runId = nextRunId()
+        val name = storage.reportName!!.replace(RUN_ID, runId).replace(WORKSPACE, workspace)
+        Files.createDirectories(dir)
+        Files.write(dir.resolve(name), ConfigJson.mapper.writeValueAsBytes(report!!.toJson()))
+        val entry = HistoryEntry(
+            runId = runId,
+            workspace = workspace,
+            finishedAtMillis = now().toEpochMilli(),
+            report = name,
+            sampled = run.sampled,
+            sampleSize = sampleSize,
+            stableIds = stableIds,
+            mutationScore = Metrics.of(report.mutants.map { it.mutant.status }).mutationScore,
+            statuses = report.mutants.associate { mutantKey(it, stableIds) to it.mutant.status },
+        )
+        Files.write(dir.resolve(name + ENTRY_SUFFIX), ConfigJson.mapper.writeValueAsBytes(entry))
+        prune()
+        return RecordResult.Stored(entry)
+    }
+
+    /** Every readable entry, newest first; an unreadable entry file is reported and skipped. */
+    fun load(): HistoryLoad {
+        if (!Files.isDirectory(dir)) return HistoryLoad(emptyList(), emptyList())
+        val problems = mutableListOf<String>()
+        val entries = Files.list(dir).use { files -> files.filter { it.fileName.toString().endsWith(ENTRY_SUFFIX) }.toList() }.mapNotNull { file ->
+            runCatching { ConfigJson.mapper.readValue(file.toFile(), HistoryEntry::class.java) }
+                .onFailure { problems += "Skipped unreadable history file $file: ${it.message}" }
+                .getOrNull()
+        }
+        return HistoryLoad(entries.sortedByDescending { it.runId }, problems)
+    }
+
+    /** The run whose score is shown: the newest one, so a sampled run never hides a newer full run. */
+    fun lastScore(): HistoryEntry? = load().entries.firstOrNull()
+
+    /** Drops runs past `keepRuns` or older than `keepDays`, whichever is stricter; the newest run always stays. */
+    fun prune() {
+        val entries = load().entries
+        val cutoff = storage.keepDays?.let { now().minus(Duration.ofDays(it.toLong())) }
+        entries.drop(1).filterIndexed { i, entry ->
+            val pastCount = storage.keepRuns?.let { i + 1 >= it } == true
+            val pastAge = cutoff?.let { entry.finishedAt.isBefore(it) } == true
+            pastCount || pastAge
+        }.forEach { entry ->
+            Files.deleteIfExists(dir.resolve(entry.report))
+            Files.deleteIfExists(dir.resolve(entry.report + ENTRY_SUFFIX))
+        }
+    }
+
+    private fun nextRunId(): String {
+        val base = ID_FORMAT.format(now())
+        val taken = load().entries.map { it.runId }.toSet()
+        return generateSequence(0) { it + 1 }.map { if (it == 0) base else "$base-$it" }.first { it !in taken }
+    }
+
+    companion object {
+        const val RUN_ID = "{runId}"
+        const val WORKSPACE = "{workspace}"
+
+        /** Appended to a stored report's file name for its history entry. */
+        const val ENTRY_SUFFIX = ".entry.json"
+
+        /** UTC to the millisecond, so run ids sort in time order. */
+        private val ID_FORMAT: DateTimeFormatter = DateTimeFormatter.ofPattern("yyyyMMdd'T'HHmmssSSS'Z'").withZone(ZoneOffset.UTC)
+
+        /** Per-mutant status changes between two runs, for keys present in both. */
+        fun changes(older: HistoryEntry, newer: HistoryEntry): Map<String, Change> =
+            newer.statuses.mapNotNull { (key, status) ->
+                val before = older.statuses[key] ?: return@mapNotNull null
+                when {
+                    !before.detected() && status.detected() -> key to Change.NEWLY_KILLED
+                    before.detected() && status.undetected() -> key to Change.NEWLY_SURVIVED
+                    else -> null
+                }
+            }.toMap()
+
+        private fun MutantStatus.detected() = this == MutantStatus.Killed || this == MutantStatus.Timeout
+        private fun MutantStatus.undetected() = this == MutantStatus.Survived || this == MutantStatus.NoCoverage
+    }
+}
