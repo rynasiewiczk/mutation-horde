@@ -15,4 +15,8 @@
         <toolWindow id="Mutation Testing" anchor="right" icon="AllIcons.Nodes.Folder"
                     factoryClass="pl.rynasiewicz.mutationtesting.toolwindow.MutationToolWindowFactory"/>
     </extensions>
+
+    <extensions defaultExtensionNs="JavaScript">
+        <JsonSchema.ProviderFactory implementation="pl.rynasiewicz.mutationtesting.config.ConfigSchemaProviderFactory"/>
+    </extensions>
 </idea-plugin>
