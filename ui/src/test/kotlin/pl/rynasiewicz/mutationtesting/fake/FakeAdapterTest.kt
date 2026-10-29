@@ -43,7 +43,7 @@ import java.util.concurrent.TimeUnit
 import kotlin.io.path.readText
 import kotlin.io.path.writeText
 
-/** Drives the scenario-file fake adapter as a real process through the whole Phase 3 cycle and the contract suite. */
+/** Drives the scenario-file fake adapter as a real process through the whole controller cycle and the contract suite. */
 class FakeAdapterTest {
     @TempDir
     lateinit var root: Path

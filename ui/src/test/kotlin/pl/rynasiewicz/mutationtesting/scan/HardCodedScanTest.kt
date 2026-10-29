@@ -12,7 +12,7 @@ class HardCodedScanTest {
 
     /**
      * The controller packages. The superseded Swing UI (`run`, `settings`, `toolwindow`, `update`,
-     * `model`) is outside the scan on purpose: it is removed in Phase 7 and the controller never
+     * `model`) is outside the scan on purpose: it is superseded by the controller, which never
      * imports it.
      */
     private val scanned = listOf("config", "controller", "protocol", "report", "history")
