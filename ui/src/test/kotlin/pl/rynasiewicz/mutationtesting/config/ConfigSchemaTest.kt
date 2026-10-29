@@ -148,4 +148,41 @@ class ConfigSchemaTest {
         val tree = example().apply { put("configVersion", 2) }
         assertTrue(ConfigSchema.validate(tree).single().message.isNotBlank())
     }
+
+    private fun ObjectNode.tests(): ObjectNode = workspace()["tests"] as ObjectNode
+
+    @Test
+    fun `a naming entry may be a string or a source and test object`() {
+        val tree = example().apply {
+            tests().set<JsonNode>("naming", ConfigJson.read("""["{name}_test.{ext}", {"source": "{dir}/{name}.{ext}", "test": "{dir}/{name}_test.{ext}"}]"""))
+        }
+        assertEquals(emptyList<ConfigError>(), ConfigSchema.validate(tree))
+    }
+
+    @Test
+    fun `a naming object without its test side is rejected`() {
+        val tree = example().apply { tests().set<JsonNode>("naming", ConfigJson.read("""[{"source": "{name}.{ext}"}]""")) }
+        assertTrue(pointers(tree).any { it.startsWith("/workspaces/0/tests/naming/0") }, pointers(tree).toString())
+    }
+
+    @Test
+    fun `an unknown naming placeholder is an error naming it`() {
+        val tree = example().apply { tests().set<JsonNode>("naming", ConfigJson.read("""["{stem}_test.{ext}"]""")) }
+        val error = ConfigSchema.validate(tree).single()
+        assertEquals("/workspaces/0/tests/naming/0", error.pointer)
+        assertTrue(error.message.contains("{stem}"), error.message)
+    }
+
+    @Test
+    fun `a known preset validates and an unknown one is an error naming it`() {
+        assertEquals(emptyList<ConfigError>(), ConfigSchema.validate(example().apply { tests().put("preset", "dart") }))
+        val error = ConfigSchema.validate(example().apply { tests().put("preset", "cobol") }).single()
+        assertEquals("/workspaces/0/tests/preset", error.pointer)
+        assertTrue(error.message.contains("cobol"), error.message)
+    }
+
+    @Test
+    fun `learning is on by default`() {
+        assertEquals(true, BuiltInDefaults.workspace.tests!!.learn)
+    }
 }

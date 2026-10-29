@@ -61,6 +61,16 @@ class ConfigMergeTest {
     }
 
     @Test
+    fun `tests naming is replaced whole while preset and learn merge as keys`() {
+        val result = merged(
+            doc("{'name': 'a', 'tests': {'preset': 'dart', 'naming': ['{name}_test.{ext}', {'source': '{name}.{ext}', 'test': '{name}_spec.{ext}'}]}}"),
+            doc("{'name': 'a', 'tests': {'learn': false, 'naming': ['{name}Test.{ext}']}}"),
+            defaults = json("{'tests': {'learn': true}}"),
+        )
+        assertEquals(json("{'preset': 'dart', 'learn': false, 'naming': ['{name}Test.{ext}']}"), result.at("/workspaces/0/tests"))
+    }
+
+    @Test
     fun `an explicit null unsets the key`() {
         val result = merged(
             doc("{'name': 'a', 'adapter': {'run': ['x'], 'prepare': ['p']}, 'defaults': {'sample': 30}}"),

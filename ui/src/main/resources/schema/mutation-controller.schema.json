@@ -67,7 +67,27 @@
           "properties": {
             "include": { "$ref": "#/$defs/globs", "description": "Globs of test files, relative to the workspace root." },
             "exclude": { "$ref": "#/$defs/globs", "description": "Globs removed from include." },
-            "naming": { "$ref": "#/$defs/globs", "description": "Test file name patterns paired with a source file, using {name} and {ext}." }
+            "naming": {
+              "type": "array",
+              "description": "Naming patterns pairing a source with its tests; replaces the preset's patterns whole. Placeholders: {dir} (the path below the include glob's fixed prefix), {name}, {ext}. A pattern without a / matches the file name only.",
+              "items": {
+                "oneOf": [
+                  { "type": "string", "description": "A test-side pattern, paired with any source by the placeholders it uses." },
+                  {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": ["source", "test"],
+                    "description": "A source-side pattern paired with a test-side one.",
+                    "properties": {
+                      "source": { "type": "string", "description": "Pattern a source file must match." },
+                      "test": { "type": "string", "description": "Pattern of the tests paired with it." }
+                    }
+                  }
+                ]
+              }
+            },
+            "preset": { "type": "string", "pattern": "^[a-z]+$", "description": "A shipped naming preset (dart, kotlin, java, js, ts) used when naming is not set." },
+            "learn": { "type": "boolean", "description": "Learn related tests from reports' coveredBy, killedBy and testFiles." }
           }
         },
         "adapter": {

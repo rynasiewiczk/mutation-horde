@@ -42,7 +42,13 @@ data class Workspace(
 
 data class SourceFiles(val include: List<String>? = null, val exclude: List<String>? = null)
 
-data class TestFiles(val include: List<String>? = null, val exclude: List<String>? = null, val naming: List<String>? = null)
+data class TestFiles(
+    val include: List<String>? = null,
+    val exclude: List<String>? = null,
+    val naming: List<NamingEntry>? = null,
+    val preset: String? = null,
+    val learn: Boolean? = null,
+)
 
 data class Adapter(
     val prepare: List<String>? = null,

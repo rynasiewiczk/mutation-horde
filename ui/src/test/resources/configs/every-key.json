@@ -6,7 +6,7 @@
     "name": "plugin",
     "root": ".",
     "sources": { "include": ["src/main/**/*.kt"], "exclude": ["**/generated/**"] },
-    "tests": { "include": ["src/test/**/*Test.kt"], "exclude": ["**/fixtures/**"], "naming": ["{name}Test.{ext}"] },
+    "tests": { "include": ["src/test/**/*Test.kt"], "exclude": ["**/fixtures/**"], "naming": ["{name}Test.{ext}", { "source": "{dir}/{name}.{ext}", "test": "{dir}/{name}Tests.{ext}" }], "preset": "kotlin", "learn": false },
     "adapter": {
       "prepare": ["gradle", "classes"],
       "listTargets": ["gradle", "-q", "listTargets"],

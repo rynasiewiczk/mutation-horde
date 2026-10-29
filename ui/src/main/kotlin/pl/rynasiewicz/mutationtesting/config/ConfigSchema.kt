@@ -49,14 +49,39 @@ object ConfigSchema {
 
     /** Rules JSON Schema cannot express. */
     private fun crossFieldErrors(tree: JsonNode): List<ConfigError> =
-        tree.path("workspaces").mapIndexedNotNull { i, workspace ->
-            val thresholds = workspace.path("results").path("thresholds")
-            val high = thresholds.path("high")
-            val low = thresholds.path("low")
-            if (high.isInt && low.isInt && low.asInt() > high.asInt()) {
-                ConfigError("/workspaces/$i/results/thresholds", "thresholds.low (${low.asInt()}) is above thresholds.high (${high.asInt()})")
-            } else {
+        tree.path("workspaces").flatMapIndexed { i, workspace -> thresholdErrors(i, workspace) + namingErrors(i, workspace) }
+
+    private fun thresholdErrors(i: Int, workspace: JsonNode): List<ConfigError> {
+        val thresholds = workspace.path("results").path("thresholds")
+        val high = thresholds.path("high")
+        val low = thresholds.path("low")
+        return if (high.isInt && low.isInt && low.asInt() > high.asInt()) {
+            listOf(ConfigError("/workspaces/$i/results/thresholds", "thresholds.low (${low.asInt()}) is above thresholds.high (${high.asInt()})"))
+        } else {
+            emptyList()
+        }
+    }
+
+    /** Naming placeholders and preset names, which the schema can only check as strings. */
+    private fun namingErrors(i: Int, workspace: JsonNode): List<ConfigError> {
+        val tests = workspace.path("tests")
+        val preset = tests.path("preset")
+        val presetError = if (preset.isTextual && NamingPresets.load(preset.asText()) == null) {
+            listOf(ConfigError("/workspaces/$i/tests/preset", "Unknown naming preset \"${preset.asText()}\"; known: ${NamingPresets.NAMES.joinToString()}"))
+        } else {
+            emptyList()
+        }
+        val patternErrors = tests.path("naming").mapIndexedNotNull { j, entry ->
+            try {
+                val parsed = ConfigJson.mapper.treeToValue(entry, NamingEntry::class.java)
+                listOfNotNull(parsed.source, parsed.test).forEach(NamingPattern::parse)
                 null
+            } catch (e: NamingException) {
+                ConfigError("/workspaces/$i/tests/naming/$j", e.message!!)
+            } catch (e: Exception) {
+                null // a malformed entry is already a schema error
             }
         }
+        return presetError + patternErrors
+    }
 }

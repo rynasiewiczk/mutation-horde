@@ -1,0 +1,1 @@
+{ "naming": [{ "source": "{dir}/{name}.{ext}", "test": "{dir}/{name}.test.{ext}" }, { "source": "{dir}/{name}.{ext}", "test": "{dir}/{name}.spec.{ext}" }] }
