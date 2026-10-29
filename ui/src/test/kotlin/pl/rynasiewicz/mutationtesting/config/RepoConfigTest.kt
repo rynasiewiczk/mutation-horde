@@ -11,10 +11,11 @@ import java.nio.file.Path
 
 /** This repo's own `.mutation-controller.json`, the config dogfooding the dart_mutant adapter. */
 class RepoConfigTest {
-    /** Gradle runs tests from `mobile/app/tool/mutation/ui`. */
+    /** Gradle runs tests from `mobile/app/tool/mutation/ui`; the IDE project, and so the config, is `mobile/app`. */
     private val repoRoot: Path = Path.of("../../../../..").toAbsolutePath().normalize()
-    private val committed = repoRoot.resolve(ConfigFiles.COMMITTED)
-    private val example = repoRoot.resolve(ConfigFiles.LOCAL + ".example")
+    private val appRoot: Path = repoRoot.resolve("mobile/app")
+    private val committed = appRoot.resolve(ConfigFiles.COMMITTED)
+    private val example = appRoot.resolve(ConfigFiles.LOCAL + ".example")
     private val spec = repoRoot.resolve("mobile/app/docs/conductor_tracks/mobile_mutationcontroller_20261026/spec.md")
 
     private fun tree(): JsonNode = ConfigJson.read(Files.readString(committed))
@@ -47,7 +48,7 @@ class RepoConfigTest {
     @Test
     fun `with no local file the merged values equal today's plugin and run sh defaults`() {
         val workspace = ConfigLoader.load(copyOf(committed), emptyList()).config!!.workspaces!!.single()
-        assertEquals("mobile/app", workspace.root)
+        assertEquals(".", workspace.root)
         assertEquals(120, workspace.defaults!!.timeout)
         assertEquals(30, workspace.defaults!!.sample)
         assertEquals(1, workspace.defaults!!.jobs)
