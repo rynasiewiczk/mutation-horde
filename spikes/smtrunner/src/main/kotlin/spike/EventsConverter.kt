@@ -79,6 +79,7 @@ class EventsConverter(framework: String, properties: TestConsoleProperties) :
         val start = m["location"].asJsonObject["start"].asJsonObject
         return ServiceMessageBuilder.testStarted(name(m))
             .addAttribute("nodeId", "m:${m["id"].asString}").addAttribute("parentNodeId", "f:$file")
+            .addAttribute("metainfo", m["id"].asString)
             .addAttribute("locationHint", "mutant://$file:${start["line"].asInt}:${start["column"].asInt}")
     }
 

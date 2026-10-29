@@ -2,6 +2,8 @@ package spike
 
 import com.intellij.execution.Executor
 import com.intellij.execution.configurations.RunConfiguration
+import com.intellij.execution.testframework.actions.AbstractRerunFailedTestsAction
+import com.intellij.execution.ui.ConsoleView
 import com.intellij.execution.testframework.TestConsoleProperties
 import com.intellij.execution.testframework.sm.SMCustomMessagesParsing
 import com.intellij.execution.testframework.sm.runner.OutputToGeneralTestEventsConverter
@@ -14,6 +16,9 @@ class MutationConsoleProperties(config: RunConfiguration, executor: Executor) :
     init {
         isIdBasedTestTree = true
     }
+
+    override fun createRerunFailedTestsAction(consoleView: ConsoleView): AbstractRerunFailedTestsAction =
+        RerunFailedMutantsAction(consoleView).also { it.init(this) }
 
     override fun getTestLocator(): SMTestLocator = MutantLocator
 

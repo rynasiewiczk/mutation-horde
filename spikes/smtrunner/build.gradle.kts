@@ -42,3 +42,8 @@ intellijPlatform {
         }
     }
 }
+
+// Open the spike's sandbox straight on the StrykerJS project, which carries the run configurations.
+tasks.runIde {
+    args(layout.projectDirectory.dir("../strykerjs").asFile.canonicalPath)
+}
