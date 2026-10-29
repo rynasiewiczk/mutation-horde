@@ -1,7 +1,9 @@
 package pl.rynasiewicz.mutationtesting.controller
 
+import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNotNull
 import org.junit.jupiter.api.Assertions.assertNull
+import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
 class RunSlotsTest {
@@ -38,5 +40,16 @@ class RunSlotsTest {
         slot.release()
         assertNotNull(slots.acquire("app", mutatesInPlace = false, parallelRuns = 2))
         assertNull(slots.acquire("app", mutatesInPlace = false, parallelRuns = 2))
+    }
+
+    @Test
+    fun `isRunning is true only while a slot is held`() {
+        val slots = RunSlots()
+        assertFalse(slots.isRunning("app"))
+        val slot = slots.acquire("app", mutatesInPlace = true, parallelRuns = 1)!!
+        assertTrue(slots.isRunning("app"))
+        assertFalse(slots.isRunning("other"))
+        slot.release()
+        assertFalse(slots.isRunning("app"))
     }
 }

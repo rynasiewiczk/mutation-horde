@@ -11,6 +11,10 @@ class RunSlots {
 
     private val running = mutableMapOf<String, Int>()
 
+    /** Whether [workspace] has a run going. */
+    @Synchronized
+    fun isRunning(workspace: String): Boolean = (running[workspace] ?: 0) > 0
+
     /** A slot, or null when the workspace is already at its limit. */
     @Synchronized
     fun acquire(workspace: String, mutatesInPlace: Boolean, parallelRuns: Int): Slot? {

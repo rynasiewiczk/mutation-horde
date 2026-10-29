@@ -32,8 +32,9 @@ dependencies {
     }
     testImplementation("org.junit.jupiter:junit-jupiter:5.13.4")
     testRuntimeOnly("org.junit.platform:junit-platform-launcher")
-    // The 2025.3 test framework's JUnit 5 session listener loads junit.framework.TestCase.
-    testRuntimeOnly("junit:junit:4.13.2")
+    // Platform tests (BasePlatformTestCase) are JUnit 4; the vintage engine runs them on the JUnit Platform.
+    testImplementation("junit:junit:4.13.2")
+    testRuntimeOnly("org.junit.vintage:junit-vintage-engine:5.13.4")
 }
 
 intellijPlatform {

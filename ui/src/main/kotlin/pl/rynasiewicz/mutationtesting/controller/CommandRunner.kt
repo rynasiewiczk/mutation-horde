@@ -1,5 +1,6 @@
 package pl.rynasiewicz.mutationtesting.controller
 
+import pl.rynasiewicz.mutationtesting.config.ArgvRules
 import pl.rynasiewicz.mutationtesting.config.Capability
 import pl.rynasiewicz.mutationtesting.config.EventChannel
 import pl.rynasiewicz.mutationtesting.config.VariableException
@@ -274,9 +275,7 @@ class CommandRunner(
     private fun expand(workspace: Workspace, context: RunContext, argv: List<String>): Pair<List<String>, Map<String, String>> {
         val adapter = workspace.adapter!!
         val perMutant = Capability.MUTANT_TIMEOUT in adapter.capabilities.orEmpty()
-        if (!perMutant && argv.any { it.replace("\$\${", "").contains(TIMEOUT_REFERENCE) }) {
-            throw VariableException("\${timeout} is used in an argv, but the adapter does not declare mutantTimeout")
-        }
+        ArgvRules.problem(adapter, argv)?.let { throw VariableException(it) }
         val values = context.variables + listOfNotNull(
             "workspaceRoot" to context.workspaceRoot.toString(),
             workspace.defaults?.timeout?.takeIf { perMutant }?.let { TIMEOUT to it.toString() },
@@ -298,7 +297,6 @@ class CommandRunner(
 
     private companion object {
         const val TIMEOUT = "timeout"
-        const val TIMEOUT_REFERENCE = "\${$TIMEOUT}"
         const val EVENTS_FILE = "eventsFile"
 
         /** How often a waiting run checks for cancel, the deadline and new lines in the events file. */

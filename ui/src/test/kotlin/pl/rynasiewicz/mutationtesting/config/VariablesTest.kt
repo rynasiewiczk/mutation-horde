@@ -21,13 +21,14 @@ class VariablesTest {
         "jobs" to "2",
         "reportPath" to "/p/r.json",
         "eventsFile" to "/p/e.ndjson",
+        "mutants" to "m1,m2",
         "os" to "windows",
     )
     private val env = mapOf("HOME" to "/home/me")
     private val variables = Variables(values) { env[it] }
 
     @ParameterizedTest
-    @ValueSource(strings = ["projectRoot", "configDir", "workspaceRoot", "target", "tests", "sample", "timeout", "jobs", "reportPath", "eventsFile", "os"])
+    @ValueSource(strings = ["projectRoot", "configDir", "workspaceRoot", "target", "tests", "sample", "timeout", "jobs", "reportPath", "eventsFile", "mutants", "os"])
     fun `each variable expands`(name: String) {
         assertEquals("<${values.getValue(name)}>", variables.expand("<\${$name}>"))
     }

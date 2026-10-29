@@ -1,0 +1,144 @@
+package pl.rynasiewicz.mutationtesting.runconfig
+
+import com.intellij.openapi.application.ApplicationManager
+import com.intellij.openapi.application.ModalityState
+import com.intellij.openapi.components.service
+import com.intellij.openapi.options.SettingsEditor
+import com.intellij.openapi.project.Project
+import com.intellij.openapi.ui.ComboBox
+import com.intellij.ui.components.JBLabel
+import com.intellij.ui.components.JBTextField
+import com.intellij.util.ui.FormBuilder
+import pl.rynasiewicz.mutationtesting.config.ConfigLoader
+import pl.rynasiewicz.mutationtesting.config.Workspace
+import pl.rynasiewicz.mutationtesting.config.isTrustedForMutationRuns
+import pl.rynasiewicz.mutationtesting.controller.AdapterEvent
+import pl.rynasiewicz.mutationtesting.controller.CommandRunner
+import pl.rynasiewicz.mutationtesting.controller.EditorLock
+import pl.rynasiewicz.mutationtesting.controller.JavaProcessLauncher
+import pl.rynasiewicz.mutationtesting.controller.RunContext
+import pl.rynasiewicz.mutationtesting.controller.RunObserver
+import pl.rynasiewicz.mutationtesting.discovery.DefaultDiscovery
+import java.nio.file.Path
+import javax.swing.JButton
+import javax.swing.JComponent
+
+/** Edits a [MutationRunConfiguration]; an empty field leaves the value to the config files. */
+class MutationRunEditor(private val project: Project) : SettingsEditor<MutationRunConfiguration>() {
+    internal val workspace = ComboBox<String>().apply { isEditable = true }
+    internal val target = ComboBox<String>().apply { isEditable = true }
+    private val loadTargets = JButton("Load targets")
+    private val targetError = JBLabel()
+    internal val tests = JBTextField()
+    internal val sample = JBTextField()
+    internal val nested = ComboBox(arrayOf("", true.toString(), false.toString()))
+    internal val timeout = JBTextField()
+    internal val jobs = JBTextField()
+    private val testsLabel = JBLabel("Tests:")
+    private val sampleLabel = JBLabel("Sample:")
+    private val nestedLabel = JBLabel("Nested:")
+    private val timeoutLabel = JBLabel("Per-mutant timeout (s):")
+    private val inPlaceNotice = JBLabel("This adapter rewrites source files during the run; one run per workspace at a time.")
+
+    private val root: Path get() = Path.of(project.basePath!!)
+
+    private val panel: JComponent = FormBuilder.createFormBuilder()
+        .addLabeledComponent("Workspace:", workspace)
+        .addLabeledComponent("Target:", target)
+        .addComponentToRightColumn(loadTargets)
+        .addComponentToRightColumn(targetError)
+        .addLabeledComponent(testsLabel, tests)
+        .addLabeledComponent(sampleLabel, sample)
+        .addLabeledComponent(nestedLabel, nested)
+        .addLabeledComponent(timeoutLabel, timeout)
+        .addLabeledComponent("Jobs:", jobs)
+        .addComponent(inPlaceNotice)
+        .panel
+
+    init {
+        workspace.addActionListener { applyGates() }
+        loadTargets.addActionListener { loadTargetChoices() }
+    }
+
+    override fun createEditor(): JComponent = panel
+
+    override fun resetEditorFrom(configuration: MutationRunConfiguration) {
+        val s = configuration.settings
+        val names = RunConfigCheck.workspaceNames(ConfigLoader.load(root, emptyList()))
+        workspace.removeAllItems()
+        (names + listOfNotNull(s.workspace)).distinct().forEach(workspace::addItem)
+        workspace.selectedItem = s.workspace
+        target.selectedItem = s.target.orEmpty()
+        tests.text = s.tests.orEmpty()
+        sample.text = s.sample?.toString().orEmpty()
+        nested.selectedItem = s.nested?.toString().orEmpty()
+        timeout.text = s.timeout?.toString().orEmpty()
+        jobs.text = s.jobs?.toString().orEmpty()
+        applyGates()
+    }
+
+    override fun applyEditorTo(configuration: MutationRunConfiguration) {
+        configuration.settings = RunSettings(
+            workspace = (workspace.selectedItem as? String)?.ifBlank { null },
+            target = (target.editor.item as? String ?: target.selectedItem as? String)?.ifBlank { null },
+            tests = tests.text.ifBlank { null },
+            sample = sample.text.trim().toIntOrNull(),
+            nested = (nested.selectedItem as? String)?.toBooleanStrictOrNull(),
+            timeout = timeout.text.trim().toIntOrNull(),
+            jobs = jobs.text.trim().toIntOrNull(),
+        )
+    }
+
+    private fun selectedWorkspace(): Workspace? {
+        val name = workspace.selectedItem as? String ?: return null
+        return ConfigLoader.load(root, emptyList()).config?.workspaces?.firstOrNull { it.name == name }
+    }
+
+    private fun applyGates() {
+        val gates = selectedWorkspace()?.let(Gates::of)
+        // A control stays visible while it holds a value, so checkConfiguration can name the conflict.
+        show(sampleLabel, sample, gates?.sample == true || sample.text.isNotBlank())
+        show(nestedLabel, nested, gates?.nested == true || (nested.selectedItem as? String).orEmpty().isNotBlank())
+        show(testsLabel, tests, gates?.tests == true || tests.text.isNotBlank())
+        show(timeoutLabel, timeout, gates?.timeout == true || timeout.text.isNotBlank())
+        inPlaceNotice.isVisible = gates?.inPlaceNotice == true
+    }
+
+    private fun show(label: JComponent, field: JComponent, visible: Boolean) {
+        label.isVisible = visible
+        field.isVisible = visible
+    }
+
+    private fun loadTargetChoices() {
+        val selected = selectedWorkspace() ?: return
+        ApplicationManager.getApplication().executeOnPooledThread {
+            val workspaceRoot = RunRequest.workspaceRoot(root, selected)
+            val runner = CommandRunner(JavaProcessLauncher(), project.service<MutationRuns>().slots, NO_LOCK)
+            val choices = TargetChoices.of(
+                selected,
+                { project.isTrustedForMutationRuns() },
+                { runner.listTargets(selected, RunContext(workspaceRoot, emptyMap(), System::getenv), SILENT) },
+                { DefaultDiscovery.discover(selected, workspaceRoot) },
+            )
+            ApplicationManager.getApplication().invokeLater({
+                val typed = target.editor.item
+                target.removeAllItems()
+                choices.targets.forEach(target::addItem)
+                target.selectedItem = typed
+                targetError.text = choices.error.orEmpty()
+            }, ModalityState.any())
+        }
+    }
+
+    private companion object {
+        val NO_LOCK = object : EditorLock {
+            override fun lock(files: List<Path>) = Unit
+            override fun unlock(files: List<Path>) = Unit
+        }
+        val SILENT = object : RunObserver {
+            override fun event(event: AdapterEvent) = Unit
+            override fun output(line: String) = Unit
+            override fun warning(message: String) = Unit
+        }
+    }
+}

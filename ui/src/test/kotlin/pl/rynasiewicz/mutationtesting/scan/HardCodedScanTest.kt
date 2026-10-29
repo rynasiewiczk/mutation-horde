@@ -15,7 +15,7 @@ class HardCodedScanTest {
      * `model`) is outside the scan on purpose: it is superseded by the controller, which never
      * imports it.
      */
-    private val scanned = listOf("config", "controller", "protocol", "report", "history", "discovery")
+    private val scanned = listOf("config", "controller", "protocol", "report", "history", "discovery", "runconfig")
 
     /** Each allowed literal, by file and value, with the reason it is not configuration. */
     private val allowList = mapOf(

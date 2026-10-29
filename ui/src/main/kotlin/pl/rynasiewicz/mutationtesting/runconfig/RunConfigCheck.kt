@@ -1,0 +1,108 @@
+package pl.rynasiewicz.mutationtesting.runconfig
+
+import pl.rynasiewicz.mutationtesting.config.ArgvRules
+import pl.rynasiewicz.mutationtesting.config.Capability
+import pl.rynasiewicz.mutationtesting.config.ConfigJson
+import pl.rynasiewicz.mutationtesting.config.ConfigLoader
+import pl.rynasiewicz.mutationtesting.config.LoadResult
+import pl.rynasiewicz.mutationtesting.config.VariableException
+import pl.rynasiewicz.mutationtesting.config.Workspace
+import pl.rynasiewicz.mutationtesting.controller.TargetsOutcome
+import pl.rynasiewicz.mutationtesting.discovery.Discovery
+import pl.rynasiewicz.mutationtesting.protocol.ProtocolSchema
+import java.nio.file.Files
+import java.nio.file.Path
+
+/** Which run-configuration controls a workspace's adapter capabilities allow. */
+data class Gates(val timeout: Boolean, val sample: Boolean, val nested: Boolean, val tests: Boolean, val inPlaceNotice: Boolean) {
+    companion object {
+        fun of(workspace: Workspace): Gates {
+            val declared = workspace.adapter?.capabilities.orEmpty()
+            return Gates(
+                timeout = Capability.MUTANT_TIMEOUT in declared,
+                sample = Capability.SAMPLE in declared,
+                nested = Capability.NESTED in declared,
+                tests = Capability.TEST_SELECTION in declared,
+                inPlaceNotice = workspace.adapter?.mutatesInPlace == true,
+            )
+        }
+    }
+}
+
+/** Validates a run configuration against the merged config; no command is started. */
+class RunConfigCheck(private val isTrusted: () -> Boolean, private val isRunning: (String) -> Boolean) {
+    fun check(settings: RunSettings, projectRoot: Path): List<String> {
+        if (!isTrusted()) return listOf(UNTRUSTED)
+        val base = ConfigLoader.load(projectRoot, emptyList())
+        if (base.errors.isNotEmpty()) return errors(base)
+        val name = settings.workspace ?: return listOf("Choose a workspace")
+        if (name !in workspaceNames(base)) return listOf("Workspace '$name' is not in the config")
+        val load = ConfigLoader.load(projectRoot, listOfNotNull(settings.layer()))
+        if (load.errors.isNotEmpty()) return errors(load)
+        val config = load.config!!
+        val workspace = config.workspaces.orEmpty().first { it.name == name }
+        val declared = workspace.adapter?.capabilities.orEmpty()
+        val problems = mutableListOf<String>()
+        fun needs(set: Boolean, capability: String, gate: Boolean, what: String) {
+            if (set && !gate) problems += "$what is set, but the adapter does not declare $capability"
+        }
+        val gates = Gates.of(workspace)
+        needs(settings.timeout != null, "mutantTimeout", gates.timeout, "A per-mutant timeout")
+        needs(settings.sample != null, "sample", gates.sample, "A sample size")
+        needs(settings.nested != null, "nested", gates.nested, "The nested option")
+        needs(settings.tests != null, "testSelection", gates.tests, "Selected tests")
+        problems += ArgvRules.problems(workspace.adapter!!)
+        try {
+            val request = RunRequest.of(settings, config, projectRoot, System::getenv)
+            val target = request.target
+            if (target != null && Capability.FILE_TARGET !in declared && Files.isRegularFile(request.workspaceRoot.resolve(target))) {
+                problems += "The target $target is a file, but the adapter does not declare fileTarget"
+            }
+        } catch (e: VariableException) {
+            problems += e.message!!
+        }
+        if (gates.inPlaceNotice && isRunning(name)) problems += "Workspace '$name' mutates files in place and is already running"
+        return problems
+    }
+
+    private fun errors(load: LoadResult): List<String> {
+        // A layer that fails validation is never merged, so the version is read from the file the error points at.
+        val pointer = "/$PROTOCOL_VERSION"
+        val version = load.errors.firstOrNull { it.pointer == pointer }?.location?.file
+            ?.let { runCatching { ConfigJson.read(Files.readString(it)).get(PROTOCOL_VERSION)?.asInt() }.getOrNull() }
+        val supported = ProtocolSchema.protocolVersion
+        val mismatch = version != null && version != supported
+        return listOfNotNull(
+            "The config speaks protocolVersion $version; this controller supports $supported".takeIf { mismatch },
+        ) + load.errors.filterNot { mismatch && it.pointer == pointer }.map { "${it.pointer}: ${it.message}" }
+    }
+
+    companion object {
+        private const val PROTOCOL_VERSION = "protocolVersion"
+        private const val UNTRUSTED = "Mutation runs start commands from the project's config, so they stay off until you trust this project."
+
+        fun workspaceNames(load: LoadResult): List<String> =
+            load.merged?.path("workspaces")?.mapNotNull { it.path("name").textValue() }.orEmpty()
+    }
+}
+
+/** What the target field offers, and why the list is empty when it failed; a typed target is always accepted. */
+data class TargetChoices(val targets: List<String>, val error: String?) {
+    companion object {
+        fun of(
+            workspace: Workspace,
+            isTrusted: () -> Boolean,
+            listTargets: () -> TargetsOutcome,
+            discover: () -> Discovery,
+        ): TargetChoices {
+            if (workspace.adapter?.listTargets == null) return TargetChoices(discover().targets.map { it.path }, null)
+            if (!isTrusted()) return TargetChoices(emptyList(), "listTargets does not run until you trust this project")
+            return when (val outcome = listTargets()) {
+                is TargetsOutcome.Listed -> TargetChoices(Discovery.fromListTargets(outcome.json).targets.map { it.path }, null)
+                is TargetsOutcome.Failed -> TargetChoices(emptyList(), "listTargets exited with code ${outcome.exitCode}")
+                TargetsOutcome.TimedOut -> TargetChoices(emptyList(), "listTargets timed out")
+                is TargetsOutcome.ConfigProblem -> TargetChoices(emptyList(), outcome.message)
+            }
+        }
+    }
+}
