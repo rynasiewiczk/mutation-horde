@@ -1,0 +1,243 @@
+package pl.rynasiewicz.mutationtesting.console
+
+import com.fasterxml.jackson.databind.node.ObjectNode
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.Test
+import org.junit.jupiter.params.ParameterizedTest
+import org.junit.jupiter.params.provider.CsvSource
+import pl.rynasiewicz.mutationtesting.config.Display
+import pl.rynasiewicz.mutationtesting.config.Grouping
+import pl.rynasiewicz.mutationtesting.config.ReportStatus
+import pl.rynasiewicz.mutationtesting.config.Results
+import pl.rynasiewicz.mutationtesting.config.TreeOptions
+import pl.rynasiewicz.mutationtesting.config.Workspace
+import pl.rynasiewicz.mutationtesting.controller.AdapterEvent
+import pl.rynasiewicz.mutationtesting.controller.FileMutant
+import pl.rynasiewicz.mutationtesting.controller.MutantResult
+import pl.rynasiewicz.mutationtesting.controller.StdoutEventReader
+import pl.rynasiewicz.mutationtesting.protocol.ProtocolFixtures
+import pl.rynasiewicz.mutationtesting.report.MutationReport
+import pl.rynasiewicz.mutationtesting.report.Reconciler
+import java.nio.file.Files
+import java.nio.file.Path
+import java.util.concurrent.CompletableFuture
+import java.util.concurrent.TimeUnit
+
+class SmEventConverterTest {
+    private val events = mutableListOf<SmEvent>()
+
+    private fun converter(workspace: Workspace = Workspace()) = SmEventConverter(workspace) { events += it }
+
+    private fun mutant(id: String, status: String, file: String = ProtocolFixtures.FILE, line: Int = id.toIntOrNull() ?: 1, reason: String? = null): FileMutant {
+        val node = ProtocolFixtures.mutant(id, line, status)
+        reason?.let { node.put("statusReason", it) }
+        return FileMutant(file, MutantResult.fromJson(node))
+    }
+
+    private fun report(vararg mutants: ObjectNode = ProtocolFixtures.defaultMutants()) = MutationReport.read(ProtocolFixtures.report("2", *mutants))
+
+    private inline fun <reified T : SmEvent> of() = events.filterIsInstance<T>()
+
+    private fun outputs() = of<SmEvent.Output>().map { it.text }
+
+    @Test
+    fun `the converter imports no IDE class`() {
+        val source = Files.readString(Path.of("src/main/kotlin/pl/rynasiewicz/mutationtesting/console/SmEventConverter.kt"))
+        val imports = source.lines().filter { it.startsWith("import ") }
+        assertTrue(imports.none { "com.intellij" in it || "jetbrains" in it }, imports.toString())
+    }
+
+    @Test
+    fun `planReady builds root, file suite and mutant tests before any result`() {
+        val c = converter()
+        c.event(AdapterEvent.PlanReady(listOf(mutant("1", "Pending"), mutant("2", "Pending"))))
+        assertEquals(SmEvent.TestCount(2), events[0])
+        assertEquals(SmEvent.SuiteStarted("f:lib/a.dart", "0", "lib/a.dart", "mutant://lib/a.dart"), events[1])
+        val tests = of<SmEvent.TestStarted>()
+        assertEquals(listOf("m:1", "m:2"), tests.map { it.nodeId })
+        assertTrue(tests.all { it.parentId == "f:lib/a.dart" })
+        assertEquals(listOf("1", "2"), tests.map { it.metainfo })
+        assertEquals("mutant://lib/a.dart:2:1", tests[1].location)
+        assertTrue(of<SmEvent.TestFinished>().isEmpty())
+    }
+
+    @Test
+    fun `mutantTested without mutantStarted goes straight to its result`() {
+        val c = converter()
+        c.event(AdapterEvent.MutantTested(mutant("1", "Killed")))
+        assertEquals(listOf("m:1"), of<SmEvent.TestStarted>().map { it.nodeId })
+        assertEquals(Display.PASSED, of<SmEvent.TestFinished>().single().display)
+    }
+
+    @Test
+    fun `a started mutant with no result stays unfinished, never Survived`() {
+        val c = converter()
+        c.event(AdapterEvent.PlanReady(listOf(mutant("1", "Pending"))))
+        c.event(AdapterEvent.MutantStarted("1"))
+        c.finish(RunEnd.Incomplete)
+        assertEquals(1, of<SmEvent.TestStarted>().size)
+        assertTrue(of<SmEvent.TestFinished>().isEmpty())
+        assertTrue(outputs().none { "Survived" in it })
+    }
+
+    @ParameterizedTest
+    @CsvSource("Killed,PASSED", "Timeout,PASSED", "Survived,FAILED", "NoCoverage,FAILED", "CompileError,IGNORED", "RuntimeError,IGNORED", "Ignored,IGNORED")
+    fun `each status maps through the default statusMap`(status: String, display: Display) {
+        converter().event(AdapterEvent.MutantTested(mutant("1", status)))
+        assertEquals(display, of<SmEvent.TestFinished>().single().display)
+    }
+
+    @Test
+    fun `a remap changes the leaf state but not the score`() {
+        val report = report(ProtocolFixtures.mutant("1", 1, "Killed"), ProtocolFixtures.mutant("2", 2, "RuntimeError"))
+        val run = Reconciler.reconcile(emptyList(), report, sampled = false)
+        converter().finish(RunEnd.Reconciled(run, invalid = false, sampleSize = null))
+        val defaultScore = outputs().filter { it.startsWith("Mutation score") }
+        events.clear()
+        val remapped = Workspace(results = Results(statusMap = mapOf(ReportStatus.RuntimeError to Display.FAILED)))
+        converter(remapped).finish(RunEnd.Reconciled(run, invalid = false, sampleSize = null))
+        assertEquals(Display.FAILED, of<SmEvent.TestFinished>().single { it.nodeId == "m:2" }.display)
+        assertEquals(defaultScore, outputs().filter { it.startsWith("Mutation score") })
+        assertEquals(listOf("Mutation score: 100.00%, high"), defaultScore)
+    }
+
+    @Test
+    fun `a leaf's output names status, reason, mutator, replacement and location`() {
+        converter().event(AdapterEvent.MutantTested(mutant("2", "Survived", reason = "no test failed")))
+        val out = of<SmEvent.TestFinished>().single().output
+        listOf("Status: Survived", "Reason: no test failed", "Mutator: ArithmeticOperator", "Replacement: x", "Location: lib/a.dart:2:1-2:4")
+            .forEach { assertTrue(it in out, "$it in $out") }
+    }
+
+    @Test
+    fun `the legend opens the pane and follows the statusMap`() {
+        converter().start()
+        assertEquals(
+            "Mutation run: passed = Killed, Timeout (the tests caught the mutant); failed = Survived, NoCoverage; " +
+                "ignored = CompileError, RuntimeError, Ignored.",
+            outputs().single(),
+        )
+        events.clear()
+        converter(Workspace(results = Results(statusMap = mapOf(ReportStatus.RuntimeError to Display.FAILED)))).start()
+        assertTrue("failed = Survived, NoCoverage, RuntimeError;" in outputs().single())
+    }
+
+    @Test
+    fun `a complete run prints the score and the covered-code score`() {
+        val report = report(ProtocolFixtures.mutant("1", 1, "Killed"), ProtocolFixtures.mutant("2", 2, "NoCoverage"), ProtocolFixtures.mutant("3", 3, "Survived"))
+        converter().finish(RunEnd.Reconciled(Reconciler.reconcile(emptyList(), report, false), invalid = false, sampleSize = null))
+        assertTrue("Mutation score: 33.33%, low" in outputs())
+        assertTrue("Score on covered code: 50.00%" in outputs())
+    }
+
+    @Test
+    fun `an empty denominator prints no score`() {
+        val report = report(ProtocolFixtures.mutant("1", 1, "CompileError"))
+        converter().finish(RunEnd.Reconciled(Reconciler.reconcile(emptyList(), report, false), invalid = false, sampleSize = null))
+        assertTrue("Mutation score: no score" in outputs())
+    }
+
+    @Test
+    fun `a sampled run is labelled`() {
+        converter().finish(RunEnd.Reconciled(Reconciler.reconcile(emptyList(), report(), true), invalid = false, sampleSize = 30))
+        assertTrue(SmEvent.RootLabel("sampled") in events)
+        assertTrue("Mutation score: 50.00% (sampled, 30 mutants), low" in outputs(), outputs().toString())
+    }
+
+    @Test
+    fun `runFinished replaces the event tree with the report's`() {
+        val tested = listOf(mutant("1", "Survived"), mutant("9", "Killed"))
+        val events1 = tested.map { AdapterEvent.MutantTested(it) }
+        val c = converter()
+        events1.forEach(c::event)
+        // Report: 1 Killed (disagrees), 2 Survived (report only), 9 missing (lost).
+        val run = Reconciler.reconcile(events1, report(), sampled = false)
+        events.clear()
+        c.finish(RunEnd.Reconciled(run, invalid = false, sampleSize = null))
+        assertTrue(events.indexOf(SmEvent.Reset) < events.indexOfFirst { it is SmEvent.TestStarted })
+        assertTrue(SmEvent.Reset in events)
+        val results = of<SmEvent.TestFinished>().associateBy { it.nodeId }
+        assertEquals(Display.PASSED, results.getValue("m:1").display)
+        assertEquals(Display.FAILED, results.getValue("m:2").display)
+        assertTrue("lost" in results.getValue("m:9").message)
+        assertTrue("Events and report disagree on 3 mutants: 1 lost, 1 added, 1 changed" in outputs())
+    }
+
+    @Test
+    fun `a run without runFinished keeps its event tree marked partial with no score`() {
+        val c = converter()
+        val tested = AdapterEvent.MutantTested(mutant("1", "Killed"))
+        c.event(tested)
+        c.finish(RunEnd.Reconciled(Reconciler.reconcile(listOf(tested), null, false), invalid = false, sampleSize = null))
+        assertFalse(SmEvent.Reset in events)
+        assertTrue(SmEvent.RootLabel("partial") in events)
+        assertTrue(outputs().none { it.startsWith("Mutation score") })
+        assertTrue("Partial run: no score" in outputs())
+    }
+
+    @Test
+    fun `an invalid run is marked invalid with no score`() {
+        converter().finish(RunEnd.Reconciled(Reconciler.reconcile(emptyList(), report(), false), invalid = true, sampleSize = null))
+        assertTrue(SmEvent.RootLabel("invalid") in events)
+        assertTrue(outputs().none { it.startsWith("Mutation score") })
+    }
+
+    @Test
+    fun `a rejected report shows the schema error and no score`() {
+        converter().finish(RunEnd.Rejected("/files missing"))
+        assertTrue(outputs().any { "/files missing" in it })
+        assertTrue("No score" in outputs())
+    }
+
+    @Test
+    fun `directory grouping nests file suites under their directory`() {
+        val c = converter(Workspace(tree = TreeOptions(grouping = Grouping.DIRECTORY)))
+        c.event(AdapterEvent.MutantTested(mutant("1", "Killed", file = "lib/x/a.dart")))
+        c.event(AdapterEvent.MutantTested(mutant("2", "Killed", file = "lib/x/b.dart")))
+        c.event(AdapterEvent.MutantTested(mutant("3", "Killed", file = "top.dart")))
+        val suites = of<SmEvent.SuiteStarted>()
+        assertEquals(listOf("d:lib/x", "f:lib/x/a.dart", "f:lib/x/b.dart", "f:top.dart"), suites.map { it.nodeId })
+        assertEquals(listOf("0", "d:lib/x", "d:lib/x", "0"), suites.map { it.parentId })
+        assertEquals("a.dart", suites[1].name)
+    }
+
+    @Test
+    fun `file grouping puts every file suite under the root`() {
+        val c = converter(Workspace(tree = TreeOptions(grouping = Grouping.FILE)))
+        c.event(AdapterEvent.MutantTested(mutant("1", "Killed", file = "lib/x/a.dart")))
+        assertEquals(listOf(SmEvent.SuiteStarted("f:lib/x/a.dart", "0", "lib/x/a.dart", "mutant://lib/x/a.dart")), of<SmEvent.SuiteStarted>())
+    }
+
+    @Test
+    fun `noise lines reach the pane only after output noisePatterns`() {
+        val c = converter()
+        val reader = StdoutEventReader(null, listOf("^Downloading"), c)
+        reader.feed("Downloading x\nreal line\n")
+        reader.finish()
+        assertEquals(listOf("real line"), outputs())
+    }
+
+    @Test
+    fun `suites are closed when the run ends`() {
+        val c = converter()
+        c.event(AdapterEvent.MutantTested(mutant("1", "Killed")))
+        c.finish(RunEnd.Incomplete)
+        assertEquals(listOf("f:lib/a.dart"), of<SmEvent.SuiteFinished>().map { it.nodeId })
+    }
+
+    @Test
+    fun `6,500 mutants convert without blocking`() {
+        val plan = (1..6500).map { mutant("$it", "Pending", file = "lib/f${it % 100}.dart", line = 1) }
+        val count = CompletableFuture.supplyAsync {
+            var n = 0
+            val c = SmEventConverter(Workspace()) { n++ }
+            c.event(AdapterEvent.PlanReady(plan))
+            plan.forEach { c.event(AdapterEvent.MutantTested(FileMutant(it.file, it.mutant.copy(status = pl.rynasiewicz.mutationtesting.controller.MutantStatus.Survived)))) }
+            c.finish(RunEnd.Incomplete)
+            n
+        }.get(5, TimeUnit.SECONDS)
+        assertTrue(count > 13000)
+    }
+}
