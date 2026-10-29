@@ -1,0 +1,304 @@
+package pl.rynasiewicz.mutationtesting.controller
+
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.io.TempDir
+import pl.rynasiewicz.mutationtesting.config.Adapter
+import pl.rynasiewicz.mutationtesting.config.Capability
+import pl.rynasiewicz.mutationtesting.config.Concurrency
+import pl.rynasiewicz.mutationtesting.config.EventChannel
+import pl.rynasiewicz.mutationtesting.config.RunDefaults
+import pl.rynasiewicz.mutationtesting.config.Timeouts
+import pl.rynasiewicz.mutationtesting.config.Workspace
+import pl.rynasiewicz.mutationtesting.protocol.ProtocolFixtures
+import java.io.ByteArrayInputStream
+import java.io.InputStream
+import java.nio.file.Files
+import java.nio.file.Path
+import java.time.Duration
+import kotlin.io.path.readText
+import kotlin.io.path.writeText
+
+class CommandRunnerTest {
+    @TempDir
+    lateinit var root: Path
+
+    private var now = 0L
+    private val finished = ProtocolFixtures.runFinished("report.json").toString()
+    private val tested = ProtocolFixtures.mutantTested(ProtocolFixtures.mutant("1", 1, "Killed")).toString()
+    private val prefix = "@@ "
+
+    /** One launched command: what it prints, how it ends; null [exit] hangs until killed. */
+    private inner class Script(
+        val stdout: String = "",
+        val exit: Int? = 0,
+        val tree: FakeNode = FakeNode("proc"),
+        val onStart: () -> Unit = {},
+    )
+
+    private data class Launch(val argv: List<String>, val env: Map<String, String>, val workingDir: Path)
+
+    private inner class FakeLauncher(val scripts: Map<String, Script>) : ProcessLauncher {
+        val launches = mutableListOf<Launch>()
+        val names get() = launches.map { it.argv.first() }
+
+        override fun start(argv: List<String>, env: Map<String, String>, workingDir: Path): AdapterProcess {
+            launches += Launch(argv, env, workingDir)
+            val script = scripts.getValue(argv.first())
+            script.onStart()
+            return object : AdapterProcess {
+                override val stdout: InputStream = ByteArrayInputStream(script.stdout.toByteArray())
+                override val stderr: InputStream = ByteArrayInputStream(ByteArray(0))
+                override val tree: ProcNode = script.tree
+                override fun waitFor(timeout: Duration): Boolean {
+                    if (script.exit != null || !script.tree.alive) return true
+                    now += timeout.toNanos().coerceAtLeast(1)
+                    return false
+                }
+                override fun exitCode() = if (script.tree.alive) script.exit!! else KILLED
+            }
+        }
+    }
+
+    private class FakeEditorLock : EditorLock {
+        val locked = mutableSetOf<Path>()
+        val history = mutableListOf<String>()
+        override fun lock(files: List<Path>) {
+            locked += files
+            history += "lock"
+        }
+        override fun unlock(files: List<Path>) {
+            locked -= files.toSet()
+            history += "unlock"
+        }
+    }
+
+    private val editor = FakeEditorLock()
+
+    private fun runner(launcher: FakeLauncher, slots: RunSlots = RunSlots()) = CommandRunner(launcher, slots, editor) { now }
+
+    private fun workspace(
+        prepare: List<String>? = null,
+        run: List<String> = listOf("run", "\${target}"),
+        cleanup: List<String>? = listOf("cleanup"),
+        listTargets: List<String>? = null,
+        capabilities: List<Capability> = emptyList(),
+        inPlace: Boolean = false,
+        events: EventChannel = EventChannel.STDOUT,
+        env: Map<String, String>? = null,
+        timeouts: Timeouts? = null,
+    ) = Workspace(
+        name = "app",
+        adapter = Adapter(
+            prepare = prepare, listTargets = listTargets, run = run, cleanup = cleanup, events = events, eventPrefix = prefix,
+            mutatesInPlace = inPlace, capabilities = capabilities, env = env,
+        ),
+        defaults = RunDefaults(timeout = 120),
+        timeouts = timeouts,
+        concurrency = Concurrency(parallelRuns = 1),
+    )
+
+    private fun target() = root.resolve("lib/a.dart").also { Files.createDirectories(it.parent); if (!Files.exists(it)) it.writeText("original") }
+
+    private fun context(eventsFile: Path? = null) = RunContext(
+        workspaceRoot = root,
+        variables = mapOf("target" to "lib/a.dart") + listOfNotNull(eventsFile?.let { "eventsFile" to it.toString() }),
+        env = { if (it == "HOME_DIR") "/home/me" else null },
+        targetFiles = listOf(target()),
+        journal = root.resolve(".journal/run.json"),
+    )
+
+    private fun ok(events: String = "$prefix$tested\n$prefix$finished\n") = Script(stdout = events)
+
+    @Test
+    fun `commands launch as argv in the workspace root with the merged env`() {
+        val launcher = FakeLauncher(mapOf("run" to ok(), "cleanup" to Script()))
+        val result = runner(launcher).run(workspace(env = mapOf("HOME" to "\${env:HOME_DIR}", "MODE" to "a b; c")), context(), RecordingObserver())
+        val run = launcher.launches.first()
+        assertEquals(listOf("run", "lib/a.dart"), run.argv)
+        assertEquals(root, run.workingDir)
+        assertEquals(mapOf("HOME" to "/home/me", "MODE" to "a b; c"), run.env)
+        assertTrue(result.outcome is RunOutcome.Finished)
+    }
+
+    @Test
+    fun `timeout is passed only to an adapter declaring mutantTimeout`() {
+        val launcher = FakeLauncher(mapOf("run" to ok(), "cleanup" to Script()))
+        runner(launcher).run(workspace(run = listOf("run", "--timeout", "\${timeout}"), capabilities = listOf(Capability.MUTANT_TIMEOUT)), context(), RecordingObserver())
+        assertEquals(listOf("run", "--timeout", "120"), launcher.launches.first().argv)
+    }
+
+    @Test
+    fun `a timeout reference without mutantTimeout is a config error and nothing starts`() {
+        val launcher = FakeLauncher(mapOf("run" to ok(), "cleanup" to Script()))
+        val result = runner(launcher).run(workspace(run = listOf("run", "\${timeout}")), context(), RecordingObserver())
+        val problem = result.outcome as RunOutcome.ConfigProblem
+        assertTrue("mutantTimeout" in problem.message)
+        assertEquals(emptyList<Launch>(), launcher.launches)
+    }
+
+    @Test
+    fun `a failing prepare stops the run before run and still runs cleanup`() {
+        val launcher = FakeLauncher(mapOf("prepare" to Script(exit = 2), "run" to ok(), "cleanup" to Script()))
+        val result = runner(launcher).run(workspace(prepare = listOf("prepare")), context(), RecordingObserver())
+        assertEquals(RunOutcome.PrepareFailed(2), result.outcome)
+        assertEquals(listOf("prepare", "cleanup"), launcher.names)
+    }
+
+    @Test
+    fun `run exiting non-zero after runFinished keeps the report and logs the code`() {
+        val launcher = FakeLauncher(mapOf("run" to Script(stdout = "$prefix$finished\n", exit = 3), "cleanup" to Script()))
+        val observer = RecordingObserver()
+        val result = runner(launcher).run(workspace(), context(), observer)
+        assertEquals(RunOutcome.Finished("report.json", 3), result.outcome)
+        assertTrue(observer.warnings.any { "3" in it })
+    }
+
+    @Test
+    fun `run exiting non-zero without runFinished is partial and keeps its events`() {
+        val launcher = FakeLauncher(mapOf("run" to Script(stdout = "$prefix$tested\n", exit = 1), "cleanup" to Script()))
+        val result = runner(launcher).run(workspace(), context(), RecordingObserver())
+        assertEquals(RunOutcome.Partial(PartialReason.CRASHED, 1), result.outcome)
+        assertEquals(1, result.events.size)
+    }
+
+    @Test
+    fun `cleanup runs exactly once after a normal end, a cancel, a crash and a timeout`() {
+        val cases = listOf(
+            ok(),
+            Script(exit = 1),
+            Script(exit = null),
+        )
+        cases.forEach { script ->
+            val launcher = FakeLauncher(mapOf("run" to script, "cleanup" to Script()))
+            runner(launcher).run(workspace(timeouts = Timeouts(run = 5)), context(), RecordingObserver())
+            assertEquals(1, launcher.names.count { it == "cleanup" })
+        }
+        val cancel = CancelToken()
+        val launcher = FakeLauncher(mapOf("run" to Script(exit = null, onStart = cancel::cancel), "cleanup" to Script()))
+        val result = runner(launcher).run(workspace(), context(), RecordingObserver(), cancel)
+        assertEquals(PartialReason.CANCELLED, (result.outcome as RunOutcome.Partial).reason)
+        assertEquals(1, launcher.names.count { it == "cleanup" })
+    }
+
+    @Test
+    fun `a failing cleanup is logged without masking the run's result`() {
+        val launcher = FakeLauncher(mapOf("run" to ok(), "cleanup" to Script(exit = 9)))
+        val observer = RecordingObserver()
+        val result = runner(launcher).run(workspace(), context(), observer)
+        assertTrue(result.outcome is RunOutcome.Finished)
+        assertTrue(observer.warnings.any { "cleanup" in it && "9" in it })
+    }
+
+    @Test
+    fun `cancel while prepare runs skips run and still runs cleanup`() {
+        val cancel = CancelToken()
+        val launcher = FakeLauncher(mapOf("prepare" to Script(exit = null, onStart = cancel::cancel), "run" to ok(), "cleanup" to Script()))
+        val result = runner(launcher).run(workspace(prepare = listOf("prepare")), context(), RecordingObserver(), cancel)
+        assertEquals(PartialReason.CANCELLED, (result.outcome as RunOutcome.Partial).reason)
+        assertEquals(listOf("prepare", "cleanup"), launcher.names)
+    }
+
+    @Test
+    fun `listTargets past its timeout is killed and reported, and no run starts`() {
+        val tree = FakeNode("list", listOf(FakeNode("child")))
+        val launcher = FakeLauncher(mapOf("list" to Script(exit = null, tree = tree)))
+        val observer = RecordingObserver()
+        val outcome = runner(launcher).listTargets(workspace(listTargets = listOf("list"), timeouts = Timeouts(listTargets = 3)), context(), observer)
+        assertEquals(TargetsOutcome.TimedOut, outcome)
+        assertTrue(tree.all().none { it.alive })
+        assertEquals(listOf("list"), launcher.names)
+        assertTrue(observer.warnings.single().contains("listTargets"))
+    }
+
+    @Test
+    fun `listTargets returns its stdout`() {
+        val json = """[{"target":"lib/a.dart","tests":[]}]"""
+        val launcher = FakeLauncher(mapOf("list" to Script(stdout = json)))
+        assertEquals(TargetsOutcome.Listed(json), runner(launcher).listTargets(workspace(listTargets = listOf("list")), context(), RecordingObserver()))
+    }
+
+    @Test
+    fun `on whole-run expiry the tree is killed, the snapshot restored and cleanup run`() {
+        val grandchild = FakeNode("flutter_tester")
+        val tree = FakeNode("adapter", listOf(FakeNode("tool", listOf(grandchild))))
+        val file = target()
+        val launcher = FakeLauncher(mapOf("run" to Script(exit = null, tree = tree, onStart = { file.writeText("mutated") }), "cleanup" to Script()))
+        val result = runner(launcher).run(workspace(inPlace = true, timeouts = Timeouts(run = 60)), context(), RecordingObserver())
+        assertEquals(RunOutcome.Partial(PartialReason.TIMED_OUT, null), result.outcome)
+        assertTrue(tree.all().none { it.alive })
+        assertEquals("original", file.readText())
+        assertEquals(listOf("run", "cleanup"), launcher.names)
+    }
+
+    @Test
+    fun `the journal is flushed before run starts and deleted after the restore`() {
+        val journal = context().journal!!
+        var journalAtStart = false
+        val launcher = FakeLauncher(mapOf("run" to Script(exit = 1, onStart = { journalAtStart = Files.exists(journal); target().writeText("mutated") }), "cleanup" to Script()))
+        runner(launcher).run(workspace(inPlace = true), context(), RecordingObserver())
+        assertTrue(journalAtStart)
+        assertFalse(Files.exists(journal))
+        assertEquals("original", target().readText())
+    }
+
+    @Test
+    fun `target files are read-only during the run and writable after it on every exit path`() {
+        listOf(ok(), Script(exit = 1), Script(exit = null)).forEach { script ->
+            var lockedDuringRun = false
+            val wrapped = Script(script.stdout, script.exit, script.tree) { lockedDuringRun = target() in editor.locked }
+            val launcher = FakeLauncher(mapOf("run" to wrapped, "cleanup" to Script()))
+            runner(launcher).run(workspace(inPlace = true, timeouts = Timeouts(run = 5)), context(), RecordingObserver())
+            assertTrue(lockedDuringRun)
+            assertTrue(editor.locked.isEmpty())
+        }
+        val launcher = FakeLauncher(mapOf("prepare" to Script(exit = 1), "run" to ok(), "cleanup" to Script()))
+        runner(launcher).run(workspace(prepare = listOf("prepare"), inPlace = true), context(), RecordingObserver())
+        assertTrue(editor.locked.isEmpty())
+    }
+
+    @Test
+    fun `a target saved during the run is kept as a backup and the run is invalid`() {
+        lateinit var runner: CommandRunner
+        val file = target()
+        val launcher = FakeLauncher(
+            mapOf(
+                "run" to ok().let { Script(it.stdout, it.exit, it.tree) { file.writeText("mutated"); runner.userSaved(file, "user work".toByteArray()) } },
+                "cleanup" to Script(),
+            ),
+        )
+        runner = runner(launcher)
+        val result = runner.run(workspace(inPlace = true), context(), RecordingObserver())
+        assertTrue(result.invalid)
+        assertEquals("user work", file.resolveSibling(file.fileName.toString() + InPlaceGuard.BACKUP_SUFFIX).readText())
+        assertEquals("original", file.readText())
+    }
+
+    @Test
+    fun `an in-place workspace refuses a second run while one is going`() {
+        val slots = RunSlots()
+        lateinit var second: RunResult
+        val inner = FakeLauncher(mapOf("run" to ok(), "cleanup" to Script()))
+        val outer = FakeLauncher(mapOf("run" to Script(stdout = "$prefix$finished\n") { second = runner(inner, slots).run(workspace(inPlace = true), context(), RecordingObserver()) }, "cleanup" to Script()))
+        runner(outer, slots).run(workspace(inPlace = true), context(), RecordingObserver())
+        assertEquals(RunOutcome.Busy, second.outcome)
+        assertEquals(emptyList<Launch>(), inner.launches)
+    }
+
+    @Test
+    fun `file channel events are read from the events file and drained after exit`() {
+        val eventsFile = root.resolve("events.ndjson")
+        val launcher = FakeLauncher(mapOf("run" to Script(stdout = "tool says hi\n", onStart = { eventsFile.writeText("$tested\n$finished") }), "cleanup" to Script()))
+        val observer = RecordingObserver()
+        val result = runner(launcher).run(workspace(events = EventChannel.FILE), context(eventsFile), observer)
+        assertEquals(RunOutcome.Finished("report.json", 0), result.outcome)
+        assertEquals(2, result.events.size)
+        assertEquals(listOf("tool says hi"), observer.output)
+    }
+
+    private companion object {
+        const val KILLED = 137
+    }
+}

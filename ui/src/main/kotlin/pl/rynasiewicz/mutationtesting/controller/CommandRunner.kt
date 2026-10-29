@@ -1,0 +1,292 @@
+package pl.rynasiewicz.mutationtesting.controller
+
+import pl.rynasiewicz.mutationtesting.config.Capability
+import pl.rynasiewicz.mutationtesting.config.EventChannel
+import pl.rynasiewicz.mutationtesting.config.VariableException
+import pl.rynasiewicz.mutationtesting.config.Variables
+import pl.rynasiewicz.mutationtesting.config.Workspace
+import java.io.InputStream
+import java.nio.charset.StandardCharsets
+import java.nio.file.Path
+import java.time.Duration
+import kotlin.concurrent.thread
+
+/** A started adapter command. */
+interface AdapterProcess {
+    val stdout: InputStream
+    val stderr: InputStream
+    val tree: ProcNode
+
+    /** Waits at most [timeout]; true once the process has exited. */
+    fun waitFor(timeout: Duration): Boolean
+    fun exitCode(): Int
+}
+
+/** Starts an argv without a shell; [env] is added to the inherited environment. */
+fun interface ProcessLauncher {
+    fun start(argv: List<String>, env: Map<String, String>, workingDir: Path): AdapterProcess
+}
+
+class JavaProcessLauncher : ProcessLauncher {
+    override fun start(argv: List<String>, env: Map<String, String>, workingDir: Path): AdapterProcess {
+        val process = ProcessBuilder(argv).directory(workingDir.toFile()).also { it.environment().putAll(env) }.start()
+        return object : AdapterProcess {
+            override val stdout: InputStream = process.inputStream
+            override val stderr: InputStream = process.errorStream
+            override val tree: ProcNode = JavaProcNode(process.toHandle())
+            override fun waitFor(timeout: Duration) = process.waitFor(timeout.toMillis(), java.util.concurrent.TimeUnit.MILLISECONDS)
+            override fun exitCode() = process.exitValue()
+        }
+    }
+}
+
+/** What a run tells its caller while it runs. */
+interface RunObserver : EventListener
+
+/** Cancels a run from another thread: the running command's process tree is killed. */
+class CancelToken {
+    @Volatile
+    var cancelled = false
+        private set
+
+    fun cancel() {
+        cancelled = true
+    }
+}
+
+/** What the run needs beyond the merged workspace config. */
+data class RunContext(
+    val workspaceRoot: Path,
+    /** Values for the run-time variables (`target`, `tests`, `eventsFile`, ...); `timeout` is added here. */
+    val variables: Map<String, String>,
+    val env: (String) -> String?,
+    val targetFiles: List<Path> = emptyList(),
+    val journal: Path? = null,
+)
+
+enum class PartialReason { CANCELLED, TIMED_OUT, CRASHED }
+
+sealed interface RunOutcome {
+    /** `runFinished` arrived; [report] is its path as the adapter gave it. */
+    data class Finished(val report: String, val exitCode: Int) : RunOutcome
+
+    /** No `runFinished`: the event-built results are kept, marked partial. */
+    data class Partial(val reason: PartialReason, val exitCode: Int?) : RunOutcome
+    data class PrepareFailed(val exitCode: Int) : RunOutcome
+    data class ConfigProblem(val message: String) : RunOutcome
+
+    /** The workspace already runs as many runs as it allows. */
+    data object Busy : RunOutcome
+}
+
+data class RunResult(val outcome: RunOutcome, val events: List<AdapterEvent>, val invalid: Boolean)
+
+sealed interface TargetsOutcome {
+    data class Listed(val json: String) : TargetsOutcome
+    data class Failed(val exitCode: Int) : TargetsOutcome
+    data object TimedOut : TargetsOutcome
+    data class ConfigProblem(val message: String) : TargetsOutcome
+}
+
+/**
+ * Runs an adapter's commands as argv in `${workspaceRoot}`: `prepare`, then `run` with its events
+ * read from stdout or `${eventsFile}`, then `cleanup` exactly once on every path. It enforces the
+ * `listTargets` and whole-run timeouts itself and passes the per-mutant one to the adapter as
+ * `${timeout}`, only when the adapter declares `mutantTimeout`. For an adapter that mutates in place
+ * the target files are journalled, locked in the editor and restored on every exit.
+ */
+class CommandRunner(
+    private val launcher: ProcessLauncher,
+    private val slots: RunSlots,
+    private val editorLock: EditorLock,
+    private val clock: () -> Long = System::nanoTime,
+) {
+    fun listTargets(workspace: Workspace, context: RunContext, observer: RunObserver): TargetsOutcome {
+        val adapter = workspace.adapter!!
+        val argv = adapter.listTargets!!
+        val (expanded, env) = try {
+            expand(workspace, context, argv)
+        } catch (e: VariableException) {
+            return TargetsOutcome.ConfigProblem(e.message!!)
+        }
+        val process = launcher.start(expanded, env, context.workspaceRoot)
+        val out = StringBuilder()
+        val stderr = LineSplitter(observer::output)
+        val readers = listOf(pump(process.stdout) { out.append(it) }, pump(process.stderr, stderr::feed))
+        val timeout = workspace.timeouts?.listTargets?.let { Duration.ofSeconds(it.toLong()) }
+        if (!waitUntil(process, timeout, CancelToken())) {
+            killTree(process.tree)
+            readers.forEach { it.join() }
+            observer.warning("listTargets did not finish within ${timeout!!.seconds} s and was stopped")
+            return TargetsOutcome.TimedOut
+        }
+        readers.forEach { it.join() }
+        stderr.finish()
+        val code = process.exitCode()
+        return if (code == 0) TargetsOutcome.Listed(out.toString()) else TargetsOutcome.Failed(code)
+    }
+
+    fun run(workspace: Workspace, context: RunContext, observer: RunObserver, cancel: CancelToken = CancelToken()): RunResult {
+        val adapter = workspace.adapter!!
+        val inPlace = adapter.mutatesInPlace == true
+        val events = mutableListOf<AdapterEvent>()
+        val recording = object : RunObserver {
+            override fun event(event: AdapterEvent) {
+                synchronized(events) { events += event }
+                observer.event(event)
+            }
+            override fun output(line: String) = observer.output(line)
+            override fun warning(message: String) = observer.warning(message)
+        }
+        // Every argv is expanded up front, so a config problem stops the run before anything starts.
+        try {
+            listOfNotNull(adapter.prepare, adapter.run, adapter.cleanup).forEach { expand(workspace, context, it) }
+        } catch (e: VariableException) {
+            return RunResult(RunOutcome.ConfigProblem(e.message!!), emptyList(), invalid = false)
+        }
+        val slot = slots.acquire(workspace.name!!, inPlace, workspace.concurrency?.parallelRuns ?: 1)
+            ?: return RunResult(RunOutcome.Busy, emptyList(), invalid = false)
+        val guard = if (inPlace) context.journal?.let(::InPlaceGuard) else null
+        val deadline = workspace.timeouts?.run?.let { clock() + Duration.ofSeconds(it.toLong()).toNanos() }
+        if (inPlace) editorLock.lock(context.targetFiles)
+        try {
+            val outcome = try {
+                steps(workspace, context, recording, cancel, guard, deadline)
+            } finally {
+                guard?.restore()?.let { if (it is Recovery.Corrupt) observer.warning("Could not restore from ${it.journal}: ${it.reason}") }
+                adapter.cleanup?.let { argv ->
+                    val code = execute(workspace, context, argv, recording, CancelToken(), null)
+                    if (code != 0) observer.warning("cleanup exited with code $code")
+                }
+            }
+            return RunResult(outcome, synchronized(events) { events.toList() }, guard?.invalid == true)
+        } finally {
+            activeGuard = null
+            if (inPlace) editorLock.unlock(context.targetFiles)
+            slot.release()
+        }
+    }
+
+    private fun steps(
+        workspace: Workspace,
+        context: RunContext,
+        observer: RunObserver,
+        cancel: CancelToken,
+        guard: InPlaceGuard?,
+        deadline: Long?,
+    ): RunOutcome {
+        val adapter = workspace.adapter!!
+        adapter.prepare?.let { argv ->
+            val code = execute(workspace, context, argv, observer, cancel, deadline)
+            when {
+                cancel.cancelled -> return RunOutcome.Partial(PartialReason.CANCELLED, null)
+                code == null -> return RunOutcome.Partial(PartialReason.TIMED_OUT, null)
+                code != 0 -> return RunOutcome.PrepareFailed(code)
+            }
+        }
+        guard?.let { activeGuard = it; it.snapshot(context.targetFiles) }
+        if (cancel.cancelled) return RunOutcome.Partial(PartialReason.CANCELLED, null)
+
+        var finished: AdapterEvent.RunFinished? = null
+        val watching = object : RunObserver by observer {
+            override fun event(event: AdapterEvent) {
+                if (event is AdapterEvent.RunFinished) finished = event
+                observer.event(event)
+            }
+        }
+        val stdoutEvents = adapter.events == EventChannel.STDOUT
+        val stdout = StdoutEventReader(if (stdoutEvents) adapter.eventPrefix else null, workspace.output?.noisePatterns.orEmpty(), watching)
+        val fileReader = if (stdoutEvents) null else context.variables[EVENTS_FILE]?.let { FileEventReader(Path.of(it), watching) }
+        val code = execute(workspace, context, adapter.run!!, watching, cancel, deadline, stdout, fileReader)
+        fileReader?.drain()
+        val done = finished
+        return when {
+            done != null -> {
+                if (code != null && code != 0) observer.warning("run exited with code $code after runFinished; the report is kept")
+                RunOutcome.Finished(done.report, code ?: -1)
+            }
+            cancel.cancelled -> RunOutcome.Partial(PartialReason.CANCELLED, code)
+            code == null -> RunOutcome.Partial(PartialReason.TIMED_OUT, null)
+            else -> RunOutcome.Partial(PartialReason.CRASHED, code)
+        }
+    }
+
+    @Volatile
+    private var activeGuard: InPlaceGuard? = null
+
+    /**
+     * The IDE's save listener calls this when the user saves [file] during a run; the content is kept
+     * as a backup next to the file before any restore can erase it.
+     */
+    fun userSaved(file: Path, content: ByteArray): Path? = activeGuard?.captureUserSave(file, content)
+
+    /** Runs one command to its end; null when it was killed for a cancel or the deadline. */
+    private fun execute(
+        workspace: Workspace,
+        context: RunContext,
+        argv: List<String>,
+        observer: RunObserver,
+        cancel: CancelToken,
+        deadline: Long?,
+        stdout: StdoutEventReader = StdoutEventReader(null, workspace.output?.noisePatterns.orEmpty(), observer),
+        fileReader: FileEventReader? = null,
+    ): Int? {
+        val (expanded, env) = expand(workspace, context, argv)
+        val process = launcher.start(expanded, env, context.workspaceRoot)
+        val stderr = LineSplitter(observer::output)
+        val readers = listOf(pump(process.stdout, stdout::feed), pump(process.stderr, stderr::feed))
+        val exited = waitUntil(process, deadline?.let { Duration.ofNanos(it - clock()) }, cancel) { fileReader?.poll() }
+        if (!exited) killTree(process.tree)
+        readers.forEach { it.join() }
+        stdout.finish()
+        stderr.finish()
+        return if (exited && !cancel.cancelled) process.exitCode() else null
+    }
+
+    /** Polls until the process exits (true), the timeout passes or [cancel] is set (false). */
+    private fun waitUntil(process: AdapterProcess, timeout: Duration?, cancel: CancelToken, tick: () -> Unit = {}): Boolean {
+        val end = timeout?.let { clock() + it.toNanos() }
+        while (true) {
+            if (cancel.cancelled) return false
+            val step = end?.let { Duration.ofNanos(maxOf(0L, it - clock())).coerceAtMost(POLL) } ?: POLL
+            if (process.waitFor(step)) return true
+            tick()
+            if (end != null && clock() >= end) return false
+        }
+    }
+
+    private fun expand(workspace: Workspace, context: RunContext, argv: List<String>): Pair<List<String>, Map<String, String>> {
+        val adapter = workspace.adapter!!
+        val perMutant = Capability.MUTANT_TIMEOUT in adapter.capabilities.orEmpty()
+        if (!perMutant && argv.any { it.replace("\$\${", "").contains(TIMEOUT_REFERENCE) }) {
+            throw VariableException("\${timeout} is used in an argv, but the adapter does not declare mutantTimeout")
+        }
+        val values = context.variables + listOfNotNull(
+            "workspaceRoot" to context.workspaceRoot.toString(),
+            workspace.defaults?.timeout?.takeIf { perMutant }?.let { TIMEOUT to it.toString() },
+        )
+        val variables = Variables(values, context.env)
+        return variables.expandArgv(argv) to adapter.env.orEmpty().mapValues { variables.expand(it.value) }
+    }
+
+    private fun pump(stream: InputStream, sink: (String) -> Unit): Thread = thread(isDaemon = true) {
+        stream.reader(StandardCharsets.UTF_8).use { reader ->
+            val buffer = CharArray(BUFFER)
+            while (true) {
+                val n = reader.read(buffer)
+                if (n < 0) break
+                sink(String(buffer, 0, n))
+            }
+        }
+    }
+
+    private companion object {
+        const val TIMEOUT = "timeout"
+        const val TIMEOUT_REFERENCE = "\${$TIMEOUT}"
+        const val EVENTS_FILE = "eventsFile"
+
+        /** How often a waiting run checks for cancel, the deadline and new lines in the events file. */
+        val POLL: Duration = Duration.ofMillis(50)
+        const val BUFFER = 8192
+    }
+}

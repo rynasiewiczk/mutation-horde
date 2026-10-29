@@ -7,6 +7,8 @@ import com.intellij.execution.process.ProcessListener
 import com.intellij.execution.ui.ConsoleView
 import com.intellij.execution.ui.ConsoleViewContentType
 import com.intellij.openapi.util.Key
+import pl.rynasiewicz.mutationtesting.controller.JavaProcNode
+import pl.rynasiewicz.mutationtesting.controller.killTree
 import java.nio.charset.StandardCharsets
 
 /**

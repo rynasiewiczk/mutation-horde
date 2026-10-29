@@ -60,22 +60,4 @@ class RunControllerTest {
         controller.cancel()
         assertEquals(0, launcher.killed)
     }
-
-    private class FakeNode(val name: String, val log: MutableList<String>, val kids: List<FakeNode> = emptyList()) : ProcNode {
-        override fun descendants(): List<ProcNode> = kids.flatMap { listOf(it) + it.descendants() }
-        override fun destroy() {
-            log += name
-        }
-    }
-
-    @Test
-    fun `killing a tree destroys every descendant and then the root`() {
-        val log = mutableListOf<String>()
-        val flutter = FakeNode("flutter", log)
-        val mutant = FakeNode("dart_mutant", log, listOf(flutter))
-        val bash = FakeNode("bash", log, listOf(mutant))
-        killTree(bash)
-        assertEquals(setOf("bash", "dart_mutant", "flutter"), log.toSet())
-        assertEquals("bash", log.last())
-    }
 }

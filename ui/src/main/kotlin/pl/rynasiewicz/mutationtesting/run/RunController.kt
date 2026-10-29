@@ -56,22 +56,3 @@ class RunController(private val launcher: Launcher, private val onFinished: (Int
         process?.kill()
     }
 }
-
-/** A process in the tree a run spawned: bash, dart_mutant, flutter test. */
-interface ProcNode {
-    fun descendants(): List<ProcNode>
-    fun destroy()
-}
-
-/** Descendants first, so none is orphaned by its parent's death and missed. */
-fun killTree(root: ProcNode) {
-    root.descendants().forEach { it.destroy() }
-    root.destroy()
-}
-
-class JavaProcNode(private val handle: ProcessHandle) : ProcNode {
-    override fun descendants(): List<ProcNode> = handle.descendants().toList().map(::JavaProcNode)
-    override fun destroy() {
-        handle.destroyForcibly()
-    }
-}
