@@ -4,7 +4,6 @@ import com.intellij.execution.DefaultExecutionResult
 import com.intellij.execution.ExecutionException
 import com.intellij.execution.ExecutionResult
 import com.intellij.execution.Executor
-import com.intellij.execution.configurations.RunConfiguration
 import com.intellij.execution.configurations.RunProfileState
 import com.intellij.execution.runners.ProgramRunner
 import com.intellij.execution.testframework.sm.SMTestRunnerConnectionUtil
@@ -23,6 +22,7 @@ import pl.rynasiewicz.mutationtesting.controller.RunSlots
 import pl.rynasiewicz.mutationtesting.discovery.DefaultDiscovery
 import pl.rynasiewicz.mutationtesting.history.HistoryStore
 import pl.rynasiewicz.mutationtesting.report.ReportPaths
+import pl.rynasiewicz.mutationtesting.runconfig.MutationRunConfiguration
 import pl.rynasiewicz.mutationtesting.runconfig.RunRequest
 import pl.rynasiewicz.mutationtesting.runconfig.RunSettings
 import java.nio.file.Files
@@ -35,11 +35,13 @@ import kotlin.io.path.isRegularFile
  */
 class MutationRunState(
     private val project: Project,
-    private val configuration: RunConfiguration,
+    private val configuration: MutationRunConfiguration,
     private val settings: RunSettings,
     private val projectRoot: Path,
     private val slots: RunSlots,
     private val launcher: ProcessLauncher = JavaProcessLauncher(),
+    /** Lines shown before the run starts, such as the files Rerun Failed skipped. */
+    private val notes: List<String> = emptyList(),
 ) : RunProfileState {
     override fun execute(executor: Executor, runner: ProgramRunner<*>): ExecutionResult {
         val load = ConfigLoader.load(projectRoot, listOfNotNull(settings.layer()))
@@ -53,17 +55,15 @@ class MutationRunState(
         if (workspace.adapter?.mutatesInPlace == true && targetFiles.isEmpty()) {
             throw ExecutionException("Nothing to protect: the adapter mutates in place, but neither the target nor the sources globs name a file")
         }
-        val handler = MutationProcessHandler { handler, cancel -> run(handler, cancel, request, reports, targetFiles) }
-        val locator = MutantLocator(ReportPaths(root, workspace.adapter?.reportRoot))
-        val console = SMTestRunnerConnectionUtil.createAndAttachConsole(
-            MutationConsoleProperties.FRAMEWORK,
-            handler,
-            MutationConsoleProperties(configuration, executor, locator),
-        )
+        val paths = ReportPaths(root, workspace.adapter?.reportRoot)
+        val capabilities = workspace.adapter?.capabilities.orEmpty().toSet()
+        val properties = MutationConsoleProperties(configuration, executor, MutantLocator(paths), settings, paths, capabilities)
+        val handler = MutationProcessHandler { handler, cancel -> properties.lastRun = run(handler, cancel, request, reports, targetFiles) }
+        val console = SMTestRunnerConnectionUtil.createAndAttachConsole(MutationConsoleProperties.FRAMEWORK, handler, properties)
         return DefaultExecutionResult(console, handler)
     }
 
-    private fun run(handler: MutationProcessHandler, cancel: CancelToken, request: RunRequest, reports: Path, targetFiles: List<Path>) {
+    private fun run(handler: MutationProcessHandler, cancel: CancelToken, request: RunRequest, reports: Path, targetFiles: List<Path>): LastRun {
         val workspace = request.workspace
         val converter = SmEventConverter(workspace) { event -> ServiceMessages.lines(event).forEach(handler::line) }
         val events = Files.createTempFile(EVENTS_PREFIX, EVENTS_SUFFIX)
@@ -72,6 +72,7 @@ class MutationRunState(
         try {
             SaveCapture(project, disposable, targetFiles) { path, bytes -> commands.userSaved(path, bytes) }
             converter.start()
+            notes.forEach(converter::output)
             val context = RunContext(
                 workspaceRoot = request.workspaceRoot,
                 variables = request.variables + (EVENTS_FILE to events.toString()),
@@ -80,9 +81,10 @@ class MutationRunState(
                 journal = reports.resolve(workspace.name + JOURNAL_SUFFIX),
             )
             val history = HistoryStore(reports, workspace.name!!, workspace.storage!!)
-            val result = MutationRunController(commands).run(workspace, request.target.orEmpty(), context, converter, history, cancel, request.sampleSize)
+            val result = MutationRunController(commands).run(workspace, request.target.orEmpty(), context, converter, history, cancel, request.sampleSize, request.subset)
             problem(result)?.let { converter.output(it) }
             converter.finish(end(result, request.sampleSize))
+            return LastRun(result.reconciled, result.run.invalid)
         } catch (e: Throwable) {
             converter.output("The run failed: $e")
             converter.finish(RunEnd.Incomplete)
@@ -98,13 +100,18 @@ class MutationRunState(
         private const val EVENTS_PREFIX = "mutation-events"
         private const val EVENTS_SUFFIX = ".jsonl"
         private const val JOURNAL_SUFFIX = ".journal"
+        private const val TARGET_SEPARATOR = ','
 
         /**
          * The files an in-place adapter may rewrite: the target itself, or every file under a target
-         * directory. A missing target, an id that is not a path, or a path outside [root] protects
-         * every [sources] file instead (`/` paths relative to [root]).
+         * directory; a comma-separated target (a Rerun Failed file list) protects each part. A missing
+         * target, an id that is not a path, or a path outside [root] protects every [sources] file
+         * instead (`/` paths relative to [root]).
          */
-        fun targetFiles(root: Path, target: String?, sources: () -> List<String>): List<Path> {
+        fun targetFiles(root: Path, target: String?, sources: () -> List<String>): List<Path> =
+            (target?.split(TARGET_SEPARATOR) ?: listOf(null)).flatMap { oneTarget(root, it, sources) }.distinct()
+
+        private fun oneTarget(root: Path, target: String?, sources: () -> List<String>): List<Path> {
             val path = target?.let { runCatching { root.resolve(it).normalize() }.getOrNull() }?.takeIf { it.startsWith(root) }
             return when {
                 path == null -> sources().map { root.resolve(it).normalize() }

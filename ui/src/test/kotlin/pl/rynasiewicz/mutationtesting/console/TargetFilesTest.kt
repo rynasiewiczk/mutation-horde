@@ -37,4 +37,10 @@ class TargetFilesTest {
             assertEquals(sources.map(root::resolve), MutationRunState.targetFiles(root, target) { sources }, "target=$target")
         }
     }
+
+    @Test
+    fun `a comma-separated rerun target protects each file once`() {
+        setUp()
+        assertEquals(sources.map(root::resolve), MutationRunState.targetFiles(root, "lib/a.dart,lib/b.dart,lib/a.dart") { emptyList() })
+    }
 }
