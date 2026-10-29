@@ -1,6 +1,6 @@
 # Dart Mutation Testing plugin
 
-An Android Studio plugin (id `pl.rynasiewicz.mutationtesting`) that drives
+An Android Studio plugin (id `pl.rynasiewicz.mutationtestrunner`) that drives
 [`../run.sh`](../README.md) from a tool window: browse `lib/` folders and their related
 tests, start a mutation run or a plain `flutter test`, and open surviving mutants at
 their line. It is distributed only as a zip for *Install Plugin from Disk*.
@@ -8,8 +8,8 @@ their line. It is distributed only as a zip for *Install Plugin from Disk*.
 ## Requirements
 
 - Windows with Git Bash (`run.sh` and every command run through it).
-- Android Studio on platform 262 or newer. The build compiles against the local
-  install and uses its bundled JBR (Java 25) as the toolchain.
+- Any JetBrains IDE on platform 253 (2025.3) or newer, Android Studio included. The build
+  compiles against IntelliJ IDEA 2025.3, downloaded by Gradle, with a Java 21 toolchain.
 - `dart_mutant` and `flutter` on Git Bash's PATH, as for `run.sh` itself.
 
 ## Build
@@ -20,16 +20,7 @@ cd tool/mutation/ui
 ./gradlew buildPlugin   # zip in build/distributions/
 ```
 
-`gradle.properties` points at `D:/Programs/JetBrains/Android Studio`. If yours is
-elsewhere, override both properties in `~/.gradle/gradle.properties` rather than
-editing the committed file:
-
-```properties
-androidStudioPath=C:/Program Files/Android/Android Studio
-org.gradle.java.installations.paths=C:/Program Files/Android/Android Studio/jbr
-```
-
-`-PandroidStudioPath=...` works for one build.
+Gradle finds an installed JDK 21 itself; no machine path is configured.
 
 ## Install
 
@@ -103,5 +94,5 @@ Project settings live in `.idea/workspace.xml`, so they are never committed.
 | `tree.dart timed out` | Run `flutter pub get` once from a terminal, then *Refresh*. |
 | `A run is already in progress.` | Wait, or *Cancel Run*. |
 | `No ticked tests cover <folder>'s own files.` | Tick at least one test, or run with nested folders on. |
-| Build fails resolving the platform or a Java 25 toolchain | `androidStudioPath` / `org.gradle.java.installations.paths` point at the wrong install; see *Build*. |
+| Build fails resolving a Java 21 toolchain | Install a JDK 21 (e.g. Eclipse Temurin) where Gradle auto-detects it. |
 | A run leaves `lib/` files modified | dart_mutant mutates in place; a killed IDE can strand a mutant. `git diff lib/` and restore it. |

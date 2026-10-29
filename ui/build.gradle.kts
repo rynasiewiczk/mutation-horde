@@ -9,7 +9,7 @@ group = "pl.rynasiewicz"
 version = "0.4.1"
 
 kotlin {
-    jvmToolchain(25)
+    jvmToolchain(21)
 }
 
 repositories {
@@ -21,17 +21,21 @@ repositories {
 
 dependencies {
     intellijPlatform {
-        local(providers.gradleProperty("androidStudioPath"))
+        intellijIdea("2025.3")
+        bundledPlugin("com.intellij.modules.json")
         testFramework(TestFrameworkType.Platform)
     }
     testImplementation("org.junit.jupiter:junit-jupiter:5.13.4")
     testRuntimeOnly("org.junit.platform:junit-platform-launcher")
+    // The 2025.3 test framework's JUnit 5 session listener loads junit.framework.TestCase.
+    testRuntimeOnly("junit:junit:4.13.2")
 }
 
 intellijPlatform {
     pluginConfiguration {
         ideaVersion {
-            sinceBuild = "262"
+            sinceBuild = "253"
+            untilBuild = provider { null }
         }
     }
     buildSearchableOptions = false
