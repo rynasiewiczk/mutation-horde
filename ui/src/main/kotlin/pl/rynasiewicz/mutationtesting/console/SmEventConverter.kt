@@ -46,6 +46,9 @@ sealed interface RunEnd {
 
     /** No result at all (cancelled before a plan, crashed); the event tree is all there is. */
     data object Incomplete : RunEnd
+
+    /** The run never reached the adapter's `run` (busy, config problem, `prepare` failed); the reason is already in the pane. */
+    data object NotStarted : RunEnd
 }
 
 /**
@@ -53,8 +56,8 @@ sealed interface RunEnd {
  * mutant -> test, status -> passed / failed / ignored through the workspace's `statusMap`. When the
  * run ends the final report patches the event-built tree in place, since the test runner can neither
  * remove nor re-status a node: report-only and unfinished mutants get the report's result, lost ones
- * are marked in their output, and a disagreement adds a "(final report)" sibling. Not thread-safe:
- * one reader feeds it.
+ * are marked in their output, and a disagreement adds a "(final report)" sibling and marks the live
+ * leaf superseded. Not thread-safe: one reader feeds it.
  */
 class SmEventConverter(workspace: Workspace, private val sink: (SmEvent) -> Unit) : RunObserver {
     private val mapping = StatusMapping(workspace.results?.statusMap)
@@ -64,6 +67,7 @@ class SmEventConverter(workspace: Workspace, private val sink: (SmEvent) -> Unit
     private val planned = mutableMapOf<String, FileMutant>()
     private val started = mutableSetOf<String>()
     private val results = mutableMapOf<String, MutantStatus>()
+    private var testCount = 0
 
     fun start() = sink(SmEvent.Output(legend()))
 
@@ -71,13 +75,15 @@ class SmEventConverter(workspace: Workspace, private val sink: (SmEvent) -> Unit
     fun legend(): String {
         val by = ReportStatus.entries.groupBy(mapping::display)
         fun list(d: Display) = by[d].orEmpty().joinToString(", ").ifEmpty { "nothing" }
-        return "Mutation run: passed = ${list(Display.PASSED)} (the tests caught the mutant); " +
+        val caught = by[Display.PASSED].orEmpty().all { it == ReportStatus.Killed || it == ReportStatus.Timeout }
+        return "Mutation run: passed = ${list(Display.PASSED)}${if (caught) " (the tests caught the mutant)" else ""}; " +
             "failed = ${list(Display.FAILED)}; ignored = ${list(Display.IGNORED)}."
     }
 
     override fun event(event: AdapterEvent) = when (event) {
         is AdapterEvent.PlanReady -> {
-            sink(SmEvent.TestCount(event.mutants.size))
+            testCount = event.mutants.size
+            sink(SmEvent.TestCount(testCount))
             event.mutants.forEach { planned[it.mutant.id] = it }
             event.mutants.forEach(::leafStarted)
         }
@@ -97,7 +103,9 @@ class SmEventConverter(workspace: Workspace, private val sink: (SmEvent) -> Unit
     fun finish(end: RunEnd) {
         when (end) {
             is RunEnd.Incomplete -> partial()
+            is RunEnd.NotStarted -> sink(SmEvent.Output("No score"))
             is RunEnd.Rejected -> {
+                sink(SmEvent.RootLabel("report rejected"))
                 sink(SmEvent.Output("The final report was rejected: ${end.error}"))
                 sink(SmEvent.Output("No score"))
             }
@@ -124,6 +132,7 @@ class SmEventConverter(workspace: Workspace, private val sink: (SmEvent) -> Unit
     }
 
     private fun patch(run: ReconciledRun) {
+        var superseded = 0
         for (m in run.mutants) {
             val id = m.mutant.mutant.id
             val live = results[id]
@@ -139,8 +148,15 @@ class SmEventConverter(workspace: Workspace, private val sink: (SmEvent) -> Unit
                     val start = m.mutant.mutant.location.start
                     sink(SmEvent.TestStarted(nodeId, suiteFor(m.mutant.file), name, MutantUrl(m.mutant.file, start.line, start.column).toString(), id))
                     sink(finished(m.mutant, lost = false).copy(nodeId = nodeId, name = name))
+                    sink(SmEvent.TestOutput(leafId(m.mutant), "Superseded by the final report: ${m.mutant.mutant.status}\n"))
+                    superseded++
                 }
             }
+        }
+        // Report-only, event-only and "(final report)" leaves, so progress never passes 100%.
+        (started.size + superseded).let { if (it != testCount) sink(SmEvent.TestCount(it)) }
+        if (superseded > 0) {
+            sink(SmEvent.Output("The final report superseded $superseded live result(s); the tree's counts include both, the score only the report"))
         }
     }
 

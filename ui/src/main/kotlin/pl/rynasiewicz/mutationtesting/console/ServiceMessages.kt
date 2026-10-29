@@ -11,9 +11,11 @@ object ServiceMessages {
     private const val MESSAGE = "message"
     private const val OUT = "out"
     private const val ROOT_NAME = "Mutation run"
+    private const val SERVICE_PREFIX = "##teamcity["
 
     fun lines(event: SmEvent): List<String> = when (event) {
-        is SmEvent.Output -> listOf(event.text)
+        // A test printing a service message must not become a tree event.
+        is SmEvent.Output -> listOf(if (event.text.startsWith(SERVICE_PREFIX)) " ${event.text}" else event.text)
         is SmEvent.TestCount -> listOf(ServiceMessageBuilder("testCount").addAttribute("count", event.count.toString()))
         is SmEvent.SuiteStarted -> listOf(
             ServiceMessageBuilder.testSuiteStarted(event.name).addAttribute(NODE_ID, event.nodeId)

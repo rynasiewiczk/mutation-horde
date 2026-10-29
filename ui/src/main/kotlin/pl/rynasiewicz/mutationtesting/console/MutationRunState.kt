@@ -20,6 +20,7 @@ import pl.rynasiewicz.mutationtesting.controller.ProcessLauncher
 import pl.rynasiewicz.mutationtesting.controller.RunContext
 import pl.rynasiewicz.mutationtesting.controller.RunOutcome
 import pl.rynasiewicz.mutationtesting.controller.RunSlots
+import pl.rynasiewicz.mutationtesting.discovery.DefaultDiscovery
 import pl.rynasiewicz.mutationtesting.history.HistoryStore
 import pl.rynasiewicz.mutationtesting.report.ReportPaths
 import pl.rynasiewicz.mutationtesting.runconfig.RunRequest
@@ -48,7 +49,10 @@ class MutationRunState(
         val workspace = request.workspace
         val root = request.workspaceRoot
         val reports = root.resolve(workspace.storage!!.reports!!)
-        val targetFiles = targetFiles(root, request.target)
+        val targetFiles = targetFiles(root, request.target) { DefaultDiscovery.sourceFiles(workspace, root) }
+        if (workspace.adapter?.mutatesInPlace == true && targetFiles.isEmpty()) {
+            throw ExecutionException("Nothing to protect: the adapter mutates in place, but neither the target nor the sources globs name a file")
+        }
         val handler = MutationProcessHandler { handler, cancel -> run(handler, cancel, request, reports, targetFiles) }
         val locator = MutantLocator(ReportPaths(root, workspace.adapter?.reportRoot))
         val console = SMTestRunnerConnectionUtil.createAndAttachConsole(
@@ -79,6 +83,10 @@ class MutationRunState(
             val result = MutationRunController(commands).run(workspace, request.target.orEmpty(), context, converter, history, cancel, request.sampleSize)
             problem(result)?.let { converter.output(it) }
             converter.finish(end(result, request.sampleSize))
+        } catch (e: Throwable) {
+            converter.output("The run failed: $e")
+            converter.finish(RunEnd.Incomplete)
+            throw e
         } finally {
             Disposer.dispose(disposable)
             Files.deleteIfExists(events)
@@ -91,17 +99,28 @@ class MutationRunState(
         private const val EVENTS_SUFFIX = ".jsonl"
         private const val JOURNAL_SUFFIX = ".journal"
 
-        /** The files an in-place adapter may rewrite: the target itself, or every file under a target directory. */
-        fun targetFiles(root: Path, target: String?): List<Path> {
-            val path = root.resolve(target ?: return emptyList()).normalize()
-            if (path.isRegularFile()) return listOf(path)
-            if (!Files.isDirectory(path)) return emptyList()
-            return Files.walk(path).use { stream -> stream.filter { it.isRegularFile() }.toList() }
+        /**
+         * The files an in-place adapter may rewrite: the target itself, or every file under a target
+         * directory. A missing target, an id that is not a path, or a path outside [root] protects
+         * every [sources] file instead (`/` paths relative to [root]).
+         */
+        fun targetFiles(root: Path, target: String?, sources: () -> List<String>): List<Path> {
+            val path = target?.let { runCatching { root.resolve(it).normalize() }.getOrNull() }?.takeIf { it.startsWith(root) }
+            return when {
+                path == null -> sources().map { root.resolve(it).normalize() }
+                path.isRegularFile() -> listOf(path)
+                Files.isDirectory(path) -> Files.walk(path).use { stream -> stream.filter { it.isRegularFile() }.toList() }
+                else -> sources().map { root.resolve(it).normalize() }
+            }
         }
 
         fun end(result: ControllerRun, sampleSize: Int?): RunEnd {
             result.reconciled?.let { return RunEnd.Reconciled(it, result.run.invalid, sampleSize) }
-            return if (result.run.outcome is RunOutcome.Finished) RunEnd.Rejected("the schema errors are listed above") else RunEnd.Incomplete
+            return when (result.run.outcome) {
+                is RunOutcome.Finished -> RunEnd.Rejected("the schema errors are listed above")
+                is RunOutcome.ConfigProblem, is RunOutcome.PrepareFailed, RunOutcome.Busy -> RunEnd.NotStarted
+                else -> RunEnd.Incomplete
+            }
         }
 
         /** Why a run produced no tree, for the output pane. */

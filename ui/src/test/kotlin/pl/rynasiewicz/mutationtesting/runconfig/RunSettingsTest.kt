@@ -15,7 +15,7 @@ class RunSettingsTest {
     @TempDir
     lateinit var root: Path
 
-    private val full = RunSettings(workspace = "app", target = "lib/a", tests = "test/a_test.dart", sample = 5, nested = true, timeout = 30, jobs = 2)
+    private val full = RunSettings(workspace = "app", target = "lib/a", tests = "test/a_test.dart", sample = 5, nested = true, timeout = 30, jobs = 2, mutants = "1,2", subset = true)
 
     @Test
     fun `write then read gives an equal object`() {
@@ -82,5 +82,15 @@ class RunSettingsTest {
         writeConfig()
         val load = ConfigLoader.load(root, listOfNotNull(RunSettings(workspace = "app", sample = 5).layer()))
         assertEquals(5, RunRequest.of(RunSettings(workspace = "app"), load.config!!, root) { null }.sampleSize)
+    }
+
+    @Test
+    fun `a rerun carries its mutant ids and subset flag into the request`() {
+        writeConfig()
+        val load = ConfigLoader.load(root, emptyList())
+        val request = RunRequest.of(RunSettings(workspace = "app", target = "lib/a.dart", mutants = "1,2", subset = true), load.config!!, root) { null }
+        assertEquals("1,2", request.variables["mutants"])
+        assertTrue(request.subset)
+        assertFalse(RunRequest.of(RunSettings(workspace = "app"), load.config!!, root) { null }.subset)
     }
 }

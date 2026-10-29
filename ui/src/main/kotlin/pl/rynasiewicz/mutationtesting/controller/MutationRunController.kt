@@ -26,6 +26,7 @@ class MutationRunController(private val runner: CommandRunner) {
         history: HistoryStore,
         cancel: CancelToken = CancelToken(),
         sampleSize: Int? = null,
+        subset: Boolean = false,
     ): ControllerRun {
         val capabilities = workspace.adapter!!.capabilities.orEmpty()
         // Hashed before the run starts, so the tool's own in-place edits never count as a change.
@@ -47,7 +48,7 @@ class MutationRunController(private val runner: CommandRunner) {
             }
             val run = Reconciler.reconcile(result.events, report, sampleSize != null)
             reconciled = run
-            record = history.record(run, report, result.invalid, Capability.STABLE_IDS in capabilities, sampleSize, target, watched)
+            record = history.record(run, report, result.invalid, Capability.STABLE_IDS in capabilities, sampleSize, target, watched, subset = subset)
         }
         return ControllerRun(result, reconciled, record)
     }

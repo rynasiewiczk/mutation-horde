@@ -14,8 +14,11 @@ import pl.rynasiewicz.mutationtesting.config.Results
 import pl.rynasiewicz.mutationtesting.config.TreeOptions
 import pl.rynasiewicz.mutationtesting.config.Workspace
 import pl.rynasiewicz.mutationtesting.controller.AdapterEvent
+import pl.rynasiewicz.mutationtesting.controller.ControllerRun
 import pl.rynasiewicz.mutationtesting.controller.FileMutant
 import pl.rynasiewicz.mutationtesting.controller.MutantResult
+import pl.rynasiewicz.mutationtesting.controller.RunOutcome
+import pl.rynasiewicz.mutationtesting.controller.RunResult
 import pl.rynasiewicz.mutationtesting.controller.StdoutEventReader
 import pl.rynasiewicz.mutationtesting.protocol.ProtocolFixtures
 import pl.rynasiewicz.mutationtesting.report.MutationReport
@@ -112,6 +115,13 @@ class SmEventConverterTest {
     }
 
     @Test
+    fun `the legend claims caught only when passed holds Killed and Timeout alone`() {
+        assertTrue("(the tests caught the mutant)" in converter().legend())
+        val remapped = Workspace(results = Results(statusMap = mapOf(ReportStatus.Survived to Display.PASSED)))
+        assertFalse("caught" in converter(remapped).legend())
+    }
+
+    @Test
     fun `the legend opens the pane and follows the statusMap`() {
         converter().start()
         assertEquals(
@@ -168,6 +178,9 @@ class SmEventConverterTest {
         assertEquals(Display.PASSED, results.getValue("m:3").display)
         assertTrue("lost" in of<SmEvent.TestOutput>().single { it.nodeId == "m:9" }.text)
         assertTrue("Events and report disagree on 3 mutants: 1 lost, 1 added, 1 changed" in outputs(), outputs().toString())
+        assertTrue("Superseded by the final report: Killed" in of<SmEvent.TestOutput>().single { it.nodeId == "m:1" }.text)
+        assertTrue(outputs().any { it.startsWith("The final report superseded 1 live result") }, outputs().toString())
+        assertEquals(SmEvent.TestCount(5), of<SmEvent.TestCount>().single())
     }
 
     @Test
@@ -211,8 +224,24 @@ class SmEventConverterTest {
     @Test
     fun `a rejected report shows the schema error and no score`() {
         converter().finish(RunEnd.Rejected("/files missing"))
+        assertTrue(SmEvent.RootLabel("report rejected") in events)
         assertTrue(outputs().any { "/files missing" in it })
         assertTrue("No score" in outputs())
+    }
+
+    @Test
+    fun `a run that never started is not labelled partial`() {
+        converter().finish(RunEnd.NotStarted)
+        assertTrue(of<SmEvent.RootLabel>().isEmpty())
+        assertTrue("No score" in outputs())
+    }
+
+    @Test
+    fun `end maps outcomes that never reached run to NotStarted`() {
+        for (outcome in listOf(RunOutcome.Busy, RunOutcome.ConfigProblem("x"), RunOutcome.PrepareFailed(2))) {
+            val result = ControllerRun(RunResult(outcome, emptyList(), invalid = false), null, null)
+            assertEquals(RunEnd.NotStarted, MutationRunState.end(result, null), outcome.toString())
+        }
     }
 
     @Test

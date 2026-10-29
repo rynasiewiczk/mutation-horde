@@ -229,6 +229,12 @@ object DefaultDiscovery : TargetDiscovery {
         return if (prefix.isEmpty()) path else path.removePrefix(prefix).removePrefix(SEPARATOR.toString())
     }
 
+    /** The workspace's `sources` files (include minus exclude), as sorted `/` paths. */
+    fun sourceFiles(workspace: Workspace, root: Path): List<String> {
+        val include = workspace.sources?.include.orEmpty()
+        return select(workspaceFiles(root, include), include, workspace.sources?.exclude.orEmpty())
+    }
+
     private fun select(files: List<String>, include: List<String>, exclude: List<String>) =
         files.filter { file -> include.any { Glob.matches(it, file) } && exclude.none { Glob.matches(it, file) } }
 

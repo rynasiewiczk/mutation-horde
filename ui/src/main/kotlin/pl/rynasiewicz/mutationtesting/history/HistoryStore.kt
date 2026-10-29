@@ -122,11 +122,11 @@ class HistoryStore(private val dir: Path, private val workspace: String, private
         return HistoryLoad(entries.sortedByDescending { it.runId }, problems)
     }
 
-    /** The run whose score is shown: the newest one, so a sampled run never hides a newer full run. */
-    fun lastScore(): HistoryEntry? = load().entries.firstOrNull()
+    /** The run whose score is shown: the newest one that is not a subset rerun, so a sampled run never hides a newer full run. */
+    fun lastScore(): HistoryEntry? = load().entries.firstOrNull { !it.subset }
 
-    /** The newest stored run for [target]; every stored run is a full one. */
-    fun lastFor(target: String): HistoryEntry? = load().entries.firstOrNull { it.target == target }
+    /** The newest stored run for [target], subset reruns aside. */
+    fun lastFor(target: String): HistoryEntry? = load().entries.firstOrNull { it.target == target && !it.subset }
 
     /** The reconciled report stored with [entry]. */
     fun report(entry: HistoryEntry): MutationReport = MutationReport.read(Files.readString(dir.resolve(entry.report)))

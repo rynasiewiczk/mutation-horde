@@ -39,6 +39,9 @@ class SaveCapture(project: Project, parent: Disposable, files: List<Path>, priva
     override fun beforeDocumentSaving(document: Document) {
         val vf = FileDocumentManager.getInstance().getFile(document) ?: return
         val path = runCatching { vf.toNioPath().toAbsolutePath().normalize() }.getOrNull() ?: return
-        if (path in targets) onSave(path, document.text.toByteArray(Charsets.UTF_8))
+        if (path !in targets) return
+        // The bytes the save will write: the file's own line separator, charset and BOM.
+        val text = document.text.replace("\n", vf.detectedLineSeparator ?: "\n")
+        onSave(path, (vf.bom ?: ByteArray(0)) + text.toByteArray(vf.charset))
     }
 }

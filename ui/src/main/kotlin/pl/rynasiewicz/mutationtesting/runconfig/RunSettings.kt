@@ -22,6 +22,10 @@ data class RunSettings(
     val nested: Boolean? = null,
     val timeout: Int? = null,
     val jobs: Int? = null,
+    /** Comma-separated mutant ids for `${mutants}`; set only by Rerun Failed. */
+    val mutants: String? = null,
+    /** A rerun of part of an earlier run: labelled a subset and never the last score. */
+    val subset: Boolean? = null,
 ) {
     fun toMap(): Map<String, String> = listOfNotNull(
         workspace?.let { WORKSPACE to it },
@@ -31,6 +35,8 @@ data class RunSettings(
         nested?.let { NESTED to it.toString() },
         timeout?.let { TIMEOUT to it.toString() },
         jobs?.let { JOBS to it.toString() },
+        mutants?.let { MUTANTS to it },
+        subset?.let { SUBSET to it.toString() },
     ).toMap()
 
     /** The run-configuration merge layer, the last one; null without a workspace. */
@@ -56,6 +62,8 @@ data class RunSettings(
         const val NESTED = "nested"
         const val TIMEOUT = "timeout"
         const val JOBS = "jobs"
+        const val MUTANTS = "mutants"
+        const val SUBSET = "subset"
         private const val NAME = "name"
         private const val DEFAULTS = "defaults"
         private const val WORKSPACES = "workspaces"
@@ -68,6 +76,8 @@ data class RunSettings(
             nested = map[NESTED]?.toBooleanStrictOrNull(),
             timeout = map[TIMEOUT]?.toIntOrNull(),
             jobs = map[JOBS]?.toIntOrNull(),
+            mutants = map[MUTANTS],
+            subset = map[SUBSET]?.toBooleanStrictOrNull(),
         )
     }
 }
@@ -81,6 +91,7 @@ data class RunRequest(
     /** Set when the run is sampled, so it is labelled sampled wherever its score shows. */
     val sampleSize: Int?,
     val variables: Map<String, String>,
+    val subset: Boolean = false,
 ) {
     companion object {
         /** Expands `${…}` in the target and tests by the argv rules; throws on an unknown variable. */
@@ -103,8 +114,9 @@ data class RunRequest(
                 tests?.let { RunSettings.TESTS to it },
                 defaults?.sample?.let { RunSettings.SAMPLE to it.toString() },
                 defaults?.jobs?.let { RunSettings.JOBS to it.toString() },
+                settings.mutants?.let { RunSettings.MUTANTS to it },
             ).toMap()
-            return RunRequest(workspace, root, target, tests, defaults?.sample, values)
+            return RunRequest(workspace, root, target, tests, defaults?.sample, values, settings.subset == true)
         }
 
         fun workspaceRoot(projectRoot: Path, workspace: Workspace): Path =

@@ -150,6 +150,17 @@ class HistoryStoreTest {
     }
 
     @Test
+    fun `a subset rerun is stored as a subset and never becomes the last score`() {
+        val store = store()
+        val report = report("Killed", "Survived")
+        record(store)
+        val subset = store.record(Reconciler.reconcile(emptyList(), report, false), report, false, true, null, target = "lib/a.dart", subset = true)
+        assertTrue((subset as RecordResult.Stored).entry.subset)
+        assertEquals(false, store.lastScore()!!.subset)
+        assertEquals(null, store.lastFor("lib/a.dart"))
+    }
+
+    @Test
     fun `status changes are computed only for keys in both runs`() {
         val store = store()
         record(store, report("Survived", "Killed"))

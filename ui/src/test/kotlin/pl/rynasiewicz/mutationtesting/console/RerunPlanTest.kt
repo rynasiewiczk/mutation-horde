@@ -1,0 +1,96 @@
+package pl.rynasiewicz.mutationtesting.console
+
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.Test
+import pl.rynasiewicz.mutationtesting.config.Capability
+import pl.rynasiewicz.mutationtesting.controller.FileMutant
+import pl.rynasiewicz.mutationtesting.controller.MutantResult
+import pl.rynasiewicz.mutationtesting.protocol.ProtocolFixtures
+import pl.rynasiewicz.mutationtesting.report.MutantState
+import pl.rynasiewicz.mutationtesting.report.ReconciledRun
+import pl.rynasiewicz.mutationtesting.report.RunMutant
+import pl.rynasiewicz.mutationtesting.runconfig.RunSettings
+
+class RerunPlanTest {
+    private val both = setOf(Capability.MUTANT_TARGET, Capability.STABLE_IDS)
+
+    private fun mutant(id: String, file: String, status: String, state: MutantState = MutantState.REPORTED) =
+        RunMutant(FileMutant(file, MutantResult.fromJson(ProtocolFixtures.mutant(id, 1, status))), state)
+
+    private fun run(vararg mutants: RunMutant, partial: Boolean = false) = ReconciledRun(mutants.toList(), partial, false, 0, 0, 0)
+
+    private val mixed = run(
+        mutant("1", "lib/a.dart", "Survived"),
+        mutant("2", "lib/a.dart", "NoCoverage"),
+        mutant("3", "lib/b.dart", "Killed"),
+        mutant("4", "lib/c.dart", "Timeout"),
+        mutant("5", "lib/d.dart", "RuntimeError"),
+        mutant("6", "lib/e.dart", "CompileError"),
+        mutant("7", "lib/f.dart", "Survived"),
+    )
+
+    private fun plan(run: ReconciledRun?, capabilities: Set<Capability>, invalid: Boolean = false, exists: (String) -> Boolean = { true }) =
+        RerunPlan.of(LastRun(run, invalid), capabilities, exists)
+
+    @Test
+    fun `only Survived and NoCoverage are rerun, never Timeout or a statusMap-failed status`() {
+        val files = plan(mixed, emptySet()) as RerunPlan.Files
+        assertEquals(listOf("lib/a.dart", "lib/f.dart"), files.files)
+        val ids = plan(mixed, both) as RerunPlan.Mutants
+        assertEquals(listOf("1", "2", "7"), ids.ids)
+    }
+
+    @Test
+    fun `without both mutantTarget and stableIds the distinct files are targeted, each once`() {
+        for (caps in listOf(emptySet(), setOf(Capability.MUTANT_TARGET), setOf(Capability.STABLE_IDS))) {
+            assertEquals(listOf("lib/a.dart", "lib/f.dart"), (plan(mixed, caps) as RerunPlan.Files).files)
+        }
+    }
+
+    @Test
+    fun `with both capabilities exactly the undetected ids are passed`() {
+        val statuses = listOf("Killed", "Survived", "NoCoverage", "Timeout")
+        val mutants = (0 until 6500).map { i -> mutant("m$i", "lib/f${i % 40}.dart", if (i < 1858) statuses[1 + i % 2] else "Killed") }
+        val ids = (plan(run(*mutants.toTypedArray()), both) as RerunPlan.Mutants).ids
+        assertEquals(1858, ids.size)
+        assertEquals(1858, ids.toSet().size)
+    }
+
+    @Test
+    fun `lost mutants are not results and are not rerun`() {
+        val lost = run(mutant("1", "lib/a.dart", "Survived", MutantState.LOST), mutant("2", "lib/b.dart", "Survived"))
+        assertEquals(listOf("lib/b.dart"), (plan(lost, emptySet()) as RerunPlan.Files).files)
+    }
+
+    @Test
+    fun `a deleted file is skipped with a message`() {
+        val files = plan(mixed, emptySet()) { it != "lib/a.dart" } as RerunPlan.Files
+        assertEquals(listOf("lib/f.dart"), files.files)
+        assertTrue(files.skipped.single().contains("lib/a.dart"))
+        val ids = plan(mixed, both) { it != "lib/a.dart" } as RerunPlan.Mutants
+        assertEquals(listOf("7"), ids.ids)
+        assertTrue(ids.skipped.single().contains("lib/a.dart"))
+    }
+
+    @Test
+    fun `the action is disabled after a partial, invalid or incomplete run, or with nothing undetected`() {
+        assertTrue(plan(run(mutant("1", "lib/a.dart", "Survived"), partial = true), both) is RerunPlan.Disabled)
+        assertTrue(plan(mixed, both, invalid = true) is RerunPlan.Disabled)
+        assertTrue(plan(null, both) is RerunPlan.Disabled)
+        assertTrue(plan(run(mutant("1", "lib/a.dart", "Killed")), both) is RerunPlan.Disabled)
+        assertTrue(plan(mixed, emptySet()) { false } is RerunPlan.Disabled)
+    }
+
+    @Test
+    fun `a file rerun is one run whose target is the comma-separated files, marked subset`() {
+        val settings = (plan(mixed, emptySet()) as RerunPlan.Files).settings(RunSettings(workspace = "app", target = "lib", sample = 5))
+        assertEquals(RunSettings(workspace = "app", target = "lib/a.dart,lib/f.dart", subset = true), settings)
+    }
+
+    @Test
+    fun `a mutant rerun passes the ids through mutants and keeps the target`() {
+        val settings = (plan(mixed, both) as RerunPlan.Mutants).settings(RunSettings(workspace = "app", target = "lib", sample = 5))
+        assertEquals(RunSettings(workspace = "app", target = "lib", mutants = "1,2,7", subset = true), settings)
+    }
+}

@@ -13,6 +13,7 @@ import com.intellij.testFramework.fixtures.BasePlatformTestCase
 import pl.rynasiewicz.mutationtesting.config.Adapter
 import pl.rynasiewicz.mutationtesting.config.Concurrency
 import pl.rynasiewicz.mutationtesting.config.EventChannel
+import pl.rynasiewicz.mutationtesting.config.SourceFiles
 import pl.rynasiewicz.mutationtesting.config.Timeouts
 import pl.rynasiewicz.mutationtesting.config.Workspace
 import pl.rynasiewicz.mutationtesting.controller.AdapterProcess
@@ -24,6 +25,7 @@ import pl.rynasiewicz.mutationtesting.controller.RunContext
 import pl.rynasiewicz.mutationtesting.controller.RunObserver
 import pl.rynasiewicz.mutationtesting.controller.AdapterEvent
 import pl.rynasiewicz.mutationtesting.controller.RunSlots
+import pl.rynasiewicz.mutationtesting.discovery.DefaultDiscovery
 import pl.rynasiewicz.mutationtesting.report.ReportPaths
 import java.io.ByteArrayInputStream
 import java.io.InputStream
@@ -93,6 +95,24 @@ class ConsoleWiringPlatformTest : BasePlatformTestCase() {
         val lines = events.flatMap(ServiceMessages::lines)
         assertTrue(lines.all { it.endsWith("\n") && it.dropLast(1).none { c -> c == '\n' } })
         assertTrue(lines.filter { it.startsWith("##teamcity[") }.size == lines.size - 1)
+    }
+
+    fun `test output that looks like a service message stays output`() {
+        val line = ServiceMessages.lines(SmEvent.Output("##teamcity[testStarted name='fake']")).single()
+        assertFalse(line.startsWith("##teamcity["))
+    }
+
+    fun `test a captured save keeps the file's CRLF separators and charset`() {
+        Files.write(target, "a\r\nb\r\n".toByteArray(Charsets.ISO_8859_1))
+        val vf = LocalFileSystem.getInstance().refreshAndFindFileByNioFile(target)!!
+        vf.refresh(false, false)
+        vf.charset = Charsets.ISO_8859_1
+        var captured: ByteArray? = null
+        SaveCapture(project, testRootDisposable, listOf(target)) { _, bytes -> captured = bytes }
+        val doc = document()
+        WriteAction.run<Throwable> { doc.setText("é\nb\n") }
+        FileDocumentManager.getInstance().saveDocument(doc)
+        assertEquals("é\r\nb\r\n", String(captured!!, Charsets.ISO_8859_1))
     }
 
     // --- IDE-backed editor seams ---
@@ -202,6 +222,34 @@ class ConsoleWiringPlatformTest : BasePlatformTestCase() {
         assertTrue(original.contentEquals(Files.readAllBytes(target)))
         assertEquals(1, launcher.names.count { it == "cleanup" })
         assertTrue(document().isWritable)
+    }
+
+    fun `test Stop restores the sources of an in-place run with no target or a non-path target`() {
+        val original = Files.readAllBytes(target)
+        val ws = workspace().copy(sources = SourceFiles(include = listOf("lib/**/*.dart")))
+        for (id in listOf(null, "package:app/a")) {
+            val files = MutationRunState.targetFiles(root, id) { DefaultDiscovery.sourceFiles(ws, root) }
+            assertEquals(listOf(target), files)
+            val launcher = Launcher(runExit = null)
+            val runner = CommandRunner(launcher, RunSlots(), DocumentEditorLock())
+            val context = RunContext(root, emptyMap(), { null }, files, root.resolve("reports/app.journal"))
+            val handler = MutationProcessHandler { _, cancel -> runner.run(ws, context, silent, cancel) }
+            handler.startNotify()
+            val deadline = System.currentTimeMillis() + WAIT_MS
+            while (launcher.names.lastOrNull() != "run" && System.currentTimeMillis() < deadline) PlatformTestUtil.dispatchAllEventsInIdeEventQueue()
+            assertEquals("MUTATED", Files.readString(target))
+            handler.destroyProcess()
+            while (!handler.isProcessTerminated && System.currentTimeMillis() < deadline) PlatformTestUtil.dispatchAllEventsInIdeEventQueue()
+            assertTrue("target=$id", original.contentEquals(Files.readAllBytes(target)))
+        }
+    }
+
+    fun `test a throw on the run thread terminates the handler with a non-zero exit`() {
+        val handler = MutationProcessHandler { _, _ -> error("boom") }
+        handler.startNotify()
+        val deadline = System.currentTimeMillis() + WAIT_MS
+        while (!handler.isProcessTerminated && System.currentTimeMillis() < deadline) PlatformTestUtil.dispatchAllEventsInIdeEventQueue()
+        assertEquals(1, handler.exitCode)
     }
 
     private companion object {
