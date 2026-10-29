@@ -150,6 +150,17 @@ class HistoryStoreTest {
     }
 
     @Test
+    fun `a newer sampled run is shown as the last score but never counts as the last full run`() {
+        val store = store()
+        val report = report("Killed", "Survived")
+        val full = store.record(Reconciler.reconcile(emptyList(), report, false), report, false, true, null, target = "lib")
+        now = now.plus(Duration.ofMinutes(1))
+        store.record(Reconciler.reconcile(emptyList(), report, true), report, false, true, 30, target = "lib")
+        assertEquals(true, store.lastFor("lib")!!.sampled)
+        assertEquals((full as RecordResult.Stored).entry.runId, store.lastFullFor("lib")!!.runId)
+    }
+
+    @Test
     fun `a subset rerun is stored as a subset and never becomes the last score`() {
         val store = store()
         val report = report("Killed", "Survived")
