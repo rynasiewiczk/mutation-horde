@@ -24,6 +24,9 @@ import pl.rynasiewicz.mutationtesting.history.HistoryStore
 import pl.rynasiewicz.mutationtesting.report.ReportPaths
 import pl.rynasiewicz.mutationtesting.runconfig.MutationRunConfiguration
 import pl.rynasiewicz.mutationtesting.runconfig.RunRequest
+import pl.rynasiewicz.mutationtesting.runconfig.WorkspaceDiscovery
+import pl.rynasiewicz.mutationtesting.config.Workspace
+import pl.rynasiewicz.mutationtesting.discovery.TestSelection
 import pl.rynasiewicz.mutationtesting.runconfig.RunSettings
 import java.nio.file.Files
 import java.nio.file.Path
@@ -46,7 +49,8 @@ class MutationRunState(
     override fun execute(executor: Executor, runner: ProgramRunner<*>): ExecutionResult {
         val load = ConfigLoader.load(projectRoot, listOfNotNull(settings.layer()))
         val config = load.config ?: throw ExecutionException(load.errors.joinToString("\n") { "${it.pointer}: ${it.message}" })
-        val request = runCatching { RunRequest.of(settings, config, projectRoot, System::getenv) }
+        val selector = config.workspaces.orEmpty().firstOrNull { it.name == settings.workspace }?.let(::selector)
+        val request = runCatching { RunRequest.of(settings, config, projectRoot, selector, System::getenv) }
             .getOrElse { throw ExecutionException(it.message ?: it.toString(), it) }
         val workspace = request.workspace
         val root = request.workspaceRoot
@@ -56,11 +60,17 @@ class MutationRunState(
             throw ExecutionException("Nothing to protect: the adapter mutates in place, but neither the target nor the sources globs name a file")
         }
         val paths = ReportPaths(root, workspace.adapter?.reportRoot)
-        val capabilities = workspace.adapter?.capabilities.orEmpty().toSet()
+        val capabilities = RerunPlan.capabilities(workspace.adapter)
         val properties = MutationConsoleProperties(configuration, executor, MutantLocator(paths), settings, paths, capabilities)
         val handler = MutationProcessHandler { handler, cancel -> properties.lastRun = run(handler, cancel, request, reports, targetFiles) }
         val console = SMTestRunnerConnectionUtil.createAndAttachConsole(MutationConsoleProperties.FRAMEWORK, handler, properties)
         return DefaultExecutionResult(console, handler)
+    }
+
+    /** Picks `${tests}` from discovery, run only when the run configuration sets no tests. */
+    private fun selector(workspace: Workspace): (String) -> TestSelection {
+        val discovery by lazy { WorkspaceDiscovery.of(slots, workspace, RunRequest.workspaceRoot(projectRoot, workspace)) }
+        return { target -> discovery.select(target) }
     }
 
     private fun run(handler: MutationProcessHandler, cancel: CancelToken, request: RunRequest, reports: Path, targetFiles: List<Path>): LastRun {
@@ -81,7 +91,7 @@ class MutationRunState(
                 journal = reports.resolve(workspace.name + JOURNAL_SUFFIX),
             )
             val history = HistoryStore(reports, workspace.name!!, workspace.storage!!)
-            val result = MutationRunController(commands).run(workspace, request.target.orEmpty(), context, converter, history, cancel, request.sampleSize, request.subset)
+            val result = MutationRunController(commands).run(workspace, request.target.orEmpty(), context, converter, history, cancel, request.sampleSize, request.subset, request.testsRestricted)
             problem(result)?.let { converter.output(it) }
             converter.finish(end(result, request.sampleSize))
             return LastRun(result.reconciled, result.run.invalid)

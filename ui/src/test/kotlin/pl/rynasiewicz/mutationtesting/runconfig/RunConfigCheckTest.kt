@@ -75,6 +75,16 @@ class RunConfigCheckTest {
     }
 
     @Test
+    fun `each file of a comma-separated rerun target needs fileTarget`() {
+        write()
+        Files.writeString(root.resolve("a.kt"), "")
+        Files.writeString(root.resolve("b.kt"), "")
+        assertEquals(2, check(RunSettings(workspace = "app", target = "a.kt,b.kt")).count { it.contains("fileTarget") })
+        write("\"fileTarget\"")
+        assertEquals(emptyList<String>(), check(RunSettings(workspace = "app", target = "a.kt,b.kt")))
+    }
+
+    @Test
     fun `mutants in argv without mutantTarget is a config error`() {
         write(run = "\"x\",\"\${mutants}\"")
         assertTrue(check(RunSettings(workspace = "app")).single().contains("mutantTarget"))

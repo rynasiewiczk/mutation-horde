@@ -8,6 +8,7 @@ import org.junit.jupiter.api.io.TempDir
 import pl.rynasiewicz.mutationtesting.config.ConfigFiles
 import pl.rynasiewicz.mutationtesting.config.ConfigLoader
 import pl.rynasiewicz.mutationtesting.config.LayerSource
+import pl.rynasiewicz.mutationtesting.discovery.TestSelection
 import java.nio.file.Files
 import java.nio.file.Path
 
@@ -92,5 +93,41 @@ class RunSettingsTest {
         assertEquals("1,2", request.variables["mutants"])
         assertTrue(request.subset)
         assertFalse(RunRequest.of(RunSettings(workspace = "app"), load.config!!, root) { null }.subset)
+    }
+
+    @Test
+    fun `a rerun never samples, even when the config sets a default sample`() {
+        writeConfig()
+        val load = ConfigLoader.load(root, emptyList())
+        val request = RunRequest.of(RunSettings(workspace = "app", target = "lib/a.dart", subset = true), load.config!!, root) { null }
+        assertEquals(null, request.sampleSize)
+        assertFalse("sample" in request.variables)
+    }
+
+    @Test
+    fun `the timeout default reaches its variable`() {
+        writeConfig(local = """{"workspaces":[{"name":"app","defaults":{"timeout":45}}]}""")
+        val load = ConfigLoader.load(root, emptyList())
+        assertEquals("45", RunRequest.of(RunSettings(workspace = "app"), load.config!!, root) { null }.variables["timeout"])
+    }
+
+    @Test
+    fun `without tests in the run configuration the selected tests are joined with semicolons`() {
+        writeConfig()
+        val load = ConfigLoader.load(root, emptyList())
+        val selection = mapOf("lib/a.dart" to TestSelection(listOf("test/a_test.dart"), true), "lib/b.dart" to TestSelection(listOf("test/b_test.dart", "test/a_test.dart"), true))
+        val request = RunRequest.of(RunSettings(workspace = "app", target = "lib/a.dart,lib/b.dart"), load.config!!, root, select = { selection.getValue(it) }) { null }
+        assertEquals("test/a_test.dart;test/b_test.dart", request.variables["tests"])
+        assertTrue(request.testsRestricted)
+    }
+
+    @Test
+    fun `a fallback to the full test set is unrestricted, and set tests are not replaced`() {
+        writeConfig()
+        val load = ConfigLoader.load(root, emptyList())
+        val fallback = RunRequest.of(RunSettings(workspace = "app", target = "lib/a.dart"), load.config!!, root, select = { TestSelection(listOf("test/x_test.dart"), false) }) { null }
+        assertFalse(fallback.testsRestricted)
+        val set = RunRequest.of(RunSettings(workspace = "app", tests = "t.dart"), load.config!!, root, select = { error("not consulted") }) { null }
+        assertEquals("t.dart", set.variables["tests"])
     }
 }

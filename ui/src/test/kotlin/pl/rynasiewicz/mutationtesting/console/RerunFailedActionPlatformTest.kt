@@ -64,7 +64,7 @@ class RerunFailedActionPlatformTest : BasePlatformTestCase() {
     )
 
     fun `test the action reruns the survivor files as one subset run and reports a deleted file`() {
-        val action = action(emptySet(), LastRun(run, invalid = false))
+        val action = action(setOf(Capability.FILE_TARGET), LastRun(run, invalid = false))
         assertTrue(action.isActive(event()))
         val (settings, notes) = action.rerun()!!
         assertEquals(RunSettings(workspace = "app", target = "lib/a.dart", subset = true), settings)
@@ -83,7 +83,7 @@ class RerunFailedActionPlatformTest : BasePlatformTestCase() {
     }
 
     fun `test the rerun profile runs a mutation state for the rerun settings`() {
-        val action = action(emptySet(), LastRun(run, invalid = false))
+        val action = action(setOf(Capability.FILE_TARGET), LastRun(run, invalid = false))
         val environment = ExecutionEnvironmentBuilder.create(project, DefaultRunExecutor.getRunExecutorInstance(), action.configuration).build()
         val profile = action.profile()
         assertNotNull(profile.getState(DefaultRunExecutor.getRunExecutorInstance(), environment) as? MutationRunState)

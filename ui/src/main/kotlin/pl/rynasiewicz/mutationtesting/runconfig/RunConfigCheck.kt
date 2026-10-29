@@ -7,6 +7,7 @@ import pl.rynasiewicz.mutationtesting.config.ConfigLoader
 import pl.rynasiewicz.mutationtesting.config.LoadResult
 import pl.rynasiewicz.mutationtesting.config.VariableException
 import pl.rynasiewicz.mutationtesting.config.Workspace
+import pl.rynasiewicz.mutationtesting.console.RerunPlan
 import pl.rynasiewicz.mutationtesting.controller.TargetsOutcome
 import pl.rynasiewicz.mutationtesting.discovery.Discovery
 import pl.rynasiewicz.mutationtesting.protocol.ProtocolSchema
@@ -53,10 +54,12 @@ class RunConfigCheck(private val isTrusted: () -> Boolean, private val isRunning
         needs(settings.tests != null, "testSelection", gates.tests, "Selected tests")
         problems += ArgvRules.problems(workspace.adapter!!)
         try {
-            val request = RunRequest.of(settings, config, projectRoot, System::getenv)
-            val target = request.target
-            if (target != null && Capability.FILE_TARGET !in declared && Files.isRegularFile(request.workspaceRoot.resolve(target))) {
-                problems += "The target $target is a file, but the adapter does not declare fileTarget"
+            val request = RunRequest.of(settings, config, projectRoot, env = System::getenv)
+            // A Rerun Failed target is a comma-separated file list, so each part is checked.
+            val files = request.target?.split(RerunPlan.SEPARATOR).orEmpty()
+                .filter { runCatching { Files.isRegularFile(request.workspaceRoot.resolve(it)) }.getOrDefault(false) }
+            if (Capability.FILE_TARGET !in declared) {
+                files.forEach { problems += "The target $it is a file, but the adapter does not declare fileTarget" }
             }
         } catch (e: VariableException) {
             problems += e.message!!

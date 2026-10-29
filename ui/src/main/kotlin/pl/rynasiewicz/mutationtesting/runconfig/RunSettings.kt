@@ -8,6 +8,7 @@ import pl.rynasiewicz.mutationtesting.config.MutationConfig
 import pl.rynasiewicz.mutationtesting.config.Os
 import pl.rynasiewicz.mutationtesting.config.Variables
 import pl.rynasiewicz.mutationtesting.config.Workspace
+import pl.rynasiewicz.mutationtesting.discovery.TestSelection
 import java.nio.file.Path
 
 /**
@@ -92,10 +93,21 @@ data class RunRequest(
     val sampleSize: Int?,
     val variables: Map<String, String>,
     val subset: Boolean = false,
+    /** `${tests}` is a selection rather than the full test set, so the run may not remove learned links. */
+    val testsRestricted: Boolean = false,
 ) {
     companion object {
-        /** Expands `${…}` in the target and tests by the argv rules; throws on an unknown variable. */
-        fun of(settings: RunSettings, config: MutationConfig, projectRoot: Path, env: (String) -> String?): RunRequest {
+        /**
+         * Expands `${…}` in the target and tests by the argv rules; throws on an unknown variable.
+         * Without tests in [settings], `${tests}` is [select]'s choice for each comma-separated target.
+         */
+        fun of(
+            settings: RunSettings,
+            config: MutationConfig,
+            projectRoot: Path,
+            select: ((String) -> TestSelection)? = null,
+            env: (String) -> String?,
+        ): RunRequest {
             val workspace = config.workspaces.orEmpty().first { it.name == settings.workspace }
             val root = workspaceRoot(projectRoot, workspace)
             val variables = Variables(
@@ -107,17 +119,26 @@ data class RunRequest(
                 env,
             )
             val target = settings.target?.let(variables::expand)
+            val selections = if (settings.tests == null && select != null) target.orEmpty().split(TARGET_SEPARATOR).map(select) else null
             val tests = settings.tests?.let(variables::expand)
+                ?: selections?.flatMap { it.tests }?.distinct()?.sorted()?.joinToString(TESTS_SEPARATOR)
+            val restricted = settings.tests != null || selections?.all { it.restricted } == true
             val defaults = workspace.defaults
+            // A subset run (Rerun Failed) never samples, whatever the config's default says.
+            val sample = defaults?.sample?.takeUnless { settings.subset == true }
             val values = listOfNotNull(
                 target?.let { RunSettings.TARGET to it },
                 tests?.let { RunSettings.TESTS to it },
-                defaults?.sample?.let { RunSettings.SAMPLE to it.toString() },
+                sample?.let { RunSettings.SAMPLE to it.toString() },
                 defaults?.jobs?.let { RunSettings.JOBS to it.toString() },
+                defaults?.timeout?.let { RunSettings.TIMEOUT to it.toString() },
                 settings.mutants?.let { RunSettings.MUTANTS to it },
             ).toMap()
-            return RunRequest(workspace, root, target, tests, defaults?.sample, values, settings.subset == true)
+            return RunRequest(workspace, root, target, tests, sample, values, settings.subset == true, restricted)
         }
+
+        private const val TARGET_SEPARATOR = ","
+        private const val TESTS_SEPARATOR = ";"
 
         fun workspaceRoot(projectRoot: Path, workspace: Workspace): Path =
             projectRoot.resolve(workspace.root.orEmpty()).toAbsolutePath().normalize()

@@ -16,12 +16,17 @@ object ArgvRules {
         val declared = adapter.capabilities.orEmpty()
         for ((variable, capability) in gated) {
             if (capability in declared) continue
-            if (argv.any { it.replace("\$\${", "").contains("\${$variable}") }) {
+            if (uses(argv, variable)) {
                 return "\${$variable} is used in an argv, but the adapter does not declare ${capabilityNames.getValue(capability)}"
             }
         }
         return null
     }
+
+    /** Whether every run command of [adapter], OS overrides included, passes `${[variable]}`. */
+    fun runUses(adapter: Adapter, variable: String): Boolean =
+        listOfNotNull(adapter.run, adapter.windows?.run, adapter.unix?.run)
+            .all { uses(it, variable) }
 
     /** Problems in every command of [adapter], OS overrides included. */
     fun problems(adapter: Adapter): List<String> =
@@ -29,6 +34,8 @@ object ArgvRules {
             .flatMap { listOfNotNull(it.prepare, it.listTargets, it.run, it.cleanup) }
             .mapNotNull { problem(adapter, it) }
             .distinct()
+
+    private fun uses(argv: List<String>, variable: String) = argv.any { it.replace("\$\${", "").contains("\${$variable}") }
 
     private fun asAdapter(o: OsOverride) = Adapter(prepare = o.prepare, listTargets = o.listTargets, run = o.run, cleanup = o.cleanup)
 }
