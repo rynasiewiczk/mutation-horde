@@ -14,6 +14,10 @@
                              displayName="Dart Mutation Testing"/>
         <toolWindow id="Mutation Testing" anchor="right" icon="AllIcons.Nodes.Folder"
                     factoryClass="pl.rynasiewicz.mutationtesting.toolwindow.MutationToolWindowFactory"/>
+        <projectConfigurable parentId="tools"
+                             instance="pl.rynasiewicz.mutationtesting.config.ConfigOverviewConfigurable"
+                             id="pl.rynasiewicz.mutationtestrunner.config"
+                             displayName="Mutation Test Runner"/>
     </extensions>
 
     <extensions defaultExtensionNs="JavaScript">
