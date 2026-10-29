@@ -14,6 +14,7 @@ import pl.rynasiewicz.mutationtesting.config.TestFiles
 import pl.rynasiewicz.mutationtesting.config.Workspace
 import pl.rynasiewicz.mutationtesting.controller.AdapterEvent
 import pl.rynasiewicz.mutationtesting.controller.Watch
+import pl.rynasiewicz.mutationtesting.history.HistoryEntry
 import pl.rynasiewicz.mutationtesting.history.HistoryStore
 import pl.rynasiewicz.mutationtesting.history.RecordResult
 import pl.rynasiewicz.mutationtesting.report.MutationReport
@@ -64,8 +65,11 @@ class LearnedMappingTest {
         return MutationReport.read(tree)
     }
 
-    private fun record(store: HistoryStore, report: MutationReport, sampled: Boolean = false): RecordResult =
-        store.record(Reconciler.reconcile(emptyList(), report, sampled), report, invalid = false, stableIds = true, sampleSize = if (sampled) 5 else null, watched = Watch.fingerprint(root, watch))
+    private fun record(store: HistoryStore, report: MutationReport, sampled: Boolean = false, testsRestricted: Boolean = false, subset: Boolean = false): RecordResult =
+        store.record(
+            Reconciler.reconcile(emptyList(), report, sampled), report, invalid = false, stableIds = true, sampleSize = if (sampled) 5 else null,
+            watched = Watch.fingerprint(root, watch), testsRestricted = testsRestricted, subset = subset,
+        )
             .also { now = now.plus(Duration.ofMinutes(1)) }
 
     private fun learn(store: HistoryStore, learn: Boolean = true, reportRoot: String? = null) =
@@ -234,5 +238,59 @@ class LearnedMappingTest {
             listOf(RelatedTest("test/a_test.dart", listOf(Discovery.LIST_TARGETS)), RelatedTest("test/b_test.dart", listOf("learned:covered"))),
             discovery.targets.single().tests,
         )
+    }
+
+    @Test
+    fun `a learned test outside tests include or inside tests exclude is not related`() {
+        write("lib/a.dart", "test/a_test.dart", "test/gone_test.dart", "tool/a_check.dart")
+        val links = listOf("test/a_test.dart", "test/gone_test.dart", "tool/a_check.dart").map { LearnedLink("lib/a.dart", it, LinkKind.COVERED, false) }
+        val excluding = workspace.copy(tests = workspace.tests!!.copy(exclude = listOf("test/gone_test.dart")))
+        val discovery = RelatedTests(DefaultDiscovery, { _, _ -> links }) { error("no listTargets") }.of(excluding, root)
+        assertEquals(listOf("test/a_test.dart"), discovery.testsFor("lib/a.dart"))
+    }
+
+    @Test
+    fun `only an unrestricted run removes links, restricted and subset runs only add`() {
+        write("lib/a.dart", "test/a_test.dart", "test/b_test.dart")
+        val tests = mapOf("test/a_test.dart" to listOf("t1"), "test/b_test.dart" to listOf("t2"))
+        val store = store()
+        record(store, report(listOf(M("lib/a.dart", coveredBy = listOf("t1", "t2"))), tests))
+        record(store, report(listOf(M("lib/a.dart", coveredBy = listOf("t1"))), tests), testsRestricted = true)
+        record(store, report(listOf(M("lib/a.dart", coveredBy = listOf("t1"))), tests), subset = true)
+        assertEquals(listOf("test/a_test.dart", "test/b_test.dart"), learn(store).links.map { it.test })
+        record(store, report(listOf(M("lib/a.dart", coveredBy = listOf("t1"))), tests))
+        assertEquals(listOf("test/a_test.dart"), learn(store).links.map { it.test })
+    }
+
+    @Test
+    fun `history records whether tests were restricted and whether the run was a subset`() {
+        write("lib/a.dart", "test/a_test.dart")
+        val store = store()
+        val stored = record(store, report(listOf(M("lib/a.dart", coveredBy = listOf("t1")))), testsRestricted = true, subset = true) as RecordResult.Stored
+        val loaded = store.load().entries.single()
+        assertTrue(stored.entry.testsRestricted && stored.entry.subset)
+        assertTrue(loaded.testsRestricted && loaded.subset)
+    }
+
+    @Test
+    fun `an old entry without the flags reads as unrestricted`() {
+        val entry = ConfigJson.mapper.readValue("""{"runId":"r","report":"x"}""", HistoryEntry::class.java)
+        assertEquals(false, entry.testsRestricted)
+        assertEquals(false, entry.subset)
+    }
+
+    @Test
+    fun `a learned link attaches to the deepest enclosing target`() {
+        val discovery = Discovery(
+            listOf(DiscoveredTarget("lib/a", emptyList()), DiscoveredTarget("lib/a/b", emptyList())),
+            emptyList(),
+        ).withLearned(
+            listOf(
+                LearnedLink("lib/a/foo.dart", "test/foo_test.dart", LinkKind.COVERED, false),
+                LearnedLink("lib/a/b/bar.dart", "test/bar_test.dart", LinkKind.KILLED, false),
+            ),
+        )
+        assertEquals(listOf("test/foo_test.dart"), discovery.targets.first { it.path == "lib/a" }.tests.map { it.path })
+        assertEquals(listOf("test/bar_test.dart"), discovery.targets.first { it.path == "lib/a/b" }.tests.map { it.path })
     }
 }

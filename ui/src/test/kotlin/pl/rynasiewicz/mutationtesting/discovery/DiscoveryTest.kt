@@ -222,4 +222,10 @@ class DiscoveryTest {
         assertEquals(listOf("lib/a.dart", "lib/b.dart"), discovery.targets.map { it.path })
         assertEquals(listOf(Discovery.LIST_TARGETS), discovery.targets[1].tests.single().provenance)
     }
+
+    @Test
+    fun `directories no include can reach are not walked`() {
+        write("lib/a.dart", "test/a_test.dart", "build/lib/b.dart", ".dart_tool/x/c.dart")
+        assertEquals(listOf("lib/a.dart", "test/a_test.dart"), DefaultDiscovery.workspaceFiles(root, listOf("lib/**/*.dart", "test/**/*_test.dart")))
+    }
 }

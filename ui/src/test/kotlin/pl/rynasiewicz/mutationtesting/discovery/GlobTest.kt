@@ -42,4 +42,16 @@ class GlobTest {
         assertEquals("", Glob.fixedPrefix("**/*.dart"))
         assertEquals("lib", Glob.fixedPrefix("lib/foo.dart"))
     }
+
+    @Test
+    fun `a directory is worth walking only when a path below it could match`() {
+        assertTrue(Glob.couldMatchBelow("lib/**/*.dart", ""))
+        assertTrue(Glob.couldMatchBelow("lib/**/*.dart", "lib"))
+        assertTrue(Glob.couldMatchBelow("lib/**/*.dart", "lib/a/b"))
+        assertFalse(Glob.couldMatchBelow("lib/**/*.dart", "build"))
+        assertTrue(Glob.couldMatchBelow("**/*.dart", "build/x"))
+        assertTrue(Glob.couldMatchBelow("src/*/kotlin/*.kt", "src/main"))
+        assertFalse(Glob.couldMatchBelow("src/*/kotlin/*.kt", "src/main/java"))
+        assertFalse(Glob.couldMatchBelow("lib/a.dart", "lib/a.dart"))
+    }
 }

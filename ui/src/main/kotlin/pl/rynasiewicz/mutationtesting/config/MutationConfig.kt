@@ -48,6 +48,7 @@ data class TestFiles(
     val naming: List<NamingEntry>? = null,
     val preset: String? = null,
     val learn: Boolean? = null,
+    val always: List<String>? = null,
 )
 
 data class Adapter(

@@ -19,6 +19,17 @@ object Glob {
         return parts.take(if (firstWild < 0) parts.size - 1 else firstWild).joinToString(SEPARATOR.toString())
     }
 
+    /** Whether some path strictly below [dir] (`""` for the root) could match [glob], so a walk can skip the rest. */
+    fun couldMatchBelow(glob: String, dir: String): Boolean =
+        below(glob.split(SEPARATOR), 0, if (dir.isEmpty()) emptyList() else dir.split(SEPARATOR), 0)
+
+    private fun below(glob: List<String>, gi: Int, dir: List<String>, di: Int): Boolean = when {
+        di == dir.size -> gi < glob.size
+        gi == glob.size -> false
+        glob[gi] == ANY_DIRECTORIES -> true
+        else -> segment(glob[gi], 0, dir[di], 0) && below(glob, gi + 1, dir, di + 1)
+    }
+
     private fun segments(glob: List<String>, gi: Int, path: List<String>, pi: Int): Boolean = when {
         gi == glob.size -> pi == path.size
         glob[gi] == ANY_DIRECTORIES -> (pi..path.size).any { segments(glob, gi + 1, path, it) }

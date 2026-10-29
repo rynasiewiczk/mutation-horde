@@ -42,6 +42,10 @@ data class HistoryEntry(
     val target: String? = null,
     /** The watched files' content hashes when the run started, for staleness. */
     val watched: Map<String, String> = emptyMap(),
+    /** `${tests}` was a selection, not the full test set. */
+    val testsRestricted: Boolean = false,
+    /** A rerun of part of an earlier run (Rerun Failed). */
+    val subset: Boolean = false,
 ) {
     @get:JsonIgnore
     val finishedAt: Instant get() = Instant.ofEpochMilli(finishedAtMillis)
@@ -74,6 +78,8 @@ class HistoryStore(private val dir: Path, private val workspace: String, private
         sampleSize: Int?,
         target: String? = null,
         watched: Map<String, String> = emptyMap(),
+        testsRestricted: Boolean = false,
+        subset: Boolean = false,
     ): RecordResult {
         when {
             run.partial -> return RecordResult.Skipped("the run ended without runFinished")
@@ -96,6 +102,8 @@ class HistoryStore(private val dir: Path, private val workspace: String, private
             statuses = report.mutants.associate { mutantKey(it, stableIds) to it.mutant.status },
             target = target,
             watched = watched,
+            testsRestricted = testsRestricted,
+            subset = subset,
         )
         Files.write(dir.resolve(name + ENTRY_SUFFIX), ConfigJson.mapper.writeValueAsBytes(entry))
         prune()

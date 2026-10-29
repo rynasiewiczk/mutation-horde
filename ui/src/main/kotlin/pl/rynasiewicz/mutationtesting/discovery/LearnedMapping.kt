@@ -9,7 +9,10 @@ import pl.rynasiewicz.mutationtesting.report.ReportPaths
 import java.nio.file.Files
 import java.nio.file.Path
 
-/** How a report related a test to a source; a kill is the stronger evidence. */
+/**
+ * How a report related a test to a source; a kill is the stronger evidence. Tools often record a single
+ * killing test per mutant, so the rank orders labels only and never prunes a covering test.
+ */
 enum class LinkKind(val provenance: String) {
     COVERED("learned:covered"),
     KILLED("learned:killed"),
@@ -24,8 +27,9 @@ data class Learning(val links: List<LearnedLink>, val problems: List<String>)
 /**
  * Learns related tests from the reports a workspace's [HistoryStore] holds, so only runs it accepted
  * teach anything, links survive a restart and pruning a run drops what only it supported. Runs are
- * replayed oldest first: a full run that knows a source's coverage (`coveredBy` present) replaces that
- * source's links; a sampled run only adds. Report file keys are rebased with `adapter.reportRoot`.
+ * replayed oldest first: an unrestricted run (all mutants, all tests, not a subset rerun) that knows a
+ * source's coverage (`coveredBy` present) replaces that source's links; any other run only adds.
+ * Report file keys are rebased with `adapter.reportRoot`.
  */
 class LearnedMapping(private val root: Path, reportRoot: String?) {
     private val paths = ReportPaths(root, reportRoot)
@@ -45,13 +49,15 @@ class LearnedMapping(private val root: Path, reportRoot: String?) {
                 continue
             }
             val run = runLinks(entry, report, problems) ?: continue
-            if (!entry.sampled) {
+            // A run that chose its tests or mutants cannot tell a test that missed a source from one it never ran.
+            val unrestricted = !entry.sampled && !entry.subset && !entry.testsRestricted
+            if (unrestricted) {
                 links.keys.removeIf { (source, test) -> source in run.covered && test !in run.links[source].orEmpty() }
             }
             for ((source, tests) in run.links) {
                 for ((test, kind) in tests) {
                     val prior = links[source to test]?.first
-                    links[source to test] = (if (entry.sampled && prior != null) maxOf(prior, kind) else kind) to entry
+                    links[source to test] = (if (!unrestricted && prior != null) maxOf(prior, kind) else kind) to entry
                 }
             }
         }
