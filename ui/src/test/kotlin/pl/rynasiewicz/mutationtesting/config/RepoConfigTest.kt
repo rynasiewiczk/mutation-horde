@@ -1,0 +1,124 @@
+package pl.rynasiewicz.mutationtesting.config
+
+import com.fasterxml.jackson.databind.JsonNode
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.io.TempDir
+import java.nio.file.Files
+import java.nio.file.Path
+
+/** This repo's own `.mutation-controller.json`, the config dogfooding the dart_mutant adapter. */
+class RepoConfigTest {
+    /** Gradle runs tests from `mobile/app/tool/mutation/ui`. */
+    private val repoRoot: Path = Path.of("../../../../..").toAbsolutePath().normalize()
+    private val committed = repoRoot.resolve(ConfigFiles.COMMITTED)
+    private val example = repoRoot.resolve(ConfigFiles.LOCAL + ".example")
+    private val spec = repoRoot.resolve("mobile/app/docs/conductor_tracks/mobile_mutationcontroller_20261026/spec.md")
+
+    private fun tree(): JsonNode = ConfigJson.read(Files.readString(committed))
+
+    @Test
+    fun `the committed file validates on its own`() {
+        val result = ConfigLoader.load(copyOf(committed), emptyList())
+        assertEquals(emptyList<LocatedError>(), result.errors)
+    }
+
+    @Test
+    fun `the committed file validates with the example local file`(@TempDir dir: Path) {
+        Files.copy(committed, dir.resolve(ConfigFiles.COMMITTED))
+        Files.copy(example, dir.resolve(ConfigFiles.LOCAL))
+        assertEquals(emptyList<LocatedError>(), ConfigLoader.load(dir, emptyList()).errors)
+    }
+
+    @Test
+    fun `the committed file holds no absolute path`() {
+        assertEquals(emptyList<ConfigError>(), AbsolutePaths.find(tree()))
+    }
+
+    @Test
+    fun `the machine-specific local file is gitignored`() {
+        val ignored = Files.readAllLines(repoRoot.resolve(".gitignore")).map { it.trim() }
+        assertTrue(ConfigFiles.LOCAL in ignored)
+        assertFalse(ConfigFiles.COMMITTED in ignored)
+    }
+
+    @Test
+    fun `with no local file the merged values equal today's plugin and run sh defaults`() {
+        val workspace = ConfigLoader.load(copyOf(committed), emptyList()).config!!.workspaces!!.single()
+        assertEquals("mobile/app", workspace.root)
+        assertEquals(120, workspace.defaults!!.timeout)
+        assertEquals(30, workspace.defaults!!.sample)
+        assertEquals(1, workspace.defaults!!.jobs)
+        assertEquals(true, workspace.defaults!!.nested)
+        assertEquals(120, workspace.timeouts!!.listTargets)
+        assertEquals(1, workspace.concurrency!!.parallelRuns)
+        assertEquals("mutation-reports/runs", workspace.storage!!.reports)
+        assertEquals(listOf("**/*.g.dart", "**/*.freezed.dart", "**/*.mocks.dart", "**/generated/**"), workspace.sources!!.exclude)
+        assertEquals(true, workspace.adapter!!.mutatesInPlace)
+        assertFalse(Capability.STABLE_IDS in workspace.adapter!!.capabilities!!)
+        assertFalse(Capability.MUTANT_TARGET in workspace.adapter!!.capabilities!!)
+    }
+
+    @Test
+    fun `the default statusMap is kept`() {
+        assertTrue(tree().at("/workspaces/0/results/statusMap").isMissingNode)
+    }
+
+    /**
+     * Each area of spec.md "Hard-coded today" maps to the config pointers that now hold it, or to the
+     * reason it is not configuration.
+     */
+    private val hardCodedToday: Map<String, Pair<List<String>, String?>> = mapOf(
+        "Paths" to (
+            listOf("/workspaces/0/root", "/workspaces/0/adapter/run", "/workspaces/0/storage/reports") to
+                "HISTORY.md is adapter output (run.sh --history); the Git Bash path is machine-specific, so it is in the local file; the plugin zip pattern goes with Update Plugin; the temp-file prefix is the controller's own eventsFile."
+            ),
+        "Layout" to (
+            listOf("/workspaces/0/sources/include", "/workspaces/0/tests/include", "/workspaces/0/tests/naming") to
+                "The package name and pubspec.yaml are read by the adapter."
+            ),
+        "Excludes" to (listOf("/workspaces/0/sources/exclude") to null),
+        "Numbers" to (
+            listOf(
+                "/workspaces/0/defaults/timeout", "/workspaces/0/defaults/sample", "/workspaces/0/defaults/nested",
+                "/workspaces/0/timeouts/listTargets", "/workspaces/0/defaults/jobs", "/workspaces/0/concurrency/parallelRuns",
+            ) to null
+            ),
+        "Commands" to (
+            listOf("/workspaces/0/adapter/listTargets", "/workspaces/0/adapter/run") to
+                "flutter test runs leave the plugin; ./gradlew buildPlugin goes with Update Plugin; the Git Bash PATH prefix is the local file's windows override."
+            ),
+        "Env vars" to (emptyList<String>() to "DART_MUTANT_TESTS, DART_MUTANT_PROGRESS and the ; separator are between run.sh and its shim, inside the adapter."),
+        "Parsing" to (
+            listOf("/workspaces/0/output/noisePatterns") to
+                "The progress regex is replaced by protocol events; the HISTORY table belongs to the adapter."
+            ),
+        "Results" to (emptyList<String>() to "Score and Timeout-as-killed are Stryker's definitions in the controller; statusMap presentation keeps the built-in default."),
+        "Heuristics" to (emptyList<String>() to "The test-start regex and Dart keyword list are language knowledge, so they move into the adapter."),
+        "Text" to (listOf("/workspaces/0/prompts/survivors") to null),
+    )
+
+    @Test
+    fun `every hard-coded area of the spec has a config value or a reason`() {
+        val text = Files.readString(spec)
+        val section = text.substringAfter("## Hard-coded today").substringBefore("\n## ")
+        val areas = section.lines()
+            .filter { it.startsWith("| ") && !it.startsWith("| Area") && !it.startsWith("|---") }
+            .map { it.split('|')[1].trim() }
+        assertEquals(areas.toSet(), hardCodedToday.keys)
+        val tree = tree()
+        for ((area, entry) in hardCodedToday) {
+            val (pointers, reason) = entry
+            assertTrue(pointers.isNotEmpty() || !reason.isNullOrBlank(), "$area has neither a value nor a reason")
+            for (pointer in pointers) assertFalse(tree.at(pointer).isMissingNode, "$area: $pointer missing")
+        }
+    }
+
+    private fun copyOf(file: Path): Path {
+        val dir = Files.createTempDirectory("repo-config")
+        Files.copy(file, dir.resolve(file.fileName))
+        return dir
+    }
+}
