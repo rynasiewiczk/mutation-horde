@@ -143,8 +143,9 @@ void _killOrphans(String eventsPath) {
     script,
   ]);
   for (final pid in (r.stdout as String).split(RegExp(r'\s+'))) {
-    if (pid.isNotEmpty)
+    if (pid.isNotEmpty) {
       _emit(eventsPath, {'type': 'orphanKilled', 'pid': int.parse(pid)});
+    }
   }
 }
 
