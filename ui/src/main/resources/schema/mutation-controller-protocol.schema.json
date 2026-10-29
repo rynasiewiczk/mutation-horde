@@ -1,0 +1,109 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://rynasiewicz.pl/mutation-controller/protocol.schema.json",
+  "title": "Mutation controller adapter protocol",
+  "description": "What an adapter emits: newline-delimited events from `run`, the final report `runFinished` names, and the `listTargets` output. Mutants reuse the Stryker mutation-testing-report-schema shapes; the report schema is pinned at mutation-testing-report-schema 3.9.0.",
+  "protocolVersion": 1,
+  "reportSchemaVersion": "3.9.0",
+  "$defs": {
+    "protocolVersion": {
+      "description": "The protocol version an event was written for. Optional; when present it must be the version this controller speaks.",
+      "type": "integer"
+    },
+    "mutant": {
+      "description": "A report-schema MutantResult.",
+      "$ref": "http://stryker-mutator.io/report.schema.json#/properties/files/additionalProperties/properties/mutants/items"
+    },
+    "fileMutant": {
+      "type": "object",
+      "required": ["file", "mutant"],
+      "properties": {
+        "file": { "description": "The report file key: a workspace-relative path with `/` separators.", "type": "string", "minLength": 1 },
+        "mutant": { "$ref": "#/$defs/mutant" }
+      }
+    },
+    "planReady": {
+      "description": "Optional: the mutants about to be tested, all with status Pending, so the tree is built before any result.",
+      "type": "object",
+      "required": ["type", "mutants"],
+      "properties": {
+        "type": { "const": "planReady" },
+        "protocolVersion": { "$ref": "#/$defs/protocolVersion" },
+        "mutants": {
+          "type": "array",
+          "items": {
+            "allOf": [{ "$ref": "#/$defs/fileMutant" }],
+            "properties": { "mutant": { "properties": { "status": { "const": "Pending" } } } }
+          }
+        }
+      }
+    },
+    "mutantStarted": {
+      "description": "Optional: a mutant's test run started. Only tools that test one mutant at a time send it.",
+      "type": "object",
+      "required": ["type", "id"],
+      "properties": {
+        "type": { "const": "mutantStarted" },
+        "protocolVersion": { "$ref": "#/$defs/protocolVersion" },
+        "id": { "type": "string", "minLength": 1 }
+      }
+    },
+    "mutantTested": {
+      "description": "One mutant's result, as a full MutantResult; never Pending.",
+      "type": "object",
+      "allOf": [{ "$ref": "#/$defs/fileMutant" }],
+      "required": ["type"],
+      "properties": {
+        "type": { "const": "mutantTested" },
+        "protocolVersion": { "$ref": "#/$defs/protocolVersion" },
+        "mutant": { "properties": { "status": { "not": { "const": "Pending" } } } }
+      }
+    },
+    "runFinished": {
+      "description": "The run is over; `report` is the path of the final report-schema document, relative to the workspace root or absolute.",
+      "type": "object",
+      "required": ["type", "report"],
+      "properties": {
+        "type": { "const": "runFinished" },
+        "protocolVersion": { "$ref": "#/$defs/protocolVersion" },
+        "report": { "type": "string", "minLength": 1 }
+      }
+    },
+    "event": {
+      "oneOf": [
+        { "$ref": "#/$defs/planReady" },
+        { "$ref": "#/$defs/mutantStarted" },
+        { "$ref": "#/$defs/mutantTested" },
+        { "$ref": "#/$defs/runFinished" }
+      ]
+    },
+    "adapterReport": {
+      "description": "The final report: a report-schema document with schemaVersion 1 or 2, workspace-relative `/` file keys and no Pending mutant.",
+      "allOf": [{ "$ref": "http://stryker-mutator.io/report.schema.json" }],
+      "properties": {
+        "schemaVersion": { "pattern": "^[12](\\.|$)" },
+        "files": {
+          "propertyNames": { "not": { "pattern": "^/|^[A-Za-z]:|\\\\" } },
+          "additionalProperties": {
+            "properties": {
+              "mutants": { "items": { "properties": { "status": { "not": { "const": "Pending" } } } } }
+            }
+          }
+        }
+      }
+    },
+    "targets": {
+      "description": "The `listTargets` output: targets and their related tests, as workspace-relative `/` paths.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["target", "tests"],
+        "additionalProperties": false,
+        "properties": {
+          "target": { "type": "string", "minLength": 1 },
+          "tests": { "type": "array", "items": { "type": "string", "minLength": 1 } }
+        }
+      }
+    }
+  }
+}

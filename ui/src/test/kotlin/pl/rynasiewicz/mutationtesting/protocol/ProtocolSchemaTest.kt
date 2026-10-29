@@ -1,0 +1,88 @@
+package pl.rynasiewicz.mutationtesting.protocol
+
+import com.fasterxml.jackson.databind.node.ObjectNode
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.Test
+import org.junit.jupiter.params.ParameterizedTest
+import org.junit.jupiter.params.provider.ValueSource
+import pl.rynasiewicz.mutationtesting.config.ConfigJson
+import pl.rynasiewicz.mutationtesting.protocol.ProtocolFixtures.mutant
+import pl.rynasiewicz.mutationtesting.protocol.ProtocolFixtures.mutantStarted
+import pl.rynasiewicz.mutationtesting.protocol.ProtocolFixtures.mutantTested
+import pl.rynasiewicz.mutationtesting.protocol.ProtocolFixtures.planReady
+import pl.rynasiewicz.mutationtesting.protocol.ProtocolFixtures.report
+import pl.rynasiewicz.mutationtesting.protocol.ProtocolFixtures.runFinished
+
+class ProtocolSchemaTest {
+    private val schemaTree = ConfigJson.read(javaClass.getResource(ProtocolSchema.RESOURCE)!!.readText())
+
+    @Test
+    fun `one resource carries the protocol version, every event type, the report and the listTargets shape`() {
+        assertEquals(schemaTree["protocolVersion"].asInt(), ProtocolSchema.protocolVersion)
+        assertEquals(setOf("planReady", "mutantStarted", "mutantTested", "runFinished"), ProtocolSchema.eventTypes)
+        listOf("planReady", "mutantStarted", "mutantTested", "runFinished", "adapterReport", "targets").forEach {
+            assertTrue(schemaTree.path("\$defs").has(it), it)
+        }
+    }
+
+    @Test
+    fun `a minimal valid example of each event is accepted`() {
+        listOf(planReady(mutant("1", 1, "Killed")), mutantStarted("1"), mutantTested(mutant("1", 1, "Killed")), runFinished("r.json"))
+            .forEach { assertEquals(emptyList<ProtocolError>(), ProtocolSchema.validateEvent(it), it.toString()) }
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = ["id", "location", "status"])
+    fun `mutantTested without a required mutant field is rejected`(field: String) {
+        val event = mutantTested(mutant("1", 1, "Killed"))
+        (event["mutant"] as ObjectNode).remove(field)
+        assertTrue(ProtocolSchema.validateEvent(event).isNotEmpty())
+    }
+
+    @Test
+    fun `runFinished without report is rejected`() {
+        assertTrue(ProtocolSchema.validateEvent(ConfigJson.read("""{"type":"runFinished"}""")).isNotEmpty())
+    }
+
+    @Test
+    fun `planReady accepts only Pending and mutantTested rejects Pending`() {
+        val plan = planReady(mutant("1", 1, "Killed"))
+        ((plan["mutants"][0] as ObjectNode)["mutant"] as ObjectNode).put("status", "Killed")
+        assertTrue(ProtocolSchema.validateEvent(plan).isNotEmpty())
+        assertTrue(ProtocolSchema.validateEvent(mutantTested(mutant("1", 1, "Pending"))).isNotEmpty())
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = ["1", "2", "2.0"])
+    fun `report schemaVersion 1 and 2 are accepted`(version: String) {
+        assertEquals(emptyList<ProtocolError>(), ProtocolSchema.validateReport(report(version)))
+    }
+
+    @Test
+    fun `a report failing the pinned report schema is rejected with the schema error`() {
+        val broken = report().also { it.remove("thresholds") }
+        val errors = ProtocolSchema.validateReport(broken)
+        assertTrue(errors.any { "thresholds" in it.message }, errors.toString())
+    }
+
+    @Test
+    fun `a report with a Pending mutant is rejected`() {
+        assertTrue(ProtocolSchema.validateReport(report("2", mutant("1", 1, "Pending"))).isNotEmpty())
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = ["lib\\a.dart", "/abs/a.dart", "C:/a.dart"])
+    fun `report file keys with a backslash or an absolute path are rejected`(key: String) {
+        val report = report()
+        val files = report["files"] as ObjectNode
+        files.set<ObjectNode>(key, files.remove(ProtocolFixtures.FILE))
+        assertTrue(ProtocolSchema.validateReport(report).isNotEmpty(), key)
+    }
+
+    @Test
+    fun `the listTargets shape is validated`() {
+        assertEquals(emptyList<ProtocolError>(), ProtocolSchema.validateTargets(ConfigJson.read("""[{"target":"lib/a.dart","tests":["test/a_test.dart"]}]""")))
+        assertTrue(ProtocolSchema.validateTargets(ConfigJson.read("""[{"target":"lib/a.dart"}]""")).isNotEmpty())
+    }
+}
