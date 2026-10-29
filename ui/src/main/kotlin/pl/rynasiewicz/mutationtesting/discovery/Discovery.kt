@@ -8,9 +8,16 @@ import pl.rynasiewicz.mutationtesting.config.Workspace
 import java.nio.file.Files
 import java.nio.file.Path
 
-/** A test related to a target, with every source that related it (`naming:<pattern>`, `listTargets`, ...). */
-data class RelatedTest(val path: String, val provenance: List<String>) {
-    val label: String get() = "$path (${provenance.joinToString()})"
+/**
+ * A test related to a target, with every source that related it (`naming:<pattern>`, `listTargets`,
+ * `learned:killed`, `learned:covered`). [stale] when a learned link's source changed since it was learned.
+ */
+data class RelatedTest(val path: String, val provenance: List<String>, val stale: Boolean = false) {
+    val label: String get() = "$path (${provenance.joinToString()})" + if (stale) STALE else ""
+
+    private companion object {
+        const val STALE = " [stale]"
+    }
 }
 
 /** A mutation target, possibly with no related test at all. */
@@ -26,6 +33,28 @@ data class Discovery(val targets: List<DiscoveredTarget>, val unmatchedTests: Li
         .flatMap { t -> t.tests.map { it.path } }
         .distinct()
         .sorted()
+
+    /** Adds [links] to their targets; a pair already related keeps its provenance and gains the learned one. */
+    fun withLearned(links: List<LearnedLink>): Discovery {
+        if (links.isEmpty()) return this
+        val bySource = links.groupBy { it.source }
+        val merged = targets.map { target ->
+            val learned = bySource[target.path].orEmpty()
+            if (learned.isEmpty()) return@map target
+            val tests = target.tests.associateBy { it.path }.toMutableMap()
+            for (link in learned) {
+                val prior = tests[link.test]
+                tests[link.test] = RelatedTest(
+                    link.test,
+                    (prior?.provenance.orEmpty() + link.kind.provenance).distinct().sorted(),
+                    stale = (prior?.stale ?: false) || link.stale,
+                )
+            }
+            target.copy(tests = tests.values.sortedBy { it.path })
+        }
+        val paired = merged.flatMap { t -> t.tests.map { it.path } }.toSet()
+        return Discovery(merged, unmatchedTests.filter { it !in paired })
+    }
 
     companion object {
         const val LIST_TARGETS = "listTargets"
@@ -51,10 +80,19 @@ fun interface TargetDiscovery {
     fun discover(workspace: Workspace, root: Path): Discovery
 }
 
-/** Targets come from the adapter's `listTargets` when it has one, otherwise from [discovery]. */
-class RelatedTests(private val discovery: TargetDiscovery, private val listTargets: (Workspace) -> Discovery) {
-    fun of(workspace: Workspace, root: Path): Discovery =
-        if (workspace.adapter?.listTargets != null) listTargets(workspace) else discovery.discover(workspace, root)
+/**
+ * Targets come from the adapter's `listTargets` when it has one, otherwise from [discovery]; either
+ * way the [learned] links are merged in.
+ */
+class RelatedTests(
+    private val discovery: TargetDiscovery,
+    private val learned: (Workspace, Path) -> List<LearnedLink> = { _, _ -> emptyList() },
+    private val listTargets: (Workspace) -> Discovery,
+) {
+    fun of(workspace: Workspace, root: Path): Discovery {
+        val base = if (workspace.adapter?.listTargets != null) listTargets(workspace) else discovery.discover(workspace, root)
+        return base.withLearned(learned(workspace, root))
+    }
 }
 
 /**
