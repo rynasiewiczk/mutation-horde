@@ -1,0 +1,190 @@
+package pl.rynasiewicz.mutationtesting.pit;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.EnumMap;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Properties;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+import org.objectweb.asm.ClassWriter;
+import org.objectweb.asm.Opcodes;
+import org.pitest.classinfo.ClassName;
+import org.pitest.mutationtest.DetectionStatus;
+import org.pitest.mutationtest.MutationResult;
+import org.pitest.mutationtest.MutationStatusTestPair;
+import org.pitest.mutationtest.engine.Location;
+import org.pitest.mutationtest.engine.MutationDetails;
+import org.pitest.mutationtest.engine.MutationIdentifier;
+
+class ListenerTest {
+  @TempDir Path root;
+
+  private static final String MUTATOR =
+      "org.pitest.mutationtest.engine.gregor.mutators.MathMutator";
+
+  private static MutationDetails details(String cls, int index, int line, String description) {
+    Location location = Location.location(ClassName.fromString(cls), "add", "(II)I");
+    MutationIdentifier id = new MutationIdentifier(location, index, MUTATOR);
+    return new MutationDetails(id, cls.substring(cls.lastIndexOf('.') + 1) + ".kt", description,
+        line, 0);
+  }
+
+  private static MutationResult result(MutationDetails d, DetectionStatus status) {
+    return new MutationResult(d, new MutationStatusTestPair(1, status, "a.ATest.kills()"));
+  }
+
+  private static String json(MutationDetails d, Optional<MutationResult> r, List<String> src) {
+    return Mutants.json(d, r, src, () -> Smap.EMPTY);
+  }
+
+  @Test
+  void everyPitStatusMapsToTheReportSchema() {
+    Map<DetectionStatus, String> expected = new EnumMap<>(DetectionStatus.class);
+    expected.put(DetectionStatus.KILLED, "Killed");
+    expected.put(DetectionStatus.SURVIVED, "Survived");
+    expected.put(DetectionStatus.NO_COVERAGE, "NoCoverage");
+    expected.put(DetectionStatus.TIMED_OUT, "Timeout");
+    expected.put(DetectionStatus.NON_VIABLE, "CompileError");
+    expected.put(DetectionStatus.MEMORY_ERROR, "RuntimeError");
+    expected.put(DetectionStatus.RUN_ERROR, "RuntimeError");
+    expected.put(DetectionStatus.EQUIVALENT, "Ignored");
+    expected.put(DetectionStatus.NOT_STARTED, "RuntimeError");
+    expected.put(DetectionStatus.STARTED, "RuntimeError");
+    for (DetectionStatus s : DetectionStatus.values()) {
+      assertEquals(expected.get(s), Statuses.reportStatus(s), s.name());
+    }
+  }
+
+  @Test
+  void anEquivalentMutantIsIgnoredWithTheReasonEquivalent() {
+    MutationDetails d = details("a.B", 3, 1, "replaced");
+    String m = json(d, Optional.of(result(d, DetectionStatus.EQUIVALENT)), List.of("x"));
+    assertTrue(m.contains("\"status\":\"Ignored\""), m);
+    assertTrue(m.contains("\"statusReason\":\"equivalent\""), m);
+  }
+
+  @Test
+  void theIdIsClassMethodDescriptorIndexesAndMutator() {
+    assertEquals("a.B#add(II)I@3:MathMutator", Mutants.id(details("a.B", 3, 1, "x").getId()));
+  }
+
+  @Test
+  void twoMutantsOfOneMutatorOnOneLineGetDistinctIds() {
+    assertNotEquals(Mutants.id(details("a.B", 3, 7, "x").getId()),
+        Mutants.id(details("a.B", 9, 7, "x").getId()));
+  }
+
+  @Test
+  void theLocationIsTheWholeLine() {
+    String m = json(details("a.B", 1, 2, "x"), Optional.empty(), List.of("one", "  two();"));
+    assertTrue(m.contains("\"start\":{\"line\":2,\"column\":1},\"end\":{\"line\":2,\"column\":9}"), m);
+    assertTrue(m.contains("\"status\":\"Pending\""), m);
+  }
+
+  @Test
+  void aLinePastTheFileEndIsRemappedThroughTheKotlinDebugSmap() {
+    String smap = "SMAP\nB.kt\nKotlin\n*S Kotlin\n*F\n+ 1 B.kt\na/B\n*L\n1#1,5:1\n*E\n"
+        + "*S KotlinDebug\n*F\n+ 1 B.kt\na/B\n*L\n4#1:33,3\n*E\n";
+    Smap parsed = Smap.fromClass(classWithSmap(smap));
+    String m = Mutants.json(details("a.B", 1, 34, "x"), Optional.empty(),
+        List.of("1", "2", "3", "four();", "5"), () -> parsed);
+    assertTrue(m.contains("\"start\":{\"line\":4,\"column\":1},\"end\":{\"line\":4,\"column\":8}"), m);
+    assertTrue(m.contains("\"pit\":{\"line\":34"), m);
+  }
+
+  @Test
+  void aLineWithNoSmapEntryIsLeftAsIs() {
+    Smap parsed = Smap.parse("*S KotlinDebug\n*L\n4#1:33,3\n*E\n");
+    assertEquals(40, parsed.callSite(40));
+    assertEquals(4, parsed.callSite(35));
+    assertEquals(12, Smap.parse("*S Kotlin\n*L\n4#1:12,3\n*E\n").callSite(12));
+  }
+
+  private static byte[] classWithSmap(String smap) {
+    ClassWriter w = new ClassWriter(0);
+    w.visit(Opcodes.V11, Opcodes.ACC_PUBLIC, "a/B", null, "java/lang/Object", null);
+    w.visitSource("B.kt", smap);
+    w.visitEnd();
+    return w.toByteArray();
+  }
+
+  private ControllerRun run(String target, String exclude) throws Exception {
+    Path src = root.resolve("src/main/kotlin");
+    Files.createDirectories(src.resolve("a/b"));
+    Files.writeString(src.resolve("a/b/C.kt"), "class C\n");
+    Files.createDirectories(src.resolve("a/d"));
+    Files.writeString(src.resolve("a/d/E.kt"), "class E\n");
+    Properties props = new Properties();
+    props.setProperty("eventsFile", root.resolve("events").toString());
+    props.setProperty("reportPath", root.resolve("report.json").toString());
+    props.setProperty("workspaceRoot", root.toString());
+    if (target != null) props.setProperty("target", target);
+    if (exclude != null) props.setProperty("excludeDescriptions", exclude);
+    return new ControllerRun(props, List.of(src), null);
+  }
+
+  @Test
+  void excludeDescriptionsDropsOnlyMatchingMutants() throws Exception {
+    ControllerRun run = run(null, "removed call to kotlin/jvm/internal/Intrinsics::.*");
+    assertFalse(run.keeps(details("a.b.C", 1, 1,
+        "removed call to kotlin/jvm/internal/Intrinsics::checkNotNullParameter")));
+    assertTrue(run.keeps(details("a.b.C", 1, 1, "removed call to kotlin/collections/CollectionsKt::first")));
+  }
+
+  @Test
+  void targetKeepsMutantsInTheNamedFilesAndDirectories() throws Exception {
+    assertEquals("src/main/kotlin/a/b/C.kt", run(null, null).path(details("a.b.C", 1, 1, "x")));
+    ControllerRun file = run("src/main/kotlin/a/b/C.kt", null);
+    assertTrue(file.keeps(details("a.b.C", 1, 1, "x")));
+    assertFalse(file.keeps(details("a.d.E", 1, 1, "x")));
+    ControllerRun dirs = run("src/main/kotlin/a/d/, src/main/kotlin/a/b/C.kt", null);
+    assertTrue(dirs.keeps(details("a.d.E", 1, 1, "x")));
+    assertTrue(dirs.keeps(details("a.b.C", 1, 1, "x")));
+    assertFalse(run("src/main/kotlin/a/b/C", null).keeps(details("a.b.C", 1, 1, "x")));
+  }
+
+  @Test
+  void aMissingRequiredPropertyNamesIt() {
+    IllegalStateException e = assertThrows(IllegalStateException.class,
+        () -> new ControllerRun(new Properties(), List.of(), null));
+    assertTrue(e.getMessage().contains("eventsFile"), e.getMessage());
+  }
+
+  @Test
+  void theReportIsSchemaVersionTwoWithSourcesAndRelativeKeys() {
+    Map<String, List<String>> mutants = new LinkedHashMap<>();
+    MutationDetails d = details("a.B", 1, 1, "x");
+    mutants.put("src/a/B.kt", List.of(json(d, Optional.of(result(d, DetectionStatus.KILLED)),
+        List.of("val x = 1"))));
+    String doc = ReportDocument.json(root, mutants, p -> List.of("val x = 1", "val y = \"2\""));
+    assertTrue(doc.startsWith("{\"schemaVersion\":\"2\""), doc);
+    assertTrue(doc.contains("\"src/a/B.kt\":{\"language\":\"kotlin\",\"source\":\"val x = 1\\nval y = \\\"2\\\"\""), doc);
+    assertFalse(doc.contains("Pending"), doc);
+    assertFalse(doc.contains("\\\\"), doc);
+  }
+
+  @Test
+  void jsonStringsAreEscaped() {
+    assertEquals("\"a\\\"b\\\\c\\n\\t\\u0001\"", Json.str("a\"b\\c\n\t\u0001"));
+    assertEquals("null", Json.str(null));
+  }
+
+  @Test
+  void pitsScoreCountsItsOwnDetectedStatuses() {
+    String line = Statuses.pitScoreLine(List.of(DetectionStatus.KILLED, DetectionStatus.NON_VIABLE,
+        DetectionStatus.SURVIVED, DetectionStatus.NO_COVERAGE));
+    assertTrue(line.startsWith("PIT mutation score: 50.0% (2 of 4 detected"), line);
+    assertTrue(line.contains("the report-schema score does not"), line);
+    assertTrue(Statuses.pitScoreLine(List.of()).startsWith("PIT mutation score: none"));
+  }
+}

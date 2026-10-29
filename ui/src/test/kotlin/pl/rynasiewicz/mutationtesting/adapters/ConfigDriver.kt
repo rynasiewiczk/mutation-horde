@@ -1,0 +1,70 @@
+package pl.rynasiewicz.mutationtesting.adapters
+
+import pl.rynasiewicz.mutationtesting.config.Adapter
+import pl.rynasiewicz.mutationtesting.config.Capability
+import pl.rynasiewicz.mutationtesting.config.ConfigLoader
+import pl.rynasiewicz.mutationtesting.config.EventChannel
+import pl.rynasiewicz.mutationtesting.config.Os
+import pl.rynasiewicz.mutationtesting.config.Variables
+import pl.rynasiewicz.mutationtesting.config.Workspace
+import pl.rynasiewicz.mutationtesting.config.forOs
+import pl.rynasiewicz.mutationtesting.protocol.AdapterDriver
+import pl.rynasiewicz.mutationtesting.protocol.AdapterRun
+import java.nio.file.Files
+import java.nio.file.Path
+import java.util.concurrent.TimeUnit
+
+/** Loads an adapter's committed config from [projectRoot] and runs its commands as plain processes. */
+class ConfigDriver(projectRoot: Path, private val target: String, private val scratch: Path) : AdapterDriver {
+    val workspace: Workspace
+    private val adapter: Adapter
+
+    init {
+        val result = ConfigLoader.load(projectRoot, emptyList())
+        check(result.errors.isEmpty()) { result.errors.toString() }
+        workspace = result.config!!.workspaces!!.single()
+        adapter = workspace.adapter!!.forOs(Os.current())
+    }
+
+    override val capabilities: Set<Capability> = adapter.capabilities.orEmpty().toSet()
+    override val mutatesInPlace = adapter.mutatesInPlace == true
+    override val workspaceRoot: Path = projectRoot.resolve(workspace.root!!).toAbsolutePath().normalize()
+    override val targetFiles: List<Path> get() = emptyList()
+
+    private val eventsFile = scratch.resolve("events.ndjson")
+
+    /** Every line any command printed, for assertions on the output pane's content. */
+    val output = mutableListOf<String>()
+
+    private val variables = Variables(
+        mapOf(
+            "workspaceRoot" to workspaceRoot.toString(),
+            "target" to target,
+            "eventsFile" to eventsFile.toString(),
+            "reportPath" to scratch.resolve("report.json").toString(),
+        ),
+        System::getenv,
+    )
+
+    private fun exec(argv: List<String>): Int {
+        val process = ProcessBuilder(variables.expandArgv(argv)).directory(workspaceRoot.toFile()).redirectErrorStream(true).start()
+        output += process.inputStream.bufferedReader().readLines()
+        check(process.waitFor(TIMEOUT_MINUTES, TimeUnit.MINUTES)) { "$argv did not finish" }
+        return process.exitValue()
+    }
+
+    override fun prepare() = adapter.prepare?.let(::exec)
+    override fun listTargets(): String? = null
+    override fun cleanup() = adapter.cleanup?.let(::exec)
+
+    override fun run(): AdapterRun {
+        check(adapter.events == EventChannel.FILE)
+        Files.deleteIfExists(eventsFile)
+        val code = exec(adapter.run!!)
+        return AdapterRun(if (Files.exists(eventsFile)) Files.readAllLines(eventsFile) else emptyList(), code)
+    }
+
+    private companion object {
+        const val TIMEOUT_MINUTES = 15L
+    }
+}

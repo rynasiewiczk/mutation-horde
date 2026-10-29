@@ -1,0 +1,77 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  PIT adapter, Maven preset: a small Java sample built to produce Killed, Survived, NoCoverage
+  and Timeout mutants. The controller passes its variables as properties:
+    ./mvnw -q test-compile pitest:mutationCoverage -DeventsFile=... -DreportPath=... -DworkspaceRoot=... -Dtarget=...
+  The listener comes from the local Maven repository; the preset's `prepare` installs it.
+-->
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+  <modelVersion>4.0.0</modelVersion>
+
+  <groupId>pl.rynasiewicz.mutationtesting</groupId>
+  <artifactId>pit-maven-preset-sample</artifactId>
+  <version>1.0.0</version>
+
+  <properties>
+    <maven.compiler.release>17</maven.compiler.release>
+    <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
+    <eventsFile/>
+    <reportPath/>
+    <workspaceRoot/>
+    <target/>
+  </properties>
+
+  <dependencies>
+    <dependency>
+      <groupId>org.junit.jupiter</groupId>
+      <artifactId>junit-jupiter</artifactId>
+      <version>5.13.4</version>
+      <scope>test</scope>
+    </dependency>
+  </dependencies>
+
+  <build>
+    <plugins>
+      <plugin>
+        <groupId>org.apache.maven.plugins</groupId>
+        <artifactId>maven-surefire-plugin</artifactId>
+        <version>3.5.3</version>
+      </plugin>
+      <plugin>
+        <groupId>org.pitest</groupId>
+        <artifactId>pitest-maven</artifactId>
+        <version>1.30.1</version>
+        <dependencies>
+          <dependency>
+            <groupId>org.pitest</groupId>
+            <artifactId>pitest-junit5-plugin</artifactId>
+            <version>1.2.3</version>
+          </dependency>
+          <dependency>
+            <groupId>pl.rynasiewicz.mutationtesting</groupId>
+            <artifactId>pit-listener</artifactId>
+            <version>1.0.0</version>
+          </dependency>
+        </dependencies>
+        <configuration>
+          <targetClasses>
+            <param>sample.*</param>
+          </targetClasses>
+          <outputFormats>
+            <param>CONTROLLER_EVENTS</param>
+          </outputFormats>
+          <timestampedReports>false</timestampedReports>
+          <pluginConfiguration>
+            <eventsFile>${eventsFile}</eventsFile>
+            <reportPath>${reportPath}</reportPath>
+            <workspaceRoot>${workspaceRoot}</workspaceRoot>
+            <!-- Maven drops an empty value and PIT then fails; the comma keeps it set, and the listener skips empty entries. -->
+            <target>,${target}</target>
+          </pluginConfiguration>
+        </configuration>
+      </plugin>
+    </plugins>
+  </build>
+</project>

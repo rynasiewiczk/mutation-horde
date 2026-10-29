@@ -49,5 +49,27 @@ intellijPlatform {
 }
 
 tasks.test {
-    useJUnitPlatform()
+    useJUnitPlatform {
+        excludeTags("adapter")
+    }
+}
+
+// The reference adapters under ../adapters, run for real against the contract suite: minutes, not seconds.
+val adapterContractTest by tasks.registering(Test::class) {
+    description = "Runs the reference adapters through the protocol contract suite."
+    group = "verification"
+    testClassesDirs = tasks.test.get().testClassesDirs
+    classpath = tasks.test.get().classpath
+    useJUnitPlatform {
+        includeTags("adapter")
+    }
+    // The platform's test framework is on the classpath: it needs the test task's module opens, and
+    // its system and log paths, or it writes into the IDE distribution in Gradle's cache.
+    jvmArgumentProviders += CommandLineArgumentProvider { tasks.test.get().allJvmArgs }
+    dependsOn("prepareTestSandbox")
+    val sandbox = layout.buildDirectory.dir("adapter-contract-sandbox").get().asFile
+    systemProperty("idea.system.path", sandbox.resolve("system").path)
+    systemProperty("idea.config.path", sandbox.resolve("config").path)
+    systemProperty("idea.log.path", sandbox.resolve("log").path)
+    outputs.upToDateWhen { false }
 }

@@ -1,0 +1,71 @@
+package pl.rynasiewicz.mutationtesting.pit;
+
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Properties;
+import java.util.TreeMap;
+import org.pitest.mutationtest.ClassMutationResults;
+import org.pitest.mutationtest.DetectionStatus;
+import org.pitest.mutationtest.ListenerArguments;
+import org.pitest.mutationtest.MutationResult;
+import org.pitest.mutationtest.MutationResultListener;
+import org.pitest.mutationtest.MutationResultListenerFactory;
+
+/**
+ * Output format `CONTROLLER_EVENTS`: `mutantTested` per mutant as PIT hands over each class's
+ * results, then the report-schema document, PIT's own score on stdout, and `runFinished`.
+ */
+public final class ControllerEventsListenerFactory implements MutationResultListenerFactory {
+  @Override
+  public MutationResultListener getListener(Properties props, ListenerArguments args) {
+    ControllerRun run = ControllerRun.open(args.data());
+    Map<String, List<String>> byFile = new TreeMap<>();
+    List<DetectionStatus> statuses = new ArrayList<>();
+    return new MutationResultListener() {
+      @Override
+      public void runStart() {}
+
+      @Override
+      public void handleMutationResult(ClassMutationResults results) {
+        for (MutationResult r : results.getMutations()) {
+          String path = run.path(r.getDetails());
+          String mutant = run.mutant(r.getDetails(), Optional.of(r));
+          byFile.computeIfAbsent(path, k -> new ArrayList<>()).add(mutant);
+          statuses.add(r.getStatus());
+          run.emit("{\"type\":\"mutantTested\",\"protocolVersion\":1,\"file\":" + Json.str(path)
+              + ",\"mutant\":" + mutant + "}");
+        }
+      }
+
+      @Override
+      public void runEnd() {
+        try {
+          Files.createDirectories(run.reportPath.toAbsolutePath().getParent());
+          Files.writeString(run.reportPath, ReportDocument.json(run.workspaceRoot, byFile, run::lines),
+              StandardCharsets.UTF_8);
+        } catch (IOException e) {
+          throw new UncheckedIOException(e);
+        }
+        System.out.println(Statuses.pitScoreLine(statuses));
+        run.emit("{\"type\":\"runFinished\",\"protocolVersion\":1,\"report\":"
+            + Json.str(run.reportPath.toString().replace('\\', '/')) + "}");
+      }
+    };
+  }
+
+  @Override
+  public String name() {
+    return "CONTROLLER_EVENTS";
+  }
+
+  @Override
+  public String description() {
+    return "Mutation controller events and report-schema report";
+  }
+}

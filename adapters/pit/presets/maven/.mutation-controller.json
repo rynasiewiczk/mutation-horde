@@ -1,0 +1,23 @@
+{
+  "configVersion": 1,
+  "protocolVersion": 1,
+  "workspaces": [{
+    "name": "sample",
+    "root": ".",
+    "sources": { "include": ["src/main/java/**/*.java"] },
+    "tests": { "include": ["src/test/java/**/*Test.java"], "preset": "java" },
+    "adapter": {
+      "prepare": ["${workspaceRoot}/../../listener/gradlew", "-q", "-p", "${workspaceRoot}/../../listener", "publishToMavenLocal"],
+      "run": ["${workspaceRoot}/mvnw", "-q", "test-compile", "org.pitest:pitest-maven:mutationCoverage",
+              "-DeventsFile=${eventsFile}", "-DreportPath=${reportPath}", "-DworkspaceRoot=${workspaceRoot}", "-Dtarget=${target}"],
+      "events": "file",
+      "capabilities": ["liveEvents", "stableIds", "fileTarget"],
+      "windows": {
+        "prepare": ["${workspaceRoot}/../../listener/gradlew.bat", "-q", "-p", "${workspaceRoot}/../../listener", "publishToMavenLocal"],
+        "run": ["${workspaceRoot}/mvnw.cmd", "-q", "test-compile", "org.pitest:pitest-maven:mutationCoverage",
+                "-DeventsFile=${eventsFile}", "-DreportPath=${reportPath}", "-DworkspaceRoot=${workspaceRoot}", "-Dtarget=${target}"]
+      }
+    },
+    "storage": { "reports": "target/mutation-reports" }
+  }]
+}

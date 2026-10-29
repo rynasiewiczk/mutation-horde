@@ -1,0 +1,21 @@
+{
+  "configVersion": 1,
+  "protocolVersion": 1,
+  "workspaces": [{
+    "name": "plugin",
+    "root": ".",
+    "sources": { "include": ["src/main/kotlin/**/*.kt"] },
+    "tests": { "include": ["src/test/kotlin/**/*Test.kt"], "preset": "kotlin" },
+    "adapter": {
+      "run": ["${workspaceRoot}/../adapters/pit/presets/gradle/gradlew", "-q", "-p", "${workspaceRoot}/../adapters/pit/presets/gradle", "pitest",
+              "-PeventsFile=${eventsFile}", "-PreportPath=${reportPath}", "-PworkspaceRoot=${workspaceRoot}", "-Ptarget=${target}"],
+      "events": "file",
+      "capabilities": ["liveEvents", "stableIds", "fileTarget"],
+      "windows": {
+        "run": ["${workspaceRoot}/../adapters/pit/presets/gradle/gradlew.bat", "-q", "-p", "${workspaceRoot}/../adapters/pit/presets/gradle", "pitest",
+                "-PeventsFile=${eventsFile}", "-PreportPath=${reportPath}", "-PworkspaceRoot=${workspaceRoot}", "-Ptarget=${target}"]
+      }
+    },
+    "storage": { "reports": "build/mutation-reports" }
+  }]
+}
