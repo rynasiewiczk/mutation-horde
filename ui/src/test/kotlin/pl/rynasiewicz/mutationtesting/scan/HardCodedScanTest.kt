@@ -1,0 +1,119 @@
+package pl.rynasiewicz.mutationtesting.scan
+
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.Test
+import java.nio.file.Files
+import java.nio.file.Path
+
+/** No path, command, number, pattern or template is a literal in controller code; the config supplies them. */
+class HardCodedScanTest {
+    private val sources = Path.of("src/main/kotlin/pl/rynasiewicz/mutationtesting")
+
+    /**
+     * The controller packages. The superseded Swing UI (`run`, `settings`, `toolwindow`, `update`,
+     * `model`) is outside the scan on purpose: it is removed in Phase 7 and the controller never
+     * imports it.
+     */
+    private val scanned = listOf("config", "controller", "protocol", "report", "history")
+
+    /** Each allowed literal, by file and value, with the reason it is not configuration. */
+    private val allowList = mapOf(
+        ("config/ConfigJson.kt" to "\"/schema/workspace-defaults.json\"") to "bundled classpath resource holding the built-in defaults, not a workspace path",
+        ("config/ConfigSchema.kt" to "\"/schema/mutation-controller.schema.json\"") to "bundled config schema resource",
+        ("protocol/ProtocolSchema.kt" to "\"/schema/mutation-controller-protocol.schema.json\"") to "bundled protocol schema resource",
+        ("protocol/ProtocolSchema.kt" to "\"schema/mutation-testing-report-schema.json\"") to "bundled pinned Stryker report schema resource",
+        ("config/ConfigLoader.kt" to "\"\"\"^([A-Za-z]:[\\\\/]|/|\\\\\\\\)\"\"\"") to "recognises an absolute path in the committed config file; a property of paths, not of any tool",
+        ("config/ConfigOverviewConfigurable.kt" to "2") to "a double click opens a value's source; Swing click count",
+        ("controller/CommandRunner.kt" to "50") to "poll interval of the run loop in ms; plumbing, no effect on results",
+        ("controller/CommandRunner.kt" to "8192") to "stream read buffer size; plumbing, no effect on results",
+        ("report/Score.kt" to "100.0") to "a score is a percentage; Stryker's definition, which the spec fixes",
+    )
+
+    private fun violations() = HardCodedScan.scanTree(sources, scanned)
+        .filter { (it.file to it.literal) !in allowList }
+
+    @Test
+    fun `controller sources hold no hard-coded values outside the allow-list`() {
+        assertEquals(emptyList<Violation>(), violations())
+    }
+
+    @Test
+    fun `every allow-list entry is still used`() {
+        val found = HardCodedScan.scanTree(sources, scanned).map { it.file to it.literal }.toSet()
+        assertEquals(emptySet<Pair<String, String>>(), allowList.keys - found)
+    }
+
+    private fun kinds(source: String) = HardCodedScan.scan("Planted.kt", source).map { it.kind }.toSet()
+
+    @Test
+    fun `a planted path is caught`() {
+        assertTrue(Kind.PATH in kinds("val a = \"tool/mutation/run.sh\""))
+        assertTrue(Kind.PATH in kinds("val a = \"mutation-reports\\\\runs.json\""))
+        assertTrue(Kind.PATH in kinds("val a = \"lib\""))
+        assertTrue(Kind.PATH in kinds("val a = \"_test\""))
+        assertTrue(Kind.PATH in kinds("val a = \"x.dart\""))
+    }
+
+    @Test
+    fun `a planted command name is caught`() {
+        listOf("dart", "flutter", "bash", "gradle", "run.sh").forEach { assertTrue(Kind.COMMAND in kinds("val a = listOf(\"$it\")"), it) }
+    }
+
+    @Test
+    fun `a planted regex is caught`() {
+        assertTrue(Kind.REGEX in kinds("val a = Regex(\"x+y\")"))
+        assertTrue(Kind.REGEX in kinds("val a = \"x+y\".toRegex()"))
+        assertTrue(Kind.REGEX in kinds("val a = \"^\\\\s*mutant\""))
+    }
+
+    @Test
+    fun `a planted prompt template is caught`() {
+        assertTrue(Kind.TEMPLATE in kinds("val a = \"Kill the survivors in {target}\""))
+    }
+
+    @Test
+    fun `a planted number is caught, but 0, 1 and comments are not`() {
+        assertTrue(Kind.NUMBER in kinds("val timeout = 120"))
+        assertTrue(Kind.NUMBER in kinds("val sample = 30L"))
+        assertEquals(emptySet<Kind>(), kinds("val a = 0\nval b = 1 // sample 30, see lib/a.dart\n/* flutter 120 */"))
+    }
+
+    /** spec.md, "Hard-coded today": each row's literals, none of which may appear in the controller sources. */
+    private val hardCodedToday = mapOf(
+        "Paths" to listOf("mobile/app", "run.sh", "mutation-reports", "HISTORY.md", "Git\\bin", "dart-mutation-testing", "mutation-tmp"),
+        "Layout" to listOf("pubspec.yaml", "_test.dart", "\"lib\"", "\"test\"", "\".dart\""),
+        "Excludes" to listOf(".g.dart", ".freezed.dart", ".mocks.dart", "generated/"),
+        "Numbers" to listOf("120", "\"-j\""),
+        "Commands" to listOf("tree.dart", "--file-reporter", "buildPlugin", "PATH="),
+        "Env vars" to listOf("DART_MUTANT_TESTS", "DART_MUTANT_PROGRESS"),
+        "Parsing" to listOf("\\u001B", "\\u250C"),
+        "Results" to listOf("killed+timeout"),
+        "Heuristics" to listOf("testWidgets"),
+        "Text" to listOf("lib/ behaviour", "relative to mobile/app", "Surviving mutants"),
+    )
+
+    @Test
+    fun `no row of Hard-coded today is left in the controller sources`() {
+        val texts = scanned.flatMap { pkg ->
+            Files.walk(sources.resolve(pkg)).use { it.filter(Files::isRegularFile).toList() }.map { it to Files.readString(it) }
+        }
+        val left = hardCodedToday.flatMap { (row, probes) ->
+            probes.flatMap { probe -> texts.filter { probe in it.second }.map { "$row: $probe in ${it.first}" } }
+        }
+        assertEquals(emptyList<String>(), left)
+    }
+
+    /** The files the spec lists as holding today's literals; all sit in the superseded UI, outside the scan. */
+    private val superseded = listOf(
+        "settings/SettingsState.kt", "run/Commands.kt", "run/TreeLoader.kt", "run/RunController.kt", "run/MutantProgress.kt",
+        "run/OutputFilter.kt", "run/SessionMarks.kt", "toolwindow/Survivors.kt", "toolwindow/MutationPanel.kt", "update/PluginZip.kt",
+    )
+
+    @Test
+    fun `the superseded literal holders are outside the scanned packages`() {
+        superseded.forEach { file ->
+            assertTrue(scanned.none { file.startsWith("$it/") }, file)
+        }
+    }
+}

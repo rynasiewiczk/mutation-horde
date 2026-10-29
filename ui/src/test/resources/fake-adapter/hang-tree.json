@@ -1,0 +1,57 @@
+{
+ "prefix": "@@ ",
+ "channel": "stdout",
+ "run": [
+  {
+   "emit": {
+    "type": "planReady",
+    "mutants": [
+     {
+      "file": "lib/a.dart",
+      "mutant": {
+       "id": "1",
+       "mutatorName": "ArithmeticOperator",
+       "replacement": "r1",
+       "status": "Pending",
+       "location": {
+        "start": {
+         "line": 1,
+         "column": 1
+        },
+        "end": {
+         "line": 1,
+         "column": 4
+        }
+       }
+      }
+     },
+     {
+      "file": "lib/a.dart",
+      "mutant": {
+       "id": "2",
+       "mutatorName": "ArithmeticOperator",
+       "replacement": "r2",
+       "status": "Pending",
+       "location": {
+        "start": {
+         "line": 2,
+         "column": 1
+        },
+        "end": {
+         "line": 2,
+         "column": 4
+        }
+       }
+      }
+     }
+    ]
+   }
+  },
+  {
+   "spawn": 2
+  },
+  {
+   "hang": true
+  }
+ ]
+}

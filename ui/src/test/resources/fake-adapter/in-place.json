@@ -1,0 +1,159 @@
+{
+ "prefix": "@@ ",
+ "channel": "stdout",
+ "run": [
+  {
+   "write": {
+    "path": "lib/a.dart",
+    "content": "mutated"
+   }
+  },
+  {
+   "emit": {
+    "type": "planReady",
+    "mutants": [
+     {
+      "file": "lib/a.dart",
+      "mutant": {
+       "id": "1",
+       "mutatorName": "ArithmeticOperator",
+       "replacement": "r1",
+       "status": "Pending",
+       "location": {
+        "start": {
+         "line": 1,
+         "column": 1
+        },
+        "end": {
+         "line": 1,
+         "column": 4
+        }
+       }
+      }
+     },
+     {
+      "file": "lib/a.dart",
+      "mutant": {
+       "id": "2",
+       "mutatorName": "ArithmeticOperator",
+       "replacement": "r2",
+       "status": "Pending",
+       "location": {
+        "start": {
+         "line": 2,
+         "column": 1
+        },
+        "end": {
+         "line": 2,
+         "column": 4
+        }
+       }
+      }
+     }
+    ]
+   }
+  },
+  {
+   "emit": {
+    "type": "mutantTested",
+    "file": "lib/a.dart",
+    "mutant": {
+     "id": "1",
+     "mutatorName": "ArithmeticOperator",
+     "replacement": "r1",
+     "status": "Killed",
+     "location": {
+      "start": {
+       "line": 1,
+       "column": 1
+      },
+      "end": {
+       "line": 1,
+       "column": 4
+      }
+     }
+    }
+   }
+  },
+  {
+   "emit": {
+    "type": "mutantTested",
+    "file": "lib/a.dart",
+    "mutant": {
+     "id": "2",
+     "mutatorName": "ArithmeticOperator",
+     "replacement": "r2",
+     "status": "Survived",
+     "location": {
+      "start": {
+       "line": 2,
+       "column": 1
+      },
+      "end": {
+       "line": 2,
+       "column": 4
+      }
+     }
+    }
+   }
+  },
+  {
+   "write": {
+    "path": "out/report.json",
+    "content": {
+     "schemaVersion": "2",
+     "thresholds": {
+      "high": 80,
+      "low": 60
+     },
+     "files": {
+      "lib/a.dart": {
+       "language": "dart",
+       "source": "int a() => 1;\nint b() => 2;\nint c() => 3;\n",
+       "mutants": [
+        {
+         "id": "1",
+         "mutatorName": "ArithmeticOperator",
+         "replacement": "r1",
+         "status": "Killed",
+         "location": {
+          "start": {
+           "line": 1,
+           "column": 1
+          },
+          "end": {
+           "line": 1,
+           "column": 4
+          }
+         }
+        },
+        {
+         "id": "2",
+         "mutatorName": "ArithmeticOperator",
+         "replacement": "r2",
+         "status": "Survived",
+         "location": {
+          "start": {
+           "line": 2,
+           "column": 1
+          },
+          "end": {
+           "line": 2,
+           "column": 4
+          }
+         }
+        }
+       ]
+      }
+     }
+    }
+   }
+  },
+  {
+   "emit": {
+    "type": "runFinished",
+    "report": "out/report.json"
+   }
+  }
+ ]
+}

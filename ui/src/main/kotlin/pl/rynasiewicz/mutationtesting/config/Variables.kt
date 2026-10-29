@@ -33,14 +33,14 @@ class Variables(private val values: Map<String, String>, private val env: (Strin
         var i = 0
         while (i < text.length) {
             when {
-                text.startsWith("\$\${", i) -> {
-                    out.append("\${")
-                    i += 3
+                text.startsWith(ESCAPED_OPEN, i) -> {
+                    out.append(OPEN)
+                    i += ESCAPED_OPEN.length
                 }
-                text.startsWith("\${", i) -> {
-                    val end = text.indexOf('}', i + 2)
+                text.startsWith(OPEN, i) -> {
+                    val end = text.indexOf('}', i + OPEN.length)
                     if (end < 0) throw VariableException("Unclosed variable reference in: $text")
-                    out.append(lookup(text.substring(i + 2, end)))
+                    out.append(lookup(text.substring(i + OPEN.length, end)))
                     i = end + 1
                 }
                 else -> out.append(text[i++])
@@ -60,6 +60,8 @@ class Variables(private val values: Map<String, String>, private val env: (Strin
 
     companion object {
         private const val ENV_PREFIX = "env:"
+        private const val OPEN = "\${"
+        private const val ESCAPED_OPEN = "\$\${"
 
         val KNOWN = setOf(
             "projectRoot", "configDir", "workspaceRoot", "target", "tests", "sample",

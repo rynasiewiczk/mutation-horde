@@ -11,6 +11,8 @@ class PromptException(message: String) : IllegalArgumentException(message)
  * a `${` in a prompt stays literal, and a substituted value is never expanded again.
  */
 object PromptTemplate {
+    private const val ARGV_OPEN = "\${"
+
     val PLACEHOLDERS = setOf("target", "tests", "survivors", "lastRun", "workspaceRoot")
 
     fun render(template: String, values: Map<String, String>): String {
@@ -18,8 +20,8 @@ object PromptTemplate {
         var i = 0
         while (i < template.length) {
             val c = template[i]
-            if (c == '$' && template.startsWith("\${", i)) {
-                val end = template.indexOf('}', i + 2)
+            if (template.startsWith(ARGV_OPEN, i)) {
+                val end = template.indexOf('}', i + ARGV_OPEN.length)
                 val stop = if (end < 0) template.length else end + 1
                 out.append(template, i, stop)
                 i = stop
