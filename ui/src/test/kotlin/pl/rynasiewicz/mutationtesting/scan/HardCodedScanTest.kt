@@ -15,7 +15,7 @@ class HardCodedScanTest {
      * `model`) is outside the scan on purpose: it is superseded by the controller, which never
      * imports it.
      */
-    private val scanned = listOf("config", "controller", "protocol", "report", "history", "discovery", "runconfig")
+    private val scanned = listOf("config", "controller", "protocol", "report", "history", "discovery", "runconfig", "console")
 
     /** Each allowed literal, by file and value, with the reason it is not configuration. */
     private val allowList = mapOf(
@@ -28,6 +28,7 @@ class HardCodedScanTest {
         ("controller/CommandRunner.kt" to "50") to "poll interval of the run loop in ms; plumbing, no effect on results",
         ("controller/CommandRunner.kt" to "8192") to "stream read buffer size; plumbing, no effect on results",
         ("config/NamingPattern.kt" to "\"/presets/naming.json\"") to "bundled index of the shipped naming preset resources",
+        ("console/MutantUrl.kt" to "\"\"\"^(.*):(\\d+):(\\d+)\$\"\"\"") to "reads the line:column suffix of the controller's own mutant:// location hint; protocol syntax, not configuration",
         ("report/Score.kt" to "100.0") to "a score is a percentage; Stryker's definition, which the spec fixes",
     )
 

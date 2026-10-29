@@ -6,9 +6,9 @@ import pl.rynasiewicz.mutationtesting.config.Grouping
 import pl.rynasiewicz.mutationtesting.config.ReportStatus
 import pl.rynasiewicz.mutationtesting.config.Workspace
 import pl.rynasiewicz.mutationtesting.controller.AdapterEvent
-import pl.rynasiewicz.mutationtesting.controller.EventListener
 import pl.rynasiewicz.mutationtesting.controller.FileMutant
 import pl.rynasiewicz.mutationtesting.controller.MutantStatus
+import pl.rynasiewicz.mutationtesting.controller.RunObserver
 import pl.rynasiewicz.mutationtesting.report.MutantState
 import pl.rynasiewicz.mutationtesting.report.ReconciledRun
 import pl.rynasiewicz.mutationtesting.report.StatusMapping
@@ -29,8 +29,8 @@ sealed interface SmEvent {
     /** A line for the run's output pane. */
     data class Output(val text: String) : SmEvent
 
-    /** The tree built from events is dropped; the nodes that follow replace it. */
-    data object Reset : SmEvent
+    /** More output for a leaf that already has its result. */
+    data class TestOutput(val nodeId: String, val text: String) : SmEvent
 
     /** A label on the run's root: partial, invalid, sampled. */
     data class RootLabel(val text: String) : SmEvent
@@ -50,16 +50,20 @@ sealed interface RunEnd {
 
 /**
  * Maps a run's adapter events to test-console events: run -> root, source file -> suite,
- * mutant -> test, status -> passed / failed / ignored through the workspace's `statusMap`. The
- * final report replaces the event-built tree when the run ends. Not thread-safe: one reader feeds it.
+ * mutant -> test, status -> passed / failed / ignored through the workspace's `statusMap`. When the
+ * run ends the final report patches the event-built tree in place, since the test runner can neither
+ * remove nor re-status a node: report-only and unfinished mutants get the report's result, lost ones
+ * are marked in their output, and a disagreement adds a "(final report)" sibling. Not thread-safe:
+ * one reader feeds it.
  */
-class SmEventConverter(workspace: Workspace, private val sink: (SmEvent) -> Unit) : EventListener {
+class SmEventConverter(workspace: Workspace, private val sink: (SmEvent) -> Unit) : RunObserver {
     private val mapping = StatusMapping(workspace.results?.statusMap)
     private val thresholds = workspace.results?.thresholds ?: BuiltInDefaults.workspace.results!!.thresholds!!
     private val grouping = workspace.tree?.grouping ?: BuiltInDefaults.workspace.tree?.grouping ?: Grouping.FILE
     private val suites = linkedSetOf<String>()
     private val planned = mutableMapOf<String, FileMutant>()
     private val started = mutableSetOf<String>()
+    private val results = mutableMapOf<String, MutantStatus>()
 
     fun start() = sink(SmEvent.Output(legend()))
 
@@ -81,6 +85,7 @@ class SmEventConverter(workspace: Workspace, private val sink: (SmEvent) -> Unit
         is AdapterEvent.MutantTested -> {
             leafStarted(event.mutant)
             sink(finished(event.mutant, lost = false))
+            results[event.mutant.mutant.id] = event.mutant.mutant.status
         }
         is AdapterEvent.RunFinished -> Unit
     }
@@ -99,7 +104,7 @@ class SmEventConverter(workspace: Workspace, private val sink: (SmEvent) -> Unit
             is RunEnd.Reconciled -> when {
                 end.run.partial -> partial()
                 else -> {
-                    rebuild(end.run)
+                    patch(end.run)
                     if (end.invalid) {
                         sink(SmEvent.RootLabel("invalid"))
                         sink(SmEvent.Output("Invalid run: a target file was saved during the run; no score"))
@@ -118,14 +123,24 @@ class SmEventConverter(workspace: Workspace, private val sink: (SmEvent) -> Unit
         sink(SmEvent.Output("Partial run: no score"))
     }
 
-    private fun rebuild(run: ReconciledRun) {
-        closeSuites()
-        started.clear()
-        sink(SmEvent.Reset)
-        sink(SmEvent.TestCount(run.mutants.size))
+    private fun patch(run: ReconciledRun) {
         for (m in run.mutants) {
-            leafStarted(m.mutant)
-            sink(finished(m.mutant, lost = m.state == MutantState.LOST))
+            val id = m.mutant.mutant.id
+            val live = results[id]
+            when {
+                m.state == MutantState.LOST && live != null -> sink(SmEvent.TestOutput(leafId(m.mutant), "$LOST_NOTE\n"))
+                live == null -> {
+                    leafStarted(m.mutant)
+                    sink(finished(m.mutant, lost = m.state == MutantState.LOST))
+                }
+                live != m.mutant.mutant.status -> {
+                    val nodeId = leafId(m.mutant) + REPORT_SUFFIX
+                    val name = name(m.mutant) + " (final report)"
+                    val start = m.mutant.mutant.location.start
+                    sink(SmEvent.TestStarted(nodeId, suiteFor(m.mutant.file), name, MutantUrl(m.mutant.file, start.line, start.column).toString(), id))
+                    sink(finished(m.mutant, lost = false).copy(nodeId = nodeId, name = name))
+                }
+            }
         }
     }
 
@@ -138,7 +153,7 @@ class SmEventConverter(workspace: Workspace, private val sink: (SmEvent) -> Unit
         if (!started.add(m.mutant.id)) return
         val parent = suiteFor(m.file)
         val start = m.mutant.location.start
-        sink(SmEvent.TestStarted(leafId(m), parent, name(m), "$SCHEME${m.file}:${start.line}:${start.column}", m.mutant.id))
+        sink(SmEvent.TestStarted(leafId(m), parent, name(m), MutantUrl(m.file, start.line, start.column).toString(), m.mutant.id))
     }
 
     /** Opens the suites a file sits in, outermost first, and returns the innermost one's id. */
@@ -146,9 +161,9 @@ class SmEventConverter(workspace: Workspace, private val sink: (SmEvent) -> Unit
         var parent = ROOT
         if (grouping == Grouping.DIRECTORY) {
             val dir = file.substringBeforeLast('/', "")
-            if (dir.isNotEmpty()) parent = suite("d:$dir", parent, dir, "$SCHEME$dir")
+            if (dir.isNotEmpty()) parent = suite("d:$dir", parent, dir, MutantUrl(dir).toString())
         }
-        return suite("f:$file", parent, file.substringAfterLast('/').takeIf { grouping == Grouping.DIRECTORY } ?: file, "$SCHEME$file")
+        return suite("f:$file", parent, file.substringAfterLast('/').takeIf { grouping == Grouping.DIRECTORY } ?: file, MutantUrl(file).toString())
     }
 
     private fun suite(id: String, parent: String, name: String, location: String): String {
@@ -163,7 +178,7 @@ class SmEventConverter(workspace: Workspace, private val sink: (SmEvent) -> Unit
         val reason = r.raw["statusReason"]?.asText()
         val loc = r.location
         val output = buildString {
-            appendLine("Status: $status" + if (lost) " (lost: in the events, missing from the final report)" else "")
+            appendLine("Status: $status" + if (lost) " ($LOST_NOTE)" else "")
             if (reason != null) appendLine("Reason: $reason")
             appendLine("Mutator: ${r.mutatorName}")
             appendLine("Replacement: ${r.replacement.orEmpty()}")
@@ -182,6 +197,7 @@ class SmEventConverter(workspace: Workspace, private val sink: (SmEvent) -> Unit
 
     companion object {
         const val ROOT = "0"
-        const val SCHEME = "mutant://"
+        private const val REPORT_SUFFIX = ":report"
+        private const val LOST_NOTE = "lost: in the events, missing from the final report"
     }
 }

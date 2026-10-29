@@ -14,6 +14,7 @@ import com.intellij.openapi.components.service
 import com.intellij.openapi.options.SettingsEditor
 import com.intellij.openapi.project.Project
 import org.jdom.Element
+import pl.rynasiewicz.mutationtesting.console.MutationRunState
 import pl.rynasiewicz.mutationtesting.config.isTrustedForMutationRuns
 import pl.rynasiewicz.mutationtesting.controller.RunSlots
 import java.nio.file.Path
@@ -52,8 +53,8 @@ class MutationRunConfiguration(project: Project, factory: ConfigurationFactory, 
         if (problems.isNotEmpty()) throw RuntimeConfigurationError(problems.joinToString("\n"))
     }
 
-    // Running is wired to the test runner separately; until then the configuration cannot start.
-    override fun getState(executor: Executor, environment: ExecutionEnvironment): RunProfileState? = null
+    override fun getState(executor: Executor, environment: ExecutionEnvironment): RunProfileState =
+        MutationRunState(project, this, settings, projectRoot, project.service<MutationRuns>().slots)
 
     override fun readExternal(element: Element) {
         super.readExternal(element)

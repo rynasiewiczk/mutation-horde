@@ -147,22 +147,46 @@ class SmEventConverterTest {
     }
 
     @Test
-    fun `runFinished replaces the event tree with the report's`() {
-        val tested = listOf(mutant("1", "Survived"), mutant("9", "Killed"))
-        val events1 = tested.map { AdapterEvent.MutantTested(it) }
+    fun `runFinished patches the event tree with the report's results`() {
         val c = converter()
-        events1.forEach(c::event)
-        // Report: 1 Killed (disagrees), 2 Survived (report only), 9 missing (lost).
-        val run = Reconciler.reconcile(events1, report(), sampled = false)
+        c.event(AdapterEvent.PlanReady(listOf(mutant("3", "Pending"))))
+        val tested = listOf(mutant("1", "Survived"), mutant("9", "Killed"))
+        tested.forEach { c.event(AdapterEvent.MutantTested(it)) }
+        val all = listOf(AdapterEvent.PlanReady(listOf(mutant("3", "Pending")))) + tested.map { AdapterEvent.MutantTested(it) }
+        // Report: 1 Killed (disagrees), 2 Survived (report only), 3 Killed (unfinished live), 9 missing (lost).
+        val report = report(ProtocolFixtures.mutant("1", 1, "Killed"), ProtocolFixtures.mutant("2", 2, "Survived"), ProtocolFixtures.mutant("3", 3, "Killed"))
+        val run = Reconciler.reconcile(all, report, sampled = false)
         events.clear()
         c.finish(RunEnd.Reconciled(run, invalid = false, sampleSize = null))
-        assertTrue(events.indexOf(SmEvent.Reset) < events.indexOfFirst { it is SmEvent.TestStarted })
-        assertTrue(SmEvent.Reset in events)
+        val started = of<SmEvent.TestStarted>().associateBy { it.nodeId }
         val results = of<SmEvent.TestFinished>().associateBy { it.nodeId }
-        assertEquals(Display.PASSED, results.getValue("m:1").display)
+        assertEquals(setOf("m:2", "m:1:report"), started.keys)
+        assertEquals("ArithmeticOperator @1:1 -> x (final report)", started.getValue("m:1:report").name)
+        assertEquals("1", started.getValue("m:1:report").metainfo)
+        assertEquals(Display.PASSED, results.getValue("m:1:report").display)
         assertEquals(Display.FAILED, results.getValue("m:2").display)
-        assertTrue("lost" in results.getValue("m:9").message)
-        assertTrue("Events and report disagree on 3 mutants: 1 lost, 1 added, 1 changed" in outputs())
+        assertEquals(Display.PASSED, results.getValue("m:3").display)
+        assertTrue("lost" in of<SmEvent.TestOutput>().single { it.nodeId == "m:9" }.text)
+        assertTrue("Events and report disagree on 3 mutants: 1 lost, 1 added, 1 changed" in outputs(), outputs().toString())
+    }
+
+    @Test
+    fun `an agreeing report leaves the live tree untouched`() {
+        val c = converter()
+        val tested = ProtocolFixtures.defaultMutants().map { AdapterEvent.MutantTested(FileMutant(ProtocolFixtures.FILE, MutantResult.fromJson(it))) }
+        tested.forEach(c::event)
+        events.clear()
+        c.finish(RunEnd.Reconciled(Reconciler.reconcile(tested, report(), false), invalid = false, sampleSize = null))
+        assertTrue(of<SmEvent.TestStarted>().isEmpty() && of<SmEvent.TestFinished>().isEmpty() && of<SmEvent.TestOutput>().isEmpty())
+    }
+
+    @Test
+    fun `a lost mutant that never finished is finished as lost`() {
+        val c = converter()
+        val plan = AdapterEvent.PlanReady(listOf(mutant("9", "Pending")))
+        c.event(plan)
+        c.finish(RunEnd.Reconciled(Reconciler.reconcile(listOf(plan), report(), false), invalid = false, sampleSize = null))
+        assertTrue("lost" in of<SmEvent.TestFinished>().single { it.nodeId == "m:9" }.message)
     }
 
     @Test
@@ -171,7 +195,7 @@ class SmEventConverterTest {
         val tested = AdapterEvent.MutantTested(mutant("1", "Killed"))
         c.event(tested)
         c.finish(RunEnd.Reconciled(Reconciler.reconcile(listOf(tested), null, false), invalid = false, sampleSize = null))
-        assertFalse(SmEvent.Reset in events)
+        assertTrue(of<SmEvent.TestFinished>().size == 1)
         assertTrue(SmEvent.RootLabel("partial") in events)
         assertTrue(outputs().none { it.startsWith("Mutation score") })
         assertTrue("Partial run: no score" in outputs())
