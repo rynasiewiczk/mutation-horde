@@ -3,6 +3,7 @@ package pl.rynasiewicz.mutationtesting.toolwindow.explorer
 import pl.rynasiewicz.mutationtesting.config.Thresholds
 import pl.rynasiewicz.mutationtesting.controller.Freshness
 import pl.rynasiewicz.mutationtesting.controller.freshness
+import pl.rynasiewicz.mutationtesting.decoration.ReportKeys
 import pl.rynasiewicz.mutationtesting.discovery.Discovery
 import pl.rynasiewicz.mutationtesting.discovery.RelatedTest
 import pl.rynasiewicz.mutationtesting.history.HistoryEntry
@@ -49,7 +50,6 @@ data class ExplorerRoot(val workspace: String, val targets: List<ExplorerTarget>
 object ExplorerModel {
     const val NO_SCORE = "–"
     const val FALLBACK_NOTE = "no related tests, falls back to full set"
-    private const val SEPARATOR = "/"
 
     fun roots(workspaces: List<WorkspaceView>): List<ExplorerRoot> = workspaces.map { view ->
         val entries = view.history.entries.filter { !it.subset }
@@ -60,7 +60,7 @@ object ExplorerModel {
         val scored = run(entries, path)
         val full = run(entries.filter { !it.sampled }, path)
         val score = scored?.let { entry ->
-            val statuses = view.history.report(entry).mutants.filter { encloses(path, workspacePath(it.file, view.reportRoot)) }.map { it.mutant.status }
+            val statuses = view.history.report(entry).mutants.filter { ReportKeys.encloses(path, ReportKeys.toWorkspace(it.file, view.reportRoot)) }.map { it.mutant.status }
             label(Metrics.of(statuses), entry, view.thresholds)
         } ?: ScoreLabel(NO_SCORE, null)
         val note = if (view.discovery.select(path).restricted) null else FALLBACK_NOTE
@@ -69,12 +69,7 @@ object ExplorerModel {
 
     /** The target's own newest run, else the newest run on a folder enclosing it. */
     private fun run(entries: List<HistoryEntry>, path: String): HistoryEntry? =
-        entries.firstOrNull { it.target == path } ?: entries.firstOrNull { encloses(it.target.orEmpty(), path) }
-
-    private fun encloses(target: String, path: String) = target.isEmpty() || path == target || path.startsWith(target + SEPARATOR)
-
-    private fun workspacePath(key: String, reportRoot: String?) =
-        (reportRoot.orEmpty().split(SEPARATOR) + key.split(SEPARATOR)).filter { it.isNotEmpty() }.joinToString(SEPARATOR)
+        entries.firstOrNull { it.target == path } ?: entries.firstOrNull { ReportKeys.encloses(it.target.orEmpty(), path) }
 
     fun label(metrics: Metrics, entry: HistoryEntry, thresholds: Thresholds): ScoreLabel {
         val score = metrics.mutationScore ?: return ScoreLabel(NO_SCORE, null)

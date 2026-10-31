@@ -1,0 +1,92 @@
+package pl.rynasiewicz.mutationtesting.decoration
+
+import com.intellij.ide.projectView.PresentationData
+import com.intellij.ide.projectView.ViewSettings
+import com.intellij.ide.projectView.impl.nodes.PsiDirectoryNode
+import com.intellij.ide.projectView.impl.nodes.PsiFileNode
+import com.intellij.openapi.vfs.LocalFileSystem
+import com.intellij.openapi.vfs.VirtualFile
+import com.intellij.psi.PsiManager
+import com.intellij.testFramework.fixtures.BasePlatformTestCase
+import pl.rynasiewicz.mutationtesting.config.ConfigFiles
+import pl.rynasiewicz.mutationtesting.config.Storage
+import pl.rynasiewicz.mutationtesting.controller.Watch
+import pl.rynasiewicz.mutationtesting.history.HistoryStore
+import pl.rynasiewicz.mutationtesting.protocol.ProtocolFixtures
+import pl.rynasiewicz.mutationtesting.report.MutationReport
+import pl.rynasiewicz.mutationtesting.report.Reconciler
+import java.nio.file.Files
+import java.nio.file.Path
+
+class DecorationPlatformTest : BasePlatformTestCase() {
+    private lateinit var root: Path
+    private lateinit var decorations: Decorations
+    private val source = "int a() => 1 + 2;\nint b() => 3;\nint c() => 4;\n"
+
+    override fun setUp() {
+        super.setUp()
+        root = Files.createTempDirectory("mutation-decoration").toRealPath()
+        Files.writeString(
+            root.resolve(ConfigFiles.COMMITTED),
+            """{"configVersion":1,"protocolVersion":1,"workspaces":[{"name":"app","root":"app",
+               "sources":{"include":["lib/**/*.dart"]},"watch":["lib/**"],"storage":{"reports":".reports"},
+               "adapter":{"run":["x"]}}]}""",
+        )
+        listOf("app/lib/a.dart", "lib/a.dart").forEach {
+            Files.createDirectories(root.resolve(it).parent)
+            Files.writeString(root.resolve(it), source)
+        }
+        val wsRoot = root.resolve("app")
+        val report = MutationReport.read(ProtocolFixtures.report("2"))
+        HistoryStore(wsRoot.resolve(".reports"), "app", Storage(reportName = "{runId}.json"))
+            .record(Reconciler.reconcile(emptyList(), report, false), report, false, true, null, "lib", Watch.fingerprint(wsRoot, listOf("lib/**")))
+        decorations = Decorations({ root }, { true })
+    }
+
+    override fun tearDown() {
+        try {
+            root.toFile().deleteRecursively()
+        } finally {
+            super.tearDown()
+        }
+    }
+
+    private fun file(rel: String): VirtualFile = LocalFileSystem.getInstance().refreshAndFindFileByNioFile(root.resolve(rel))!!
+
+    private fun decorated(rel: String): String {
+        val vf = file(rel)
+        val node = if (vf.isDirectory) {
+            PsiDirectoryNode(project, PsiManager.getInstance(project).findDirectory(vf)!!, ViewSettings.DEFAULT)
+        } else {
+            PsiFileNode(project, PsiManager.getInstance(project).findFile(vf)!!, ViewSettings.DEFAULT)
+        }
+        val data = PresentationData().apply { presentableText = vf.name }
+        MutationScoreDecorator { decorations }.decorate(node, data)
+        return data.coloredText.joinToString("") { it.text }
+    }
+
+    fun `test the decorator is registered`() {
+        assertTrue(com.intellij.openapi.extensions.ExtensionPointName.create<com.intellij.ide.projectView.ProjectViewNodeDecorator>("com.intellij.projectViewNodeDecorator").getExtensions(project).any { it is MutationScoreDecorator })
+    }
+
+    fun `test a file and a folder inside the workspace show their score`() {
+        assertEquals("a.dart  50.00%", decorated("app/lib/a.dart"))
+        assertEquals("lib  50.00%", decorated("app/lib"))
+    }
+
+    fun `test a file outside every workspace is not decorated`() {
+        assertEquals("", decorated("lib/a.dart"))
+        assertTrue(decorations.highlights(file("lib/a.dart"), source, source.toByteArray()).isEmpty())
+    }
+
+    fun `test an untrusted project decorates nothing`() {
+        decorations = Decorations({ root }, { false })
+        assertEquals("", decorated("app/lib/a.dart"))
+    }
+
+    fun `test the survivor in a workspace file is highlighted until its content changes`() {
+        val vf = file("app/lib/a.dart")
+        assertEquals(1, decorations.highlights(vf, source, source.toByteArray()).size)
+        assertTrue(decorations.highlights(vf, "changed", "changed".toByteArray()).isEmpty())
+    }
+}

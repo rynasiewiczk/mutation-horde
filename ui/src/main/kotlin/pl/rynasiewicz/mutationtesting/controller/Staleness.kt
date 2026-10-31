@@ -22,7 +22,7 @@ object Watch {
         }.toMap()
     }
 
-    private fun hash(bytes: ByteArray): String =
+    fun hash(bytes: ByteArray): String =
         MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
 }
 

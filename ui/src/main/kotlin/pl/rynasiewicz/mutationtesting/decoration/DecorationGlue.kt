@@ -1,0 +1,145 @@
+package pl.rynasiewicz.mutationtesting.decoration
+
+import com.intellij.ide.projectView.PresentationData
+import com.intellij.ide.projectView.ProjectViewNode
+import com.intellij.ide.projectView.ProjectViewNodeDecorator
+import com.intellij.openapi.Disposable
+import com.intellij.openapi.application.ApplicationManager
+import com.intellij.openapi.components.Service
+import com.intellij.openapi.components.service
+import com.intellij.openapi.editor.Document
+import com.intellij.openapi.editor.colors.CodeInsightColors
+import com.intellij.openapi.editor.impl.DocumentMarkupModel
+import com.intellij.openapi.editor.markup.HighlighterLayer
+import com.intellij.openapi.editor.markup.HighlighterTargetArea
+import com.intellij.openapi.editor.markup.RangeHighlighter
+import com.intellij.openapi.fileEditor.FileDocumentManager
+import com.intellij.openapi.fileEditor.FileEditorManager
+import com.intellij.openapi.fileEditor.FileEditorManagerListener
+import com.intellij.openapi.project.Project
+import com.intellij.openapi.startup.ProjectActivity
+import com.intellij.openapi.vfs.VirtualFile
+import com.intellij.openapi.vfs.VirtualFileManager
+import com.intellij.openapi.vfs.newvfs.BulkFileListener
+import com.intellij.openapi.vfs.newvfs.events.VFileEvent
+import com.intellij.ui.SimpleTextAttributes
+import pl.rynasiewicz.mutationtesting.config.ConfigLoader
+import pl.rynasiewicz.mutationtesting.config.Thresholds
+import pl.rynasiewicz.mutationtesting.config.isTrustedForMutationRuns
+import pl.rynasiewicz.mutationtesting.console.RunStoredListener
+import pl.rynasiewicz.mutationtesting.controller.Watch
+import pl.rynasiewicz.mutationtesting.history.HistoryStore
+import pl.rynasiewicz.mutationtesting.runconfig.RunRequest
+import pl.rynasiewicz.mutationtesting.toolwindow.explorer.RunHistory
+import pl.rynasiewicz.mutationtesting.toolwindow.explorer.ScoreLabel
+import pl.rynasiewicz.mutationtesting.toolwindow.explorer.asRunHistory
+import java.nio.file.Path
+
+/** One configured workspace as the decorations read it. */
+class DecoratedWorkspace(val root: Path, val reportRoot: String?, val thresholds: Thresholds, val history: RunHistory)
+
+/**
+ * The configured workspaces, loaded once and dropped when a run is stored. A file belongs to the
+ * workspace with the deepest root holding it; a file in no workspace, an invalid config and an
+ * untrusted project decorate nothing.
+ */
+class Decorations(private val projectRoot: () -> Path?, private val trusted: () -> Boolean) {
+    @Volatile
+    private var cached: List<DecoratedWorkspace>? = null
+
+    fun invalidate() {
+        cached = null
+    }
+
+    private fun workspaces(): List<DecoratedWorkspace> = cached ?: load().also { cached = it }
+
+    private fun load(): List<DecoratedWorkspace> {
+        val root = projectRoot() ?: return emptyList()
+        if (!trusted()) return emptyList()
+        val config = ConfigLoader.load(root, emptyList()).config ?: return emptyList()
+        return config.workspaces.orEmpty().map { workspace ->
+            val wsRoot = RunRequest.workspaceRoot(root, workspace)
+            val history = HistoryStore(wsRoot.resolve(workspace.storage!!.reports!!), workspace.name!!, workspace.storage).asRunHistory()
+            DecoratedWorkspace(wsRoot, workspace.adapter?.reportRoot, workspace.results!!.thresholds!!, history)
+        }
+    }
+
+    private fun locate(file: VirtualFile): Pair<DecoratedWorkspace, String>? {
+        val path = runCatching { file.toNioPath() }.getOrNull() ?: return null
+        return workspaces().mapNotNull { ws -> ReportKeys.workspacePath(path, ws.root)?.let { ws to it } }.maxByOrNull { it.first.root.nameCount }
+    }
+
+    fun score(file: VirtualFile): ScoreLabel? {
+        val (ws, path) = locate(file) ?: return null
+        return FolderScores.label(path, ws.history, ws.reportRoot, ws.thresholds)
+    }
+
+    fun highlights(file: VirtualFile, text: CharSequence, bytes: ByteArray): List<Highlight> {
+        if (file.isDirectory) return emptyList()
+        val (ws, path) = locate(file) ?: return emptyList()
+        return SurvivorHighlights.of(path, text, Watch.hash(bytes), ws.history, ws.reportRoot)
+    }
+}
+
+@Service(Service.Level.PROJECT)
+class ProjectDecorations(project: Project) {
+    val decorations = Decorations({ project.basePath?.let(Path::of) }, { project.isTrustedForMutationRuns() })
+}
+
+/** A file's or folder's score from the newest stored run, beside its name in the Project view. */
+class MutationScoreDecorator(private val decorations: ((Project) -> Decorations) = { it.service<ProjectDecorations>().decorations }) :
+    ProjectViewNodeDecorator {
+    override fun decorate(node: ProjectViewNode<*>, data: PresentationData) {
+        val project = node.project ?: return
+        val file = node.virtualFile ?: return
+        val label = decorations(project).score(file) ?: return
+        if (data.coloredText.isEmpty()) data.addText(data.presentableText, SimpleTextAttributes.REGULAR_ATTRIBUTES)
+        data.addText("  " + label.text, SimpleTextAttributes.GRAYED_ATTRIBUTES)
+    }
+}
+
+/**
+ * Paints survivor highlights into open documents, and repaints them when a file opens, a file
+ * changes on disk, or a run is stored.
+ */
+class SurvivorHighlighter(private val project: Project, parent: Disposable) {
+    private val painted = mutableMapOf<Document, List<RangeHighlighter>>()
+
+    init {
+        val bus = project.messageBus.connect(parent)
+        bus.subscribe(RunStoredListener.TOPIC, RunStoredListener { decorations().invalidate(); repaintAll() })
+        bus.subscribe(FileEditorManagerListener.FILE_EDITOR_MANAGER, object : FileEditorManagerListener {
+            override fun fileOpened(source: FileEditorManager, file: VirtualFile) = paint(file)
+        })
+        bus.subscribe(VirtualFileManager.VFS_CHANGES, object : BulkFileListener {
+            override fun after(events: List<VFileEvent>) = events.mapNotNull { it.file }.forEach(::paint)
+        })
+    }
+
+    private fun decorations() = project.service<ProjectDecorations>().decorations
+
+    fun repaintAll() = FileEditorManager.getInstance(project).openFiles.forEach(::paint)
+
+    fun paint(file: VirtualFile) = ApplicationManager.getApplication().invokeLater({
+        val document = FileDocumentManager.getInstance().getDocument(file) ?: return@invokeLater
+        val markup = DocumentMarkupModel.forDocument(document, project, true)
+        painted.remove(document)?.forEach(markup::removeHighlighter)
+        val highlights = decorations().highlights(file, document.immutableCharSequence, file.contentsToByteArray())
+        painted[document] = highlights.map { h ->
+            val key = if (h.kind == HighlightKind.SURVIVED) CodeInsightColors.WARNINGS_ATTRIBUTES else CodeInsightColors.WEAK_WARNING_ATTRIBUTES
+            markup.addRangeHighlighter(key, h.range.first, h.range.last + 1, HighlighterLayer.WARNING, HighlighterTargetArea.EXACT_RANGE)
+                .also { it.errorStripeTooltip = h.tooltip }
+        }
+    }, project.disposed)
+}
+
+class SurvivorHighlighterStartup : ProjectActivity {
+    override suspend fun execute(project: Project) {
+        SurvivorHighlighter(project, project.service<HighlighterLifetime>()).repaintAll()
+    }
+}
+
+@Service(Service.Level.PROJECT)
+class HighlighterLifetime : Disposable {
+    override fun dispose() = Unit
+}

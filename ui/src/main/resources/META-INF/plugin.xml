@@ -16,6 +16,8 @@
                              displayName="Dart Mutation Testing"/>
         <toolWindow id="Mutation Testing" anchor="right" icon="AllIcons.Nodes.Folder"
                     factoryClass="pl.rynasiewicz.mutationtesting.toolwindow.MutationToolWindowFactory"/>
+        <projectViewNodeDecorator implementation="pl.rynasiewicz.mutationtesting.decoration.MutationScoreDecorator"/>
+        <postStartupActivity implementation="pl.rynasiewicz.mutationtesting.decoration.SurvivorHighlighterStartup"/>
         <notificationGroup id="Mutation Test Runner" displayType="BALLOON"/>
         <toolWindow id="Mutation Explorer" anchor="right" icon="AllIcons.RunConfigurations.TestState.Run"
                     factoryClass="pl.rynasiewicz.mutationtesting.toolwindow.explorer.ExplorerToolWindowFactory"/>
