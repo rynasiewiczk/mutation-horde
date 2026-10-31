@@ -7,6 +7,9 @@ import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
+import pl.rynasiewicz.mutationtesting.discovery.DefaultDiscovery
+import pl.rynasiewicz.mutationtesting.discovery.RelatedTests
+import pl.rynasiewicz.mutationtesting.discovery.TestSelection
 import java.nio.file.Files
 import java.nio.file.Path
 
@@ -40,6 +43,13 @@ class RepoConfigTest {
     }
 
     @Test
+    fun `the committed config relates compass_math to its own test only`() {
+        val workspace = ConfigLoader.load(copyOf(committed), emptyList()).config!!.workspaces!!.single()
+        val selection = RelatedTests(DefaultDiscovery) { error("listTargets is not configured") }.of(workspace, appRoot).select("lib/navigation/compass_math.dart")
+        assertEquals(TestSelection(listOf("test/navigation/compass_math_test.dart"), restricted = true), selection)
+    }
+
+    @Test
     fun `the machine-specific local file is gitignored`() {
         val ignored = Files.readAllLines(repoRoot.resolve(".gitignore")).map { it.trim() }
         assertTrue(ConfigFiles.LOCAL in ignored)
@@ -55,7 +65,8 @@ class RepoConfigTest {
         assertNull(workspace.defaults!!.sample)
         assertEquals(1, workspace.defaults!!.jobs)
         assertNull(workspace.defaults!!.nested)
-        assertEquals(120, workspace.timeouts!!.listTargets)
+        assertNull(workspace.adapter!!.listTargets)
+        assertNull(workspace.timeouts?.listTargets)
         assertEquals(1, workspace.concurrency!!.parallelRuns)
         assertEquals("mutation-reports/runs", workspace.storage!!.reports)
         assertEquals(listOf("**/*.g.dart", "**/*.freezed.dart", "**/*.mocks.dart", "**/generated/**"), workspace.sources!!.exclude)
@@ -86,12 +97,12 @@ class RepoConfigTest {
         "Numbers" to (
             listOf(
                 "/workspaces/0/defaults/timeout",
-                "/workspaces/0/timeouts/listTargets", "/workspaces/0/defaults/jobs", "/workspaces/0/concurrency/parallelRuns",
+                "/workspaces/0/defaults/jobs", "/workspaces/0/concurrency/parallelRuns",
             ) to null
             ),
         "Commands" to (
-            listOf("/workspaces/0/adapter/listTargets", "/workspaces/0/adapter/run") to
-                "flutter test runs leave the plugin; ./gradlew buildPlugin goes with Update Plugin; the Git Bash PATH prefix is the local file's windows override."
+            listOf("/workspaces/0/adapter/run") to
+                "tree.dart leaves the config: related tests come from the naming rule and learned links; flutter test runs leave the plugin; ./gradlew buildPlugin goes with Update Plugin; the Git Bash PATH prefix is the local file's windows override."
             ),
         "Env vars" to (emptyList<String>() to "DART_MUTANT_TESTS, DART_MUTANT_PROGRESS and the ; separator are between run.sh and its shim, inside the adapter."),
         "Parsing" to (
