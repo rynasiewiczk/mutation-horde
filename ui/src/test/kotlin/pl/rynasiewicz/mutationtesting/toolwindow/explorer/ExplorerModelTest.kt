@@ -164,9 +164,17 @@ class ExplorerModelTest {
     }
 
     @Test
-    fun `a child's own run wins over a newer folder run`() {
+    fun `a newer folder run covering the child wins over the child's older own run`() {
         val own = entry("1", "lib/a.dart")
         val folder = entry("2", "lib")
+        val t = target(view(runs = listOf(own to report("lib/a.dart" to listOf("Killed")), folder to report("lib/a.dart" to listOf("Survived")))))
+        assertEquals("0.00%", t.score.text)
+    }
+
+    @Test
+    fun `a child's own run wins over an older folder run`() {
+        val folder = entry("1", "lib")
+        val own = entry("2", "lib/a.dart")
         val t = target(view(runs = listOf(own to report("lib/a.dart" to listOf("Killed")), folder to report("lib/a.dart" to listOf("Survived")))))
         assertEquals("100.00%", t.score.text)
     }

@@ -140,6 +140,15 @@ class HistoryStoreTest {
     }
 
     @Test
+    fun `entries are newest first, past ten runs in one millisecond`() {
+        val store = store()
+        val ids = (1..12).map { (store.record(Reconciler.reconcile(emptyList(), report("Killed"), false), report("Killed"), false, true, null) as RecordResult.Stored).entry.runId }
+        now = now.plus(Duration.ofMinutes(1))
+        val later = (record(store) as RecordResult.Stored).entry.runId
+        assertEquals(listOf(later) + ids.reversed(), store.load().entries.map { it.runId })
+    }
+
+    @Test
     fun `a sampled run is labelled with its size and never hides a newer full run`() {
         val store = store()
         val sampled = (record(store, sampled = true) as RecordResult.Stored).entry

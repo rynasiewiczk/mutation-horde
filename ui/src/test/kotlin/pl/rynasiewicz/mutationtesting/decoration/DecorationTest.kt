@@ -92,6 +92,15 @@ class DecorationTest {
     }
 
     @Test
+    fun `a newer folder run's survivors replace an older own run's after an edit`() {
+        val own = entry("1", target = "lib/a.dart", watched = mapOf("lib/a.dart" to "before edit"))
+        val folder = entry("2", target = "lib")
+        val runs = history(own to report("lib/a.dart" to listOf("Killed")), folder to report("lib/a.dart" to listOf("Survived")))
+        assertEquals(1, SurvivorHighlights.of("lib/a.dart", text, hash, runs, null).size)
+        assertEquals("0.00%", FolderScores.label("lib/a.dart", runs, null, thresholds)!!.text)
+    }
+
+    @Test
     fun `highlights drop once the file's hash differs from the run's watched hash`() {
         val runs = history(entry() to report("lib/a.dart" to listOf("Survived")))
         assertTrue(SurvivorHighlights.of("lib/a.dart", text, Watch.hash("changed".toByteArray()), runs, null).isEmpty())
@@ -185,13 +194,13 @@ class DecorationTest {
     }
 
     @Test
-    fun `a path's own run wins over a newer enclosing run`() {
+    fun `a newer enclosing run wins over a path's older own run`() {
         val runs = history(
             HistoryEntry(runId = "1", target = "lib/a") to report("lib/a/x.dart" to listOf("Killed")),
             HistoryEntry(runId = "2", target = "lib") to report("lib/a/x.dart" to listOf("Survived")),
         )
-        assertEquals("100.00%", FolderScores.label("lib/a", runs, null, thresholds)!!.text)
-        assertEquals("1", RunResolver.resolve(runs, runs.entries, "lib/a", null)!!.runId)
+        assertEquals("0.00%", FolderScores.label("lib/a", runs, null, thresholds)!!.text)
+        assertEquals("2", RunResolver.resolve(runs, runs.entries, "lib/a", null)!!.runId)
         assertEquals("2", RunResolver.resolve(runs, runs.entries, "lib/a/x.dart", null)!!.runId)
     }
 

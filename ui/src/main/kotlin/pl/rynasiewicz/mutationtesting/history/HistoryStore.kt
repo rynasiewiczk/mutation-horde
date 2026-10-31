@@ -123,7 +123,7 @@ class HistoryStore(private val dir: Path, private val workspace: String, private
                 .onFailure { problems += "Skipped unreadable history file $file: ${it.message}" }
                 .getOrNull()
         }
-        return HistoryLoad(entries.sortedByDescending { it.runId }, problems)
+        return HistoryLoad(entries.sortedWith(NEWEST_FIRST), problems)
     }
 
     /** The run whose score is shown: the newest one that is not a subset rerun, so a sampled run never hides a newer full run. */
@@ -159,6 +159,9 @@ class HistoryStore(private val dir: Path, private val workspace: String, private
     }
 
     companion object {
+        /** By finish time, then by run id with a longer collision suffix (`-10`) after a shorter one (`-9`). */
+        private val NEWEST_FIRST: Comparator<HistoryEntry> =
+            compareByDescending<HistoryEntry> { it.finishedAtMillis }.thenByDescending { it.runId.length }.thenByDescending { it.runId }
         const val RUN_ID = "{runId}"
         const val WORKSPACE = "{workspace}"
 
