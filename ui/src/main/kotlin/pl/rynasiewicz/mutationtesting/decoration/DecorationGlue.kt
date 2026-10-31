@@ -100,9 +100,13 @@ class MutationScoreDecorator(private val decorations: ((Project) -> Decorations)
 
 /**
  * Paints survivor highlights into open documents, and repaints them when a file opens, a file
- * changes on disk, or a run is stored.
+ * changes on disk, or a run is stored. A document with unsaved edits is left unpainted.
  */
-class SurvivorHighlighter(private val project: Project, parent: Disposable) {
+class SurvivorHighlighter(
+    private val project: Project,
+    parent: Disposable,
+    private val decorations: () -> Decorations = { project.service<ProjectDecorations>().decorations },
+) {
     private val painted = mutableMapOf<Document, List<RangeHighlighter>>()
 
     init {
@@ -116,14 +120,14 @@ class SurvivorHighlighter(private val project: Project, parent: Disposable) {
         })
     }
 
-    private fun decorations() = project.service<ProjectDecorations>().decorations
-
     fun repaintAll() = FileEditorManager.getInstance(project).openFiles.forEach(::paint)
 
     fun paint(file: VirtualFile) = ApplicationManager.getApplication().invokeLater({
         val document = FileDocumentManager.getInstance().getDocument(file) ?: return@invokeLater
         val markup = DocumentMarkupModel.forDocument(document, project, true)
         painted.remove(document)?.forEach(markup::removeHighlighter)
+        // Unsaved edits: the disk hash still matches while offsets would map onto the edited text.
+        if (FileDocumentManager.getInstance().isDocumentUnsaved(document)) return@invokeLater
         val highlights = decorations().highlights(file, document.immutableCharSequence, file.contentsToByteArray())
         painted[document] = highlights.map { h ->
             val key = if (h.kind == HighlightKind.SURVIVED) CodeInsightColors.WARNINGS_ATTRIBUTES else CodeInsightColors.WEAK_WARNING_ATTRIBUTES

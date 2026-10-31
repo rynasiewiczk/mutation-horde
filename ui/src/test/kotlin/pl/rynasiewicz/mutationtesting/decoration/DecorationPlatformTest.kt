@@ -4,7 +4,11 @@ import com.intellij.ide.projectView.PresentationData
 import com.intellij.ide.projectView.ViewSettings
 import com.intellij.ide.projectView.impl.nodes.PsiDirectoryNode
 import com.intellij.ide.projectView.impl.nodes.PsiFileNode
+import com.intellij.openapi.command.WriteCommandAction
+import com.intellij.openapi.editor.impl.DocumentMarkupModel
+import com.intellij.openapi.fileEditor.FileDocumentManager
 import com.intellij.openapi.vfs.LocalFileSystem
+import com.intellij.testFramework.PlatformTestUtil
 import com.intellij.openapi.vfs.VirtualFile
 import com.intellij.psi.PsiManager
 import com.intellij.testFramework.fixtures.BasePlatformTestCase
@@ -88,5 +92,25 @@ class DecorationPlatformTest : BasePlatformTestCase() {
         val vf = file("app/lib/a.dart")
         assertEquals(1, decorations.highlights(vf, source, source.toByteArray()).size)
         assertTrue(decorations.highlights(vf, "changed", "changed".toByteArray()).isEmpty())
+    }
+
+    private fun paintedCount(vf: VirtualFile): Int {
+        val highlighter = SurvivorHighlighter(project, testRootDisposable) { decorations }
+        highlighter.paint(vf)
+        PlatformTestUtil.dispatchAllInvocationEventsInIdeEventQueue()
+        val document = FileDocumentManager.getInstance().getDocument(vf)!!
+        return DocumentMarkupModel.forDocument(document, project, true).allHighlighters.size
+    }
+
+    fun `test a saved document is painted`() {
+        assertEquals(1, paintedCount(file("app/lib/a.dart")))
+    }
+
+    fun `test a document with unsaved edits is not painted`() {
+        val vf = file("app/lib/a.dart")
+        val document = FileDocumentManager.getInstance().getDocument(vf)!!
+        WriteCommandAction.runWriteCommandAction(project) { document.insertString(0, "// edit\n") }
+        assertTrue(FileDocumentManager.getInstance().isDocumentUnsaved(document))
+        assertEquals(0, paintedCount(vf))
     }
 }

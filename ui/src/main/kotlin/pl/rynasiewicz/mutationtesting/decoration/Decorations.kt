@@ -78,7 +78,9 @@ data class Highlight(val range: IntRange, val kind: HighlightKind, val tooltip: 
 object SurvivorHighlights {
     private val KINDS = mapOf(MutantStatus.Survived to HighlightKind.SURVIVED, MutantStatus.NoCoverage to HighlightKind.NO_COVERAGE)
 
+    /** [text] is mapped as an editor document holds it: CRLF counts as one line break, as in an LF-normalised document. */
     fun of(workspacePath: String, text: CharSequence, contentHash: String, runs: RunHistory, reportRoot: String?): List<Highlight> {
+        val documentText = text.toString().replace("\r\n", "\n")
         val key = ReportKeys.toReport(workspacePath, reportRoot) ?: return emptyList()
         val entry = RunResolver.resolve(runs, runs.entries.filter { !it.subset }, workspacePath, reportRoot) ?: return emptyList()
         val report = runs.report(entry).takeIf { key in it.files } ?: return emptyList()
@@ -89,7 +91,7 @@ object SurvivorHighlights {
         return report.files.getValue(key).mutants.mapNotNull { mutant ->
             val kind = KINDS[mutant.status] ?: return@mapNotNull null
             val replacement = mutant.replacement?.let { " -> $it" }.orEmpty()
-            Highlight(DocumentRanges.range(text, mutant.location), kind, "${mutant.status}: ${mutant.mutatorName}$replacement$sampled$unverified")
+            Highlight(DocumentRanges.range(documentText, mutant.location), kind, "${mutant.status}: ${mutant.mutatorName}$replacement$sampled$unverified")
         }
     }
 }

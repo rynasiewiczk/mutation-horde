@@ -29,8 +29,8 @@ class DecorationTest {
 
     private fun at(line: Int, column: Int, endLine: Int, endColumn: Int) = Location(Position(line, column), Position(endLine, endColumn))
 
-    /** A report holding [files], each a file key to its mutant statuses, every mutant on line 1, columns 1 to 4. */
-    private fun report(vararg files: Pair<String, List<String>>): MutationReport {
+    /** , columns 1 to 4. */
+    private fun report(vararg files: Pair<String, List<String>>, line: Int = 1): MutationReport {
         val tree = ProtocolFixtures.report("2")
         val template = tree["files"][ProtocolFixtures.FILE] as ObjectNode
         val out = (tree["files"] as ObjectNode).also { it.removeAll() }
@@ -38,7 +38,7 @@ class DecorationTest {
         files.forEach { (key, statuses) ->
             val file = template.deepCopy()
             val mutants = file.putArray("mutants") as ArrayNode
-            statuses.forEach { mutants.add(ProtocolFixtures.mutant("${++id}", 1, it)) }
+            statuses.forEach { mutants.add(ProtocolFixtures.mutant("${++id}", line, it)) }
             out.set<ObjectNode>(key, file)
         }
         return MutationReport.read(tree)
@@ -111,6 +111,18 @@ class DecorationTest {
         assertEquals(1, highlights.size)
         assertTrue(highlights.single().tooltip.contains("unverified"), highlights.single().tooltip)
     }
+
+    @Test
+    fun `a CRLF file maps to the same document offsets as its LF twin and keeps its highlights`() {
+        val crlf = text.replace("\n", "\r\n")
+        val crlfHash = Watch.hash(crlf.toByteArray())
+        val runs = history(entry(watched = mapOf("lib/a.dart" to crlfHash)) to report("lib/a.dart" to listOf("Survived"), line = 2))
+        val lf = SurvivorHighlights.of("lib/a.dart", text, crlfHash, runs, null)
+        val raw = SurvivorHighlights.of("lib/a.dart", crlf, crlfHash, runs, null)
+        assertEquals(1, lf.size)
+        assertEquals(lf.map { it.range }, raw.map { it.range })
+    }
+
 
     @Test
     fun `a sampled run's highlights are labelled with its size`() {
