@@ -2,6 +2,7 @@ package pl.rynasiewicz.mutationtesting.config
 
 import com.fasterxml.jackson.databind.JsonNode
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
@@ -50,9 +51,10 @@ class RepoConfigTest {
         val workspace = ConfigLoader.load(copyOf(committed), emptyList()).config!!.workspaces!!.single()
         assertEquals(".", workspace.root)
         assertEquals(120, workspace.defaults!!.timeout)
-        assertEquals(30, workspace.defaults!!.sample)
+        // dart_mutant declares neither sample nor nested (spec § Out of scope).
+        assertNull(workspace.defaults!!.sample)
         assertEquals(1, workspace.defaults!!.jobs)
-        assertEquals(true, workspace.defaults!!.nested)
+        assertNull(workspace.defaults!!.nested)
         assertEquals(120, workspace.timeouts!!.listTargets)
         assertEquals(1, workspace.concurrency!!.parallelRuns)
         assertEquals("mutation-reports/runs", workspace.storage!!.reports)
@@ -83,7 +85,7 @@ class RepoConfigTest {
         "Excludes" to (listOf("/workspaces/0/sources/exclude") to null),
         "Numbers" to (
             listOf(
-                "/workspaces/0/defaults/timeout", "/workspaces/0/defaults/sample", "/workspaces/0/defaults/nested",
+                "/workspaces/0/defaults/timeout",
                 "/workspaces/0/timeouts/listTargets", "/workspaces/0/defaults/jobs", "/workspaces/0/concurrency/parallelRuns",
             ) to null
             ),

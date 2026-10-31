@@ -12,6 +12,7 @@
 import 'dart:convert';
 import 'dart:io';
 
+import '../lib/src/classify.dart';
 import '../lib/src/diff.dart';
 import '../lib/src/orphans.dart';
 
@@ -57,6 +58,7 @@ Future<void> main(List<String> args) async {
   final tests = (env['DART_MUTANT_TESTS'] ?? '')
       .split(';')
       .where((t) => t.isNotEmpty);
+  final started = DateTime.now();
   final process = await Process.start(
     'flutter',
     ['test', '-r', 'failures-only', ...args.skip(1), ...tests],
@@ -79,17 +81,14 @@ Future<void> main(List<String> args) async {
   final code = await process.exitCode;
   await Future.wait(done);
   if (eventsPath != null && edit != null) {
-    // dart_mutant restores the file and moves on after its timeout without
-    // waiting for the tests; a result arriving after that is a Timeout.
-    final stillApplied =
-        File('$root/${edit.file}').readAsStringSync() == mutated;
-    final status = !stillApplied
-        ? 'Timeout'
-        : code != 0 && _compileError.hasMatch(output.toString())
-        ? 'CompileError'
-        : code == 0
-        ? 'Survived'
-        : 'Killed';
+    final seconds = int.tryParse(env['MUTATION_TIMEOUT'] ?? '');
+    final status = classify(
+      stillApplied: File('$root/${edit.file}').readAsStringSync() == mutated,
+      elapsed: DateTime.now().difference(started),
+      timeout: seconds == null ? null : Duration(seconds: seconds),
+      exitCode: code,
+      output: output.toString(),
+    );
     _emit(eventsPath, {
       'type': 'mutantTested',
       'file': edit.file,
@@ -98,10 +97,6 @@ Future<void> main(List<String> args) async {
   }
   exit(code);
 }
-
-final _compileError = RegExp(
-  r'Compilation failed|Error: Compilation|: Error: ',
-);
 
 void _emit(String path, Map<String, Object?> event) => File(
   path,
@@ -118,22 +113,7 @@ void _killOrphans(DateTime baseline) {
         '"{0} {1} {2} {3}" -f \$_.ProcessId, \$_.ParentProcessId, '
         '\$_.CreationDate.ToUniversalTime().ToString("o"), \$_.Name }',
   ]);
-  final all = [
-    for (final line in LineSplitter.split(r.stdout as String))
-      if (line.trim().split(' ') case [
-        final pid,
-        final parent,
-        final created,
-        ...final name,
-      ])
-        Proc(
-          int.parse(pid),
-          int.parse(parent),
-          name.join(' '),
-          DateTime.parse(created),
-        ),
-  ];
-  for (final pid in orphans(all, baseline)) {
+  for (final pid in orphans(parseProcs(r.stdout as String), baseline)) {
     Process.killPid(pid, ProcessSignal.sigkill);
     stderr.writeln('shim: killed orphaned flutter_tester $pid');
   }

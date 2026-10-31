@@ -6,6 +6,7 @@ class Reconciled {
     this.matched,
     this.reclassified,
     this.unmatchedEvents,
+    this.unmatchedMutants,
   );
 
   final Map<String, Object?> report;
@@ -14,6 +15,10 @@ class Reconciled {
 
   /// Ids of shim events no report mutant matched.
   final List<String> unmatchedEvents;
+
+  /// Ids of report mutants no shim event matched; their status is
+  /// dart_mutant's own, so a Killed one may hide a compile error.
+  final List<String> unmatchedMutants;
 }
 
 /// Rewrites dart_mutant's [report] so it validates and agrees with the shim's
@@ -48,6 +53,7 @@ Reconciled reconcile({
   }
   final taken = <String>{};
   final files = <String, Object?>{};
+  final unmatchedMutants = <String>[];
   var matched = 0, reclassified = 0;
   for (final MapEntry(key: rawKey, value: rawFile)
       in (report['files'] as Map<String, dynamic>).entries) {
@@ -60,8 +66,22 @@ Reconciled reconcile({
       final location = Map<String, dynamic>.of(
         mutant['location'] as Map<String, dynamic>,
       );
-      location['end'] ??= location['start'];
       mutant['location'] = location;
+      final endMissing = location['end'] == null;
+      if (endMissing) {
+        location['end'] =
+            _endFromEvents(
+              path,
+              source,
+              location['start'] as Map<String, dynamic>,
+              mutant['replacement'] as String? ?? '',
+              [
+                for (final e in edits.entries)
+                  if (!taken.contains(e.key)) e.value.$1,
+              ],
+            ) ??
+            location['start'];
+      }
       final want = minimalEdit(path, source, applyMutant(source, mutant));
       final hit = edits.entries
           .where(
@@ -101,6 +121,15 @@ Reconciled reconcile({
               '$path:${start['line']}:${start['column']}:${mutant['replacement']}#$n';
         }
         mutant['id'] = id;
+        unmatchedMutants.add(id);
+        if (mutant['status'] == 'Killed') {
+          mutant['statusReason'] ??=
+              'no live event; a compile error is not ruled out';
+        }
+        if (endMissing) {
+          mutant['statusReason'] ??=
+              'no end location in the dart_mutant report';
+        }
       }
       taken.add(mutant['id'] as String);
       mutants.add(mutant);
@@ -115,7 +144,32 @@ Reconciled reconcile({
       for (final id in edits.keys)
         if (!taken.contains(id)) id,
     ],
+    unmatchedMutants,
   );
+}
+
+/// The end of a report mutant that lacks one: the end at which replacing
+/// from [start] with [replacement] reproduces an event's mutated source.
+Map<String, int>? _endFromEvents(
+  String path,
+  String source,
+  Map<String, dynamic> start,
+  String replacement,
+  List<Edit> events,
+) {
+  final s = offsetOf(source, start);
+  for (final e in events) {
+    if (e.file != path) continue;
+    final mutated =
+        source.substring(0, e.start) + e.replacement + source.substring(e.end);
+    final end = s + replacement.length + source.length - mutated.length;
+    if (end < s || end > source.length) continue;
+    if (source.substring(0, s) + replacement + source.substring(end) ==
+        mutated) {
+      return position(source, end);
+    }
+  }
+  return null;
 }
 
 /// A report file key as a workspace-relative `/` path.

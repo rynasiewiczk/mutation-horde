@@ -47,6 +47,8 @@ class DartMutantAdapterContractTest {
             val report = ConfigJson.read(Files.readString(scratch.resolve("report.json")))
             assertEquals(listOf(target), report["files"].properties().map { it.key })
             assertTrue(driver.output.any { it.startsWith("adapter: ") && " 0 events matched no report mutant" in it }, driver.output.toString())
+            // An unmatched report mutant keeps dart_mutant's status, which counts a compile error as Killed.
+            assertTrue(driver.output.any { it.startsWith("adapter: ") && " 0 report mutants matched no event" in it }, driver.output.toString())
         } finally {
             Files.write(history, before)
         }

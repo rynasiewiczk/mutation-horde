@@ -74,6 +74,7 @@ Future<void> main(List<String> args) async {
       'DART_MUTANT_TESTS': options.tests.join(';'),
       'MUTATION_EVENTS_FILE': events,
       'MUTATION_LIB': options.lib,
+      'MUTATION_TIMEOUT': '${options.timeout}',
     },
     mode: ProcessStartMode.inheritStdio,
   );
@@ -108,7 +109,9 @@ Future<void> main(List<String> args) async {
     'adapter: ${r.matched} mutants matched to live events, '
     '${r.reclassified} reclassified as CompileError, '
     '${r.unmatchedEvents.length} events matched no report mutant'
-    '${r.unmatchedEvents.isEmpty ? '' : ': ${r.unmatchedEvents.join(', ')}'}',
+    '${r.unmatchedEvents.isEmpty ? '' : ': ${r.unmatchedEvents.join(', ')}'}, '
+    '${r.unmatchedMutants.length} report mutants matched no event'
+    '${r.unmatchedMutants.isEmpty ? '' : ': ${r.unmatchedMutants.join(', ')}'}',
   );
   _history(options, scope, r.report, 'ok');
   File(events).writeAsStringSync(

@@ -174,11 +174,37 @@ void main() {
     expect((r.report['files'] as Map).keys, [_file]);
   });
 
-  test('a missing end location is filled', () {
+  test('a missing end location is derived from the matching event', () {
+    final edit = _edit(_mutated(lt, lt + 1, '<='));
     final m = _reportMutant(lt, lt + 1, '<=');
     (m['location'] as Map).remove('end');
-    final out = _only(_run([m], []));
+    final r = _run([m], [_tested(edit, 'Killed')]);
+    expect(_only(r)['id'], edit.id);
+    expect(r.unmatchedMutants, isEmpty);
+  });
+
+  test('a missing end with no event is filled and flagged', () {
+    final m = _reportMutant(lt, lt + 1, '<=', status: 'Survived');
+    (m['location'] as Map).remove('end');
+    final r = _run([m], []);
+    final out = _only(r);
     expect((out['location'] as Map)['end'], isNotNull);
+    expect(out['statusReason'], contains('no end location'));
+    expect(r.unmatchedMutants, [out['id']]);
+  });
+
+  test('an unmatched Killed mutant is listed and flagged as unverified', () {
+    final r = _run([_reportMutant(lt, lt + 1, '<=')], []);
+    final out = _only(r);
+    expect(out['status'], 'Killed');
+    expect(out['statusReason'], contains('compile error is not ruled out'));
+    expect(r.unmatchedMutants, [out['id']]);
+  });
+
+  test('an unmatched Survived mutant is listed without a reason', () {
+    final r = _run([_reportMutant(lt, lt + 1, '<=', status: 'Survived')], []);
+    expect(_only(r)['statusReason'], isNull);
+    expect(r.unmatchedMutants, hasLength(1));
   });
 
   test('the report round-trips through JSON', () {
