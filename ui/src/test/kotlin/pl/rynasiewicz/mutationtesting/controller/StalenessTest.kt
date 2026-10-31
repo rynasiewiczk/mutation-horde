@@ -77,4 +77,14 @@ class StalenessTest {
         dir.resolve("lib/a.dart").writeText("a")
         assertEquals(mapOf("lib/a.dart" to Watch.hash("a".toByteArray())), Watch.hashFiles(dir, setOf("lib/a.dart", "lib/gone.dart")))
     }
+
+    @Test
+    fun `with no watch globs an edited reported source makes the target stale`() {
+        val a = write("lib/a.dart", "a")
+        val last = HistoryEntry(runId = "1", target = "lib", sources = Watch.hashFiles(root, setOf("lib/a.dart")))
+        val current = { paths: Set<String> -> Watch.hashFiles(root, paths) }
+        assertEquals(Freshness.FRESH, freshness(last, emptyMap(), running = false, current))
+        a.writeText("edited")
+        assertEquals(Freshness.STALE, freshness(last, emptyMap(), running = false, current))
+    }
 }

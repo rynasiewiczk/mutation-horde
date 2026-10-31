@@ -68,7 +68,8 @@ class ExplorerModelTest {
         runs: List<Pair<HistoryEntry, MutationReport>> = emptyList(),
         fingerprint: Map<String, String> = watched,
         running: Boolean = false,
-    ) = WorkspaceView(name, discovery, FakeHistory(runs), fingerprint, running, thresholds, reportRoot = null)
+        sourceHashes: (Set<String>) -> Map<String, String> = { emptyMap() },
+    ) = WorkspaceView(name, discovery, FakeHistory(runs), fingerprint, running, thresholds, reportRoot = null, sourceHashes = sourceHashes)
 
     private fun target(view: WorkspaceView, path: String = "lib/a.dart") =
         ExplorerModel.roots(listOf(view)).single().targets.single { it.path == path }
@@ -97,6 +98,14 @@ class ExplorerModelTest {
         val t = target(view())
         assertEquals(Freshness.NO_RUN, t.freshness)
         assertEquals(ScoreLabel(EMPTY, null), t.score)
+    }
+
+    @Test
+    fun `with no watch globs a STALE dot follows an edited reported source, as the highlight does`() {
+        val run = HistoryEntry(runId = "1", target = "lib/a.dart", sources = mapOf("lib/a.dart" to "h1"))
+        val runs = listOf(run to report("lib/a.dart" to listOf("Survived")))
+        assertEquals(Freshness.FRESH, target(view(runs = runs, fingerprint = emptyMap(), sourceHashes = { mapOf("lib/a.dart" to "h1") })).freshness)
+        assertEquals(Freshness.STALE, target(view(runs = runs, fingerprint = emptyMap(), sourceHashes = { mapOf("lib/a.dart" to "h2") })).freshness)
     }
 
     @Test

@@ -48,6 +48,8 @@ data class WorkspaceView(
     val running: Boolean,
     val thresholds: Thresholds,
     val reportRoot: String?,
+    /** Current content hashes of the given workspace paths, for staleness when there are no `watch` globs. */
+    val sourceHashes: (Set<String>) -> Map<String, String> = { emptyMap() },
 )
 
 /** A score as shown: [level] picks the colour and is null when there is no score. */
@@ -79,7 +81,7 @@ object ExplorerModel {
             label(Metrics.of(statuses), entry, view.thresholds)
         } ?: ScoreLabel(NO_SCORE, null)
         val note = if (view.discovery.select(path).restricted) null else FALLBACK_NOTE
-        return ExplorerTarget(path, freshness(full, view.fingerprint, view.running), score, tests, note)
+        return ExplorerTarget(path, freshness(full, view.fingerprint, view.running, view.sourceHashes), score, tests, note)
     }
 
     fun label(metrics: Metrics, entry: HistoryEntry, thresholds: Thresholds): ScoreLabel {

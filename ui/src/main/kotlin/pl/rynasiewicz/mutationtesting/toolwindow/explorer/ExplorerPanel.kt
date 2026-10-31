@@ -107,7 +107,7 @@ class ExplorerPanel(private val project: Project) : SimpleToolWindowPanel(true, 
                 slots.isRunning(workspace.name),
                 workspace.results!!.thresholds!!,
                 workspace.adapter?.reportRoot,
-            )
+            ) { Watch.hashFiles(wsRoot, it) }
         }
         loaded = Loaded(config, views.associate { it.name to it.discovery })
         return ExplorerModel.roots(views)
