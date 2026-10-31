@@ -9,6 +9,7 @@ import com.intellij.openapi.application.ReadAction
 import com.intellij.openapi.components.Service
 import com.intellij.openapi.components.service
 import com.intellij.openapi.editor.Document
+import com.intellij.openapi.util.Key
 import com.intellij.openapi.editor.colors.CodeInsightColors
 import com.intellij.openapi.editor.impl.DocumentMarkupModel
 import com.intellij.openapi.editor.markup.HighlighterLayer
@@ -110,8 +111,6 @@ class SurvivorHighlighter(
     parent: Disposable,
     private val decorations: () -> Decorations = { project.service<ProjectDecorations>().decorations },
 ) {
-    private val painted = mutableMapOf<Document, List<RangeHighlighter>>()
-
     init {
         val bus = project.messageBus.connect(parent)
         bus.subscribe(RunStoredListener.TOPIC, RunStoredListener { decorations().invalidate(); repaintAll() })
@@ -153,12 +152,17 @@ class SurvivorHighlighter(
         // Edited since the ranges were computed: they no longer fit, so the current paint stays.
         if (document.modificationStamp != computed.stamp) return
         val markup = DocumentMarkupModel.forDocument(document, project, true)
-        painted.remove(document)?.forEach(markup::removeHighlighter)
-        painted[document] = computed.highlights.map { h ->
+        document.getUserData(PAINTED)?.forEach(markup::removeHighlighter)
+        document.putUserData(PAINTED, computed.highlights.map { h ->
             val key = if (h.kind == HighlightKind.SURVIVED) CodeInsightColors.WARNINGS_ATTRIBUTES else CodeInsightColors.WEAK_WARNING_ATTRIBUTES
             markup.addRangeHighlighter(key, h.range.first, h.range.last + 1, HighlighterLayer.WARNING, HighlighterTargetArea.EXACT_RANGE)
                 .also { it.errorStripeTooltip = h.tooltip }
-        }
+        })
+    }
+
+    companion object {
+        /** The highlighters painted on a document, kept on the document so a closed one is collectable. */
+        val PAINTED: Key<List<RangeHighlighter>> = Key.create("mutation.survivorHighlighters")
     }
 }
 

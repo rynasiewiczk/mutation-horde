@@ -8,6 +8,7 @@ import com.intellij.openapi.application.ApplicationManager
 import com.intellij.openapi.application.WriteAction
 import com.intellij.openapi.application.impl.NonBlockingReadActionImpl
 import com.intellij.openapi.command.WriteCommandAction
+import com.intellij.openapi.editor.Document
 import com.intellij.openapi.editor.impl.DocumentMarkupModel
 import com.intellij.openapi.fileEditor.FileDocumentManager
 import com.intellij.openapi.vfs.LocalFileSystem
@@ -155,5 +156,18 @@ class DecorationPlatformTest : BasePlatformTestCase() {
         WriteCommandAction.runWriteCommandAction(project) { document.insertString(0, "// edit\n") }
         assertTrue(FileDocumentManager.getInstance().isDocumentUnsaved(document))
         assertEquals(0, paintedCount(vf))
+    }
+
+    fun `test painted highlighters are stored on the document`() {
+        val vf = file("app/lib/a.dart")
+        assertEquals(1, paintedCount(vf))
+        val document = FileDocumentManager.getInstance().getDocument(vf)!!
+        assertEquals(1, document.getUserData(SurvivorHighlighter.PAINTED)?.size)
+    }
+
+    fun `test the highlighter keeps no per-document state of its own`() {
+        // Any collection field would pin Documents after their files close and are collected.
+        val fields = SurvivorHighlighter::class.java.declaredFields.filterNot { java.lang.reflect.Modifier.isStatic(it.modifiers) }
+        assertTrue(fields.map { it.name }.toString(), fields.none { Map::class.java.isAssignableFrom(it.type) || Collection::class.java.isAssignableFrom(it.type) || Document::class.java.isAssignableFrom(it.type) })
     }
 }
