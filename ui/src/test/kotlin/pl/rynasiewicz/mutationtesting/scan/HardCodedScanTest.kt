@@ -10,12 +10,8 @@ import java.nio.file.Path
 class HardCodedScanTest {
     private val sources = Path.of("src/main/kotlin/pl/rynasiewicz/mutationtesting")
 
-    /**
-     * The controller packages. The superseded Swing UI (`run`, `settings`, `toolwindow`, `update`,
-     * `model`) is outside the scan on purpose: it is superseded by the controller, which never
-     * imports it.
-     */
-    private val scanned = listOf("config", "controller", "protocol", "report", "history", "discovery", "runconfig", "console", "toolwindow/explorer")
+    /** Every package of the plugin. */
+    private val scanned = listOf("config", "controller", "protocol", "report", "history", "discovery", "run", "runconfig", "console", "toolwindow", "decoration")
 
     /** Each allowed literal, by file and value, with the reason it is not configuration. */
     private val allowList = mapOf(
@@ -106,16 +102,22 @@ class HardCodedScanTest {
         assertEquals(emptyList<String>(), left)
     }
 
-    /** The files the spec lists as holding today's literals; all sit in the superseded UI, outside the scan. */
-    private val superseded = listOf(
-        "settings/SettingsState.kt", "run/Commands.kt", "run/TreeLoader.kt", "run/RunController.kt", "run/MutantProgress.kt",
-        "run/OutputFilter.kt", "run/SessionMarks.kt", "toolwindow/Survivors.kt", "toolwindow/MutationPanel.kt", "update/PluginZip.kt",
-    )
+    /** Names of the superseded Swing UI and Update Plugin, which no source may mention again. */
+    private val removed = listOf("Commands", "testLineFor", "run.sh", "PluginZip")
 
     @Test
-    fun `the superseded literal holders are outside the scanned packages`() {
-        superseded.forEach { file ->
-            assertTrue(scanned.none { file.startsWith("$it/") }, file)
+    fun `no source names the removed Swing UI or Update Plugin`() {
+        val left = Files.walk(sources).use { it.filter(Files::isRegularFile).toList() }.flatMap { file ->
+            val text = Files.readString(file)
+            removed.filter { Regex("\\b" + Regex.escape(it) + "\\b").containsMatchIn(text) }.map { "$it in $file" }
         }
+        assertEquals(emptyList<String>(), left)
+    }
+
+    @Test
+    fun `every package is scanned`() {
+        val packages = Files.walk(sources).use { it.filter(Files::isRegularFile).toList() }
+            .map { sources.relativize(it.parent).joinToString("/") }.toSet()
+        assertEquals(emptySet<String>(), packages.filter { p -> scanned.none { p == it || p.startsWith("$it/") } }.toSet())
     }
 }

@@ -61,8 +61,19 @@ class RunConfigCheckTest {
         assertTrue(check(RunSettings(workspace = "app", sample = 3)).single().contains("sample"))
         assertTrue(check(RunSettings(workspace = "app", nested = true)).single().contains("nested"))
         assertTrue(check(RunSettings(workspace = "app", tests = "t")).single().contains("testSelection"))
-        write("\"sample\",\"nested\",\"testSelection\"")
+        write("\"sample\",\"nested\",\"testSelection\"", run = "\"x\",\"\${sample}\"")
         assertEquals(emptyList<String>(), check(RunSettings(workspace = "app", sample = 3, nested = true, tests = "t")))
+    }
+
+    @Test
+    fun `a declared sample whose run command never passes it is a config error`() {
+        write("\"sample\"")
+        assertTrue(check(RunSettings(workspace = "app")).single().contains("\${sample}"))
+        // Every run command must pass it, OS overrides included.
+        write("\"sample\"", run = "\"x\",\"\${sample}\"", extra = ",\"windows\":{\"run\":[\"x\"]}")
+        assertTrue(check(RunSettings(workspace = "app")).single().contains("\${sample}"))
+        write("\"sample\"", run = "\"x\",\"\${sample}\"")
+        assertEquals(emptyList<String>(), check(RunSettings(workspace = "app")))
     }
 
     @Test

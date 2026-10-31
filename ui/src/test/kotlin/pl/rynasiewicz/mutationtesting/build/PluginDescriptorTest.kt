@@ -32,4 +32,15 @@ class PluginDescriptorTest {
             .toSet()
         assertEquals(setOf("com.intellij.modules.platform", "com.intellij.modules.json"), required)
     }
+
+    private fun attributes(tag: String, name: String): List<String> {
+        val nodes = descriptor.getElementsByTagName(tag)
+        return (0 until nodes.length).map { (nodes.item(it) as org.w3c.dom.Element).getAttribute(name) }
+    }
+
+    @Test
+    fun `the Explorer is the only tool window and no action updates the plugin`() {
+        assertEquals(listOf("Mutation Explorer"), attributes("toolWindow", "id"))
+        assertEquals(emptyList<String>(), (attributes("action", "class") + attributes("action", "id")).filter { "PluginUpdater" in it || ".update." in it })
+    }
 }

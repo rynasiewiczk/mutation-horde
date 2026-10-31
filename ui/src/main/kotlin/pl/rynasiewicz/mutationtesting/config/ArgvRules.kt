@@ -28,12 +28,23 @@ object ArgvRules {
         listOfNotNull(adapter.run, adapter.windows?.run, adapter.unix?.run)
             .all { uses(it, variable) }
 
-    /** Problems in every command of [adapter], OS overrides included. */
+    /**
+     * Problems in every command of [adapter], OS overrides included. A declared `sample` whose
+     * run command never passes `${sample}` is one too: every run would be labelled sampled
+     * while the adapter mutates everything.
+     */
     fun problems(adapter: Adapter): List<String> =
         listOfNotNull(adapter, adapter.windows?.let(::asAdapter), adapter.unix?.let(::asAdapter))
             .flatMap { listOfNotNull(it.prepare, it.listTargets, it.run, it.cleanup) }
             .mapNotNull { problem(adapter, it) }
-            .distinct()
+            .distinct() + listOfNotNull(sampleProblem(adapter))
+
+    private fun sampleProblem(adapter: Adapter): String? =
+        if (Capability.SAMPLE in adapter.capabilities.orEmpty() && !runUses(adapter, "sample")) {
+            "The adapter declares sample, but its run command does not pass \${sample}"
+        } else {
+            null
+        }
 
     private fun uses(argv: List<String>, variable: String) = argv.any { it.replace("\$\${", "").contains("\${$variable}") }
 

@@ -87,8 +87,8 @@ class PromptTemplateTest {
     }
 
     @Test
-    fun `ClaudePrompt keeps no template text of its own`() {
-        val source = Files.readString(Path.of("src/main/kotlin/pl/rynasiewicz/mutationtesting/toolwindow/ClaudePrompt.kt"))
+    fun `the Explorer prompt keeps no template text of its own`() {
+        val source = Files.readString(Path.of("src/main/kotlin/pl/rynasiewicz/mutationtesting/toolwindow/explorer/ExplorerPrompt.kt"))
         assertFalse("Surviving mutants" in source)
         assertFalse("Add or tighten tests" in source)
         assertFalse("Related tests" in source)
