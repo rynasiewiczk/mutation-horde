@@ -78,6 +78,7 @@ class MutationRunState(
         val workspace = request.workspace
         val converter = SmEventConverter(workspace) { event -> ServiceMessages.lines(event).forEach(handler::line) }
         val events = Files.createTempFile(EVENTS_PREFIX, EVENTS_SUFFIX)
+        val report = Files.createTempFile(REPORT_PREFIX, REPORT_SUFFIX).also(Files::delete)
         val commands = CommandRunner(launcher, slots, DocumentEditorLock())
         val disposable = Disposer.newDisposable()
         try {
@@ -86,7 +87,7 @@ class MutationRunState(
             notes.forEach(converter::output)
             val context = RunContext(
                 workspaceRoot = request.workspaceRoot,
-                variables = request.variables + (EVENTS_FILE to events.toString()),
+                variables = runVariables(request.variables, events, report),
                 env = System::getenv,
                 targetFiles = targetFiles,
                 journal = reports.resolve(workspace.name + JOURNAL_SUFFIX),
@@ -104,11 +105,19 @@ class MutationRunState(
         } finally {
             Disposer.dispose(disposable)
             Files.deleteIfExists(events)
+            Files.deleteIfExists(report)
         }
     }
 
     companion object {
         private const val EVENTS_FILE = "eventsFile"
+        private const val REPORT_PATH = "reportPath"
+        private const val REPORT_PREFIX = "mutation-report"
+        private const val REPORT_SUFFIX = ".json"
+
+        /** The run-time variables only the run itself can supply: where the adapter writes its events and its final report. */
+        fun runVariables(base: Map<String, String>, events: Path, report: Path): Map<String, String> =
+            base + mapOf(EVENTS_FILE to events.toString(), REPORT_PATH to report.toString())
         private const val EVENTS_PREFIX = "mutation-events"
         private const val EVENTS_SUFFIX = ".jsonl"
         private const val JOURNAL_SUFFIX = ".journal"
