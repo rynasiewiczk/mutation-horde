@@ -1,0 +1,90 @@
+/// The adapter's argv. The layout (lib dir, test dir, package name, excludes)
+/// comes from the caller's config, never from literals here.
+class Options {
+  Options._(this._values, this.excludes, this.nested, this.extra);
+
+  final Map<String, String> _values;
+  final List<String> excludes;
+  final bool nested;
+
+  /// dart_mutant arguments after `--`.
+  final List<String> extra;
+
+  String get lib => _values['--lib']!;
+  String get testDir => _values['--test-dir']!;
+  String get package => _values['--package']!;
+  String get report => _values['--report']!;
+  String? get events => _values['--events'];
+  String? get history => _values['--history'];
+  int get timeout => int.parse(_values['--timeout'] ?? '120');
+
+  /// Comma-separated files or folders, workspace-relative.
+  List<String> get targets => _split(_values['--target']!, ',');
+
+  /// `;`-separated test files; none means the whole test dir.
+  List<String> get tests {
+    final tests = _split(_values['--tests'] ?? '', ';');
+    return tests.isEmpty ? [testDir] : tests;
+  }
+
+  static const _valued = {
+    '--lib',
+    '--test-dir',
+    '--package',
+    '--target',
+    '--tests',
+    '--timeout',
+    '--events',
+    '--report',
+    '--history',
+  };
+  static const _required = [
+    '--lib',
+    '--test-dir',
+    '--package',
+    '--target',
+    '--report',
+  ];
+
+  static Options parse(List<String> args) {
+    final values = <String, String>{};
+    final excludes = <String>[];
+    var nested = true;
+    var extra = <String>[];
+    for (var i = 0; i < args.length; i++) {
+      final arg = args[i];
+      if (arg == '--') {
+        extra = args.sublist(i + 1);
+        break;
+      }
+      if (arg == '--no-recursive') {
+        nested = false;
+        continue;
+      }
+      if (arg != '--exclude' && !_valued.contains(arg)) {
+        throw FormatException('Unknown arg: $arg');
+      }
+      if (i + 1 >= args.length) throw FormatException('$arg needs a value.');
+      final value = args[++i];
+      if (arg == '--exclude') {
+        excludes.add(value);
+      } else {
+        values[arg] = value;
+      }
+    }
+    for (final name in _required) {
+      if (!values.containsKey(name))
+        throw FormatException('$name is required.');
+    }
+    final timeout = values['--timeout'];
+    if (timeout != null && int.tryParse(timeout) == null) {
+      throw const FormatException('--timeout: need whole seconds.');
+    }
+    return Options._(values, excludes, nested, extra);
+  }
+
+  static List<String> _split(String s, String sep) => [
+    for (final p in s.split(sep))
+      if (p.trim().isNotEmpty) p.trim(),
+  ];
+}

@@ -3,13 +3,14 @@
 [dart_mutant](https://dartmutant.dev/docs/) v0.5.1 can't test this app as shipped:
 it ignores `--test-command` and always spawns `dart test`
 ([issue #8](https://github.com/Nimblesite/dart_mutant/issues/8)). On Windows it also
-can't launch Flutter's `dart.bat`. `dart_shim.dart` compiles into a `bin/dart.exe`
-stand-in that turns `dart test` into `flutter test` and passes every other command
-to the real SDK. `bin/` is gitignored and rebuilt on demand.
+can't launch Flutter's `dart.bat`. The adapter in
+[`adapters/dart_mutant/`](adapters/dart_mutant/README.md) works around both with a
+compiled `dart` stand-in, and turns each run into live protocol events, a reconciled
+report and a HISTORY.md row.
 
-Run everything from `mobile/app` through `tool/mutation/run.sh`. Anything after `--`
-goes to dart_mutant, e.g. `-- --sample 20` for a quick check or `-- --dry-run` to
-count mutants. HTML reports go to `mutation-reports/<folder>/` (gitignored).
+Run everything from `mobile/app` through `tool/mutation/run.sh`, which calls that
+adapter. Anything after `--` goes to dart_mutant, e.g. `-- --sample 20` for a quick
+check or `-- --dry-run` to count mutants.
 
 To drive this from Android Studio instead, build and install the plugin in
 [`ui/`](ui/README.md).

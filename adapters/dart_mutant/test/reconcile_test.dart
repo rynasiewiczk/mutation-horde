@@ -1,0 +1,192 @@
+import 'dart:convert';
+
+import 'package:test/test.dart';
+
+import '../lib/src/diff.dart';
+import '../lib/src/reconcile.dart';
+
+const _file = 'lib/a.dart';
+const _source = 'bool f(int x) => (x < 1) && g();\n';
+
+Map<String, dynamic> _reportMutant(
+  int start,
+  int end,
+  String replacement, {
+  String status = 'Killed',
+  String mutator = 'Comparison: < → <=',
+}) => {
+  'id': 'same',
+  'mutatorName': mutator,
+  'replacement': replacement,
+  'status': status,
+  'location': {
+    'start': position(_source, start),
+    'end': position(_source, end),
+  },
+  'description': '$mutator: detail',
+};
+
+Map<String, dynamic> _report(List<Map<String, dynamic>> mutants) => {
+  'schemaVersion': '1',
+  'thresholds': {'high': 80, 'low': 60},
+  'projectRoot': r'C:\work\app',
+  'files': {
+    r'lib\a.dart': {'language': 'dart', 'mutants': mutants},
+  },
+};
+
+Map<String, dynamic> _tested(Edit edit, String status) => {
+  'type': 'mutantTested',
+  'file': edit.file,
+  'mutant': edit.mutant(_source, status),
+};
+
+Edit _edit(String mutated) => minimalEdit(_file, _source, mutated);
+
+String _mutated(int start, int end, String replacement) =>
+    _source.substring(0, start) + replacement + _source.substring(end);
+
+Reconciled _run(
+  List<Map<String, dynamic>> mutants,
+  List<Map<String, dynamic>> events,
+) => reconcile(
+  report: _report(mutants),
+  events: events,
+  workspaceRoot: r'C:\work\app',
+  readSource: (path) => path == _file ? _source : throw StateError(path),
+);
+
+Map<String, dynamic> _only(Reconciled r) =>
+    ((r.report['files'] as Map)[_file] as Map)['mutants'][0]
+        as Map<String, dynamic>;
+
+void main() {
+  final lt = _source.indexOf('<');
+
+  test('a matched report mutant takes the event id, location and mutator', () {
+    final edit = _edit(_mutated(lt, lt + 1, '<='));
+    final r = _run(
+      [_reportMutant(lt, lt + 1, '<=')],
+      [_tested(edit, 'Killed')],
+    );
+    final m = _only(r);
+    expect(m['id'], edit.id);
+    expect(m['mutatorName'], ' → =');
+    expect(m['location'], edit.mutant(_source, 'Killed')['location']);
+    expect(m['replacement'], '=');
+    expect(m['status'], 'Killed');
+    expect(m['description'], 'Comparison: < → <=: detail');
+    expect(r.unmatchedEvents, isEmpty);
+  });
+
+  test('a range that includes kept text matches in minimal-diff form', () {
+    final open = _source.indexOf('(x');
+    final close = _source.indexOf(')', open) + 1;
+    // dart_mutant reports `(x < 1)` -> `(true)`; the shim sees `x < 1` -> `true`.
+    final edit = _edit(_mutated(open, close, '(true)'));
+    final r = _run(
+      [
+        _reportMutant(
+          open,
+          close,
+          '(true)',
+          mutator: 'Control: if(x) → if(true)',
+        ),
+      ],
+      [_tested(edit, 'Survived')],
+    );
+    expect(_only(r)['id'], edit.id);
+    expect(edit.replacement, 'true');
+  });
+
+  test(
+    'a Killed mutant whose event saw a compile failure becomes CompileError',
+    () {
+      final edit = _edit(_mutated(lt, lt + 1, '<='));
+      final m = _only(
+        _run(
+          [_reportMutant(lt, lt + 1, '<=')],
+          [_tested(edit, 'CompileError')],
+        ),
+      );
+      expect(m['status'], 'CompileError');
+      expect(m['statusReason'], isNotEmpty);
+    },
+  );
+
+  test('a mutant with only mutantStarted matches through its id', () {
+    final edit = _edit(_mutated(lt, lt + 1, '<='));
+    final r = _run(
+      [_reportMutant(lt, lt + 1, '<=', status: 'Timeout')],
+      [
+        {'type': 'mutantStarted', 'id': edit.id},
+      ],
+    );
+    expect(_only(r)['id'], edit.id);
+    expect(_only(r)['status'], 'Timeout');
+  });
+
+  test('an unmatched report mutant keeps its values and gets a unique id', () {
+    final r = _run([
+      _reportMutant(lt, lt + 1, '<='),
+      _reportMutant(lt, lt + 1, '>'),
+    ], []);
+    final mutants =
+        ((r.report['files'] as Map)[_file] as Map)['mutants'] as List;
+    final ids = mutants.map((m) => (m as Map)['id']).toSet();
+    expect(ids, hasLength(2));
+    expect(ids, isNot(contains('same')));
+    expect((mutants.first as Map)['mutatorName'], 'Comparison: < → <=');
+  });
+
+  test('an event matching no report mutant is reported, not dropped', () {
+    final edit = _edit(_mutated(lt, lt + 1, '>'));
+    final r = _run(
+      [_reportMutant(lt, lt + 1, '<=')],
+      [_tested(edit, 'Killed')],
+    );
+    expect(r.unmatchedEvents, [edit.id]);
+  });
+
+  test(
+    'normalisation adds source and / keys, keeps schemaVersion and projectRoot',
+    () {
+      final r = _run([_reportMutant(lt, lt + 1, '<=')], []);
+      final files = r.report['files'] as Map;
+      expect(files.keys, [_file]);
+      expect((files[_file] as Map)['source'], _source);
+      expect(r.report['schemaVersion'], '1');
+      expect(r.report['projectRoot'], r'C:\work\app');
+    },
+  );
+
+  test('an absolute file key becomes workspace-relative', () {
+    final report = _report([_reportMutant(lt, lt + 1, '<=')]);
+    report['files'] = {
+      r'C:\work\app\lib\a.dart': (report['files'] as Map).values.single,
+    };
+    final r = reconcile(
+      report: report,
+      events: const [],
+      workspaceRoot: r'C:\work\app',
+      readSource: (_) => _source,
+    );
+    expect((r.report['files'] as Map).keys, [_file]);
+  });
+
+  test('a missing end location is filled', () {
+    final m = _reportMutant(lt, lt + 1, '<=');
+    (m['location'] as Map).remove('end');
+    final out = _only(_run([m], []));
+    expect((out['location'] as Map)['end'], isNotNull);
+  });
+
+  test('the report round-trips through JSON', () {
+    final edit = _edit(_mutated(lt, lt + 1, '<='));
+    final r = _run(
+      [_reportMutant(lt, lt + 1, '<=')],
+      [_tested(edit, 'Killed')],
+    );
+    expect(() => jsonEncode(r.report), returnsNormally);
+  });
+}

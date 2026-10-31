@@ -15,7 +15,12 @@ import java.nio.file.Path
 import java.util.concurrent.TimeUnit
 
 /** Loads an adapter's committed config from [projectRoot] and runs its commands as plain processes. */
-class ConfigDriver(projectRoot: Path, private val target: String, private val scratch: Path) : AdapterDriver {
+class ConfigDriver(
+    projectRoot: Path,
+    private val target: String,
+    private val scratch: Path,
+    extraVariables: Map<String, String> = emptyMap(),
+) : AdapterDriver {
     val workspace: Workspace
     private val adapter: Adapter
 
@@ -29,7 +34,9 @@ class ConfigDriver(projectRoot: Path, private val target: String, private val sc
     override val capabilities: Set<Capability> = adapter.capabilities.orEmpty().toSet()
     override val mutatesInPlace = adapter.mutatesInPlace == true
     override val workspaceRoot: Path = projectRoot.resolve(workspace.root!!).toAbsolutePath().normalize()
-    override val targetFiles: List<Path> get() = emptyList()
+    /** A file target is what a `mutatesInPlace` adapter may rewrite; a folder or no target snapshots nothing. */
+    override val targetFiles: List<Path>
+        get() = listOf(workspaceRoot.resolve(target)).filter { target.isNotEmpty() && Files.isRegularFile(it) }
 
     private val eventsFile = scratch.resolve("events.ndjson")
 
@@ -42,7 +49,7 @@ class ConfigDriver(projectRoot: Path, private val target: String, private val sc
             "target" to target,
             "eventsFile" to eventsFile.toString(),
             "reportPath" to scratch.resolve("report.json").toString(),
-        ),
+        ) + extraVariables,
         System::getenv,
     )
 
