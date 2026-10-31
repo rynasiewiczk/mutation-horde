@@ -1,6 +1,7 @@
 package pl.rynasiewicz.mutationtesting.protocol
 
 import com.fasterxml.jackson.databind.node.ObjectNode
+import com.networknt.schema.SchemaLocation
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
@@ -84,5 +85,20 @@ class ProtocolSchemaTest {
     fun `the listTargets shape is validated`() {
         assertEquals(emptyList<ProtocolError>(), ProtocolSchema.validateTargets(ConfigJson.read("""[{"target":"lib/a.dart","tests":["test/a_test.dart"]}]""")))
         assertTrue(ProtocolSchema.validateTargets(ConfigJson.read("""[{"target":"lib/a.dart"}]""")).isNotEmpty())
+    }
+
+    @Test
+    fun `schemas resolve without the context classloader, as in the IDE where it is not the plugin's`() {
+        val thread = Thread.currentThread()
+        val previous = thread.contextClassLoader
+        thread.contextClassLoader = ClassLoader.getPlatformClassLoader()
+        try {
+            val factory = ProtocolSchema.newFactory()
+            listOf("targets", "adapterReport", "runFinished").forEach { name ->
+                factory.getSchema(SchemaLocation.of("${ProtocolSchema.id}#/\$defs/$name")).initializeValidators()
+            }
+        } finally {
+            thread.contextClassLoader = previous
+        }
     }
 }

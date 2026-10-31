@@ -22,21 +22,24 @@ object ProtocolSchema {
     const val RESOURCE = "/schema/mutation-controller-protocol.schema.json"
     private const val REPORT_RESOURCE = "schema/mutation-testing-report-schema.json"
 
-    private val tree: JsonNode = ConfigJson.read(ProtocolSchema::class.java.getResource(RESOURCE)!!.readText())
-    private val id: String = tree["\$id"].asText()
-    private val reportId: String =
-        ConfigJson.read(ProtocolSchema::class.java.getResource("/$REPORT_RESOURCE")!!.readText())["\$id"].asText()
+    private val text: String = ProtocolSchema::class.java.getResource(RESOURCE)!!.readText()
+    private val reportText: String = ProtocolSchema::class.java.getResource("/$REPORT_RESOURCE")!!.readText()
+    private val tree: JsonNode = ConfigJson.read(text)
+    internal val id: String = tree["\$id"].asText()
+    private val reportId: String = ConfigJson.read(reportText)["\$id"].asText()
 
     val protocolVersion: Int = tree["protocolVersion"].asInt()
 
     val eventTypes: Set<String> =
         tree.at("/\$defs/event/oneOf").map { it["\$ref"].asText().substringAfterLast('/') }.toSet()
 
-    private val factory = JsonSchemaFactory.getInstance(SpecVersion.VersionFlag.V202012) { builder ->
-        builder.schemaMappers { mappers ->
-            mappers.mapPrefix(id, "classpath:${RESOURCE.removePrefix("/")}")
-            mappers.mapPrefix(reportId, "classpath:$REPORT_RESOURCE")
-        }
+    private val factory = newFactory()
+
+    internal fun newFactory(): JsonSchemaFactory = JsonSchemaFactory.getInstance(SpecVersion.VersionFlag.V202012) { builder ->
+        // The texts are read through this class, not a `classpath:` mapping: that resolves through the
+        // thread's context classloader, which in the IDE is not the plugin's, and the lookup then falls
+        // back to fetching the `$id` URL.
+        builder.schemaLoaders { it.schemas(mapOf(id to text, reportId to reportText)) }
     }
     private val config = SchemaValidatorsConfig.builder().pathType(PathType.JSON_POINTER).locale(Locale.ENGLISH).build()
     private val schemas = mutableMapOf<String, JsonSchema>()
