@@ -4,7 +4,8 @@ import com.intellij.ide.projectView.PresentationData
 import com.intellij.ide.projectView.ProjectViewNode
 import com.intellij.ide.projectView.ProjectViewNodeDecorator
 import com.intellij.openapi.Disposable
-import com.intellij.openapi.application.ApplicationManager
+import com.intellij.openapi.application.ModalityState
+import com.intellij.openapi.application.ReadAction
 import com.intellij.openapi.components.Service
 import com.intellij.openapi.components.service
 import com.intellij.openapi.editor.Document
@@ -23,6 +24,7 @@ import com.intellij.openapi.vfs.VirtualFileManager
 import com.intellij.openapi.vfs.newvfs.BulkFileListener
 import com.intellij.openapi.vfs.newvfs.events.VFileEvent
 import com.intellij.ui.SimpleTextAttributes
+import com.intellij.util.concurrency.AppExecutorUtil
 import pl.rynasiewicz.mutationtesting.config.ConfigLoader
 import pl.rynasiewicz.mutationtesting.config.Thresholds
 import pl.rynasiewicz.mutationtesting.config.isTrustedForMutationRuns
@@ -100,7 +102,8 @@ class MutationScoreDecorator(private val decorations: ((Project) -> Decorations)
 
 /**
  * Paints survivor highlights into open documents, and repaints them when a file opens, a file
- * changes on disk, or a run is stored. A document with unsaved edits is left unpainted.
+ * open in an editor changes on disk (a save included), or a run is stored. A document with unsaved
+ * edits is left unpainted.
  */
 class SurvivorHighlighter(
     private val project: Project,
@@ -116,25 +119,47 @@ class SurvivorHighlighter(
             override fun fileOpened(source: FileEditorManager, file: VirtualFile) = paint(file)
         })
         bus.subscribe(VirtualFileManager.VFS_CHANGES, object : BulkFileListener {
-            override fun after(events: List<VFileEvent>) = events.mapNotNull { it.file }.forEach(::paint)
+            override fun after(events: List<VFileEvent>) {
+                // Only open files are repainted: a mass change must not load documents or hash files.
+                val editors = FileEditorManager.getInstance(project)
+                events.mapNotNull { it.file }.distinct().filter(editors::isFileOpen).forEach(::paint)
+            }
         })
     }
 
     fun repaintAll() = FileEditorManager.getInstance(project).openFiles.forEach(::paint)
 
-    fun paint(file: VirtualFile) = ApplicationManager.getApplication().invokeLater({
-        val document = FileDocumentManager.getInstance().getDocument(file) ?: return@invokeLater
+    private class Computed(val document: Document, val stamp: Long, val highlights: List<Highlight>)
+
+    /** Hashes the file and maps its ranges in a background read action, then applies them on the EDT. */
+    fun paint(file: VirtualFile) {
+        ReadAction.nonBlocking<Computed?> {
+            val document = FileDocumentManager.getInstance().getDocument(file) ?: return@nonBlocking null
+            // Unsaved edits: the disk hash still matches while offsets would map onto the edited text.
+            val highlights = if (FileDocumentManager.getInstance().isDocumentUnsaved(document)) {
+                emptyList()
+            } else {
+                decorations().highlights(file, document.immutableCharSequence, file.contentsToByteArray())
+            }
+            Computed(document, document.modificationStamp, highlights)
+        }
+            .expireWith(project)
+            .finishOnUiThread(ModalityState.any()) { computed -> computed?.let(::apply) }
+            .submit(AppExecutorUtil.getAppExecutorService())
+    }
+
+    private fun apply(computed: Computed) {
+        val document = computed.document
+        // Edited since the ranges were computed: they no longer fit, so the current paint stays.
+        if (document.modificationStamp != computed.stamp) return
         val markup = DocumentMarkupModel.forDocument(document, project, true)
         painted.remove(document)?.forEach(markup::removeHighlighter)
-        // Unsaved edits: the disk hash still matches while offsets would map onto the edited text.
-        if (FileDocumentManager.getInstance().isDocumentUnsaved(document)) return@invokeLater
-        val highlights = decorations().highlights(file, document.immutableCharSequence, file.contentsToByteArray())
-        painted[document] = highlights.map { h ->
+        painted[document] = computed.highlights.map { h ->
             val key = if (h.kind == HighlightKind.SURVIVED) CodeInsightColors.WARNINGS_ATTRIBUTES else CodeInsightColors.WEAK_WARNING_ATTRIBUTES
             markup.addRangeHighlighter(key, h.range.first, h.range.last + 1, HighlighterLayer.WARNING, HighlighterTargetArea.EXACT_RANGE)
                 .also { it.errorStripeTooltip = h.tooltip }
         }
-    }, project.disposed)
+    }
 }
 
 class SurvivorHighlighterStartup : ProjectActivity {

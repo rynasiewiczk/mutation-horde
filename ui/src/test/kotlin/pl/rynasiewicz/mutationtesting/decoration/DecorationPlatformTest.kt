@@ -4,6 +4,9 @@ import com.intellij.ide.projectView.PresentationData
 import com.intellij.ide.projectView.ViewSettings
 import com.intellij.ide.projectView.impl.nodes.PsiDirectoryNode
 import com.intellij.ide.projectView.impl.nodes.PsiFileNode
+import com.intellij.openapi.application.ApplicationManager
+import com.intellij.openapi.application.WriteAction
+import com.intellij.openapi.application.impl.NonBlockingReadActionImpl
 import com.intellij.openapi.command.WriteCommandAction
 import com.intellij.openapi.editor.impl.DocumentMarkupModel
 import com.intellij.openapi.fileEditor.FileDocumentManager
@@ -94,12 +97,52 @@ class DecorationPlatformTest : BasePlatformTestCase() {
         assertTrue(decorations.highlights(vf, "changed", "changed".toByteArray()).isEmpty())
     }
 
-    private fun paintedCount(vf: VirtualFile): Int {
-        val highlighter = SurvivorHighlighter(project, testRootDisposable) { decorations }
-        highlighter.paint(vf)
+    private fun settle() = repeat(3) {
+        NonBlockingReadActionImpl.waitForAsyncTaskCompletion()
         PlatformTestUtil.dispatchAllInvocationEventsInIdeEventQueue()
+    }
+
+    private fun highlighterCount(vf: VirtualFile): Int =
+        DocumentMarkupModel.forDocument(FileDocumentManager.getInstance().getDocument(vf)!!, project, true).allHighlighters.size
+
+    private fun paintedCount(vf: VirtualFile): Int {
+        SurvivorHighlighter(project, testRootDisposable) { decorations }.paint(vf)
+        settle()
+        return highlighterCount(vf)
+    }
+
+    fun `test VFS changes to files not open in an editor load no document and compute nothing`() {
+        var computed = 0
+        SurvivorHighlighter(project, testRootDisposable) { computed++; decorations }
+        val files = (1..40).map { i ->
+            root.resolve("app/lib/mass$i.dart").also { Files.writeString(it, source) }.let { file("app/lib/mass$i.dart") }
+        }
+        WriteAction.run<Throwable> { files.forEach { it.setBinaryContent("changed".toByteArray()) } }
+        settle()
+        assertEquals(0, computed)
+        assertTrue(files.none { FileDocumentManager.getInstance().getCachedDocument(it) != null })
+    }
+
+    fun `test highlights are computed off the EDT`() {
+        var onEdt: Boolean? = null
+        val vf = file("app/lib/a.dart")
+        SurvivorHighlighter(project, testRootDisposable) { onEdt = ApplicationManager.getApplication().isDispatchThread; decorations }.paint(vf)
+        settle()
+        assertEquals(false, onEdt)
+        assertEquals(1, highlighterCount(vf))
+    }
+
+    fun `test saving an open file repaints its highlights`() {
+        val vf = file("app/lib/a.dart")
+        myFixture.openFileInEditor(vf)
+        assertEquals(1, paintedCount(vf))
         val document = FileDocumentManager.getInstance().getDocument(vf)!!
-        return DocumentMarkupModel.forDocument(document, project, true).allHighlighters.size
+        WriteCommandAction.runWriteCommandAction(project) { document.insertString(0, "// edit\n") }
+        settle()
+        assertEquals(1, highlighterCount(vf))
+        WriteAction.run<Throwable> { FileDocumentManager.getInstance().saveDocument(document) }
+        settle()
+        assertEquals(0, highlighterCount(vf))
     }
 
     fun `test a saved document is painted`() {
