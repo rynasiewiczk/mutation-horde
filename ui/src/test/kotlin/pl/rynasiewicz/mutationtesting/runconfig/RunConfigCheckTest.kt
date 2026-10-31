@@ -171,7 +171,7 @@ class RunConfigCheckTest {
     fun `a listTargets failure or timeout shows the error and still accepts a typed target`() {
         write(extra = ",\"listTargets\":[\"list\"]")
         val workspace = Workspace(adapter = Adapter(listTargets = listOf("list")))
-        for (outcome in listOf(TargetsOutcome.Failed(3), TargetsOutcome.TimedOut)) {
+        for (outcome in listOf(TargetsOutcome.Failed(3), TargetsOutcome.TimedOut, TargetsOutcome.Listed("""{"path":"lib"}"""))) {
             val choices = TargetChoices.of(workspace, { true }, { outcome }, { error("not called") })
             assertEquals(emptyList<String>(), choices.targets)
             assertFalse(choices.error.isNullOrEmpty())

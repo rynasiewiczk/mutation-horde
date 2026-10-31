@@ -10,6 +10,7 @@ import pl.rynasiewicz.mutationtesting.config.Workspace
 import pl.rynasiewicz.mutationtesting.console.RerunPlan
 import pl.rynasiewicz.mutationtesting.controller.TargetsOutcome
 import pl.rynasiewicz.mutationtesting.discovery.Discovery
+import pl.rynasiewicz.mutationtesting.discovery.TargetsRejected
 import pl.rynasiewicz.mutationtesting.protocol.ProtocolSchema
 import java.nio.file.Files
 import java.nio.file.Path
@@ -101,7 +102,11 @@ data class TargetChoices(val targets: List<String>, val error: String?) {
             if (workspace.adapter?.listTargets == null) return TargetChoices(discover().targets.map { it.path }, null)
             if (!isTrusted()) return TargetChoices(emptyList(), "listTargets does not run until you trust this project")
             return when (val outcome = listTargets()) {
-                is TargetsOutcome.Listed -> TargetChoices(Discovery.fromListTargets(outcome.json).targets.map { it.path }, null)
+                is TargetsOutcome.Listed -> try {
+                    TargetChoices(Discovery.fromListTargets(outcome.json).targets.map { it.path }, null)
+                } catch (e: TargetsRejected) {
+                    TargetChoices(emptyList(), e.message)
+                }
                 is TargetsOutcome.Failed -> TargetChoices(emptyList(), "listTargets exited with code ${outcome.exitCode}")
                 TargetsOutcome.TimedOut -> TargetChoices(emptyList(), "listTargets timed out")
                 is TargetsOutcome.ConfigProblem -> TargetChoices(emptyList(), outcome.message)

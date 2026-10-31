@@ -167,7 +167,10 @@ class ExplorerPanel(private val project: Project) : SimpleToolWindowPanel(true, 
     private class Renderer : ColoredTreeCellRenderer() {
         override fun customizeCellRenderer(tree: JTree, value: Any?, selected: Boolean, expanded: Boolean, leaf: Boolean, row: Int, hasFocus: Boolean) {
             when (val item = (value as? DefaultMutableTreeNode)?.userObject) {
-                is ExplorerRoot -> append(item.workspace, SimpleTextAttributes.REGULAR_BOLD_ATTRIBUTES)
+                is ExplorerRoot -> {
+                    append(item.workspace, SimpleTextAttributes.REGULAR_BOLD_ATTRIBUTES)
+                    item.problems.forEach { append("  $it", SimpleTextAttributes.ERROR_ATTRIBUTES) }
+                }
                 is Selected -> {
                     val t = item.target
                     icon = when (t.freshness) {

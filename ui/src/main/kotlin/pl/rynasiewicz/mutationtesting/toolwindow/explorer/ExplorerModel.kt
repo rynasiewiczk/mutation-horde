@@ -55,7 +55,8 @@ data class ScoreLabel(val text: String, val level: ScoreLevel?)
 
 data class ExplorerTarget(val path: String, val freshness: Freshness, val score: ScoreLabel, val tests: List<RelatedTest>, val testsNote: String?)
 
-data class ExplorerRoot(val workspace: String, val targets: List<ExplorerTarget>)
+/** [problems] say why the workspace's targets came from the built-in rules instead of `listTargets`. */
+data class ExplorerRoot(val workspace: String, val targets: List<ExplorerTarget>, val problems: List<String> = emptyList())
 
 /**
  * The Explorer's tree: one root per workspace, its discovered targets sorted. A target with no run of
@@ -67,7 +68,7 @@ object ExplorerModel {
 
     fun roots(workspaces: List<WorkspaceView>): List<ExplorerRoot> = workspaces.map { view ->
         val entries = view.history.entries.filter { !it.subset }
-        ExplorerRoot(view.name, view.discovery.targets.sortedBy { it.path }.map { target(view, entries, it.path, it.tests) })
+        ExplorerRoot(view.name, view.discovery.targets.sortedBy { it.path }.map { target(view, entries, it.path, it.tests) }, view.discovery.problems)
     }
 
     private fun target(view: WorkspaceView, entries: List<HistoryEntry>, path: String, tests: List<RelatedTest>): ExplorerTarget {

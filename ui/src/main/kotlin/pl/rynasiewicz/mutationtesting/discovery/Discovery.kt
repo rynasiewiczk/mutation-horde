@@ -1,10 +1,12 @@
 package pl.rynasiewicz.mutationtesting.discovery
 
+import com.fasterxml.jackson.databind.JsonNode
 import pl.rynasiewicz.mutationtesting.config.ConfigJson
 import pl.rynasiewicz.mutationtesting.config.NamingEntry
 import pl.rynasiewicz.mutationtesting.config.NamingPattern
 import pl.rynasiewicz.mutationtesting.config.NamingPresets
 import pl.rynasiewicz.mutationtesting.config.Workspace
+import pl.rynasiewicz.mutationtesting.protocol.ProtocolSchema
 import java.nio.file.Files
 import java.nio.file.FileVisitResult
 import java.nio.file.Path
@@ -36,7 +38,13 @@ data class TestSelection(val tests: List<String>, val restricted: Boolean)
  * Targets and their related tests, sorted by path so equal trees give equal results. [allTests] is the
  * full test set (`tests.include` minus `tests.exclude`), the fallback for a target with no related test.
  */
-data class Discovery(val targets: List<DiscoveredTarget>, val unmatchedTests: List<String>, val allTests: List<String> = emptyList()) {
+data class Discovery(
+    val targets: List<DiscoveredTarget>,
+    val unmatchedTests: List<String>,
+    val allTests: List<String> = emptyList(),
+    /** Why discovery fell back to the built-in rules, shown to the user. */
+    val problems: List<String> = emptyList(),
+) {
     val unmatchedTargets: List<String> get() = targets.filter { it.tests.isEmpty() }.map { it.path }
 
     /** The tests for `${tests}`: those of [target], or of every target below it, each once. */
@@ -100,7 +108,7 @@ data class Discovery(val targets: List<DiscoveredTarget>, val unmatchedTests: Li
             }
             target.copy(tests = tests.values.sortedBy { it.path })
         }
-        return Discovery(merged, unmatchedTests.filter { it !in always }, allTests)
+        return copy(targets = merged, unmatchedTests = unmatchedTests.filter { it !in always }, allTests = allTests)
     }
 
     companion object {
@@ -112,9 +120,16 @@ data class Discovery(val targets: List<DiscoveredTarget>, val unmatchedTests: Li
         private const val TARGET_KEY = "target"
         private const val TESTS_KEY = "tests"
 
-        /** An adapter's `listTargets` output (already checked against the protocol schema). */
-        fun fromListTargets(json: String): Discovery = Discovery(
-            ConfigJson.read(json).map { entry ->
+        /** An adapter's `listTargets` output; throws [TargetsRejected] unless it passes the protocol schema. */
+        fun fromListTargets(json: String): Discovery {
+            val tree = runCatching { ConfigJson.read(json) }.getOrElse { throw TargetsRejected(listOf(it.message.orEmpty())) }
+            val errors = ProtocolSchema.validateTargets(tree)
+            if (errors.isNotEmpty()) throw TargetsRejected(errors.map { "${it.pointer} ${it.message}" })
+            return read(tree)
+        }
+
+        private fun read(tree: JsonNode): Discovery = Discovery(
+            tree.map { entry ->
                 DiscoveredTarget(
                     entry.path(TARGET_KEY).asText(),
                     entry.path(TESTS_KEY).map { it.asText() }.distinct().sorted().map { RelatedTest(it, listOf(LIST_TARGETS)) },
@@ -124,6 +139,9 @@ data class Discovery(val targets: List<DiscoveredTarget>, val unmatchedTests: Li
         )
     }
 }
+
+class TargetsRejected(val errors: List<String>) :
+    IllegalArgumentException("listTargets output was rejected: " + errors.joinToString("; "))
 
 fun interface TargetDiscovery {
     fun discover(workspace: Workspace, root: Path): Discovery
@@ -139,7 +157,15 @@ class RelatedTests(
     private val listTargets: (Workspace) -> Discovery,
 ) {
     fun of(workspace: Workspace, root: Path): Discovery {
-        val base = if (workspace.adapter?.listTargets != null) listTargets(workspace) else discovery.discover(workspace, root)
+        val base = if (workspace.adapter?.listTargets == null) {
+            discovery.discover(workspace, root)
+        } else {
+            try {
+                listTargets(workspace)
+            } catch (e: TargetsRejected) {
+                discovery.discover(workspace, root).copy(problems = listOf(e.message!!))
+            }
+        }
         val (always, allTests) = DefaultDiscovery.testSet(workspace, root)
         return base.withLearned(learned(workspace, root).filter { DefaultDiscovery.isCandidateTest(workspace, it.test) })
             .withTestSet(always, allTests)

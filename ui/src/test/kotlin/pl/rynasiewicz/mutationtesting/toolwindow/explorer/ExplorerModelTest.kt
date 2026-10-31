@@ -86,6 +86,13 @@ class ExplorerModelTest {
     }
 
     @Test
+    fun `a workspace root carries its discovery problems`() {
+        val problem = "listTargets output was rejected: /: must be an array"
+        val discovery = discovery(DiscoveredTarget("lib/a.dart", emptyList())).copy(problems = listOf(problem))
+        assertEquals(listOf(problem), ExplorerModel.roots(listOf(view(discovery = discovery))).single().problems)
+    }
+
+    @Test
     fun `no run is NO_RUN with no score`() {
         val t = target(view())
         assertEquals(Freshness.NO_RUN, t.freshness)

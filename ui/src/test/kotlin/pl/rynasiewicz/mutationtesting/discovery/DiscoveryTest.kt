@@ -224,6 +224,31 @@ class DiscoveryTest {
     }
 
     @Test
+    fun `listTargets output that fails the protocol schema is rejected, never read as targets`() {
+        listOf(
+            """{"path": "lib", "tests": {"nested": ["test/a_test.dart"]}}""",
+            "not json",
+            """[{"tests": ["test/a_test.dart"]}]""",
+        ).forEach { json -> assertThrows<TargetsRejected>(json) { Discovery.fromListTargets(json) } }
+    }
+
+    @Test
+    fun `a rejected listTargets falls back to the built-in rules and says why`() {
+        write("lib/a.dart", "test/a_test.dart")
+        val rejected = RelatedTests(DefaultDiscovery) { Discovery.fromListTargets("""{"path": "lib"}""") }
+            .of(workspace(listTargets = listOf("list"), naming = listOf(NamingEntry(test = "{name}_test.{ext}"))), root)
+        assertEquals(listOf("test/a_test.dart"), rejected.testsFor("lib/a.dart"))
+        assertTrue(rejected.problems.single().startsWith("listTargets output was rejected"), rejected.problems.toString())
+    }
+
+    @Test
+    fun `valid listTargets output has no problems`() {
+        val listed = RelatedTests(DefaultDiscovery) { Discovery.fromListTargets("""[{"target": "lib/a.dart", "tests": []}]""") }.of(workspace(listTargets = listOf("list")), root)
+        assertEquals(emptyList<String>(), listed.problems)
+        assertEquals(listOf("lib/a.dart"), listed.targets.map { it.path })
+    }
+
+    @Test
     fun `directories no include can reach are not walked`() {
         write("lib/a.dart", "test/a_test.dart", "build/lib/b.dart", ".dart_tool/x/c.dart")
         assertEquals(listOf("lib/a.dart", "test/a_test.dart"), DefaultDiscovery.workspaceFiles(root, listOf("lib/**/*.dart", "test/**/*_test.dart")))

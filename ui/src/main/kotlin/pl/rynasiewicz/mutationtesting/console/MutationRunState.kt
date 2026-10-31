@@ -20,6 +20,7 @@ import pl.rynasiewicz.mutationtesting.controller.RunContext
 import pl.rynasiewicz.mutationtesting.controller.RunOutcome
 import pl.rynasiewicz.mutationtesting.controller.RunSlots
 import pl.rynasiewicz.mutationtesting.discovery.DefaultDiscovery
+import pl.rynasiewicz.mutationtesting.discovery.Discovery
 import pl.rynasiewicz.mutationtesting.history.HistoryStore
 import pl.rynasiewicz.mutationtesting.history.RecordResult
 import pl.rynasiewicz.mutationtesting.report.ReportPaths
@@ -47,6 +48,10 @@ class MutationRunState(
     /** Lines shown before the run starts, such as the files Rerun Failed skipped. */
     private val notes: List<String> = emptyList(),
 ) : RunProfileState {
+    /** The discovery `${tests}` was picked from, once a run needed it; its problems open the run output. */
+    @Volatile
+    private var discovered: Discovery? = null
+
     override fun execute(executor: Executor, runner: ProgramRunner<*>): ExecutionResult {
         val load = ConfigLoader.load(projectRoot, listOfNotNull(settings.layer()))
         val config = load.config ?: throw ExecutionException(load.errors.joinToString("\n") { "${it.pointer}: ${it.message}" })
@@ -70,7 +75,7 @@ class MutationRunState(
 
     /** Picks `${tests}` from discovery, run only when the run configuration sets no tests. */
     private fun selector(workspace: Workspace): (String) -> TestSelection {
-        val discovery by lazy { WorkspaceDiscovery.of(slots, workspace, RunRequest.workspaceRoot(projectRoot, workspace)) }
+        val discovery by lazy { WorkspaceDiscovery.of(slots, workspace, RunRequest.workspaceRoot(projectRoot, workspace)).also { discovered = it } }
         return { target -> discovery.select(target) }
     }
 
@@ -84,7 +89,7 @@ class MutationRunState(
         try {
             SaveCapture(project, disposable, targetFiles) { path, bytes -> commands.userSaved(path, bytes) }
             converter.start()
-            notes.forEach(converter::output)
+            (notes + discovered?.problems.orEmpty()).forEach(converter::output)
             val context = RunContext(
                 workspaceRoot = request.workspaceRoot,
                 variables = runVariables(request.variables, events, report),
