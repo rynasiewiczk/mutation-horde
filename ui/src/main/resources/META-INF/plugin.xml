@@ -16,6 +16,7 @@
                              displayName="Dart Mutation Testing"/>
         <toolWindow id="Mutation Testing" anchor="right" icon="AllIcons.Nodes.Folder"
                     factoryClass="pl.rynasiewicz.mutationtesting.toolwindow.MutationToolWindowFactory"/>
+        <notificationGroup id="Mutation Test Runner" displayType="BALLOON"/>
         <toolWindow id="Mutation Explorer" anchor="right" icon="AllIcons.RunConfigurations.TestState.Run"
                     factoryClass="pl.rynasiewicz.mutationtesting.toolwindow.explorer.ExplorerToolWindowFactory"/>
         <projectConfigurable parentId="tools"
@@ -23,6 +24,13 @@
                              id="pl.rynasiewicz.mutationtestrunner.config"
                              displayName="Mutation Test Runner"/>
     </extensions>
+
+    <actions>
+        <action id="pl.rynasiewicz.mutationtesting.OpenReport" class="pl.rynasiewicz.mutationtesting.console.OpenReportAction"
+                text="Open Mutation Report..." description="Shows a mutation report file as a run in the Run window">
+            <add-to-group group-id="ToolsMenu" anchor="last"/>
+        </action>
+    </actions>
 
     <extensions defaultExtensionNs="JavaScript">
         <JsonSchema.ProviderFactory implementation="pl.rynasiewicz.mutationtesting.config.ConfigSchemaProviderFactory"/>
