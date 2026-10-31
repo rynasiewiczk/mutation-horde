@@ -8,11 +8,15 @@ import java.time.Duration
 /** A process in a fake tree; a dead process no longer lists its children, as on a real OS. */
 class FakeNode(
     val name: String,
-    private val kids: List<FakeNode> = emptyList(),
+    kids: List<FakeNode> = emptyList(),
     /** Ignores a graceful destroy; only a forced one kills it. */
     private val stubborn: Boolean = false,
     private val log: MutableList<String>? = null,
+    /** Started as a new child when this process is asked to end, as a winding-down tool might. */
+    private val spawnOnDestroy: FakeNode? = null,
 ) : ProcNode {
+    private val kids = kids.toMutableList()
+
     var alive = true
         private set
     var destroyCalls = 0
@@ -25,6 +29,7 @@ class FakeNode(
     override fun destroy() {
         destroyCalls++
         log?.add("term $name")
+        spawnOnDestroy?.takeIf { it !in kids }?.let { kids += it }
         if (!stubborn) alive = false
     }
 
@@ -51,6 +56,14 @@ class ProcessTreeTest {
         val root = FakeNode("bash", listOf(FakeNode("dart_mutant", listOf(grandchild))))
         killTree(root)
         assertTrue(!grandchild.alive)
+    }
+
+    @Test
+    fun `killTree kills a grandchild started while the tree winds down`() {
+        val late = FakeNode("flutter_tester", stubborn = true)
+        val root = FakeNode("adapter", listOf(FakeNode("flutter", stubborn = true, spawnOnDestroy = late)))
+        killTree(root, grace = Duration.ofMillis(100)) {}
+        assertTrue(!late.alive)
     }
 
     @Test

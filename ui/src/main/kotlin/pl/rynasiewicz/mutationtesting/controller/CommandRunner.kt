@@ -104,6 +104,8 @@ class CommandRunner(
     private val editorLock: EditorLock,
     /** Picks the adapter's `windows` or `unix` override for every command. */
     private val os: Os = Os.current(),
+    /** How long the output readers may run on after the process has ended or been killed. */
+    private val outputGrace: Duration = OUTPUT_GRACE,
     private val clock: () -> Long = System::nanoTime,
 ) {
     private fun Workspace.onOs() = copy(adapter = adapter!!.forOs(os))
@@ -262,10 +264,22 @@ class CommandRunner(
         val readers = listOf(pump(process.stdout, stdout::feed), pump(process.stderr, stderr::feed))
         val exited = waitUntil(process, deadline?.let { Duration.ofNanos(it - clock()) }, cancel) { fileReader?.poll() }
         if (!exited) killTree(process.tree)
-        readers.forEach { it.join() }
+        awaitOutput(readers, listOf(process.stdout, process.stderr), observer)
         stdout.finish()
         stderr.finish()
         return if (exited && !cancel.cancelled) process.exitCode() else null
+    }
+
+    /**
+     * Waits for the output readers. A process outside the killed tree can still hold the pipes, so
+     * after [outputGrace] the streams are closed off-thread and the run moves on to cleanup.
+     */
+    private fun awaitOutput(readers: List<Thread>, streams: List<InputStream>, observer: RunObserver) {
+        val end = System.nanoTime() + outputGrace.toNanos()
+        readers.forEach { it.join(maxOf(1L, (end - System.nanoTime()) / 1_000_000)) }
+        if (readers.none { it.isAlive }) return
+        observer.warning("adapter output was still open ${outputGrace.toSeconds()}s after it ended; a leftover process may hold it")
+        thread(isDaemon = true) { streams.forEach { runCatching { it.close() } } }
     }
 
     /** Polls until the process exits (true), the timeout passes or [cancel] is set (false). */
@@ -312,3 +326,6 @@ class CommandRunner(
         const val BUFFER = 8192
     }
 }
+
+/** How long output readers may run on after their process has ended; a survivor can hold the pipe open. */
+val OUTPUT_GRACE: Duration = Duration.ofSeconds(5)

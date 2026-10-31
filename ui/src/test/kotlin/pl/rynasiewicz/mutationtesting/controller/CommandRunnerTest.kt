@@ -2,6 +2,7 @@ package pl.rynasiewicz.mutationtesting.controller
 
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertTimeoutPreemptively
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
@@ -17,6 +18,8 @@ import pl.rynasiewicz.mutationtesting.config.Workspace
 import pl.rynasiewicz.mutationtesting.protocol.ProtocolFixtures
 import java.io.ByteArrayInputStream
 import java.io.InputStream
+import java.io.PipedInputStream
+import java.io.PipedOutputStream
 import java.nio.file.Files
 import java.nio.file.Path
 import java.time.Duration
@@ -37,6 +40,8 @@ class CommandRunnerTest {
         val stdout: String = "",
         val exit: Int? = 0,
         val tree: FakeNode = FakeNode("proc"),
+        /** Replaces [stdout]; a stream whose writer never closes stands for a survivor holding the pipe. */
+        val stdoutStream: (() -> InputStream)? = null,
         val onStart: () -> Unit = {},
     )
 
@@ -51,7 +56,7 @@ class CommandRunnerTest {
             val script = scripts.getValue(argv.first())
             script.onStart()
             return object : AdapterProcess {
-                override val stdout: InputStream = ByteArrayInputStream(script.stdout.toByteArray())
+                override val stdout: InputStream = script.stdoutStream?.invoke() ?: ByteArrayInputStream(script.stdout.toByteArray())
                 override val stderr: InputStream = ByteArrayInputStream(ByteArray(0))
                 override val tree: ProcNode = script.tree
                 override fun waitFor(timeout: Duration): Boolean {
@@ -312,6 +317,18 @@ class CommandRunnerTest {
         assertEquals(RunOutcome.Finished("report.json", 0), result.outcome)
         assertEquals(2, result.events.size)
         assertEquals(listOf("tool says hi"), observer.output)
+    }
+
+    @Test
+    fun `an output pipe held open by a surviving process does not stop the run from ending or cleaning up`() {
+        val held = PipedOutputStream()
+        val launcher = FakeLauncher(mapOf("run" to Script(stdoutStream = { PipedInputStream(held) }), "cleanup" to Script()))
+        val runner = CommandRunner(launcher, RunSlots(), editor, outputGrace = Duration.ofMillis(200)) { now }
+        val observer = RecordingObserver()
+        assertTimeoutPreemptively(Duration.ofSeconds(10)) { runner.run(workspace(), context(), observer) }
+        assertEquals(listOf("run", "cleanup"), launcher.names)
+        assertTrue(observer.warnings.any { it.contains("output") })
+        held.close()
     }
 
     private companion object {
