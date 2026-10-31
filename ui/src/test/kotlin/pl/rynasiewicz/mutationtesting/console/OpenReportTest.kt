@@ -86,6 +86,21 @@ class OpenReportTest {
         assertTrue(result is OpenedReport.Rejected, key)
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = ["file:///etc/a.dart", "file:lib/a.dart", "FILE:/C:/a.dart", "", ".", "./", "lib/./a.dart", "lib//a.dart"])
+    fun `a URI, empty or dot key is rejected`(key: String) {
+        val result = open(write(withKey(key)))
+        assertTrue(result is OpenedReport.Rejected, key)
+    }
+
+    @Test
+    fun `two keys differing only in case alias one file and are rejected`() {
+        val tree = withKey("lib/a.dart")
+        val files = tree["files"] as ObjectNode
+        files.set<ObjectNode>("LIB/A.dart", files["lib/a.dart"].deepCopy())
+        assertTrue(open(write(tree)) is OpenedReport.Rejected)
+    }
+
     @Test
     fun `the score equals the report's metrics`() {
         val tree = ProtocolFixtures.report("2", ProtocolFixtures.mutant("1", 1, "Killed"), ProtocolFixtures.mutant("2", 2, "Survived"))

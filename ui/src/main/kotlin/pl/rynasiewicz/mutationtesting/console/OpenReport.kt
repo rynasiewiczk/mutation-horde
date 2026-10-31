@@ -29,7 +29,8 @@ object OpenReport {
     const val FROM_FILE_SAMPLED = "from file, sampled"
     private const val SEPARATOR = '/'
     private const val BACKSLASH = '\\'
-    private const val DRIVE = ':'
+    private const val COLON = ':'
+    private const val CURRENT = "."
     private const val PARENT = ".."
 
     fun paths(workspaceRoot: Path, workspace: Workspace) = ReportPaths(workspaceRoot, workspace.adapter?.reportRoot)
@@ -42,6 +43,9 @@ object OpenReport {
         }
         val paths = paths(workspaceRoot, workspace)
         report.files.keys.firstOrNull { !inside(it, paths) }?.let { return OpenedReport.Rejected("Report file '$it' is not a path inside the workspace") }
+        // On a case-insensitive file system two such keys name one file, so their mutants would merge.
+        report.files.keys.groupBy { it.lowercase() }.values.firstOrNull { it.size > 1 }
+            ?.let { return OpenedReport.Rejected("Report files ${it.joinToString { k -> "'$k'" }} differ only in case") }
         val entry = entry(file)
         val sampled = entry?.sampled == true
         val run = Reconciler.reconcile(emptyList(), report, sampled)
@@ -53,10 +57,13 @@ object OpenReport {
         return OpenedReport.Opened(run, events, paths)
     }
 
-    /** A workspace-relative `/` key: not absolute, no backslash, no `..` segment, and resolving inside the workspace. */
+    /**
+     * A workspace-relative `/` key: not absolute, no colon (drive or URI scheme), no backslash, and
+     * every segment a name (not empty, `.` or `..`), resolving inside the workspace.
+     */
     private fun inside(key: String, paths: ReportPaths): Boolean {
-        val absolute = key.startsWith(SEPARATOR) || (key.firstOrNull()?.isLetter() == true && key.getOrNull(1) == DRIVE)
-        if (absolute || BACKSLASH in key || key.split(SEPARATOR).any { it == PARENT }) return false
+        if (key.startsWith(SEPARATOR) || COLON in key || BACKSLASH in key) return false
+        if (key.split(SEPARATOR).any { it.isEmpty() || it == CURRENT || it == PARENT }) return false
         return runCatching { paths.resolve(key) }.isSuccess
     }
 

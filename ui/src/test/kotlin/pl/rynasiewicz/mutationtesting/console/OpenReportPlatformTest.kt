@@ -44,6 +44,20 @@ class OpenReportPlatformTest : BasePlatformTestCase() {
         assertEquals(1, notified.size)
     }
 
+    fun `test an escaping or aliasing key notifies and opens no tab`() {
+        listOf("file:///etc/a.dart", "", ".", "LIB/../../a.dart").forEach { key ->
+            val tree = ProtocolFixtures.report("2")
+            val files = tree["files"] as com.fasterxml.jackson.databind.node.ObjectNode
+            files.set<com.fasterxml.jackson.databind.node.ObjectNode>(key, files.remove(ProtocolFixtures.FILE))
+            val file = dir.resolve("escape.json").also { Files.writeString(it, tree.toString()) }
+            val notified = notifications()
+            var shown = 0
+            OpenReportAction.open(project, file, workspace, dir) { shown++ }
+            assertEquals(key, 0, shown)
+            assertEquals(key, 1, notified.size)
+        }
+    }
+
     fun `test a valid report opens a tab`() {
         val file = dir.resolve("ok.json").also { Files.writeString(it, ProtocolFixtures.report("2").toString()) }
         var shown: OpenedReport.Opened? = null
