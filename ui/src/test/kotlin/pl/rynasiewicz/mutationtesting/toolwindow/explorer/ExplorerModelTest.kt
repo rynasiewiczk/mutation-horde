@@ -1,0 +1,226 @@
+package pl.rynasiewicz.mutationtesting.toolwindow.explorer
+
+import com.fasterxml.jackson.databind.node.ArrayNode
+import com.fasterxml.jackson.databind.node.ObjectNode
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertNull
+import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.assertThrows
+import org.junit.jupiter.api.io.TempDir
+import pl.rynasiewicz.mutationtesting.config.MutationConfig
+import pl.rynasiewicz.mutationtesting.config.Storage
+import pl.rynasiewicz.mutationtesting.config.Thresholds
+import pl.rynasiewicz.mutationtesting.config.Workspace
+import pl.rynasiewicz.mutationtesting.controller.Freshness
+import pl.rynasiewicz.mutationtesting.controller.PromptException
+import pl.rynasiewicz.mutationtesting.discovery.DiscoveredTarget
+import pl.rynasiewicz.mutationtesting.discovery.Discovery
+import pl.rynasiewicz.mutationtesting.discovery.RelatedTest
+import pl.rynasiewicz.mutationtesting.history.HistoryEntry
+import pl.rynasiewicz.mutationtesting.history.HistoryStore
+import pl.rynasiewicz.mutationtesting.protocol.ProtocolFixtures
+import pl.rynasiewicz.mutationtesting.report.MutationReport
+import pl.rynasiewicz.mutationtesting.report.Reconciler
+import pl.rynasiewicz.mutationtesting.report.ScoreLevel
+import pl.rynasiewicz.mutationtesting.runconfig.RunRequest
+import java.nio.file.Path
+import java.time.Duration
+import java.time.Instant
+
+class ExplorerModelTest {
+    @TempDir
+    lateinit var root: Path
+
+    private val thresholds = Thresholds(high = 80, low = 60)
+    private val watched = mapOf("lib/a.dart" to "h1")
+
+    /** A report holding [files], each a file key to its mutant statuses. */
+    private fun report(vararg files: Pair<String, List<String>>): MutationReport {
+        val tree = ProtocolFixtures.report("2")
+        val template = tree["files"][ProtocolFixtures.FILE] as ObjectNode
+        val out = (tree["files"] as ObjectNode).also { it.removeAll() }
+        var id = 0
+        files.forEach { (key, statuses) ->
+            val file = template.deepCopy()
+            val mutants = file.putArray("mutants") as ArrayNode
+            statuses.forEach { mutants.add(ProtocolFixtures.mutant("${++id}", 1, it)) }
+            out.set<ObjectNode>(key, file)
+        }
+        return MutationReport.read(tree)
+    }
+
+    private class FakeHistory(val runs: List<Pair<HistoryEntry, MutationReport>>) : RunHistory {
+        override val entries get() = runs.map { it.first }.sortedByDescending { it.runId }
+        override fun report(entry: HistoryEntry) = runs.first { it.first == entry }.second
+    }
+
+    private fun entry(runId: String, target: String?, sampled: Boolean = false, watched: Map<String, String> = this.watched, subset: Boolean = false) =
+        HistoryEntry(runId = runId, target = target, sampled = sampled, sampleSize = if (sampled) 20 else null, watched = watched, subset = subset)
+
+    private fun discovery(vararg targets: DiscoveredTarget, allTests: List<String> = listOf("test/a_test.dart", "test/b_test.dart", "test/c_test.dart")) =
+        Discovery(targets.toList(), emptyList(), allTests)
+
+    private fun view(
+        name: String = "app",
+        discovery: Discovery = discovery(DiscoveredTarget("lib/a.dart", emptyList())),
+        runs: List<Pair<HistoryEntry, MutationReport>> = emptyList(),
+        fingerprint: Map<String, String> = watched,
+        running: Boolean = false,
+    ) = WorkspaceView(name, discovery, FakeHistory(runs), fingerprint, running, thresholds, reportRoot = null)
+
+    private fun target(view: WorkspaceView, path: String = "lib/a.dart") =
+        ExplorerModel.roots(listOf(view)).single().targets.single { it.path == path }
+
+    @Test
+    fun `one root per workspace, its targets sorted`() {
+        val roots = ExplorerModel.roots(
+            listOf(
+                view("app", discovery(DiscoveredTarget("lib/b.dart", emptyList()), DiscoveredTarget("lib/a.dart", emptyList()))),
+                view("plugin", discovery(DiscoveredTarget("src/x.kt", emptyList()))),
+            ),
+        )
+        assertEquals(listOf("app", "plugin"), roots.map { it.workspace })
+        assertEquals(listOf("lib/a.dart", "lib/b.dart"), roots[0].targets.map { it.path })
+    }
+
+    @Test
+    fun `no run is NO_RUN with no score`() {
+        val t = target(view())
+        assertEquals(Freshness.NO_RUN, t.freshness)
+        assertEquals(ScoreLabel(EMPTY, null), t.score)
+    }
+
+    @Test
+    fun `a changed watched file makes the target stale, and a newer sampled run never clears it`() {
+        val full = entry("1", "lib/a.dart", watched = mapOf("lib/a.dart" to "old"))
+        val sampled = entry("2", "lib/a.dart", sampled = true)
+        val t = target(view(runs = listOf(full to report("lib/a.dart" to listOf("Killed")), sampled to report("lib/a.dart" to listOf("Killed")))))
+        assertEquals(Freshness.STALE, t.freshness)
+    }
+
+    @Test
+    fun `a stale target stays FRESH while it runs`() {
+        val full = entry("1", "lib/a.dart", watched = mapOf("lib/a.dart" to "old"))
+        assertEquals(Freshness.FRESH, target(view(runs = listOf(full to report("lib/a.dart" to listOf("Killed"))), running = true)).freshness)
+    }
+
+    @Test
+    fun `a sampled score is labelled with its size`() {
+        val sampled = entry("1", "lib/a.dart", sampled = true)
+        val t = target(view(runs = listOf(sampled to report("lib/a.dart" to listOf("Killed", "Survived")))))
+        assertEquals("50.00% (sampled, 20 mutants)", t.score.text)
+    }
+
+    @Test
+    fun `an empty denominator shows a dash, never 0 percent, with no colour`() {
+        val t = target(view(runs = listOf(entry("1", "lib/a.dart") to report("lib/a.dart" to listOf("CompileError")))))
+        assertEquals(ScoreLabel(EMPTY, null), t.score)
+    }
+
+    @Test
+    fun `the covered score shows only when there is NoCoverage`() {
+        val without = target(view(runs = listOf(entry("1", "lib/a.dart") to report("lib/a.dart" to listOf("Killed", "Survived")))))
+        assertEquals("50.00%", without.score.text)
+        val with = target(view(runs = listOf(entry("1", "lib/a.dart") to report("lib/a.dart" to listOf("Killed", "Survived", "NoCoverage", "NoCoverage")))))
+        assertEquals("25.00%, covered 50.00%", with.score.text)
+    }
+
+    @Test
+    fun `a score equal to high takes the high colour`() {
+        val statuses = List(4) { "Killed" } + "Survived"
+        val t = target(view(runs = listOf(entry("1", "lib/a.dart") to report("lib/a.dart" to statuses))))
+        assertEquals(ScoreLevel.HIGH, t.score.level)
+    }
+
+    @Test
+    fun `a child with no run of its own shows its slice of the enclosing folder run`() {
+        val folder = entry("1", "lib", watched = mapOf("lib/a.dart" to "old"))
+        val view = view(
+            discovery = discovery(DiscoveredTarget("lib/a.dart", emptyList()), DiscoveredTarget("lib/b.dart", emptyList())),
+            runs = listOf(folder to report("lib/a.dart" to listOf("Killed", "Survived"), "lib/b.dart" to listOf("Killed"))),
+        )
+        val a = target(view, "lib/a.dart")
+        assertEquals("50.00%", a.score.text)
+        assertEquals(Freshness.STALE, a.freshness)
+        assertEquals("100.00%", target(view, "lib/b.dart").score.text)
+    }
+
+    @Test
+    fun `a child's own run wins over a newer folder run`() {
+        val own = entry("1", "lib/a.dart")
+        val folder = entry("2", "lib")
+        val t = target(view(runs = listOf(own to report("lib/a.dart" to listOf("Killed")), folder to report("lib/a.dart" to listOf("Survived")))))
+        assertEquals("100.00%", t.score.text)
+    }
+
+    @Test
+    fun `related tests show every provenance, and a stale-only target falls back to the full set`() {
+        val tests = listOf(
+            RelatedTest("test/a_test.dart", listOf("always", "learned:killed", "naming:dart")),
+        )
+        val related = target(view(discovery = discovery(DiscoveredTarget("lib/a.dart", tests))))
+        assertEquals(listOf("test/a_test.dart (always, learned:killed, naming:dart)"), related.tests.map { it.label })
+        assertNull(related.testsNote)
+
+        val staleOnly = target(view(discovery = discovery(DiscoveredTarget("lib/a.dart", listOf(RelatedTest("test/a_test.dart", listOf("learned:covered"), stale = true))))))
+        assertEquals(FALLBACK, staleOnly.testsNote)
+    }
+
+    private val ticked = discovery(
+        DiscoveredTarget("lib/a.dart", listOf(RelatedTest("test/a_test.dart", listOf("naming:dart")), RelatedTest("test/b_test.dart", listOf("naming:dart")))),
+    )
+
+    private fun request(settings: pl.rynasiewicz.mutationtesting.runconfig.RunSettings): RunRequest {
+        val config = MutationConfig(workspaces = listOf(Workspace(name = "app", root = ".")))
+        return RunRequest.of(settings, config, root, { ticked.select(it) }) { null }
+    }
+
+    @Test
+    fun `unticking a test drops it from tests and keeps the run restricted`() {
+        val settings = ExplorerLaunch.settings("app", "lib/a.dart", ticked, unticked = setOf("test/b_test.dart"))
+        val request = request(settings)
+        assertEquals("test/a_test.dart", request.tests)
+        assertTrue(request.testsRestricted)
+    }
+
+    @Test
+    fun `unticking every test runs the full set unrestricted`() {
+        val settings = ExplorerLaunch.settings("app", "lib/a.dart", ticked, unticked = setOf("test/a_test.dart", "test/b_test.dart"))
+        val request = request(settings)
+        assertEquals("test/a_test.dart;test/b_test.dart;test/c_test.dart", request.tests)
+        assertFalse(request.testsRestricted)
+    }
+
+    @Test
+    fun `nothing unticked leaves the selection to discovery`() {
+        val request = request(ExplorerLaunch.settings("app", "lib/a.dart", ticked, unticked = emptySet()))
+        assertEquals("test/a_test.dart;test/b_test.dart", request.tests)
+        assertTrue(request.testsRestricted)
+    }
+
+    @Test
+    fun `copy as prompt renders the configured template`() {
+        val storage = Storage(reports = "runs", reportName = "{workspace}-{runId}.json")
+        var now = Instant.parse("2026-10-31T10:00:00Z")
+        val history = HistoryStore(root.resolve("runs"), "app", storage) { now.also { now = it.plus(Duration.ofMinutes(1)) } }
+        val r = report("lib/a.dart" to listOf("Killed", "Survived"))
+        history.record(Reconciler.reconcile(emptyList(), r, false), r, invalid = false, stableIds = true, sampleSize = null, target = "lib/a.dart")
+        val workspace = Workspace(name = "app", prompts = mapOf("kill" to "Kill in {target} using\n{tests}\nlast: {lastRun}"))
+        val text = ExplorerPrompt.text(workspace, "lib/a.dart", listOf("test/a_test.dart"), history, root)
+        assertTrue(text.startsWith("Kill in lib/a.dart using\n- test/a_test.dart\nlast: "), text)
+        assertTrue(text.endsWith("50.00%"), text)
+    }
+
+    @Test
+    fun `copy as prompt without a template is an error`() {
+        val history = HistoryStore(root.resolve("runs"), "app", Storage(reports = "runs", reportName = "{runId}.json"))
+        assertThrows<PromptException> { ExplorerPrompt.text(Workspace(name = "app"), "lib/a.dart", emptyList(), history, root) }
+    }
+
+    private companion object {
+        const val EMPTY = "–"
+        const val FALLBACK = "no related tests, falls back to full set"
+    }
+}

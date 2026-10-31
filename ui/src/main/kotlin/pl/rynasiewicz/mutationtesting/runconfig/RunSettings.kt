@@ -27,6 +27,8 @@ data class RunSettings(
     val mutants: String? = null,
     /** A rerun of part of an earlier run: labelled a subset and never the last score. */
     val subset: Boolean? = null,
+    /** Whether [tests] is a selection; unset, a run with tests set counts as restricted. */
+    val testsRestricted: Boolean? = null,
 ) {
     fun toMap(): Map<String, String> = listOfNotNull(
         workspace?.let { WORKSPACE to it },
@@ -38,6 +40,7 @@ data class RunSettings(
         jobs?.let { JOBS to it.toString() },
         mutants?.let { MUTANTS to it },
         subset?.let { SUBSET to it.toString() },
+        testsRestricted?.let { TESTS_RESTRICTED to it.toString() },
     ).toMap()
 
     /** The run-configuration merge layer, the last one; null without a workspace. */
@@ -65,6 +68,7 @@ data class RunSettings(
         const val JOBS = "jobs"
         const val MUTANTS = "mutants"
         const val SUBSET = "subset"
+        const val TESTS_RESTRICTED = "testsRestricted"
         private const val NAME = "name"
         private const val DEFAULTS = "defaults"
         private const val WORKSPACES = "workspaces"
@@ -79,6 +83,7 @@ data class RunSettings(
             jobs = map[JOBS]?.toIntOrNull(),
             mutants = map[MUTANTS],
             subset = map[SUBSET]?.toBooleanStrictOrNull(),
+            testsRestricted = map[TESTS_RESTRICTED]?.toBooleanStrictOrNull(),
         )
     }
 }
@@ -122,7 +127,7 @@ data class RunRequest(
             val selections = if (settings.tests == null && select != null) target.orEmpty().split(TARGET_SEPARATOR).map(select) else null
             val tests = settings.tests?.let(variables::expand)
                 ?: selections?.flatMap { it.tests }?.distinct()?.sorted()?.joinToString(TESTS_SEPARATOR)
-            val restricted = settings.tests != null || selections?.all { it.restricted } == true
+            val restricted = settings.testsRestricted ?: (settings.tests != null || selections?.all { it.restricted } == true)
             val defaults = workspace.defaults
             // A subset run (Rerun Failed) never samples, whatever the config's default says.
             val sample = defaults?.sample?.takeUnless { settings.subset == true }
@@ -138,7 +143,7 @@ data class RunRequest(
         }
 
         private const val TARGET_SEPARATOR = ","
-        private const val TESTS_SEPARATOR = ";"
+        const val TESTS_SEPARATOR = ";"
 
         fun workspaceRoot(projectRoot: Path, workspace: Workspace): Path =
             projectRoot.resolve(workspace.root.orEmpty()).toAbsolutePath().normalize()
