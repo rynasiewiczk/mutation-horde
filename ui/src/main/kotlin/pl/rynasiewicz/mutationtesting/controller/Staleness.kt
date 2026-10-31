@@ -22,13 +22,13 @@ object Watch {
         }.toMap()
     }
 
-    /** Every regular file at or below the workspace path [target], with a content hash each. */
-    fun hashUnder(root: Path, target: String): Map<String, String> {
-        val base = if (target.isEmpty()) root else root.resolve(target)
-        if (!Files.exists(base)) return emptyMap()
-        return Files.walk(base).use { paths -> paths.filter(Files::isRegularFile).toList() }
-            .associate { root.relativize(it).joinToString("/") to hash(Files.readAllBytes(it)) }
-    }
+    /**
+     * The workspace-relative [paths] that are readable files under [root], with a content hash each.
+     * A file that is gone or cannot be read is left out rather than failing the caller.
+     */
+    fun hashFiles(root: Path, paths: Set<String>): Map<String, String> = paths.mapNotNull { path ->
+        runCatching { path to hash(Files.readAllBytes(root.resolve(path))) }.getOrNull()
+    }.toMap()
 
     fun hash(bytes: ByteArray): String =
         MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }

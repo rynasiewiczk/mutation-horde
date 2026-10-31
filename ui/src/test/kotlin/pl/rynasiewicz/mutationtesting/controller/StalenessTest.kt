@@ -70,4 +70,11 @@ class StalenessTest {
         a.writeText("mutated in place")
         assertEquals(Freshness.FRESH, freshness(last, Watch.fingerprint(root, globs), running = true))
     }
+
+    @Test
+    fun `hashFiles hashes the named files and skips one that is gone`(@TempDir dir: Path) {
+        Files.createDirectories(dir.resolve("lib"))
+        dir.resolve("lib/a.dart").writeText("a")
+        assertEquals(mapOf("lib/a.dart" to Watch.hash("a".toByteArray())), Watch.hashFiles(dir, setOf("lib/a.dart", "lib/gone.dart")))
+    }
 }

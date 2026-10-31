@@ -33,7 +33,6 @@ class MutationRunController(private val runner: CommandRunner) {
         val capabilities = workspace.adapter!!.capabilities.orEmpty()
         // Hashed before the run starts, so the tool's own in-place edits never count as a change.
         val watched = Watch.fingerprint(context.workspaceRoot, workspace.watch.orEmpty())
-        val before = Watch.hashUnder(context.workspaceRoot, target)
         var reconciled: ReconciledRun? = null
         var record: RecordResult? = null
         val result = runner.run(workspace, context, observer, cancel) { result ->
@@ -52,7 +51,9 @@ class MutationRunController(private val runner: CommandRunner) {
             val run = Reconciler.reconcile(result.events, report, sampleSize != null)
             reconciled = run
             val reported = report.files.keys.map { ReportKeys.toWorkspace(it, workspace.adapter.reportRoot) }.toSet()
-            val sources = before.filterKeys { it in reported }
+            // Only the report's files, hashed here: in-place edits are already restored before this
+            // callback, and walking the target (the whole workspace for "") would read build output.
+            val sources = Watch.hashFiles(context.workspaceRoot, reported)
             record = history.record(run, report, result.invalid, Capability.STABLE_IDS in capabilities, sampleSize, target, watched, testsRestricted = testsRestricted, subset = subset, sources = sources)
         }
         return ControllerRun(result, reconciled, record)
