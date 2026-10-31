@@ -71,8 +71,9 @@ data class Highlight(val range: IntRange, val kind: HighlightKind, val tooltip: 
 
 /**
  * The undetected mutants of one file from the run [RunResolver] picks for it, subset reruns aside.
- * Nothing is shown once the file's content hash differs from the one the run recorded in `watched`,
- * so a highlight never points at code that has since moved.
+ * Nothing is shown once the file's content hash differs from the one the run recorded (`sources`, else
+ * `watched`), so a highlight never points at code that has since moved; a file with no recorded hash
+ * is still shown, labelled unverified, rather than hidden.
  */
 object SurvivorHighlights {
     private val KINDS = mapOf(MutantStatus.Survived to HighlightKind.SURVIVED, MutantStatus.NoCoverage to HighlightKind.NO_COVERAGE)
@@ -81,12 +82,14 @@ object SurvivorHighlights {
         val key = ReportKeys.toReport(workspacePath, reportRoot) ?: return emptyList()
         val entry = RunResolver.resolve(runs, runs.entries.filter { !it.subset }, workspacePath, reportRoot) ?: return emptyList()
         val report = runs.report(entry).takeIf { key in it.files } ?: return emptyList()
-        if (entry.watched[workspacePath] != contentHash) return emptyList()
+        val recorded = entry.sources[workspacePath] ?: entry.watched[workspacePath]
+        if (recorded != null && recorded != contentHash) return emptyList()
         val sampled = if (entry.sampled) " (sampled run, ${entry.sampleSize ?: "?"} mutants)" else ""
+        val unverified = if (recorded == null) " (unverified: the run recorded no content hash for this file)" else ""
         return report.files.getValue(key).mutants.mapNotNull { mutant ->
             val kind = KINDS[mutant.status] ?: return@mapNotNull null
             val replacement = mutant.replacement?.let { " -> $it" }.orEmpty()
-            Highlight(DocumentRanges.range(text, mutant.location), kind, "${mutant.status}: ${mutant.mutatorName}$replacement$sampled")
+            Highlight(DocumentRanges.range(text, mutant.location), kind, "${mutant.status}: ${mutant.mutatorName}$replacement$sampled$unverified")
         }
     }
 }

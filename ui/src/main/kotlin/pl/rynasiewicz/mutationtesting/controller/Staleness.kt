@@ -22,6 +22,14 @@ object Watch {
         }.toMap()
     }
 
+    /** Every regular file at or below the workspace path [target], with a content hash each. */
+    fun hashUnder(root: Path, target: String): Map<String, String> {
+        val base = if (target.isEmpty()) root else root.resolve(target)
+        if (!Files.exists(base)) return emptyMap()
+        return Files.walk(base).use { paths -> paths.filter(Files::isRegularFile).toList() }
+            .associate { root.relativize(it).joinToString("/") to hash(Files.readAllBytes(it)) }
+    }
+
     fun hash(bytes: ByteArray): String =
         MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
 }

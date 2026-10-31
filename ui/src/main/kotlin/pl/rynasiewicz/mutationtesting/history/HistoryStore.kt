@@ -42,6 +42,8 @@ data class HistoryEntry(
     val target: String? = null,
     /** The watched files' content hashes when the run started, for staleness. */
     val watched: Map<String, String> = emptyMap(),
+    /** Every report file's content hash when the run started, by workspace path, so highlights know the code has not moved. */
+    val sources: Map<String, String> = emptyMap(),
     /** `${tests}` was a selection, not the full test set. */
     val testsRestricted: Boolean = false,
     /** A rerun of part of an earlier run (Rerun Failed). */
@@ -79,6 +81,7 @@ class HistoryStore(private val dir: Path, private val workspace: String, private
         target: String? = null,
         watched: Map<String, String> = emptyMap(),
         testsRestricted: Boolean = false,
+        sources: Map<String, String> = emptyMap(),
         subset: Boolean = false,
     ): RecordResult {
         when {
@@ -102,6 +105,7 @@ class HistoryStore(private val dir: Path, private val workspace: String, private
             statuses = report.mutants.associate { mutantKey(it, stableIds) to it.mutant.status },
             target = target,
             watched = watched,
+            sources = sources,
             testsRestricted = testsRestricted,
             subset = subset,
         )

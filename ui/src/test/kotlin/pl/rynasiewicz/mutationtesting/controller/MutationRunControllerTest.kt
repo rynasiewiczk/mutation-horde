@@ -91,6 +91,18 @@ class MutationRunControllerTest {
     }
 
     @Test
+    fun `every report file's content hash is recorded, watch globs or not`() {
+        Files.createDirectories(root.resolve("lib"))
+        root.resolve("lib/a.dart").writeText("a")
+        root.resolve("lib/unreported.dart").writeText("b")
+        val scripts = mapOf("prepare" to Script(), "run" to runScript(), "cleanup" to Script())
+        val result = controller(scripts).run(workspace().copy(watch = null), "lib", context, RecordingObserver(), history)
+        val stored = (result.record as RecordResult.Stored).entry
+        assertEquals(mapOf("lib/a.dart" to Watch.hash("a".toByteArray())), stored.sources)
+        assertTrue(stored.watched.isEmpty())
+    }
+
+    @Test
     fun `cancel while prepare runs skips run and still runs cleanup`() {
         val cancel = CancelToken()
         val scripts = mapOf("prepare" to Script(exit = null, onStart = cancel::cancel), "run" to runScript(), "cleanup" to Script())

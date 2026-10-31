@@ -95,8 +95,21 @@ class DecorationTest {
     fun `highlights drop once the file's hash differs from the run's watched hash`() {
         val runs = history(entry() to report("lib/a.dart" to listOf("Survived")))
         assertTrue(SurvivorHighlights.of("lib/a.dart", text, Watch.hash("changed".toByteArray()), runs, null).isEmpty())
-        val unwatched = history(entry(watched = emptyMap()) to report("lib/a.dart" to listOf("Survived")))
-        assertTrue(SurvivorHighlights.of("lib/a.dart", text, hash, unwatched, null).isEmpty())
+    }
+
+    @Test
+    fun `a run's report-file hashes drive highlights without any watch glob`() {
+        val runs = history(entry(watched = emptyMap()).copy(sources = mapOf("lib/a.dart" to hash)) to report("lib/a.dart" to listOf("Survived")))
+        assertEquals(1, SurvivorHighlights.of("lib/a.dart", text, hash, runs, null).size)
+        assertTrue(SurvivorHighlights.of("lib/a.dart", text, Watch.hash("changed".toByteArray()), runs, null).isEmpty())
+    }
+
+    @Test
+    fun `a file with no recorded hash is highlighted and labelled unverified, never hidden`() {
+        val runs = history(entry(watched = emptyMap()) to report("lib/a.dart" to listOf("Survived")))
+        val highlights = SurvivorHighlights.of("lib/a.dart", text, hash, runs, null)
+        assertEquals(1, highlights.size)
+        assertTrue(highlights.single().tooltip.contains("unverified"), highlights.single().tooltip)
     }
 
     @Test
