@@ -23,6 +23,8 @@ class HardCodedScanTest {
         ("config/ConfigOverviewConfigurable.kt" to "2") to "a double click opens a value's source; Swing click count",
         ("controller/CommandRunner.kt" to "50") to "poll interval of the run loop in ms; plumbing, no effect on results",
         ("controller/CommandRunner.kt" to "8192") to "stream read buffer size; plumbing, no effect on results",
+        ("controller/ProcessTree.kt" to "3") to "seconds a killed process tree gets before a forced kill; plumbing, no effect on results",
+        ("controller/ProcessTree.kt" to "50") to "poll interval while a killed tree winds down, in ms; plumbing, no effect on results",
         ("config/NamingPattern.kt" to "\"/presets/naming.json\"") to "bundled index of the shipped naming preset resources",
         ("console/MutantUrl.kt" to "\"\"\"^(.*):(\\d+):(\\d+)\$\"\"\"") to "reads the line:column suffix of the controller's own mutant:// location hint; protocol syntax, not configuration",
         ("report/Score.kt" to "100.0") to "a score is a percentage; Stryker's definition, which the spec fixes",
