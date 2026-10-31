@@ -7,6 +7,7 @@ import pl.rynasiewicz.mutationtesting.report.Metrics
 import pl.rynasiewicz.mutationtesting.report.MutationReport
 import pl.rynasiewicz.mutationtesting.toolwindow.explorer.ExplorerModel
 import pl.rynasiewicz.mutationtesting.toolwindow.explorer.RunHistory
+import pl.rynasiewicz.mutationtesting.toolwindow.explorer.RunResolver
 import pl.rynasiewicz.mutationtesting.toolwindow.explorer.ScoreLabel
 import java.nio.file.Path
 
@@ -69,7 +70,7 @@ enum class HighlightKind { SURVIVED, NO_COVERAGE }
 data class Highlight(val range: IntRange, val kind: HighlightKind, val tooltip: String)
 
 /**
- * The undetected mutants of one file from the newest stored run that holds it, subset reruns aside.
+ * The undetected mutants of one file from the run [RunResolver] picks for it, subset reruns aside.
  * Nothing is shown once the file's content hash differs from the one the run recorded in `watched`,
  * so a highlight never points at code that has since moved.
  */
@@ -78,8 +79,8 @@ object SurvivorHighlights {
 
     fun of(workspacePath: String, text: CharSequence, contentHash: String, runs: RunHistory, reportRoot: String?): List<Highlight> {
         val key = ReportKeys.toReport(workspacePath, reportRoot) ?: return emptyList()
-        val (entry, report) = runs.entries.asSequence().filter { !it.subset }
-            .map { it to runs.report(it) }.firstOrNull { (_, report) -> key in report.files } ?: return emptyList()
+        val entry = RunResolver.resolve(runs, runs.entries.filter { !it.subset }, workspacePath, reportRoot) ?: return emptyList()
+        val report = runs.report(entry).takeIf { key in it.files } ?: return emptyList()
         if (entry.watched[workspacePath] != contentHash) return emptyList()
         val sampled = if (entry.sampled) " (sampled run, ${entry.sampleSize ?: "?"} mutants)" else ""
         return report.files.getValue(key).mutants.mapNotNull { mutant ->
@@ -90,10 +91,10 @@ object SurvivorHighlights {
     }
 }
 
-/** A Project-view score: the newest stored run's counts summed over every file at or below a path. */
+/** A Project-view score: the counts of the run [RunResolver] picks for a path, summed over every file at or below it. */
 object FolderScores {
     fun label(path: String, runs: RunHistory, reportRoot: String?, thresholds: Thresholds): ScoreLabel? {
-        val entry = runs.entries.firstOrNull { !it.subset } ?: return null
+        val entry = RunResolver.resolve(runs, runs.entries.filter { !it.subset }, path, reportRoot) ?: return null
         val metrics = metrics(path, runs.report(entry), reportRoot)
         if (metrics.mutationScore == null) return null
         return ExplorerModel.label(metrics, entry, thresholds)

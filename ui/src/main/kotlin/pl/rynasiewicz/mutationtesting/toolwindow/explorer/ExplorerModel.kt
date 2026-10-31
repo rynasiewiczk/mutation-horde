@@ -25,6 +25,20 @@ fun HistoryStore.asRunHistory(): RunHistory = object : RunHistory {
     override fun report(entry: HistoryEntry) = this@asRunHistory.report(entry)
 }
 
+/**
+ * The run a path's results come from, shared by the Explorer, the Project view and the editor
+ * highlights so they never disagree: the path's own newest run, else the newest run on an enclosing
+ * folder whose report holds a file at or below the path. [entries] is newest first.
+ */
+object RunResolver {
+    fun resolve(history: RunHistory, entries: List<HistoryEntry>, path: String, reportRoot: String?): HistoryEntry? =
+        entries.firstOrNull { it.target == path }
+            ?: entries.firstOrNull { ReportKeys.encloses(it.target.orEmpty(), path) && holds(history.report(it), path, reportRoot) }
+
+    private fun holds(report: MutationReport, path: String, reportRoot: String?) =
+        report.files.keys.any { ReportKeys.encloses(path, ReportKeys.toWorkspace(it, reportRoot)) }
+}
+
 /** What the Explorer needs of one workspace; [running] keeps its targets FRESH while a run edits them. */
 data class WorkspaceView(
     val name: String,
@@ -57,8 +71,8 @@ object ExplorerModel {
     }
 
     private fun target(view: WorkspaceView, entries: List<HistoryEntry>, path: String, tests: List<RelatedTest>): ExplorerTarget {
-        val scored = run(entries, path)
-        val full = run(entries.filter { !it.sampled }, path)
+        val scored = RunResolver.resolve(view.history, entries, path, view.reportRoot)
+        val full = RunResolver.resolve(view.history, entries.filter { !it.sampled }, path, view.reportRoot)
         val score = scored?.let { entry ->
             val statuses = view.history.report(entry).mutants.filter { ReportKeys.encloses(path, ReportKeys.toWorkspace(it.file, view.reportRoot)) }.map { it.mutant.status }
             label(Metrics.of(statuses), entry, view.thresholds)
@@ -66,10 +80,6 @@ object ExplorerModel {
         val note = if (view.discovery.select(path).restricted) null else FALLBACK_NOTE
         return ExplorerTarget(path, freshness(full, view.fingerprint, view.running), score, tests, note)
     }
-
-    /** The target's own newest run, else the newest run on a folder enclosing it. */
-    private fun run(entries: List<HistoryEntry>, path: String): HistoryEntry? =
-        entries.firstOrNull { it.target == path } ?: entries.firstOrNull { ReportKeys.encloses(it.target.orEmpty(), path) }
 
     fun label(metrics: Metrics, entry: HistoryEntry, thresholds: Thresholds): ScoreLabel {
         val score = metrics.mutationScore ?: return ScoreLabel(NO_SCORE, null)

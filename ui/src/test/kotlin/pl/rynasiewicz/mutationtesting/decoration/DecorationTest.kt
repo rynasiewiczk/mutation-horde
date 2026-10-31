@@ -16,6 +16,7 @@ import pl.rynasiewicz.mutationtesting.protocol.ProtocolFixtures
 import pl.rynasiewicz.mutationtesting.report.MutationReport
 import pl.rynasiewicz.mutationtesting.report.ScoreLevel
 import pl.rynasiewicz.mutationtesting.toolwindow.explorer.RunHistory
+import pl.rynasiewicz.mutationtesting.toolwindow.explorer.RunResolver
 import java.nio.file.Path
 
 class DecorationTest {
@@ -48,8 +49,8 @@ class DecorationTest {
         override fun report(entry: HistoryEntry) = runs.first { it.first == entry }.second
     }
 
-    private fun entry(runId: String = "1", sampled: Boolean = false, watched: Map<String, String> = mapOf("lib/a.dart" to hash), subset: Boolean = false) =
-        HistoryEntry(runId = runId, target = "lib", sampled = sampled, sampleSize = if (sampled) 20 else null, watched = watched, subset = subset)
+    private fun entry(runId: String = "1", sampled: Boolean = false, watched: Map<String, String> = mapOf("lib/a.dart" to hash), subset: Boolean = false, target: String = "lib") =
+        HistoryEntry(runId = runId, target = target, sampled = sampled, sampleSize = if (sampled) 20 else null, watched = watched, subset = subset)
 
     private fun history(vararg runs: Pair<HistoryEntry, MutationReport>) = FakeHistory(runs.toList())
 
@@ -118,7 +119,7 @@ class DecorationTest {
 
     @Test
     fun `report keys are rebased under reportRoot`() {
-        val runs = history(entry(watched = mapOf("pkg/lib/a.dart" to hash)) to report("lib/a.dart" to listOf("Survived")))
+        val runs = history(entry(watched = mapOf("pkg/lib/a.dart" to hash), target = "pkg/lib") to report("lib/a.dart" to listOf("Survived")))
         assertEquals(1, SurvivorHighlights.of("pkg/lib/a.dart", text, hash, runs, "pkg").size)
     }
 
@@ -145,6 +146,38 @@ class DecorationTest {
     fun `a sibling folder with a shared prefix is not counted`() {
         val runs = history(entry() to report("lib/a.dart" to listOf("Killed"), "lib2/b.dart" to listOf("Survived")))
         assertEquals("100.00%", FolderScores.label("lib", runs, null, thresholds)!!.text)
+    }
+
+    @Test
+    fun `runs on disjoint folders keep both folders' scores`() {
+        val runs = history(
+            HistoryEntry(runId = "1", target = "lib/a") to report("lib/a/x.dart" to listOf("Killed")),
+            HistoryEntry(runId = "2", target = "lib/b") to report("lib/b/y.dart" to listOf("Survived")),
+        )
+        assertEquals("100.00%", FolderScores.label("lib/a", runs, null, thresholds)!!.text)
+        assertEquals("100.00%", FolderScores.label("lib/a/x.dart", runs, null, thresholds)!!.text)
+        assertEquals("0.00%", FolderScores.label("lib/b", runs, null, thresholds)!!.text)
+    }
+
+    @Test
+    fun `a path's own run wins over a newer enclosing run`() {
+        val runs = history(
+            HistoryEntry(runId = "1", target = "lib/a") to report("lib/a/x.dart" to listOf("Killed")),
+            HistoryEntry(runId = "2", target = "lib") to report("lib/a/x.dart" to listOf("Survived")),
+        )
+        assertEquals("100.00%", FolderScores.label("lib/a", runs, null, thresholds)!!.text)
+        assertEquals("1", RunResolver.resolve(runs, runs.entries, "lib/a", null)!!.runId)
+        assertEquals("2", RunResolver.resolve(runs, runs.entries, "lib/a/x.dart", null)!!.runId)
+    }
+
+    @Test
+    fun `an enclosing run that does not hold the path is skipped`() {
+        val runs = history(
+            HistoryEntry(runId = "1", target = "lib") to report("lib/a/x.dart" to listOf("Killed")),
+            HistoryEntry(runId = "2", target = "lib") to report("lib/b/y.dart" to listOf("Survived")),
+        )
+        assertEquals("1", RunResolver.resolve(runs, runs.entries, "lib/a", null)!!.runId)
+        assertNull(RunResolver.resolve(runs, runs.entries, "test", null))
     }
 
     // Report keys.
