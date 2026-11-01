@@ -34,6 +34,7 @@ import pl.rynasiewicz.mutationtesting.controller.Freshness
 import pl.rynasiewicz.mutationtesting.controller.PromptException
 import pl.rynasiewicz.mutationtesting.controller.Watch
 import pl.rynasiewicz.mutationtesting.discovery.Discovery
+import pl.rynasiewicz.mutationtesting.history.AttemptStore
 import pl.rynasiewicz.mutationtesting.history.HistoryStore
 import pl.rynasiewicz.mutationtesting.report.ScoreLevel
 import pl.rynasiewicz.mutationtesting.runconfig.MutationRuns
@@ -47,7 +48,10 @@ import com.intellij.ui.SearchTextField
 import java.awt.BorderLayout
 import javax.swing.event.DocumentEvent
 import java.awt.datatransfer.StringSelection
+import java.nio.file.Files
 import java.nio.file.Path
+import com.intellij.openapi.ui.popup.JBPopupFactory
+import pl.rynasiewicz.mutationtesting.console.RelatedTests
 import javax.swing.JPanel
 import javax.swing.JTree
 import javax.swing.tree.DefaultMutableTreeNode
@@ -69,7 +73,7 @@ class ExplorerToolWindowFactory : ToolWindowFactory, DumbAware {
 /** Swing glue over [ExplorerModel]: the target tree, the selected target's related tests, and the toolbar. */
 class ExplorerPanel(private val project: Project) : SimpleToolWindowPanel(true, true), Disposable {
     private val root: Path get() = Path.of(project.basePath!!)
-    private var loaded = Loaded(null, emptyMap())
+    private var loaded = Loaded(null, emptyMap(), emptyMap())
     private val state = ExplorerState { load() }
     private val tree = Tree(DefaultTreeModel(DefaultMutableTreeNode()))
     private val tests = CheckBoxList<String>()
@@ -80,7 +84,7 @@ class ExplorerPanel(private val project: Project) : SimpleToolWindowPanel(true, 
     private var all: List<ExplorerRoot> = emptyList()
 
     /** The config and discovery the current roots were built from. */
-    private data class Loaded(val config: MutationConfig?, val discoveries: Map<String, Discovery>)
+    private data class Loaded(val config: MutationConfig?, val discoveries: Map<String, Discovery>, val views: Map<String, WorkspaceView>)
 
     init {
         tree.isRootVisible = false
@@ -105,7 +109,14 @@ class ExplorerPanel(private val project: Project) : SimpleToolWindowPanel(true, 
             action("Copy as Prompt", AllIcons.Actions.Copy) { copyPrompt() },
             action("Refresh", AllIcons.Actions.Refresh) { reload() },
         )
-        PopupHandler.installPopupMenu(tree, DefaultActionGroup(action("Open Source", AllIcons.Actions.EditSource) { openSource() }), PLACE)
+        PopupHandler.installPopupMenu(
+            tree,
+            DefaultActionGroup(
+                action("Open Source", AllIcons.Actions.EditSource) { openSource() },
+                eventAction("Open Test", AllIcons.RunConfigurations.Junit, enabled = { canOpenTest() }) { openTestFor(it) },
+            ),
+            PLACE,
+        )
         object : DoubleClickListener() {
             override fun onDoubleClick(event: MouseEvent): Boolean {
                 val index = tests.locationToIndex(event.point).takeIf { it >= 0 } ?: return false
@@ -121,7 +132,7 @@ class ExplorerPanel(private val project: Project) : SimpleToolWindowPanel(true, 
 
     private fun load(): List<ExplorerRoot> {
         val config = ConfigLoader.load(root, emptyList()).config
-        if (config == null || !project.isTrustedForMutationRuns()) return emptyList<ExplorerRoot>().also { loaded = Loaded(config, emptyMap()) }
+        if (config == null || !project.isTrustedForMutationRuns()) return emptyList<ExplorerRoot>().also { loaded = Loaded(config, emptyMap(), emptyMap()) }
         val slots = project.service<MutationRuns>().slots
         val views = config.workspaces.orEmpty().map { workspace ->
             val wsRoot = RunRequest.workspaceRoot(root, workspace)
@@ -133,9 +144,11 @@ class ExplorerPanel(private val project: Project) : SimpleToolWindowPanel(true, 
                 slots.isRunning(workspace.name),
                 workspace.results!!.thresholds!!,
                 workspace.adapter?.reportRoot,
-            ) { Watch.hashFiles(wsRoot, it) }
+                { Watch.hashFiles(wsRoot, it) },
+                AttemptStore(wsRoot.resolve(workspace.storage!!.reports!!), workspace.name!!).load(),
+            )
         }
-        loaded = Loaded(config, views.associate { it.name to it.discovery })
+        loaded = Loaded(config, views.associate { it.name to it.discovery }, views.associateBy { it.name })
         return ExplorerModel.roots(views)
     }
 
@@ -214,7 +227,42 @@ class ExplorerPanel(private val project: Project) : SimpleToolWindowPanel(true, 
 
     private fun openTest(path: String): Boolean {
         val selected = selected() ?: return false
-        return ExplorerNavigation.open(project, wsRoot(selected.workspace), path)
+        val line = openable(selected).firstOrNull { it.path == path }?.line
+        return ExplorerNavigation.open(project, wsRoot(selected.workspace), path, line)
+    }
+
+    private fun canOpenTest(): Boolean {
+        val target = selected()?.target ?: return false
+        return target.tests.isNotEmpty() || target.freshness != Freshness.NO_RUN
+    }
+
+    /** The selected entry's related tests with their lines: the last report covering it first, a text scan otherwise. */
+    private fun openable(selected: Selected): List<OpenableTest> {
+        val view = loaded.views[selected.workspace]
+        val wsRoot = wsRoot(selected.workspace)
+        val path = selected.target.path
+        val report = view?.let { v ->
+            RunResolver.resolve(v.history, v.history.entries.filter { !it.subset }, path, v.reportRoot)
+                ?.let { runCatching { RelatedTests.forTarget(v.history.report(it), path, v.reportRoot) }.getOrNull() }
+        }.orEmpty()
+        return ExplorerTestLines.resolve(path, selected.target.tests.map { it.path }, report) { file ->
+            runCatching { Files.readString(wsRoot.resolve(file)) }.getOrNull()
+        }
+    }
+
+    private fun openTestFor(e: AnActionEvent) {
+        val selected = selected() ?: return
+        val tests = openable(selected)
+        val wsRoot = wsRoot(selected.workspace)
+        when (tests.size) {
+            0 -> Unit
+            1 -> ExplorerNavigation.open(project, wsRoot, tests.single().path, tests.single().line)
+            else -> JBPopupFactory.getInstance().createPopupChooserBuilder(tests)
+                .setTitle("Open Test")
+                .setRenderer(com.intellij.ui.SimpleListCellRenderer.create("") { t -> "${t.path}:${t.line}" + if (t.kills > 0) "  (killed ${t.kills})" else "" })
+                .setItemChosenCallback { ExplorerNavigation.open(project, wsRoot, it.path, it.line) }
+                .createPopup().showInBestPositionFor(e.dataContext)
+        }
     }
 
     private fun copyPrompt() {
@@ -233,6 +281,14 @@ class ExplorerPanel(private val project: Project) : SimpleToolWindowPanel(true, 
 
     private fun action(text: String, icon: javax.swing.Icon, enabled: () -> Boolean = { true }, perform: () -> Unit) = object : DumbAwareAction(text, null, icon) {
         override fun actionPerformed(e: AnActionEvent) = perform()
+        override fun update(e: AnActionEvent) {
+            e.presentation.isEnabled = enabled()
+        }
+        override fun getActionUpdateThread() = ActionUpdateThread.EDT
+    }
+
+    private fun eventAction(text: String, icon: javax.swing.Icon, enabled: () -> Boolean, perform: (AnActionEvent) -> Unit) = object : DumbAwareAction(text, null, icon) {
+        override fun actionPerformed(e: AnActionEvent) = perform(e)
         override fun update(e: AnActionEvent) {
             e.presentation.isEnabled = enabled()
         }
