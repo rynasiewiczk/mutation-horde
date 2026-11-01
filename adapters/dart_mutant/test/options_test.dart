@@ -42,17 +42,21 @@ void main() {
     expect(o.nested, isTrue);
   });
 
-  test('empty tests fall back to the test dir', () {
-    final o = Options.parse([
-      ..._layout,
-      '--target',
-      'src',
-      '--tests',
-      '',
-      '--report',
-      'r.json',
-    ]);
-    expect(o.tests, ['spec']);
+  test('empty tests are rejected, never widened to the whole test dir', () {
+    for (final tests in ['', ' ; ']) {
+      expect(
+        () => Options.parse([
+          ..._layout,
+          '--target',
+          'src',
+          '--tests',
+          tests,
+          '--report',
+          'r.json',
+        ]),
+        throwsFormatException,
+      );
+    }
   });
 
   test('--no-recursive turns nested off', () {
@@ -61,6 +65,8 @@ void main() {
         ..._layout,
         '--target',
         'src',
+        '--tests',
+        't',
         '--report',
         'r',
         '--no-recursive',
@@ -74,10 +80,19 @@ void main() {
     '--test-dir',
     '--package',
     '--target',
+    '--tests',
     '--report',
   ]) {
     test('$missing is required', () {
-      final args = [..._layout, '--target', 'src', '--report', 'r'];
+      final args = [
+        ..._layout,
+        '--target',
+        'src',
+        '--tests',
+        't',
+        '--report',
+        'r',
+      ];
       final i = args.indexOf(missing);
       args.removeRange(i, i + 2);
       expect(() => Options.parse(args), throwsFormatException);
@@ -90,6 +105,8 @@ void main() {
         ..._layout,
         '--target',
         's',
+        '--tests',
+        't',
         '--report',
         'r',
         '--bogus',
@@ -101,6 +118,8 @@ void main() {
         ..._layout,
         '--target',
         's',
+        '--tests',
+        't',
         '--report',
         'r',
         '--timeout',

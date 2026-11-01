@@ -1,7 +1,7 @@
 // Mutation Test Runner adapter for dart_mutant 0.5.1 (see ../README.md).
 //
 //   dart run <adapter>/bin/adapter.dart --lib lib --test-dir test --package NAME
-//     --target lib/x[,lib/y.dart] --report OUT.json [--tests 'a;b'] [--timeout S]
+//     --target lib/x[,lib/y.dart] --report OUT.json --tests 'a;b' [--timeout S]
 //     [--events FILE] [--history HISTORY.md] [--exclude GLOB]... [--no-recursive]
 //     [-- dart_mutant args]
 //

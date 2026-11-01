@@ -17,3 +17,13 @@ Appended by `tool/mutation/run.sh`, one row per folder run. Score = (killed + ti
 | 2026-10-26 21:36 | `lib/account` | yes | 3acfd19 | 4 | 30 | 30 | 0 | 0 | 0 | 100% | --sample 30 | ok |
 | 2026-10-26 21:55 | `lib/app/app_navigation.dart` | no | 3acfd19 | 3 | 4 | 0 | 4 | 0 | 0 | 0% | --sample 30 | ok |
 | 2026-10-26 22:21 | `lib/app/home_navigation.dart` | no | 3acfd19 | 3 | 0 | 0 | 0 | 0 | 0 | - | --sample 30 | failed:Baseline test suite failed on unmutated code. Mutation results would be meaningless (every mutant would look killed). Fix the failing tests first. |
+| 2026-10-31 17:31 | `lib/navigation/compass_math.dart` | yes | 739a950 | 170 | 0 | 0 | 0 | 0 | 0 | - | - | failed:no report |
+| 2026-10-31 17:49 | `lib/navigation/compass_math.dart` | yes | d85ae11 | 1 | 0 | 0 | 0 | 0 | 0 | - | - | failed:no report |
+| 2026-10-31 18:38 | `lib/navigation/compass_math.dart` | yes | 5864e9c | 1 | 0 | 0 | 0 | 0 | 0 | - | - | failed:no report |
+| 2026-10-31 19:07 | `lib/navigation/compass_math.dart` | yes | 1d72cb7 | 1 | 33 | 26 | 5 | 0 | 2 | 83% | - | ok |
+| 2026-10-31 19:14 | `lib/navigation/compass_math.dart` | yes | 1d72cb7+dirty | 1 | 33 | 26 | 5 | 0 | 2 | 83% | - | ok |
+| 2026-11-01 07:38 | `lib/navigation/compass_math.dart` | yes | 2cdbe0d+dirty | 1 | 33 | 26 | 5 | 0 | 2 | 83% | - | ok |
+| 2026-11-01 08:02 | `lib/navigation` | yes | 5b600f4+dirty | 3 | 125 | 34 | 67 | 1 | 23 | 34% | - | ok |
+| 2026-11-01 11:18 | `lib/app/app_navigation.dart` | yes | 5b600f4 | 170 | 0 | 0 | 0 | 0 | 0 | - | - | failed:no report |
+| 2026-11-01 11:27 | `lib/navigation/external_maps_uris.dart` | yes | 5b600f4 | 1 | 0 | 0 | 0 | 0 | 0 | - | - | failed:no report |
+| 2026-11-01 11:52 | `lib/navigation` | yes | ed1798c+dirty | 3 | 125 | 34 | 67 | 1 | 23 | 34% | - | ok |

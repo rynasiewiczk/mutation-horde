@@ -21,11 +21,9 @@ class Options {
   /// Comma-separated files or folders, workspace-relative.
   List<String> get targets => _split(_values['--target']!, ',');
 
-  /// `;`-separated test files; none means the whole test dir.
-  List<String> get tests {
-    final tests = _split(_values['--tests'] ?? '', ';');
-    return tests.isEmpty ? [testDir] : tests;
-  }
+  /// `;`-separated test files. Never empty: [parse] rejects a run without
+  /// tests rather than fall back to the whole test dir.
+  List<String> get tests => _split(_values['--tests'] ?? '', ';');
 
   static const _valued = {
     '--lib',
@@ -43,6 +41,7 @@ class Options {
     '--test-dir',
     '--package',
     '--target',
+    '--tests',
     '--report',
   ];
 
@@ -75,6 +74,11 @@ class Options {
     for (final name in _required) {
       if (!values.containsKey(name))
         throw FormatException('$name is required.');
+    }
+    if (_split(values['--tests'] ?? '', ';').isEmpty) {
+      throw const FormatException(
+        '--tests: no related tests, nothing to run (never falls back to the whole suite).',
+      );
     }
     final timeout = values['--timeout'];
     if (timeout != null && int.tryParse(timeout) == null) {

@@ -200,7 +200,7 @@ class SmEventConverter(workspace: Workspace, private val sink: (SmEvent) -> Unit
             appendLine("Replacement: ${r.replacement.orEmpty()}")
             appendLine("Location: ${m.file}:${loc.start.line}:${loc.start.column}-${loc.end.line}:${loc.end.column}")
         }
-        val message = if (lost) "$status (lost)" else "$status: ${r.replacement.orEmpty()}"
+        val message = if (lost) "$status (lost)" else "$status → ${r.replacement.orEmpty()}"
         return SmEvent.TestFinished(leafId(m), name(m), display, message, output)
     }
 

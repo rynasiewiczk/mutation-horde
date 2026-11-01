@@ -36,6 +36,14 @@ class RunConfigCheckTest {
     }
 
     @Test
+    fun `a declared sample whose run never passes the sample variable is a problem`() {
+        write(capabilities = "\"sample\"")
+        assertTrue(check(RunSettings(workspace = "app")).any { it.contains("does not pass \${sample}") })
+        write(capabilities = "\"sample\"", run = "\"x\",\"\${sample}\"")
+        assertFalse(check(RunSettings(workspace = "app")).any { it.contains("does not pass") })
+    }
+
+    @Test
     fun `a vanished workspace is an error naming it`() {
         write()
         assertTrue(check(RunSettings(workspace = "gone")).single().contains("gone"))

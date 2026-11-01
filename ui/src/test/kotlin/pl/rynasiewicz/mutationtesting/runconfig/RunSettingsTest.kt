@@ -130,4 +130,14 @@ class RunSettingsTest {
         val set = RunRequest.of(RunSettings(workspace = "app", tests = "t.dart"), load.config!!, root, select = { error("not consulted") }) { null }
         assertEquals("t.dart", set.variables["tests"])
     }
+
+    @Test
+    fun `a target whose selection is empty refuses to start`() {
+        writeConfig()
+        val load = ConfigLoader.load(root, emptyList())
+        val e = org.junit.jupiter.api.assertThrows<IllegalArgumentException> {
+            RunRequest.of(RunSettings(workspace = "app", target = "lib/a.dart"), load.config!!, root, select = { TestSelection(emptyList(), true) }) { null }
+        }
+        assertTrue("nothing to run" in e.message!!, e.message)
+    }
 }

@@ -16,15 +16,15 @@ import pl.rynasiewicz.mutationtesting.runconfig.RunSettings
 /** Starts a run from the Explorer as a temporary "Mutation Test" configuration, so its results open in the Run window. */
 object ExplorerLaunch {
     /**
-     * The run settings for [target]. Nothing unticked leaves `${tests}` to discovery; unticking some
-     * tests passes the rest as a selection, unticking all passes the full test set unrestricted.
+     * The run settings for [target], or null when no test would run (no related test, or all unticked).
+     * Nothing unticked leaves `${tests}` to discovery; unticking some passes the rest as a selection.
      */
-    fun settings(workspace: String, target: String, discovery: Discovery, unticked: Set<String>): RunSettings {
+    fun settings(workspace: String, target: String, discovery: Discovery, unticked: Set<String>): RunSettings? {
+        val kept = discovery.select(target).tests - unticked
+        if (kept.isEmpty()) return null
         val base = RunSettings(workspace = workspace, target = target)
         if (unticked.isEmpty()) return base
-        val kept = discovery.select(target).tests - unticked
-        val (tests, restricted) = if (kept.isEmpty()) discovery.allTests to false else kept to true
-        return base.copy(tests = tests.joinToString(RunRequest.TESTS_SEPARATOR).ifEmpty { null }, testsRestricted = restricted)
+        return base.copy(tests = kept.joinToString(RunRequest.TESTS_SEPARATOR), testsRestricted = true)
     }
 
     fun launch(

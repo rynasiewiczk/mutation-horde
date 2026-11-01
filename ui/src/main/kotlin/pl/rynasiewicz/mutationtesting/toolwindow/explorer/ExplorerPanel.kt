@@ -40,6 +40,9 @@ import pl.rynasiewicz.mutationtesting.runconfig.MutationRuns
 import pl.rynasiewicz.mutationtesting.runconfig.RunRequest
 import pl.rynasiewicz.mutationtesting.runconfig.WorkspaceDiscovery
 import com.intellij.ui.DocumentAdapter
+import com.intellij.ui.DoubleClickListener
+import com.intellij.ui.PopupHandler
+import java.awt.event.MouseEvent
 import com.intellij.ui.SearchTextField
 import java.awt.BorderLayout
 import javax.swing.event.DocumentEvent
@@ -70,7 +73,9 @@ class ExplorerPanel(private val project: Project) : SimpleToolWindowPanel(true, 
     private val state = ExplorerState { load() }
     private val tree = Tree(DefaultTreeModel(DefaultMutableTreeNode()))
     private val tests = CheckBoxList<String>()
-    private val note = JBLabel()
+    private val note = JBLabel().apply { foreground = JBColor.GRAY; border = com.intellij.util.ui.JBUI.Borders.empty(GAP_S, GAP_L, GAP_M, GAP_L) }
+    private val testsHeader = header("Related tests", AllIcons.RunConfigurations.Junit)
+    private val targetsHeader = header("Targets", AllIcons.Nodes.Folder)
     private val search = SearchTextField(false)
     private var all: List<ExplorerRoot> = emptyList()
 
@@ -81,23 +86,32 @@ class ExplorerPanel(private val project: Project) : SimpleToolWindowPanel(true, 
         tree.isRootVisible = false
         tree.cellRenderer = Renderer()
         tree.addTreeSelectionListener { showTests() }
+        tests.emptyText.text = "Select a target above to see its related tests"
+        tests.setCheckBoxListListener { _, _ -> updateTestsHeader() }
         val right = JPanel(BorderLayout()).apply {
-            add(note, BorderLayout.NORTH)
-            add(JBScrollPane(tests), BorderLayout.CENTER)
+            add(JPanel(BorderLayout()).apply { add(testsHeader, BorderLayout.NORTH); add(note, BorderLayout.CENTER) }, BorderLayout.NORTH)
+            add(JBScrollPane(tests).apply { border = com.intellij.util.ui.JBUI.Borders.empty() }, BorderLayout.CENTER)
         }
         search.addDocumentListener(object : DocumentAdapter() {
             override fun textChanged(e: DocumentEvent) = show(all)
         })
         val left = JPanel(BorderLayout()).apply {
-            add(search, BorderLayout.NORTH)
-            add(JBScrollPane(tree), BorderLayout.CENTER)
+            add(JPanel(BorderLayout()).apply { add(targetsHeader, BorderLayout.NORTH); add(search, BorderLayout.CENTER) }, BorderLayout.NORTH)
+            add(JBScrollPane(tree).apply { border = com.intellij.util.ui.JBUI.Borders.empty() }, BorderLayout.CENTER)
         }
-        setContent(JBSplitter(true).apply { firstComponent = left; secondComponent = right })
+        setContent(com.intellij.ui.OnePixelSplitter(true, TREE_SHARE).apply { firstComponent = left; secondComponent = right })
         val group = DefaultActionGroup(
-            action("Run", AllIcons.Actions.Execute) { run() },
+            action("Run", AllIcons.Actions.Execute, enabled = { runSettings() != null }) { run() },
             action("Copy as Prompt", AllIcons.Actions.Copy) { copyPrompt() },
             action("Refresh", AllIcons.Actions.Refresh) { reload() },
         )
+        PopupHandler.installPopupMenu(tree, DefaultActionGroup(action("Open Source", AllIcons.Actions.EditSource) { openSource() }), PLACE)
+        object : DoubleClickListener() {
+            override fun onDoubleClick(event: MouseEvent): Boolean {
+                val index = tests.locationToIndex(event.point).takeIf { it >= 0 } ?: return false
+                return openTest(tests.getItemAt(index) ?: return false)
+            }
+        }.installOn(tests)
         toolbar = ActionManager.getInstance().createActionToolbar(PLACE, group, true).also { it.targetComponent = this }.component
         state.onChange { roots -> ApplicationManager.getApplication().invokeLater { show(roots) } }
         state.connect(project, this)
@@ -153,16 +167,54 @@ class ExplorerPanel(private val project: Project) : SimpleToolWindowPanel(true, 
         val selected = selected()
         note.text = selected?.target?.testsNote.orEmpty()
         selected?.target?.tests?.forEach { tests.addItem(it.path, it.label, true) }
+        note.isVisible = note.text.isNotEmpty()
+        updateTestsHeader()
+    }
+
+    private fun updateTestsHeader() {
+        val target = selected()?.target
+        testsHeader.text = if (target == null) "Related tests" else {
+            val total = tests.itemsCount
+            val ticked = total - unticked().size
+            "<html><b>Related tests</b> &nbsp;<font color='gray'>for</font> <b>${target.name}</b> &nbsp;<font color='gray'>$ticked of $total selected</font></html>"
+        }
+    }
+
+    private fun header(title: String, icon: javax.swing.Icon) = JBLabel(title, icon, javax.swing.SwingConstants.LEFT).apply {
+        font = com.intellij.util.ui.JBFont.label().asBold()
+        isOpaque = true
+        background = com.intellij.util.ui.JBUI.CurrentTheme.ToolWindow.headerBackground()
+        border = javax.swing.BorderFactory.createCompoundBorder(
+            com.intellij.ui.SideBorder(JBColor.border(), com.intellij.ui.SideBorder.TOP or com.intellij.ui.SideBorder.BOTTOM),
+            com.intellij.util.ui.JBUI.Borders.empty(GAP_M, GAP_L),
+        )
     }
 
     private fun unticked(): Set<String> = (0 until tests.itemsCount).mapNotNull { i -> tests.getItemAt(i)?.takeUnless { tests.isItemSelected(it) } }.toSet()
 
     private fun workspace(name: String) = loaded.config?.workspaces.orEmpty().first { it.name == name }
 
+    /** Null when nothing is selected or no test would run, which also disables Run. */
+    private fun runSettings(): pl.rynasiewicz.mutationtesting.runconfig.RunSettings? {
+        val selected = selected() ?: return null
+        val discovery = loaded.discoveries[selected.workspace] ?: return null
+        return ExplorerLaunch.settings(selected.workspace, selected.target.path, discovery, unticked())
+    }
+
     private fun run() {
+        ExplorerLaunch.launch(project, runSettings() ?: return)
+    }
+
+    private fun wsRoot(name: String) = RunRequest.workspaceRoot(root, workspace(name))
+
+    private fun openSource() {
         val selected = selected() ?: return
-        val discovery = loaded.discoveries[selected.workspace] ?: return
-        ExplorerLaunch.launch(project, ExplorerLaunch.settings(selected.workspace, selected.target.path, discovery, unticked()))
+        ExplorerNavigation.open(project, wsRoot(selected.workspace), selected.target.path)
+    }
+
+    private fun openTest(path: String): Boolean {
+        val selected = selected() ?: return false
+        return ExplorerNavigation.open(project, wsRoot(selected.workspace), path)
     }
 
     private fun copyPrompt() {
@@ -179,8 +231,11 @@ class ExplorerPanel(private val project: Project) : SimpleToolWindowPanel(true, 
 
     override fun dispose() = Unit
 
-    private fun action(text: String, icon: javax.swing.Icon, perform: () -> Unit) = object : DumbAwareAction(text, null, icon) {
+    private fun action(text: String, icon: javax.swing.Icon, enabled: () -> Boolean = { true }, perform: () -> Unit) = object : DumbAwareAction(text, null, icon) {
         override fun actionPerformed(e: AnActionEvent) = perform()
+        override fun update(e: AnActionEvent) {
+            e.presentation.isEnabled = enabled()
+        }
         override fun getActionUpdateThread() = ActionUpdateThread.EDT
     }
 
@@ -198,7 +253,8 @@ class ExplorerPanel(private val project: Project) : SimpleToolWindowPanel(true, 
                         Freshness.FRESH -> AllIcons.RunConfigurations.TestPassed
                         Freshness.NO_RUN -> AllIcons.RunConfigurations.TestNotRan
                     }
-                    append(t.name)
+                    append(t.name, if (t is ExplorerFolder) SimpleTextAttributes.REGULAR_BOLD_ATTRIBUTES else SimpleTextAttributes.REGULAR_ATTRIBUTES)
+                    if (t is ExplorerFolder) append("/", SimpleTextAttributes.GRAYED_ATTRIBUTES)
                     append("  " + t.score.text, t.score.level?.let { SimpleTextAttributes(SimpleTextAttributes.STYLE_PLAIN, colour(it)) } ?: SimpleTextAttributes.GRAYED_ATTRIBUTES)
                 }
             }
@@ -214,5 +270,9 @@ class ExplorerPanel(private val project: Project) : SimpleToolWindowPanel(true, 
     private companion object {
         const val PLACE = "MutationExplorer"
         const val COPY_TITLE = "Copy as Prompt"
+        const val GAP_S = 2
+        const val GAP_M = 4
+        const val GAP_L = 8
+        const val TREE_SHARE = 0.6f
     }
 }

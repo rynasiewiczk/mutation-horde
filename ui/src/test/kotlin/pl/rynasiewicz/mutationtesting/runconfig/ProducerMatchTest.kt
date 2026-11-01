@@ -57,7 +57,8 @@ class ProducerMatchTest {
     @Test
     fun `without fileTarget a source file gets its enclosing target`() {
         write("lib/pkg/a.dart")
-        val packages = ProducerMatch { _, _ -> Discovery(listOf(DiscoveredTarget("lib/pkg", emptyList()), DiscoveredTarget("lib", emptyList())), emptyList()) }
+        val test = listOf(pl.rynasiewicz.mutationtesting.discovery.RelatedTest("test/pkg_test.dart", listOf("listTargets")))
+        val packages = ProducerMatch { _, _ -> Discovery(listOf(DiscoveredTarget("lib/pkg", test), DiscoveredTarget("lib", test)), emptyList()) }
         val config = config(workspace(capabilities = emptyList()))
         assertEquals(RunSettings(workspace = "app", target = "lib/pkg"), produce("lib/pkg/a.dart", config, producer = packages))
         val none = ProducerMatch { _, _ -> Discovery(listOf(DiscoveredTarget("other", emptyList())), emptyList()) }
@@ -83,9 +84,16 @@ class ProducerMatchTest {
 
     @Test
     fun `a directory targets itself when targets lie under it, else nothing`() {
-        write("lib/x/a.dart", "docs/readme.md")
+        write("lib/x/a.dart", "test/x/a_test.dart", "docs/readme.md")
         assertEquals(RunSettings(workspace = "app", target = "lib/x"), produce("lib/x"))
         assertNull(produce("docs"))
+    }
+
+    @Test
+    fun `a source or directory without related tests produces nothing`() {
+        write("lib/a.dart", "lib/y/b.dart", "test/a_test.dart")
+        assertNull(produce("lib/y/b.dart"))
+        assertNull(produce("lib/y"))
     }
 
     @Test
@@ -107,7 +115,7 @@ class ProducerMatchTest {
 
     @Test
     fun `a file under two workspace roots goes to the deepest`() {
-        write("pkg/lib/a.dart")
+        write("pkg/lib/a.dart", "pkg/test/a_test.dart")
         val config = config(workspace("outer", "."), workspace("inner", "pkg"))
         val outerSources = workspace("outer", ".").copy(sources = SourceFiles(listOf("pkg/lib/**/*.dart"), null))
         assertEquals(RunSettings(workspace = "inner", target = "lib/a.dart"), produce("pkg/lib/a.dart", config(outerSources, workspace("inner", "pkg"))))

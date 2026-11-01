@@ -104,7 +104,8 @@ data class RunRequest(
     companion object {
         /**
          * Expands `${…}` in the target and tests by the argv rules; throws on an unknown variable.
-         * Without tests in [settings], `${tests}` is [select]'s choice for each comma-separated target.
+         * Without tests in [settings], `${tests}` is [select]'s choice for each comma-separated target;
+         * throws when that choice is empty, so a target without related tests never starts.
          */
         fun of(
             settings: RunSettings,
@@ -127,6 +128,7 @@ data class RunRequest(
             val selections = if (settings.tests == null && select != null) target.orEmpty().split(TARGET_SEPARATOR).map(select) else null
             val tests = settings.tests?.let(variables::expand)
                 ?: selections?.flatMap { it.tests }?.distinct()?.sorted()?.joinToString(TESTS_SEPARATOR)
+            require(selections == null || !tests.isNullOrEmpty()) { "No related tests for ${target ?: workspace.name}: nothing to run" }
             val restricted = settings.testsRestricted ?: (settings.tests != null || selections?.all { it.restricted } == true)
             val defaults = workspace.defaults
             // A subset run (Rerun Failed) never samples, whatever the config's default says.

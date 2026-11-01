@@ -36,7 +36,7 @@ data class TestSelection(val tests: List<String>, val restricted: Boolean)
 
 /**
  * Targets and their related tests, sorted by path so equal trees give equal results. [allTests] is the
- * full test set (`tests.include` minus `tests.exclude`), the fallback for a target with no related test.
+ * full test set (`tests.include` minus `tests.exclude`).
  */
 data class Discovery(
     val targets: List<DiscoveredTarget>,
@@ -52,16 +52,16 @@ data class Discovery(
 
     /**
      * The tests a run on [target] selects. A target with no related test of its own (only `always`
-     * tests, or only stale learned links) falls back to [allTests] and runs unrestricted.
+     * tests, or only stale learned links) selects none and cannot run: it never falls back to [allTests].
      */
     fun select(target: String): TestSelection {
         val related = related(target)
-        if (related.none(::stands)) return TestSelection((allTests + related.map { it.path }).distinct().sorted(), restricted = false)
+        if (related.none(::stands)) return TestSelection(emptyList(), restricted = true)
         return TestSelection(related.map { it.path }.distinct().sorted(), restricted = true)
     }
 
     private fun related(target: String) = targets
-        .filter { it.path == target || it.path.startsWith(target + SEPARATOR) }
+        .filter { target.isEmpty() || it.path == target || it.path.startsWith(target + SEPARATOR) }
         .flatMap { it.tests }
 
     /** Whether [test] relates on evidence of its own: not only `always`, and not only stale learned links. */

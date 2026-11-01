@@ -181,7 +181,7 @@ class ExplorerModelTest {
     }
 
     @Test
-    fun `related tests show every provenance, and a stale-only target falls back to the full set`() {
+    fun `related tests show every provenance, and a stale-only target cannot run`() {
         val tests = listOf(
             RelatedTest("test/a_test.dart", listOf("always", "learned:killed", "naming:dart")),
         )
@@ -205,22 +205,20 @@ class ExplorerModelTest {
     @Test
     fun `unticking a test drops it from tests and keeps the run restricted`() {
         val settings = ExplorerLaunch.settings("app", "lib/a.dart", ticked, unticked = setOf("test/b_test.dart"))
-        val request = request(settings)
+        val request = request(settings!!)
         assertEquals("test/a_test.dart", request.tests)
         assertTrue(request.testsRestricted)
     }
 
     @Test
-    fun `unticking every test runs the full set unrestricted`() {
-        val settings = ExplorerLaunch.settings("app", "lib/a.dart", ticked, unticked = setOf("test/a_test.dart", "test/b_test.dart"))
-        val request = request(settings)
-        assertEquals("test/a_test.dart;test/b_test.dart;test/c_test.dart", request.tests)
-        assertFalse(request.testsRestricted)
+    fun `unticking every test, or a target without related tests, cannot run`() {
+        assertNull(ExplorerLaunch.settings("app", "lib/a.dart", ticked, unticked = setOf("test/a_test.dart", "test/b_test.dart")))
+        assertNull(ExplorerLaunch.settings("app", "lib/none.dart", ticked, unticked = emptySet()))
     }
 
     @Test
     fun `nothing unticked leaves the selection to discovery`() {
-        val request = request(ExplorerLaunch.settings("app", "lib/a.dart", ticked, unticked = emptySet()))
+        val request = request(ExplorerLaunch.settings("app", "lib/a.dart", ticked, unticked = emptySet())!!)
         assertEquals("test/a_test.dart;test/b_test.dart", request.tests)
         assertTrue(request.testsRestricted)
     }
@@ -246,7 +244,7 @@ class ExplorerModelTest {
 
     private companion object {
         const val EMPTY = "–"
-        const val FALLBACK = "no related tests, falls back to full set"
+        const val FALLBACK = "no related tests, cannot run"
     }
 
     private fun nodes(view: WorkspaceView) = ExplorerModel.roots(listOf(view)).single().nodes
@@ -296,7 +294,7 @@ class ExplorerModelTest {
         val a = (nodes(view(discovery = nested)).single() as ExplorerFolder).children.first() as ExplorerFolder
         assertEquals(listOf("test/x_test.dart", "test/y_test.dart"), a.tests.map { it.path })
         assertNull(a.testsNote)
-        val settings = ExplorerLaunch.settings("app", a.path, nested, setOf("test/y_test.dart"))
+        val settings = ExplorerLaunch.settings("app", a.path, nested, setOf("test/y_test.dart"))!!
         assertEquals("lib/a", settings.target)
         assertEquals("test/x_test.dart", settings.tests)
         assertEquals(true, settings.testsRestricted)

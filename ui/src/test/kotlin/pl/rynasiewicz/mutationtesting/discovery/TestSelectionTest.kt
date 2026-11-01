@@ -71,22 +71,26 @@ class TestSelectionTest {
     }
 
     @Test
-    fun `a target with no related tests falls back to the full test set, unrestricted`() {
+    fun `a target with no related tests selects none, never the full test set`() {
         write("lib/a.dart", "lib/lonely.dart", "test/a_test.dart", "test/architecture_test.dart", "test/skip/x_test.dart")
-        val selection = related(workspace()).select("lib/lonely.dart")
-        assertEquals(listOf("test/a_test.dart", "test/architecture_test.dart"), selection.tests)
-        assertFalse(selection.restricted)
+        assertEquals(emptyList<String>(), related(workspace()).select("lib/lonely.dart").tests)
     }
 
     @Test
-    fun `a target whose only links are stale falls back, a stale link beside a fresh one still adds its test`() {
+    fun `the workspace root selects the tests of every target`() {
+        write("lib/a.dart", "lib/lonely.dart", "test/a_test.dart", "test/architecture_test.dart")
+        assertEquals(listOf("test/a_test.dart", "test/architecture_test.dart"), related(workspace()).select("").tests)
+    }
+
+    @Test
+    fun `a target whose only links are stale selects none, a stale link beside a fresh one still adds its test`() {
         write("lib/a.dart", "lib/b.dart", "test/a_test.dart", "test/other_test.dart", "test/architecture_test.dart")
         val links = listOf(
             LearnedLink("lib/b.dart", "test/other_test.dart", LinkKind.COVERED, stale = true),
             LearnedLink("lib/a.dart", "test/other_test.dart", LinkKind.COVERED, stale = true),
         )
         val discovery = related(workspace(), links)
-        assertFalse(discovery.select("lib/b.dart").restricted)
+        assertEquals(emptyList<String>(), discovery.select("lib/b.dart").tests)
         val a = discovery.select("lib/a.dart")
         assertTrue(a.restricted)
         assertEquals(listOf("test/a_test.dart", "test/architecture_test.dart", "test/other_test.dart"), a.tests)

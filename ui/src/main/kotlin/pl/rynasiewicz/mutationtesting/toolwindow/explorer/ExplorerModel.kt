@@ -101,7 +101,7 @@ data class ExplorerRoot(
  */
 object ExplorerModel {
     const val NO_SCORE = "–"
-    const val FALLBACK_NOTE = "no related tests, falls back to full set"
+    const val FALLBACK_NOTE = "no related tests, cannot run"
 
     fun roots(workspaces: List<WorkspaceView>): List<ExplorerRoot> = workspaces.map { view ->
         val entries = view.history.entries.filter { !it.subset }
@@ -118,7 +118,7 @@ object ExplorerModel {
             val children = nest(view, path, nested)
             val all = nested.filter { it.path.startsWith("$path/") }
             val score = FolderScores.label(path, view.history, view.reportRoot, view.thresholds) ?: ScoreLabel(NO_SCORE, null)
-            val note = if (view.discovery.select(path).restricted) null else FALLBACK_NOTE
+            val note = if (view.discovery.select(path).tests.isNotEmpty()) null else FALLBACK_NOTE
             ExplorerFolder(path, folderFreshness(all), score, all.flatMap { it.tests }.distinctBy { it.path }.sortedBy { it.path }, note, children)
         }
         return folders + files
@@ -162,7 +162,7 @@ object ExplorerModel {
             val statuses = view.history.report(entry).mutants.filter { ReportKeys.encloses(path, ReportKeys.toWorkspace(it.file, view.reportRoot)) }.map { it.mutant.status }
             label(Metrics.of(statuses), entry, view.thresholds)
         } ?: ScoreLabel(NO_SCORE, null)
-        val note = if (view.discovery.select(path).restricted) null else FALLBACK_NOTE
+        val note = if (view.discovery.select(path).tests.isNotEmpty()) null else FALLBACK_NOTE
         return ExplorerTarget(path, freshness(full, view.fingerprint, view.running, view.sourceHashes), score, tests, note)
     }
 

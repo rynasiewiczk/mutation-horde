@@ -11,7 +11,8 @@ import java.nio.file.Path
 /**
  * What a Project-view file or directory runs as: the workspace whose root encloses it most deeply
  * and a target found from its globs. [discover] gives the workspace's targets and related tests
- * (`listTargets` or default discovery); it runs only when the answer needs it.
+ * (`listTargets` or default discovery). A target with no related test produces nothing, so it
+ * cannot be run from the Project view.
  */
 class ProducerMatch(private val discover: (Workspace, Path) -> Discovery) {
     fun match(config: MutationConfig?, trusted: Boolean, projectRoot: Path, path: Path, directory: Boolean, generated: Boolean): RunSettings? {
@@ -28,6 +29,8 @@ class ProducerMatch(private val discover: (Workspace, Path) -> Discovery) {
             DefaultDiscovery.isCandidateTest(workspace, rel) && workspace.tests?.include != null -> testTarget(workspace, root, rel)
             else -> null
         } ?: return null
+        val discovery = discover(workspace, root)
+        if (target.split(TARGET_SEPARATOR).all { discovery.select(it).tests.isEmpty() }) return null
         return RunSettings(workspace = workspace.name, target = target.ifEmpty { null })
     }
 

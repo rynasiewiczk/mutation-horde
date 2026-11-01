@@ -29,6 +29,10 @@ class HardCodedScanTest {
         ("controller/CommandRunner.kt" to "5") to "seconds output readers may run on after their process ended; plumbing, no effect on results",
         ("config/NamingPattern.kt" to "\"/presets/naming.json\"") to "bundled index of the shipped naming preset resources",
         ("console/MutantUrl.kt" to "\"\"\"^(.*):(\\d+):(\\d+)\$\"\"\"") to "reads the line:column suffix of the controller's own mutant:// location hint; protocol syntax, not configuration",
+        ("toolwindow/explorer/ExplorerPanel.kt" to "2") to "UI padding in px; layout only, no effect on results",
+        ("toolwindow/explorer/ExplorerPanel.kt" to "4") to "UI padding in px; layout only, no effect on results",
+        ("toolwindow/explorer/ExplorerPanel.kt" to "8") to "UI padding in px; layout only, no effect on results",
+        ("toolwindow/explorer/ExplorerPanel.kt" to "0.6f") to "initial splitter proportion; layout only, no effect on results",
         ("report/Score.kt" to "100.0") to "a score is a percentage; Stryker's definition, which the spec fixes",
     )
 
