@@ -3,6 +3,7 @@ package pl.rynasiewicz.mutationtesting.toolwindow.explorer
 import pl.rynasiewicz.mutationtesting.config.Thresholds
 import pl.rynasiewicz.mutationtesting.controller.Freshness
 import pl.rynasiewicz.mutationtesting.controller.freshness
+import pl.rynasiewicz.mutationtesting.decoration.FolderScores
 import pl.rynasiewicz.mutationtesting.decoration.ReportKeys
 import pl.rynasiewicz.mutationtesting.discovery.Discovery
 import pl.rynasiewicz.mutationtesting.discovery.RelatedTest
@@ -55,10 +56,44 @@ data class WorkspaceView(
 /** A score as shown: [level] picks the colour and is null when there is no score. */
 data class ScoreLabel(val text: String, val level: ScoreLevel?)
 
-data class ExplorerTarget(val path: String, val freshness: Freshness, val score: ScoreLabel, val tests: List<RelatedTest>, val testsNote: String?)
+/** A row of the Explorer tree: a target file or a folder of them, each runnable as `${target}`. */
+sealed interface ExplorerNode {
+    val path: String
+    val freshness: Freshness
+    val score: ScoreLabel
+    val tests: List<RelatedTest>
+    val testsNote: String?
+    val name: String get() = path.substringAfterLast('/')
+}
 
-/** [problems] say why the workspace's targets came from the built-in rules instead of `listTargets`. */
-data class ExplorerRoot(val workspace: String, val targets: List<ExplorerTarget>, val problems: List<String> = emptyList())
+data class ExplorerTarget(
+    override val path: String,
+    override val freshness: Freshness,
+    override val score: ScoreLabel,
+    override val tests: List<RelatedTest>,
+    override val testsNote: String?,
+) : ExplorerNode
+
+/** A folder of targets; its score sums the counts of the files below it in the run that covers it. */
+data class ExplorerFolder(
+    override val path: String,
+    override val freshness: Freshness,
+    override val score: ScoreLabel,
+    override val tests: List<RelatedTest>,
+    override val testsNote: String?,
+    val children: List<ExplorerNode>,
+) : ExplorerNode
+
+/**
+ * [targets] is the flat, sorted list; [nodes] nests it under folder nodes. [problems] say why the
+ * workspace's targets came from the built-in rules instead of `listTargets`.
+ */
+data class ExplorerRoot(
+    val workspace: String,
+    val targets: List<ExplorerTarget>,
+    val problems: List<String> = emptyList(),
+    val nodes: List<ExplorerNode> = targets,
+)
 
 /**
  * The Explorer's tree: one root per workspace, its discovered targets sorted. A target with no run of
@@ -70,7 +105,54 @@ object ExplorerModel {
 
     fun roots(workspaces: List<WorkspaceView>): List<ExplorerRoot> = workspaces.map { view ->
         val entries = view.history.entries.filter { !it.subset }
-        ExplorerRoot(view.name, view.discovery.targets.sortedBy { it.path }.map { target(view, entries, it.path, it.tests) }, view.discovery.problems)
+        val targets = view.discovery.targets.sortedBy { it.path }.map { target(view, entries, it.path, it.tests) }
+        ExplorerRoot(view.name, targets, view.discovery.problems, nest(view, "", targets))
+    }
+
+    /** The nodes directly under folder [prefix] (`""` for the workspace root): folders first, then files, each sorted. */
+    private fun nest(view: WorkspaceView, prefix: String, targets: List<ExplorerTarget>): List<ExplorerNode> {
+        val start = if (prefix.isEmpty()) "" else "$prefix/"
+        val below = targets.filter { it.path.startsWith(start) }
+        val (files, nested) = below.partition { '/' !in it.path.removePrefix(start) }
+        val folders = nested.map { start + it.path.removePrefix(start).substringBefore('/') }.distinct().sorted().map { path ->
+            val children = nest(view, path, nested)
+            val all = nested.filter { it.path.startsWith("$path/") }
+            val score = FolderScores.label(path, view.history, view.reportRoot, view.thresholds) ?: ScoreLabel(NO_SCORE, null)
+            val note = if (view.discovery.select(path).restricted) null else FALLBACK_NOTE
+            ExplorerFolder(path, folderFreshness(all), score, all.flatMap { it.tests }.distinctBy { it.path }.sortedBy { it.path }, note, children)
+        }
+        return folders + files
+    }
+
+    /**
+     * The roots narrowed to targets whose path contains [query], ignoring case: a matching file keeps
+     * its ancestor folders, a matching folder its whole subtree. Folder scores stay those of all their
+     * files. A blank query returns [roots] unchanged; roots left with no match are dropped.
+     */
+    fun filter(roots: List<ExplorerRoot>, query: String): List<ExplorerRoot> {
+        val q = query.trim()
+        if (q.isEmpty()) return roots
+        return roots.mapNotNull { r ->
+            val nodes = filterNodes(r.nodes, q)
+            if (nodes.isEmpty()) null else r.copy(targets = r.targets.filter { it.path.contains(q, ignoreCase = true) }, nodes = nodes)
+        }
+    }
+
+    /** The message shown when [query] matches nothing; null when there is no query. */
+    fun emptyText(query: String): String? = query.trim().takeIf { it.isNotEmpty() }?.let { "No targets match '$it'" }
+
+    private fun filterNodes(nodes: List<ExplorerNode>, q: String): List<ExplorerNode> = nodes.mapNotNull { node ->
+        when {
+            node.path.contains(q, ignoreCase = true) -> node
+            node is ExplorerFolder -> filterNodes(node.children, q).takeIf { it.isNotEmpty() }?.let { node.copy(children = it) }
+            else -> null
+        }
+    }
+
+    private fun folderFreshness(targets: List<ExplorerTarget>) = when {
+        targets.any { it.freshness == Freshness.STALE } -> Freshness.STALE
+        targets.any { it.freshness == Freshness.FRESH } -> Freshness.FRESH
+        else -> Freshness.NO_RUN
     }
 
     private fun target(view: WorkspaceView, entries: List<HistoryEntry>, path: String, tests: List<RelatedTest>): ExplorerTarget {

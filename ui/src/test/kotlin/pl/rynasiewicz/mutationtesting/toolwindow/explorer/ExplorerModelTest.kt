@@ -22,6 +22,7 @@ import pl.rynasiewicz.mutationtesting.history.HistoryEntry
 import pl.rynasiewicz.mutationtesting.history.HistoryStore
 import pl.rynasiewicz.mutationtesting.protocol.ProtocolFixtures
 import pl.rynasiewicz.mutationtesting.report.MutationReport
+import pl.rynasiewicz.mutationtesting.decoration.FolderScores
 import pl.rynasiewicz.mutationtesting.report.Reconciler
 import pl.rynasiewicz.mutationtesting.report.ScoreLevel
 import pl.rynasiewicz.mutationtesting.runconfig.RunRequest
@@ -246,5 +247,102 @@ class ExplorerModelTest {
     private companion object {
         const val EMPTY = "–"
         const val FALLBACK = "no related tests, falls back to full set"
+    }
+
+    private fun nodes(view: WorkspaceView) = ExplorerModel.roots(listOf(view)).single().nodes
+
+    private fun outline(nodes: List<ExplorerNode>, depth: Int = 0): List<String> = nodes.flatMap { node ->
+        listOf("  ".repeat(depth) + node.name) + ((node as? ExplorerFolder)?.let { outline(it.children, depth + 1) } ?: emptyList())
+    }
+
+    private val nested = discovery(
+        DiscoveredTarget("lib/b.dart", listOf(RelatedTest("test/b_test.dart", listOf("naming:dart")))),
+        DiscoveredTarget("lib/a/y.dart", listOf(RelatedTest("test/y_test.dart", listOf("naming:dart")))),
+        DiscoveredTarget("lib/a/x.dart", listOf(RelatedTest("test/x_test.dart", listOf("naming:dart")))),
+    )
+
+    @Test
+    fun `targets nest under folder nodes, folders before files, each level sorted`() {
+        assertEquals(listOf("lib", "  a", "    x.dart", "    y.dart", "  b.dart"), outline(nodes(view(discovery = nested))))
+        val lib = nodes(view(discovery = nested)).single() as ExplorerFolder
+        assertEquals("lib", lib.path)
+        assertEquals("lib/a", (lib.children.first() as ExplorerFolder).path)
+        assertEquals("lib/a/x.dart", ((lib.children.first() as ExplorerFolder).children.first() as ExplorerTarget).path)
+    }
+
+    @Test
+    fun `a folder node sums its files' counts from the shared resolver, as the Project view does`() {
+        val folder = entry("1", "lib/a")
+        val runs = listOf(folder to report("lib/a/x.dart" to listOf("Killed"), "lib/a/y.dart" to List(9) { "Survived" }))
+        val a = (nodes(view(discovery = nested, runs = runs)).single() as ExplorerFolder).children.first() as ExplorerFolder
+        assertEquals("10.00%", a.score.text)
+        assertEquals(FolderScores.label("lib/a", FakeHistory(runs), null, thresholds), a.score)
+        val lib = nodes(view(discovery = nested, runs = runs)).single() as ExplorerFolder
+        assertEquals(EMPTY, (nodes(view(discovery = nested)).single() as ExplorerFolder).score.text)
+        assertEquals(null, (nodes(view(discovery = nested)).single() as ExplorerFolder).score.level)
+        assertEquals(EMPTY, lib.score.text)
+    }
+
+    @Test
+    fun `a folder is STALE if any file below it is`() {
+        val runs = listOf(entry("1", "lib/a/x.dart", watched = mapOf("lib/a.dart" to "old")) to report("lib/a/x.dart" to listOf("Killed")))
+        val lib = nodes(view(discovery = nested, runs = runs)).single() as ExplorerFolder
+        assertEquals(Freshness.STALE, lib.freshness)
+        assertEquals(Freshness.NO_RUN, (nodes(view(discovery = nested)).single() as ExplorerFolder).freshness)
+    }
+
+    @Test
+    fun `a folder node carries its files' related tests, so Run and Copy as prompt work on it`() {
+        val a = (nodes(view(discovery = nested)).single() as ExplorerFolder).children.first() as ExplorerFolder
+        assertEquals(listOf("test/x_test.dart", "test/y_test.dart"), a.tests.map { it.path })
+        assertNull(a.testsNote)
+        val settings = ExplorerLaunch.settings("app", a.path, nested, setOf("test/y_test.dart"))
+        assertEquals("lib/a", settings.target)
+        assertEquals("test/x_test.dart", settings.tests)
+        assertEquals(true, settings.testsRestricted)
+    }
+
+    private fun filtered(query: String, view: WorkspaceView = view(discovery = nested)) =
+        ExplorerModel.filter(ExplorerModel.roots(listOf(view)), query)
+
+    @Test
+    fun `a search keeps matching files with their ancestor folders, ignoring case`() {
+        assertEquals(listOf("lib", "  a", "    y.dart"), outline(filtered("A/Y").single().nodes))
+    }
+
+    @Test
+    fun `a folder whose name matches keeps its whole subtree`() {
+        assertEquals(listOf("lib", "  a", "    x.dart", "    y.dart"), outline(filtered("lib/a").single().nodes))
+    }
+
+    @Test
+    fun `a filtered folder keeps the counts of all its files`() {
+        val runs = listOf(entry("1", "lib/a") to report("lib/a/x.dart" to listOf("Killed"), "lib/a/y.dart" to List(9) { "Survived" }))
+        val a = (filtered("x.dart", view(discovery = nested, runs = runs)).single().nodes.single() as ExplorerFolder).children.single() as ExplorerFolder
+        assertEquals(1, a.children.size)
+        assertEquals("10.00%", a.score.text)
+    }
+
+    @Test
+    fun `an empty query restores the full tree`() {
+        assertEquals(ExplorerModel.roots(listOf(view(discovery = nested))), filtered(""))
+        assertEquals(ExplorerModel.roots(listOf(view(discovery = nested))), filtered("  "))
+    }
+
+    @Test
+    fun `no match leaves no roots and an empty-state message`() {
+        assertTrue(filtered("zzz").isEmpty())
+        assertEquals("No targets match 'zzz'", ExplorerModel.emptyText("zzz"))
+        assertNull(ExplorerModel.emptyText(""))
+    }
+
+    @Test
+    fun `the filter applies to roots rebuilt after a run finishes`() {
+        val before = filtered("y.dart")
+        val runs = listOf(entry("1", "lib/a/y.dart") to report("lib/a/y.dart" to listOf("Killed")))
+        val after = filtered("y.dart", view(discovery = nested, runs = runs))
+        assertEquals(outline(before.single().nodes), outline(after.single().nodes))
+        val y = ((after.single().nodes.single() as ExplorerFolder).children.single() as ExplorerFolder).children.single()
+        assertEquals("100.00%", y.score.text)
     }
 }

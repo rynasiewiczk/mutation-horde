@@ -39,7 +39,10 @@ import pl.rynasiewicz.mutationtesting.report.ScoreLevel
 import pl.rynasiewicz.mutationtesting.runconfig.MutationRuns
 import pl.rynasiewicz.mutationtesting.runconfig.RunRequest
 import pl.rynasiewicz.mutationtesting.runconfig.WorkspaceDiscovery
+import com.intellij.ui.DocumentAdapter
+import com.intellij.ui.SearchTextField
 import java.awt.BorderLayout
+import javax.swing.event.DocumentEvent
 import java.awt.datatransfer.StringSelection
 import java.nio.file.Path
 import javax.swing.JPanel
@@ -68,6 +71,8 @@ class ExplorerPanel(private val project: Project) : SimpleToolWindowPanel(true, 
     private val tree = Tree(DefaultTreeModel(DefaultMutableTreeNode()))
     private val tests = CheckBoxList<String>()
     private val note = JBLabel()
+    private val search = SearchTextField(false)
+    private var all: List<ExplorerRoot> = emptyList()
 
     /** The config and discovery the current roots were built from. */
     private data class Loaded(val config: MutationConfig?, val discoveries: Map<String, Discovery>)
@@ -80,7 +85,14 @@ class ExplorerPanel(private val project: Project) : SimpleToolWindowPanel(true, 
             add(note, BorderLayout.NORTH)
             add(JBScrollPane(tests), BorderLayout.CENTER)
         }
-        setContent(JBSplitter(true).apply { firstComponent = JBScrollPane(tree); secondComponent = right })
+        search.addDocumentListener(object : DocumentAdapter() {
+            override fun textChanged(e: DocumentEvent) = show(all)
+        })
+        val left = JPanel(BorderLayout()).apply {
+            add(search, BorderLayout.NORTH)
+            add(JBScrollPane(tree), BorderLayout.CENTER)
+        }
+        setContent(JBSplitter(true).apply { firstComponent = left; secondComponent = right })
         val group = DefaultActionGroup(
             action("Run", AllIcons.Actions.Execute) { run() },
             action("Copy as Prompt", AllIcons.Actions.Copy) { copyPrompt() },
@@ -117,14 +129,22 @@ class ExplorerPanel(private val project: Project) : SimpleToolWindowPanel(true, 
         HistoryStore(wsRoot.resolve(workspace.storage!!.reports!!), workspace.name!!, workspace.storage)
 
     private fun show(roots: List<ExplorerRoot>) {
+        all = roots
+        val query = search.text
+        val shown = ExplorerModel.filter(roots, query)
+        tree.emptyText.text = ExplorerModel.emptyText(query) ?: com.intellij.util.ui.StatusText.getDefaultEmptyText()
         val top = DefaultMutableTreeNode()
-        roots.forEach { r -> top.add(DefaultMutableTreeNode(r).also { node -> r.targets.forEach { node.add(DefaultMutableTreeNode(Selected(r.workspace, it))) } }) }
+        shown.forEach { r -> top.add(DefaultMutableTreeNode(r).also { node -> add(node, r.workspace, r.nodes) }) }
         tree.model = DefaultTreeModel(top)
         for (row in 0 until tree.rowCount) tree.expandRow(row)
         showTests()
     }
 
-    private data class Selected(val workspace: String, val target: ExplorerTarget)
+    private fun add(parent: DefaultMutableTreeNode, workspace: String, nodes: List<ExplorerNode>): Unit = nodes.forEach { item ->
+        parent.add(DefaultMutableTreeNode(Selected(workspace, item)).also { if (item is ExplorerFolder) add(it, workspace, item.children) })
+    }
+
+    private data class Selected(val workspace: String, val target: ExplorerNode)
 
     private fun selected(): Selected? = (tree.lastSelectedPathComponent as? DefaultMutableTreeNode)?.userObject as? Selected
 
@@ -178,7 +198,7 @@ class ExplorerPanel(private val project: Project) : SimpleToolWindowPanel(true, 
                         Freshness.FRESH -> AllIcons.RunConfigurations.TestPassed
                         Freshness.NO_RUN -> AllIcons.RunConfigurations.TestNotRan
                     }
-                    append(t.path)
+                    append(t.name)
                     append("  " + t.score.text, t.score.level?.let { SimpleTextAttributes(SimpleTextAttributes.STYLE_PLAIN, colour(it)) } ?: SimpleTextAttributes.GRAYED_ATTRIBUTES)
                 }
             }
