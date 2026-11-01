@@ -51,16 +51,16 @@ void main() {
     expect(opts(8).testConcurrency(4), 1);
   });
 
-  test('adapter passes the concurrency to the shim', () {
-    final src = File(
-      'bin/adapter.dart',
-    ).readAsStringSync().replaceAll(RegExp(r'\s+'), ' ');
+  test('adapter passes physical-core concurrency to the shim', () {
+    String flat(String path) =>
+        File(path).readAsStringSync().replaceAll(RegExp(r'\s+'), ' ');
     expect(
-      src,
-      contains(
-        "'MUTATION_TEST_CONCURRENCY': "
-        "'\${options.testConcurrency(Platform.numberOfProcessors)}'",
-      ),
+      flat('bin/adapter.dart'),
+      contains('options.testConcurrency(physicalCores())'),
+    );
+    expect(
+      flat('lib/src/dart_mutant_worker.dart'),
+      contains("'MUTATION_TEST_CONCURRENCY': '\$testConcurrency'"),
     );
   });
 }

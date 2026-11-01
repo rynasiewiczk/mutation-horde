@@ -1,0 +1,193 @@
+import 'dart:convert';
+import 'dart:io';
+
+import 'file_queue.dart';
+import 'options.dart';
+import 'reconcile.dart';
+import 'scope.dart';
+import 'shard_cancel.dart';
+
+/// One shard as a real dart_mutant process: each [run] mutates one target
+/// file inside the shard's package root, never the real tree.
+class DartMutantWorker implements ShardWorker {
+  DartMutantWorker({
+    required this.index,
+    required this.packageRoot,
+    required this.eventsPath,
+    required this.scratch,
+    required this.options,
+    required this.excludes,
+    required this.shimDir,
+    required this.testConcurrency,
+    required this.resync,
+    required this.processes,
+  });
+
+  final int index;
+
+  /// The shard's copy of the package the adapter was started in.
+  final String packageRoot;
+
+  /// This shard's own events file; the adapter tails it.
+  final String eventsPath;
+  final String scratch;
+  final Options options;
+
+  /// Caller excludes (generated code, the test dir), as dart_mutant globs.
+  final List<String> excludes;
+  final String shimDir;
+  final int testConcurrency;
+
+  /// Resets the shard to the real tree and verifies it; throws when it can't.
+  final Future<void> Function() resync;
+  final ShardProcesses processes;
+  var _runs = 0;
+
+  @override
+  Future<bool> baseline() async {
+    final r = await Process.run(
+      'flutter',
+      ['test', '--concurrency=$testConcurrency', ...options.tests],
+      workingDirectory: packageRoot,
+      runInShell: true,
+    );
+    if (r.exitCode != 0) {
+      stderr.writeln('shard $index baseline is red:\n${r.stdout}${r.stderr}');
+    }
+    return r.exitCode == 0;
+  }
+
+  @override
+  Future<bool> recover() async {
+    try {
+      await resync();
+      return true;
+    } on Exception catch (e) {
+      stderr.writeln('shard $index retired: $e');
+      return false;
+    }
+  }
+
+  @override
+  Future<Map<String, dynamic>> run(String file) async {
+    // The shim snapshots lib/ on dart_mutant's first (baseline) test run;
+    // a fresh snapshot per file keeps it from comparing against a stale one.
+    File('$eventsPath.baseline.json').deleteIfExistsSync();
+    final events = File(eventsPath);
+    final from = events.existsSync() ? events.lengthSync() : 0;
+    final out = Directory('$scratch/run${_runs++}')
+      ..createSync(recursive: true);
+    final scope = scopeOf(
+      [file],
+      lib: options.lib,
+      nested: false,
+      dartFilesUnder: (dir) => dartFilesUnder(packageRoot, dir),
+    );
+    final cmd = [
+      '--path',
+      scope.path,
+      '-j',
+      '${Options.perShardWorkers}',
+      '-t',
+      '${options.timeout}',
+      for (final e in [...excludes, ...scope.excludes]) ...['--exclude', e],
+      '-o',
+      out.path,
+      '--json',
+      ...options.extra,
+    ];
+    final separator = Platform.isWindows ? ';' : ':';
+    final process = await Process.start(
+      'dart_mutant',
+      cmd,
+      workingDirectory: packageRoot,
+      runInShell: true,
+      environment: {
+        'PATH': '$shimDir$separator${Platform.environment['PATH']}',
+        'DART_MUTANT_TESTS': options.tests.join(';'),
+        'MUTATION_EVENTS_FILE': eventsPath,
+        'MUTATION_LIB': options.lib,
+        'MUTATION_TIMEOUT': '${options.timeout}',
+        'MUTATION_TEST_CONCURRENCY': '$testConcurrency',
+      },
+    );
+    processes.started(process.pid);
+    final prefix = 'shard $index | ';
+    final pipes = [
+      process.stdout
+          .transform(utf8.decoder)
+          .transform(const LineSplitter())
+          .forEach((l) => stdout.writeln('$prefix$l')),
+      process.stderr
+          .transform(utf8.decoder)
+          .transform(const LineSplitter())
+          .forEach((l) => stderr.writeln('$prefix$l')),
+    ];
+    // dart_mutant also exits non-zero for survivors; only a missing report
+    // fails the file.
+    await process.exitCode;
+    await Future.wait(pipes);
+    processes.exited(process.pid);
+    final raw = File('${out.path}/mutation-report.json');
+    if (!raw.existsSync()) {
+      throw StateError('dart_mutant wrote no report for $file');
+    }
+    final r = reconcile(
+      report: jsonDecode(raw.readAsStringSync()) as Map<String, dynamic>,
+      events: _eventsSince(events, from),
+      workspaceRoot: packageRoot,
+      readSource: (path) => File('$packageRoot/$path').readAsStringSync(),
+    );
+    stdout.writeln(
+      '${prefix}$file: ${r.matched} matched, ${r.reclassified} CompileError, '
+      '${r.unmatchedEvents.length} unmatched events, '
+      '${r.unmatchedMutants.length} unmatched mutants',
+    );
+    return r.report.cast<String, dynamic>();
+  }
+
+  static List<Map<String, dynamic>> _eventsSince(File events, int from) {
+    if (!events.existsSync()) return const [];
+    final raf = events.openSync();
+    try {
+      final length = raf.lengthSync();
+      if (length < from) return const [];
+      raf.setPositionSync(from);
+      final text = utf8.decode(
+        raf.readSync(length - from),
+        allowMalformed: true,
+      );
+      final out = <Map<String, dynamic>>[];
+      for (final line in const LineSplitter().convert(text)) {
+        if (line.trim().isEmpty) continue;
+        try {
+          final e = jsonDecode(line);
+          if (e is Map<String, dynamic>) out.add(e);
+        } on FormatException {
+          // A half-written line; the report stays the authority.
+        }
+      }
+      return out;
+    } finally {
+      raf.closeSync();
+    }
+  }
+}
+
+/// Every Dart file under [dir] of [root], as a root-relative `/` path.
+List<String> dartFilesUnder(String root, String dir) {
+  final base = Directory('$root/$dir');
+  if (!base.existsSync()) return const [];
+  final prefix = root.replaceAll(r'\', '/').length + 1;
+  return [
+    for (final f in base.listSync(recursive: true).whereType<File>())
+      if (f.path.endsWith('.dart'))
+        f.path.replaceAll(r'\', '/').substring(prefix),
+  ];
+}
+
+extension on File {
+  void deleteIfExistsSync() {
+    if (existsSync()) deleteSync();
+  }
+}

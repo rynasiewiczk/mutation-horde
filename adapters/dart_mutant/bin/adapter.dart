@@ -5,15 +5,21 @@
 //     [--events FILE] [--history HISTORY.md] [--exclude GLOB]... [--no-recursive]
 //     [-- dart_mutant args]
 //
-// Run from the package root. Writes the reconciled report to --report, live
-// events and runFinished to --events, and a row to --history.
+// Run from the package root. Mutates --jobs shard worktrees of the repo, never
+// the real tree: one dart_mutant per target file, from a shared queue. Writes
+// the merged report to --report, live events and one runFinished to --events,
+// and a row to --history.
 import 'dart:convert';
 import 'dart:io';
 
+import '../lib/src/dart_mutant_worker.dart';
 import '../lib/src/history_row.dart';
 import '../lib/src/options.dart';
-import '../lib/src/reconcile.dart';
+import '../lib/src/parallel_run.dart';
 import '../lib/src/scope.dart';
+import '../lib/src/shard_cancel.dart';
+import '../lib/src/shard_session.dart';
+import '../lib/src/shards.dart';
 
 Future<void> main(List<String> args) async {
   final Options options;
@@ -34,94 +40,151 @@ Future<void> main(List<String> args) async {
       options.targets,
       lib: options.lib,
       nested: options.nested,
-      dartFilesUnder: _dartFilesUnder,
+      dartFilesUnder: (dir) => dartFilesUnder('.', dir),
     );
   } on FormatException catch (e) {
     stderr.writeln(e.message);
     exit(64);
   }
-  final root = Directory.current.path;
+  final packageRoot = Directory.current.absolute.path.replaceAll(r'\', '/');
+  final realRoot = _git(['rev-parse', '--show-toplevel']);
+  final appRel = packageRoot.length > realRoot.length
+      ? packageRoot.substring(realRoot.length + 1)
+      : '.';
+  final excludes = [...options.excludes, '**/${options.testDir}/**'];
+  final files = targetFiles(
+    scope,
+    excludes,
+    (dir) => dartFilesUnder(packageRoot, dir),
+  );
+  if (options.extra.contains('--dry-run')) {
+    stdout.writeln('adapter: would mutate ${files.length} files:');
+    files.forEach(stdout.writeln);
+    return;
+  }
   final shimDir = await _compileShim();
   final scratch = Directory.systemTemp.createTempSync('dart_mutant_adapter');
-  final events = options.events ?? '${scratch.path}/events.ndjson';
-  final baseline = File('$events.baseline.json')..deleteIfExistsSync();
-
-  final excludes = [
-    ...options.excludes,
-    '**/${options.testDir}/**',
-    ...scope.excludes,
-  ];
-  final cmd = [
-    '--path',
-    scope.path,
-    '-j',
-    '${Options.perShardWorkers}',
-    '-t',
-    '${options.timeout}',
-    for (final e in excludes) ...['--exclude', e],
-    '-o',
-    scratch.path,
-    '--json',
-    ...options.extra,
-  ];
-  stdout.writeln('+ dart_mutant ${cmd.join(' ')}');
-  final separator = Platform.isWindows ? ';' : ':';
-  final process = await Process.start(
-    'dart_mutant',
-    cmd,
-    environment: {
-      'PATH': '$shimDir$separator${Platform.environment['PATH']}',
-      'DART_MUTANT_TESTS': options.tests.join(';'),
-      'MUTATION_EVENTS_FILE': events,
-      'MUTATION_LIB': options.lib,
-      'MUTATION_TIMEOUT': '${options.timeout}',
-      'MUTATION_TEST_CONCURRENCY':
-          '${options.testConcurrency(Platform.numberOfProcessors)}',
-    },
-    mode: ProcessStartMode.inheritStdio,
-  );
-  // dart_mutant also exits non-zero for survivors; only a missing report fails the run.
-  await process.exitCode;
-  if (options.extra.contains('--dry-run')) return;
-
-  final raw = File('${scratch.path}/mutation-report.json');
-  if (!raw.existsSync()) {
-    _history(options, scope, null, 'failed:no report');
-    stderr.writeln('dart_mutant wrote no report.');
-    exit(1);
-  }
-  final r = reconcile(
-    report: jsonDecode(raw.readAsStringSync()) as Map<String, dynamic>,
-    events: [
-      for (final line
-          in File(events).existsSync()
-              ? File(events).readAsLinesSync()
-              : const <String>[])
-        if (line.isNotEmpty) jsonDecode(line) as Map<String, dynamic>,
-    ],
-    workspaceRoot: root,
-    readSource: (path) => File(path).readAsStringSync(),
-  );
+  final events = File(
+    options.events ?? '${scratch.path}/events.ndjson',
+  ).absolute.path;
   final report = File(options.report).absolute;
-  report.parent.createSync(recursive: true);
-  report.writeAsStringSync(
-    const JsonEncoder.withIndent('  ').convert(r.report),
+  final concurrency = options.testConcurrency(physicalCores());
+  final processes = ShardProcesses(sweep: () async {});
+  final sync = ShardSync(
+    realRoot: realRoot,
+    sourceDirs: const ['.'],
+    packageDirs: [appRel, ..._pathDependencies(packageRoot, appRel)],
+    pubGet: (dir) async {
+      final r = await Process.run(
+        'flutter',
+        ['pub', 'get'],
+        workingDirectory: dir,
+        runInShell: true,
+      );
+      if (r.exitCode != 0) {
+        throw ShardSyncException('pub get in $dir: ${r.stdout}${r.stderr}');
+      }
+    },
   );
   stdout.writeln(
-    'adapter: ${r.matched} mutants matched to live events, '
-    '${r.reclassified} reclassified as CompileError, '
-    '${r.unmatchedEvents.length} events matched no report mutant'
-    '${r.unmatchedEvents.isEmpty ? '' : ': ${r.unmatchedEvents.join(', ')}'}, '
-    '${r.unmatchedMutants.length} report mutants matched no event'
-    '${r.unmatchedMutants.isEmpty ? '' : ': ${r.unmatchedMutants.join(', ')}'}',
+    'adapter: ${files.length} files over ${options.jobs} shards, '
+    'flutter test --concurrency=$concurrency per shard',
   );
-  _history(options, scope, r.report, 'ok');
-  File(events).writeAsStringSync(
-    '${jsonEncode({'type': 'runFinished', 'report': report.path})}\n',
-    mode: FileMode.append,
+  final started = DateTime.now();
+  final ParallelRun run;
+  try {
+    run = await withShards(
+      realRoot: realRoot,
+      count: options.jobs,
+      sync: sync.sync,
+      body: (shards) {
+        final roots = [
+          for (final s in shards)
+            '${s.replaceAll(r'\', '/')}${appRel == '.' ? '' : '/$appRel'}',
+        ];
+        final paths = [
+          for (var k = 0; k < shards.length; k++)
+            '${scratch.path}/shard$k.ndjson',
+        ];
+        return runParallel(
+          files: files,
+          shardPackageRoots: roots,
+          eventPaths: paths,
+          workers: [
+            for (var k = 0; k < shards.length; k++)
+              DartMutantWorker(
+                index: k,
+                packageRoot: roots[k],
+                eventsPath: paths[k],
+                scratch: '${scratch.path}/shard$k',
+                options: options,
+                excludes: excludes,
+                shimDir: shimDir,
+                testConcurrency: concurrency,
+                resync: () => sync.sync(shards[k]),
+                processes: processes,
+              ),
+          ],
+          forward: (line) =>
+              File(events).writeAsStringSync('$line\n', mode: FileMode.append),
+        );
+      },
+    );
+  } on Exception catch (e) {
+    _history(options, scope, null, 'failed:shards');
+    stderr.writeln('adapter: $e');
+    exit(1);
+  }
+  report.parent.createSync(recursive: true);
+  report.writeAsStringSync(
+    const JsonEncoder.withIndent('  ').convert(run.report),
   );
-  baseline.deleteIfExistsSync();
+  final q = run.queue;
+  final outcome = q.redBaselines.isNotEmpty
+      ? 'failed:red baseline in shard ${q.redBaselines.join(',')}'
+      : (run.report['metrics'] as Map)['partial'] == true
+      ? 'failed:${(run.report['failedFiles'] as Map).length} files'
+      : 'ok';
+  stdout.writeln(
+    'adapter: ${q.done.length} files done, ${q.failed.length} failed, '
+    '${q.notRun.length} not run, ${q.retired.length} shards retired, '
+    'in ${DateTime.now().difference(started).inSeconds}s; $outcome',
+  );
+  _history(options, scope, run.report, outcome);
+  run.finish(jsonEncode({'type': 'runFinished', 'report': report.path}));
   scratch.deleteSync(recursive: true);
+  if (outcome != 'ok') exit(1);
+}
+
+String _git(List<String> args) {
+  final r = Process.runSync('git', args);
+  if (r.exitCode != 0) {
+    stderr.writeln('git ${args.join(' ')}: ${r.stderr}');
+    exit(70);
+  }
+  return (r.stdout as String).trim().replaceAll(r'\', '/');
+}
+
+/// Repo-relative roots of the package's `path:` dependencies, so a shard
+/// resolves and hashes them too.
+List<String> _pathDependencies(String packageRoot, String appRel) {
+  final out = <String>[];
+  for (final m in RegExp(
+    r'^\s+path:\s*(\S+)\s*$',
+    multiLine: true,
+  ).allMatches(File('$packageRoot/pubspec.yaml').readAsStringSync())) {
+    final parts = [...appRel.split('/'), ...m[1]!.split('/')];
+    final norm = <String>[];
+    for (final p in parts) {
+      if (p == '..') {
+        if (norm.isNotEmpty) norm.removeLast();
+      } else if (p != '.' && p.isNotEmpty) {
+        norm.add(p);
+      }
+    }
+    out.add(norm.join('/'));
+  }
+  return out;
 }
 
 void _history(
@@ -158,11 +221,6 @@ void _history(
   file.writeAsStringSync('$row\n', mode: FileMode.append);
 }
 
-List<String> _dartFilesUnder(String dir) => [
-  for (final f in Directory(dir).listSync(recursive: true).whereType<File>())
-    if (f.path.endsWith('.dart')) f.path.replaceAll(r'\', '/'),
-];
-
 /// Compiles bin/shim.dart into build/shim/dart(.exe) when missing or older
 /// than its sources; returns the folder to put first on PATH.
 Future<String> _compileShim() async {
@@ -191,10 +249,4 @@ Future<String> _compileShim() async {
     }
   }
   return dir;
-}
-
-extension on File {
-  void deleteIfExistsSync() {
-    if (existsSync()) deleteSync();
-  }
 }

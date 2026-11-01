@@ -47,3 +47,39 @@ Scope scopeOf(
       if (!kept(f)) f,
   ], label);
 }
+
+/// Whether [path] matches dart_mutant-style [glob]: `**` spans folders, `*`
+/// stays within one.
+bool matchesGlob(String glob, String path) {
+  final pattern = StringBuffer('^');
+  for (var i = 0; i < glob.length; i++) {
+    final c = glob[i];
+    if (c == '*' && i + 1 < glob.length && glob[i + 1] == '*') {
+      final slash = i + 2 < glob.length && glob[i + 2] == '/';
+      pattern.write(slash ? '(?:.*/)?' : '.*');
+      i += slash ? 2 : 1;
+    } else if (c == '*') {
+      pattern.write('[^/]*');
+    } else if (c == '?') {
+      pattern.write('[^/]');
+    } else {
+      pattern.write(RegExp.escape(c));
+    }
+  }
+  pattern.write(r'$');
+  return RegExp(pattern.toString()).hasMatch(path);
+}
+
+/// The files [scope] mutates, minus any matching an [excludes] glob, so the
+/// file queue never spends a shard run on a file dart_mutant would skip.
+List<String> targetFiles(
+  Scope scope,
+  List<String> excludes,
+  List<String> Function(String dir) dartFilesUnder,
+) {
+  final out = scope.excludes.toSet();
+  return [
+    for (final f in dartFilesUnder(scope.path))
+      if (!out.contains(f) && !excludes.any((g) => matchesGlob(g, f))) f,
+  ]..sort();
+}

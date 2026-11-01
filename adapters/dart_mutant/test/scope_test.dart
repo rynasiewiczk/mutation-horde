@@ -72,4 +72,27 @@ void main() {
       throwsFormatException,
     );
   });
+
+  test('matchesGlob: ** spans folders, * stays in one', () {
+    expect(matchesGlob('**/*.g.dart', 'lib/a/m.g.dart'), isTrue);
+    expect(matchesGlob('**/*.g.dart', 'm.g.dart'), isTrue);
+    expect(matchesGlob('**/generated/**', 'lib/generated/x.dart'), isTrue);
+    expect(matchesGlob('lib/*.dart', 'lib/a/x.dart'), isFalse);
+    expect(matchesGlob('**/*.g.dart', 'lib/a/x.dart'), isFalse);
+  });
+
+  test('targetFiles keeps scoped files and drops excluded globs', () {
+    final s = scopeOf(
+      ['lib/a'],
+      lib: 'lib',
+      nested: true,
+      dartFilesUnder: (d) => [..._under(d), 'lib/a/m.g.dart'],
+    );
+    expect(
+      targetFiles(s, const [
+        '**/*.g.dart',
+      ], (d) => [..._under(d), 'lib/a/m.g.dart']),
+      ['lib/a/sub/z.dart', 'lib/a/x.dart', 'lib/a/y.dart'],
+    );
+  });
 }
