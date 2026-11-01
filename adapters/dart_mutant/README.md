@@ -22,8 +22,11 @@ What it compensates for (spec decision 12 of track `mobile_mutationcontroller_20
 - **Orphans.** On a per-mutant timeout dart_mutant kills only the shim; its
   `flutter_tester` runs on and locks native DLLs. Before each mutant the shim kills
   `flutter_tester` processes started after the baseline whose parent is gone (Windows).
-- **In place.** dart_mutant rewrites source files, so the config declares `mutatesInPlace`
-  and the controller guards the files; there is no `cleanup`.
+- **Shards, not in place.** Each run mutates `--jobs` git worktrees of the repo (default
+  `<drive>:/mshards/<repo>` on Windows), synced to the real tree and hash-verified first, one
+  dart_mutant per target file from a shared queue. The real tree is never touched, so the
+  config declares `mutatesInPlace: false`; a run is refused while another holds the shard
+  lock (in the git common dir). There is no `cleanup`.
 
 ```bash
 dart pub get && dart test     # unit tests, from this folder

@@ -70,7 +70,7 @@ class RepoConfigTest {
         assertEquals(1, workspace.concurrency!!.parallelRuns)
         assertEquals("mutation-reports/runs", workspace.storage!!.reports)
         assertEquals(listOf("**/*.g.dart", "**/*.freezed.dart", "**/*.mocks.dart", "**/generated/**"), workspace.sources!!.exclude)
-        assertEquals(true, workspace.adapter!!.mutatesInPlace)
+        assertEquals(false, workspace.adapter!!.mutatesInPlace)
         assertFalse(Capability.STABLE_IDS in workspace.adapter!!.capabilities!!)
         assertFalse(Capability.MUTANT_TARGET in workspace.adapter!!.capabilities!!)
     }

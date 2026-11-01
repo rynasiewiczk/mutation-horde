@@ -10,8 +10,13 @@ import org.junit.jupiter.api.io.TempDir
 import pl.rynasiewicz.mutationtesting.config.Capability
 import pl.rynasiewicz.mutationtesting.config.ConfigJson
 import pl.rynasiewicz.mutationtesting.protocol.ContractSuite
+import java.nio.channels.FileChannel
 import java.nio.file.Files
 import java.nio.file.Path
+import java.nio.file.StandardOpenOption
+import java.security.MessageDigest
+import kotlin.io.path.isRegularFile
+import kotlin.io.path.relativeTo
 
 /** Runs real dart_mutant through `mobile/app`'s committed config; slow, so it runs as `./gradlew adapterContractTest`. */
 @Tag("adapter")
@@ -27,15 +32,16 @@ class DartMutantAdapterContractTest {
         // The committed run appends to HISTORY.md; this test's row must not land there.
         val history = app.resolve("tool/mutation/HISTORY.md")
         val before = Files.readAllBytes(history)
-        val source = Files.readAllBytes(app.resolve(target))
+        val tree = treeDigest()
         val driver = ConfigDriver(
             app,
             target,
             scratch,
-            mapOf("tests" to "test/navigation/compass_math_test.dart", "timeout" to "120"),
+            mapOf("tests" to "test/navigation/compass_math_test.dart", "timeout" to "120", "jobs" to "1"),
         )
         try {
-            assertTrue(driver.mutatesInPlace)
+            // Mutants live in shard worktrees, so the controller needs no snapshot/restore guard.
+            assertFalse(driver.mutatesInPlace)
             assertTrue(Capability.LIVE_EVENTS in driver.capabilities)
             assertFalse(Capability.STABLE_IDS in driver.capabilities || Capability.MUTANT_TARGET in driver.capabilities)
             assertNull(driver.workspace.adapter!!.cleanup)
@@ -43,14 +49,63 @@ class DartMutantAdapterContractTest {
 
             val result = ContractSuite().check(driver)
             assertTrue(result.passed) { "${result.findings}\n${driver.output.joinToString("\n")}" }
-            assertTrue(Files.readAllBytes(app.resolve(target)).contentEquals(source))
+            assertEquals(tree, treeDigest(), "the real tree's lib/ and test/ changed during the run")
             val report = ConfigJson.read(Files.readString(scratch.resolve("report.json")))
             assertEquals(listOf(target), report["files"].properties().map { it.key })
-            assertTrue(driver.output.any { it.startsWith("adapter: ") && " 0 events matched no report mutant" in it }, driver.output.toString())
+            assertTrue(driver.output.any { "$target: " in it && " 0 unmatched events" in it }, driver.output.toString())
             // An unmatched report mutant keeps dart_mutant's status, which counts a compile error as Killed.
-            assertTrue(driver.output.any { it.startsWith("adapter: ") && " 0 report mutants matched no event" in it }, driver.output.toString())
+            assertTrue(driver.output.any { "$target: " in it && " 0 unmatched mutants" in it }, driver.output.toString())
         } finally {
             Files.write(history, before)
         }
+    }
+
+    @Test
+    fun `a run is refused while another holds the shard lock`() {
+        val history = app.resolve("tool/mutation/HISTORY.md")
+        val before = Files.readAllBytes(history)
+        val tree = treeDigest()
+        val driver = ConfigDriver(
+            app,
+            target,
+            scratch,
+            mapOf("tests" to "test/navigation/compass_math_test.dart", "timeout" to "120", "jobs" to "1"),
+        )
+        // Same file and byte the Dart ShardLock locks: both sides use LockFileEx / fcntl.
+        val lockFile = gitCommonDir().resolve(".mutation-shards.lock")
+        try {
+            FileChannel.open(lockFile, StandardOpenOption.CREATE, StandardOpenOption.WRITE).use { channel ->
+                val held = channel.tryLock(LOCK_OFFSET, 1, false)
+                checkNotNull(held) { "the shard lock is already held; is another mutation run active?" }
+                val run = driver.run()
+                assertTrue(run.exitCode != 0, driver.output.toString())
+                assertTrue(driver.output.any { "is locked by" in it }, driver.output.toString())
+                assertFalse(Files.exists(scratch.resolve("report.json")))
+            }
+            assertEquals(tree, treeDigest())
+        } finally {
+            Files.write(history, before)
+        }
+    }
+
+    private fun gitCommonDir(): Path {
+        val p = ProcessBuilder("git", "rev-parse", "--path-format=absolute", "--git-common-dir")
+            .directory(app.toFile()).start()
+        val out = p.inputStream.bufferedReader().readText().trim()
+        check(p.waitFor() == 0) { "git rev-parse failed" }
+        return Path.of(out)
+    }
+
+    /** Path -> SHA-256 of every file under the app's lib/ and test/. */
+    private fun treeDigest(): Map<String, String> = listOf("lib", "test").flatMap { dir ->
+        Files.walk(app.resolve(dir)).use { s -> s.filter { it.isRegularFile() }.toList() }
+    }.associate { file ->
+        file.relativeTo(app).toString().replace('\\', '/') to
+            MessageDigest.getInstance("SHA-256").digest(Files.readAllBytes(file)).joinToString("") { "%02x".format(it) }
+    }
+
+    private companion object {
+        /** ShardLock's locked byte, past any pid text. */
+        const val LOCK_OFFSET = 1L shl 20
     }
 }
