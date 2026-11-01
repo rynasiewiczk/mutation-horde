@@ -11,13 +11,19 @@ import 'report_merge.dart';
 /// With [shardRoots] (indexed like [paths]), absolute `file` and id paths
 /// under a shard root are rewritten root-relative, matching the report.
 class EventMerge {
-  EventMerge(this.paths, this.forward, {this.shardRoots})
+  EventMerge(this.paths, this.forward, {this.shardRoots, this.log = _stderr})
     : _offsets = List.filled(paths.length, 0),
       _pending = [for (final _ in paths) <int>[]];
 
   final List<String> paths;
   final void Function(String line) forward;
   final List<String>? shardRoots;
+
+  /// Where a dropped partial line is reported; the report stays the authority,
+  /// but the event/report mismatch must be visible.
+  final void Function(String message) log;
+
+  static void _stderr(String message) => stderr.writeln(message);
   final List<int> _offsets;
   final List<List<int>> _pending;
 
@@ -29,7 +35,13 @@ class EventMerge {
       final raf = file.openSync();
       try {
         final length = raf.lengthSync();
-        if (length <= _offsets[k]) continue;
+        // A shorter file was recreated (shard reset, new per-file run):
+        // start over instead of waiting for it to pass the old offset.
+        if (length < _offsets[k]) {
+          _offsets[k] = 0;
+          _pending[k].clear();
+        }
+        if (length == _offsets[k]) continue;
         raf.setPositionSync(_offsets[k]);
         final bytes = raf.readSync(length - _offsets[k]);
         _offsets[k] += bytes.length;
@@ -59,7 +71,7 @@ class EventMerge {
         jsonDecode(tail);
         _emit(k, pending);
       } on FormatException {
-        // A shard died mid-write; the half line is not an event.
+        log('event merge: dropped partial line from ${paths[k]}: $tail');
       }
       pending.clear();
     }

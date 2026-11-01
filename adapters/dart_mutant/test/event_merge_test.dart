@@ -3,8 +3,9 @@ import 'dart:io';
 
 import 'package:test/test.dart';
 
+import '../lib/src/diff.dart';
 import '../lib/src/event_merge.dart';
-import '../lib/src/report_merge.dart';
+import '../lib/src/reconcile.dart';
 
 String _tested(String id) => jsonEncode({
   'type': 'mutantTested',
@@ -61,37 +62,44 @@ void main() {
     expect(out, [_tested('a'), _tested('b'), finished]);
   });
 
-  test('matched-event count equals report mutant count', () {
-    final ids = [
-      ['a1', 'a2'],
-      ['b1'],
-      ['c1', 'c2', 'c3'],
-    ];
-    for (var k = 0; k < 3; k++) {
-      for (final id in ids[k]) {
-        append(k, '${_tested(id)}\n');
-      }
-    }
+  test('events that disagree with the report surface as unmatched', () {
+    const file = 'lib/f.dart', source = 'a < b';
+    final evented = Edit(file, 2, 3, '<', '>').id;
+    final ghost = Edit(file, 0, 1, 'a', 'b').id;
+    append(0, '${_tested(evented)}\n');
+    append(1, '${_tested(ghost)}\n');
     merge.finish(jsonEncode({'type': 'runFinished'}));
-    final tested = out.where((l) => l.contains('mutantTested')).length;
-    final report = mergeReports([
-      for (var k = 0; k < 3; k++)
-        FileOutcome(
-          shardRoot: 's$k',
-          file: 'lib/f$k.dart',
-          report: {
-            'schemaVersion': '1',
-            'files': {
-              'lib/f$k.dart': {
-                'mutants': [
-                  for (final id in ids[k]) {'id': id, 'status': 'Killed'},
-                ],
-              },
-            },
+    final events = [
+      for (final l in out)
+        if (l.contains('mutantTested')) jsonDecode(l) as Map<String, dynamic>,
+    ];
+    Map<String, dynamic> at(int col, String replacement) => {
+      'id': 'x$col',
+      'mutatorName': 'm',
+      'replacement': replacement,
+      'status': 'Killed',
+      'location': {
+        'start': {'line': 1, 'column': col},
+        'end': {'line': 1, 'column': col + 1},
+      },
+    };
+    final r = reconcile(
+      report: {
+        'schemaVersion': '1',
+        'files': {
+          file: {
+            'language': 'dart',
+            'mutants': [at(3, '>'), at(5, 'c')],
           },
-        ),
-    ]);
-    expect(tested, (report['metrics'] as Map)['totalMutants']);
+        },
+      },
+      events: events,
+      workspaceRoot: 'root',
+      readSource: (_) => source,
+    );
+    expect(r.matched, 1);
+    expect(r.unmatchedEvents, [ghost]);
+    expect(r.unmatchedMutants, hasLength(1));
   });
 
   test('forwarded events carry real-root-relative paths and ids', () {
@@ -117,5 +125,26 @@ void main() {
     expect(first['file'], 'lib/a.dart');
     expect((first['mutant'] as Map)['id'], 'lib/a.dart:1:2:Kw==');
     expect((jsonDecode(out[1]) as Map)['id'], 'lib/a.dart:1:2:Kw==');
+  });
+
+  test('a shrunk events file resets its offset and forwarding continues', () {
+    append(0, '${_tested('a')}\n${_tested('b')}\n');
+    merge.pump();
+    files[0].writeAsStringSync('${_tested('c')}\n');
+    merge.pump();
+    expect(out, [_tested('a'), _tested('b'), _tested('c')]);
+  });
+
+  test('a dropped partial tail at finish is logged', () {
+    final logged = <String>[];
+    final logging = EventMerge(
+      [for (final f in files) f.path],
+      out.add,
+      log: logged.add,
+    );
+    append(1, '{"type":"mutantTes');
+    logging.finish(jsonEncode({'type': 'runFinished'}));
+    expect(logged, hasLength(1));
+    expect(logged.single, contains('{"type":"mutantTes'));
   });
 }
