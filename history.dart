@@ -17,6 +17,8 @@ class HistoryRow {
     required this.score,
     required this.extraArgs,
     required this.outcome,
+    this.shards,
+    this.wallSeconds,
   });
 
   final DateTime date;
@@ -39,6 +41,10 @@ class HistoryRow {
   /// The args after `--`, or null when there were none.
   final String? extraArgs;
   final String outcome;
+
+  /// Shard count and wall time; null on rows written before they existed.
+  final int? shards;
+  final int? wallSeconds;
 
   bool get sampled => extraArgs?.contains('--sample') ?? false;
   bool get failed => outcome != 'ok';
@@ -68,7 +74,7 @@ HistoryRow? _parseRow(String line) {
       .split('|')
       .map((c) => c.trim())
       .toList();
-  if (cells.length != 13) return null;
+  if (cells.length != 13 && cells.length != 15) return null;
   final date = _dateRe.firstMatch(cells[0]);
   final ints = [for (final c in cells.sublist(4, 10)) int.tryParse(c)];
   if (date == null || ints.contains(null)) return null;
@@ -98,5 +104,7 @@ HistoryRow? _parseRow(String line) {
         : null,
     extraArgs: cells[11] == '-' ? null : cells[11],
     outcome: cells[12],
+    shards: cells.length == 15 ? int.tryParse(cells[13]) : null,
+    wallSeconds: cells.length == 15 ? int.tryParse(cells[14]) : null,
   );
 }

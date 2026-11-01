@@ -5,8 +5,8 @@ const historyHeader = '''
 Appended by the dart_mutant adapter, one row per run. Survived includes NoCoverage. Score = (killed + timeout) /
 (killed + survived + timeout). Commit gets `+dirty` when the folder had uncommitted changes.
 
-| Date (UTC) | Folder | Nested | Commit | Tests | Mutants | Killed | Survived | Timeout | Errors | Score | Extra args | Outcome |
-|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| Date (UTC) | Folder | Nested | Commit | Tests | Mutants | Killed | Survived | Timeout | Errors | Score | Extra args | Outcome | Shards | Wall (s) |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
 ''';
 
 /// One HISTORY.md row for a reconciled [report]. Errors are CompileError and RuntimeError.
@@ -19,6 +19,8 @@ String historyRow({
   required Map<String, Object?> report,
   required String extra,
   required String outcome,
+  required int shards,
+  required Duration wall,
 }) {
   final counts = <String, int>{};
   for (final file in (report['files'] as Map).values) {
@@ -54,6 +56,18 @@ String historyRow({
     score,
     extra.isEmpty ? '-' : extra,
     outcome,
+    shards,
+    wall.inSeconds,
   ];
   return '| ${cells.join(' | ')} |';
+}
+
+/// A run's outcome: any failed shard (red baseline or retired) fails the
+/// whole run, so a partial score is never labelled ok.
+String runOutcome({required List<int> failedShards, required int failedFiles}) {
+  if (failedShards.isNotEmpty) {
+    final ids = failedShards.toSet().toList()..sort();
+    return 'failed:shard ${ids.join(',')}';
+  }
+  return failedFiles > 0 ? 'failed:$failedFiles files' : 'ok';
 }

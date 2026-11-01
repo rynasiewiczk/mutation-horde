@@ -94,7 +94,7 @@ Future<void> main(List<String> args) async {
     'adapter: ${files.length} files over ${options.jobs} shards, '
     'flutter test --concurrency=$concurrency per shard',
   );
-  final started = DateTime.now();
+  _started = DateTime.now();
   ShardLock? held;
   final cancels = cancelOn(
     cancelSignals(),
@@ -158,15 +158,14 @@ Future<void> main(List<String> args) async {
     const JsonEncoder.withIndent('  ').convert(run.report),
   );
   final q = run.queue;
-  final outcome = q.redBaselines.isNotEmpty
-      ? 'failed:red baseline in shard ${q.redBaselines.join(',')}'
-      : (run.report['metrics'] as Map)['partial'] == true
-      ? 'failed:${(run.report['failedFiles'] as Map).length} files'
-      : 'ok';
+  final outcome = runOutcome(
+    failedShards: [...q.redBaselines, ...q.retired],
+    failedFiles: (run.report['failedFiles'] as Map).length,
+  );
   stdout.writeln(
     'adapter: ${q.done.length} files done, ${q.failed.length} failed, '
     '${q.notRun.length} not run, ${q.retired.length} shards retired, '
-    'in ${DateTime.now().difference(started).inSeconds}s; $outcome',
+    'in ${DateTime.now().difference(_started).inSeconds}s; $outcome',
   );
   _history(options, scope, run.report, outcome);
   run.finish(jsonEncode({'type': 'runFinished', 'report': report.path}));
@@ -177,6 +176,9 @@ Future<void> main(List<String> args) async {
 /// Ends a run that produced no merged report: every target file is written
 /// as failed with [outcome], one history row, one `runFinished` carrying the
 /// error, then exits with [code]. A live consumer never waits for nothing.
+/// When the run started; the history row's wall time is measured from it.
+late final DateTime _started;
+
 Never _fail(
   Options options,
   Scope scope,
@@ -257,6 +259,8 @@ void _history(
     report: report ?? const {'files': <String, Object?>{}},
     extra: options.extra.join(' '),
     outcome: outcome,
+    shards: options.jobs,
+    wall: DateTime.now().difference(_started),
   );
   file.writeAsStringSync('$row\n', mode: FileMode.append);
 }
