@@ -56,4 +56,21 @@ void main() {
       expect(procs.map((p) => p.pid), [42]);
     });
   });
+
+  test('descendants lists the whole tree under a pid, deepest first', () {
+    // 10 -> 11 -> 13, 10 -> 12; 20 is unrelated; 1 is init.
+    final tree = {10: 1, 11: 10, 12: 10, 13: 11, 20: 1};
+    final out = descendants(10, tree);
+    expect(out.toSet(), {11, 12, 13});
+    expect(out.indexOf(13), lessThan(out.indexOf(11)));
+    expect(descendants(20, tree), isEmpty);
+  });
+
+  test('descendants survives a parent cycle', () {
+    expect(descendants(1, {2: 3, 3: 2, 4: 1}), [4]);
+  });
+
+  test('parsePpids reads ps pid/ppid columns and skips junk', () {
+    expect(parsePpids('  10     1\n  11    10\nPID PPID\n\n'), {10: 1, 11: 10});
+  });
 }

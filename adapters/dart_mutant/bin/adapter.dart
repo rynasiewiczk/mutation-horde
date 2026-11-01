@@ -15,9 +15,12 @@ import 'dart:io';
 import '../lib/src/dart_mutant_worker.dart';
 import '../lib/src/history_row.dart';
 import '../lib/src/options.dart';
+import '../lib/src/orphans.dart';
 import '../lib/src/parallel_run.dart';
+import '../lib/src/report_merge.dart';
 import '../lib/src/scope.dart';
 import '../lib/src/shard_cancel.dart';
+import '../lib/src/shard_lock.dart';
 import '../lib/src/shard_session.dart';
 import '../lib/src/shards.dart';
 
@@ -69,7 +72,8 @@ Future<void> main(List<String> args) async {
   ).absolute.path;
   final report = File(options.report).absolute;
   final concurrency = options.testConcurrency(physicalCores());
-  final processes = ShardProcesses(sweep: () async {});
+  final runStart = DateTime.now().toUtc();
+  final processes = ShardProcesses(sweep: () async => killOrphans(runStart));
   final sync = ShardSync(
     realRoot: realRoot,
     sourceDirs: const ['.'],
@@ -91,12 +95,23 @@ Future<void> main(List<String> args) async {
     'flutter test --concurrency=$concurrency per shard',
   );
   final started = DateTime.now();
+  ShardLock? held;
+  final cancels = cancelOn(
+    cancelSignals(),
+    processes: processes,
+    lock: () => held,
+    onCancelled: () async {
+      stderr.writeln('adapter: cancelled; shard trees killed');
+      _fail(options, scope, files, report, events, 'cancelled', 130);
+    },
+  );
   final ParallelRun run;
   try {
     run = await withShards(
       realRoot: realRoot,
       count: options.jobs,
       sync: sync.sync,
+      onLocked: (lock) => held = lock,
       body: (shards) {
         final roots = [
           for (final s in shards)
@@ -131,9 +146,12 @@ Future<void> main(List<String> args) async {
       },
     );
   } on Exception catch (e) {
-    _history(options, scope, null, 'failed:shards');
     stderr.writeln('adapter: $e');
-    exit(1);
+    _fail(options, scope, files, report, events, 'failed:shards: $e', 1);
+  } finally {
+    for (final c in cancels) {
+      await c.cancel();
+    }
   }
   report.parent.createSync(recursive: true);
   report.writeAsStringSync(
@@ -154,6 +172,37 @@ Future<void> main(List<String> args) async {
   run.finish(jsonEncode({'type': 'runFinished', 'report': report.path}));
   scratch.deleteSync(recursive: true);
   if (outcome != 'ok') exit(1);
+}
+
+/// Ends a run that produced no merged report: every target file is written
+/// as failed with [outcome], one history row, one `runFinished` carrying the
+/// error, then exits with [code]. A live consumer never waits for nothing.
+Never _fail(
+  Options options,
+  Scope scope,
+  List<String> files,
+  File report,
+  String events,
+  String outcome,
+  int code,
+) {
+  final merged = mergeReports([
+    for (final f in files)
+      FileOutcome(shardRoot: '', file: f, failure: outcome),
+  ]);
+  try {
+    report.parent.createSync(recursive: true);
+    report.writeAsStringSync(
+      const JsonEncoder.withIndent('  ').convert(merged),
+    );
+    _history(options, scope, merged, outcome);
+  } finally {
+    File(events).writeAsStringSync(
+      '${jsonEncode({'type': 'runFinished', 'report': report.path, 'error': outcome})}\n',
+      mode: FileMode.append,
+    );
+  }
+  exit(code);
 }
 
 String _git(List<String> args) {

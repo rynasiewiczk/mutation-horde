@@ -53,7 +53,7 @@ Future<void> main(List<String> args) async {
         edit = minimalEdit(file, before, mutated);
         _emit(eventsPath, {'type': 'mutantStarted', 'id': edit.id});
       }
-      _killOrphans(baselineFile.lastModifiedSync().toUtc());
+      killOrphans(baselineFile.lastModifiedSync().toUtc(), who: 'shim');
     }
   }
   final tests = (env['DART_MUTANT_TESTS'] ?? '')
@@ -102,23 +102,6 @@ Future<void> main(List<String> args) async {
 void _emit(String path, Map<String, Object?> event) => File(
   path,
 ).writeAsStringSync('${jsonEncode(event)}\n', mode: FileMode.append);
-
-/// Kills flutter_tester processes orphaned by an earlier mutant's timeout.
-/// Windows only: the orphans and the DLL locks they hold were seen there.
-void _killOrphans(DateTime baseline) {
-  if (!Platform.isWindows) return;
-  final r = Process.runSync('powershell.exe', [
-    '-NoProfile',
-    '-Command',
-    'Get-CimInstance Win32_Process | ForEach-Object { '
-        '"{0} {1} {2} {3}" -f \$_.ProcessId, \$_.ParentProcessId, '
-        '\$_.CreationDate.ToUniversalTime().ToString("o"), \$_.Name }',
-  ]);
-  for (final pid in orphans(parseProcs(r.stdout as String), baseline)) {
-    Process.killPid(pid, ProcessSignal.sigkill);
-    stderr.writeln('shim: killed orphaned flutter_tester $pid');
-  }
-}
 
 /// Every Dart file under [lib] of [root], keyed by its root-relative `/` path.
 Map<String, String> _snapshot(String root, String lib) => {

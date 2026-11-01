@@ -27,6 +27,8 @@ String shardLockDir(String realRoot) {
 /// Runs [body] on [count] synced shards of [realRoot]. The lock is taken
 /// before any worktree is created or reset, so a refused run never touches
 /// shards another run is using; it is released however [body] ends.
+/// [onLocked] receives the lock as soon as it is held, so a cancel can
+/// release it.
 Future<T> withShards<T>({
   required String realRoot,
   required int count,
@@ -35,8 +37,10 @@ Future<T> withShards<T>({
   String? shardRoot,
   EnsureShards ensure = ensureShards,
   ShardLock Function(String dir) acquire = ShardLock.acquire,
+  void Function(ShardLock lock)? onLocked,
 }) async {
   final lock = acquire(shardLockDir(realRoot));
+  onLocked?.call(lock);
   try {
     final shards = ensure(realRoot: realRoot, count: count, root: shardRoot);
     for (final shard in shards) {

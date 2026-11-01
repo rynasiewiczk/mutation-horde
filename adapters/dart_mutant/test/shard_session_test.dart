@@ -80,4 +80,23 @@ void main() {
       endsWith('/.git'),
     );
   });
+
+  test('onLocked receives the held lock before ensure', () async {
+    final log = <String>[];
+    ShardLock? seen;
+    await withShards(
+      realRoot: repo.path,
+      count: 1,
+      ensure: ({required realRoot, required count, root}) {
+        log.add(seen == null ? 'ensure unlocked' : 'ensure locked');
+        return ['s0'];
+      },
+      sync: (_) async {},
+      onLocked: (lock) => seen = lock,
+      body: (_) async {},
+    );
+    expect(log, ['ensure locked']);
+    // Released by withShards: re-acquiring succeeds.
+    ShardLock.acquire(shardLockDir(repo.path)).release();
+  });
 }

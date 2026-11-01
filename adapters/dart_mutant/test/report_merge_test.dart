@@ -73,18 +73,51 @@ void main() {
     expect(one['killed'], 2);
   });
 
-  test('unequal schemaVersion throws', () {
-    expect(
-      () => mergeReports([
-        FileOutcome(shardRoot: 's0', file: 'lib/x.dart', report: _report({})),
-        FileOutcome(
-          shardRoot: 's1',
-          file: 'lib/x.dart',
-          report: _report({}, schemaVersion: '2'),
-        ),
-      ]),
-      throwsA(isA<ReportMergeException>()),
-    );
+  test('unequal schemaVersion fails that file only, keeping the rest', () {
+    final merged = mergeReports([
+      FileOutcome(
+        shardRoot: 's0',
+        file: 'lib/a.dart',
+        report: _report({
+          'lib/a.dart': [_mutant('a1', 'Killed')],
+        }),
+      ),
+      FileOutcome(
+        shardRoot: 's1',
+        file: 'lib/b.dart',
+        report: _report({
+          'lib/b.dart': [_mutant('b1', 'Killed')],
+        }, schemaVersion: '2'),
+      ),
+    ]);
+    expect((merged['files'] as Map).keys, ['lib/a.dart']);
+    expect(merged['failedFiles']['lib/b.dart'], contains('schemaVersion'));
+    expect(merged['metrics']['partial'], isTrue);
+    expect(merged['schemaVersion'], '1');
+  });
+
+  test('a path reported twice fails the second file, keeps the first', () {
+    final merged = mergeReports([
+      FileOutcome(
+        shardRoot: 's0',
+        file: 'lib/a.dart',
+        report: _report({
+          'lib/a.dart': [_mutant('a1', 'Killed')],
+        }),
+      ),
+      FileOutcome(
+        shardRoot: 's1',
+        file: 'lib/b.dart',
+        report: _report({
+          'lib/b.dart': [_mutant('b1', 'Killed')],
+          'lib/a.dart': [_mutant('a2', 'Survived')],
+        }),
+      ),
+    ]);
+    expect((merged['files'] as Map).keys, ['lib/a.dart']);
+    expect(merged['failedFiles']['lib/b.dart'], contains('reported twice'));
+    expect(merged['metrics']['killed'], 1);
+    expect(merged['metrics']['survived'], 0);
   });
 
   test("a crashed shard's files are listed as failed, outside files", () {
@@ -202,19 +235,18 @@ void main() {
     expect(merged['failedFiles']['lib/a.dart'], contains('red baseline'));
   });
 
-  test('an absolute key outside the shard root throws', () {
-    expect(
-      () => mergeReports([
-        FileOutcome(
-          shardRoot: 'C:/mshards/s0/mobile/app',
-          file: 'lib/a.dart',
-          report: _report({
-            'C:/elsewhere/lib/a.dart': [_mutant('a1', 'Killed')],
-          }),
-        ),
-      ]),
-      throwsA(isA<ReportMergeException>()),
-    );
+  test('an absolute key outside the shard root fails that file', () {
+    final merged = mergeReports([
+      FileOutcome(
+        shardRoot: 'C:/mshards/s0/mobile/app',
+        file: 'lib/a.dart',
+        report: _report({
+          'C:/elsewhere/lib/a.dart': [_mutant('a1', 'Killed')],
+        }),
+      ),
+    ]);
+    expect(merged['files'], isEmpty);
+    expect(merged['failedFiles']['lib/a.dart'], contains('not under'));
   });
 
   test('one file merged from two shard roots yields identical ids', () {

@@ -1,9 +1,11 @@
+import 'dart:async';
 import 'dart:io';
 
+import 'orphans.dart';
 import 'shard_lock.dart';
 
-/// The argv that kills [pid] and, on Windows, its whole process tree. POSIX
-/// kills only the shard process; its children are left to the orphan sweep.
+/// The argv that kills [pid] alone (POSIX) or with its whole tree (Windows).
+/// On POSIX [killTree] kills the descendants itself first.
 List<String> treeKillCommand(int pid, {bool? windows}) =>
     (windows ?? Platform.isWindows)
     ? ['taskkill', '/T', '/F', '/PID', '$pid']
@@ -11,6 +13,12 @@ List<String> treeKillCommand(int pid, {bool? windows}) =>
 
 /// Kills [pid]'s process tree with [treeKillCommand].
 Future<void> killTree(int pid) async {
+  if (!Platform.isWindows) {
+    final ps = await Process.run('ps', ['-A', '-o', 'pid=,ppid=']);
+    for (final child in descendants(pid, parsePpids(ps.stdout as String))) {
+      Process.killPid(child, ProcessSignal.sigkill);
+    }
+  }
   final cmd = treeKillCommand(pid);
   await Process.run(cmd.first, cmd.sublist(1));
 }
@@ -42,4 +50,41 @@ class ShardProcesses {
       lock.release();
     }
   }
+}
+
+/// The signals a cancel can arrive as: Ctrl+C everywhere, SIGTERM and SIGHUP
+/// where the platform lets Dart watch them (Windows maps console close to
+/// SIGHUP and rejects SIGTERM).
+List<Stream<ProcessSignal>> cancelSignals() => [
+  for (final s in [
+    ProcessSignal.sigint,
+    ProcessSignal.sigterm,
+    ProcessSignal.sighup,
+  ])
+    if (!(Platform.isWindows && s == ProcessSignal.sigterm)) s.watch(),
+];
+
+/// On the first event of any of [signals], kills every shard tree in
+/// [processes] and releases the lock (when [lock] has one yet), then calls
+/// [onCancelled] exactly once, even when the kill throws. Later signals are
+/// ignored. Cancel the returned subscriptions when the run ends normally.
+List<StreamSubscription<Object?>> cancelOn(
+  List<Stream<Object?>> signals, {
+  required ShardProcesses processes,
+  required ShardLock? Function() lock,
+  required Future<void> Function() onCancelled,
+}) {
+  var fired = false;
+  Future<void> fire(Object? _) async {
+    if (fired) return;
+    fired = true;
+    try {
+      final held = lock();
+      if (held != null) await processes.cancel(held);
+    } finally {
+      await onCancelled();
+    }
+  }
+
+  return [for (final s in signals) s.listen(fire)];
 }

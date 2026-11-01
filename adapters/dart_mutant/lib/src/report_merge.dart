@@ -58,12 +58,53 @@ const defaultReportHead = <String, Object>{
   'thresholds': {'high': 80, 'low': 60},
 };
 
+/// [report]'s files rebased and checked against [first] and the [merged]
+/// files so far; throws [ReportMergeException] on any conflict, committing
+/// nothing.
+Map<String, Object?> _stage(
+  FileOutcome outcome,
+  Map<String, dynamic> report,
+  Map<String, dynamic>? first,
+  Map<String, Object?> merged,
+) {
+  if (first != null) {
+    for (final key in ['schemaVersion', 'thresholds']) {
+      if (!_equal(first[key], report[key])) {
+        throw ReportMergeException(
+          '${outcome.file} has $key ${report[key]}, expected ${first[key]}',
+        );
+      }
+    }
+  }
+  final staged = <String, Object?>{};
+  for (final MapEntry(:key, :value)
+      in (report['files'] as Map<String, dynamic>).entries) {
+    final path = rebase(key, outcome.shardRoot);
+    if (merged.containsKey(path) || staged.containsKey(path)) {
+      throw ReportMergeException('$path is reported twice');
+    }
+    final file = Map<String, dynamic>.of(value as Map<String, dynamic>);
+    file['mutants'] = [
+      for (final m in file['mutants'] as List)
+        {
+          ...(m as Map<String, dynamic>),
+          if (m['id'] is String)
+            'id': rebaseId(m['id'] as String, outcome.shardRoot),
+        },
+    ];
+    staged[path] = file;
+  }
+  return staged;
+}
+
 /// Merges disjoint per-file reports into one report keyed by real-root-relative
 /// paths. Metrics are recomputed from the merged mutants, never summed.
 /// Files without a report go to `failedFiles` (path -> reason),
 /// not into `files`, whose entries must stay schema FileResults; `metrics`
 /// then marks the score as partial, so a crash is never mistaken for a file
-/// with no mutants.
+/// with no mutants. A file whose report conflicts (schemaVersion/thresholds,
+/// a path reported twice, a key outside its shard) is failed the same way,
+/// never thrown, so one bad file cannot discard the whole run.
 Map<String, dynamic> mergeReports(
   List<FileOutcome> outcomes, {
   Map<String, Object> head = defaultReportHead,
@@ -77,34 +118,13 @@ Map<String, dynamic> mergeReports(
       failed[outcome.file] = outcome.failure ?? 'no report';
       continue;
     }
-    if (first == null) {
-      first = report;
-    } else {
-      for (final key in ['schemaVersion', 'thresholds']) {
-        if (!_equal(first[key], report[key])) {
-          throw ReportMergeException(
-            '${outcome.file} has $key ${report[key]}, '
-            'expected ${first[key]}',
-          );
-        }
-      }
-    }
-    for (final MapEntry(:key, :value)
-        in (report['files'] as Map<String, dynamic>).entries) {
-      final path = rebase(key, outcome.shardRoot);
-      if (files.containsKey(path)) {
-        throw ReportMergeException('$path is reported twice');
-      }
-      final file = Map<String, dynamic>.of(value as Map<String, dynamic>);
-      file['mutants'] = [
-        for (final m in file['mutants'] as List)
-          {
-            ...(m as Map<String, dynamic>),
-            if (m['id'] is String)
-              'id': rebaseId(m['id'] as String, outcome.shardRoot),
-          },
-      ];
-      files[path] = file;
+    // A conflict fails this file only: every other file's results survive.
+    try {
+      final staged = _stage(outcome, report, first, files);
+      first ??= report;
+      files.addAll(staged);
+    } on ReportMergeException catch (e) {
+      failed[outcome.file] = 'merge: ${e.message}';
     }
   }
   return {

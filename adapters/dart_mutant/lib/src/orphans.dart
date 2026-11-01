@@ -1,3 +1,5 @@
+import 'dart:io';
+
 class Proc {
   Proc(this.pid, this.parentPid, this.name, this.created);
 
@@ -41,3 +43,51 @@ List<Proc> parseProcs(String listing) => [
           case (final int p, final int pp, final DateTime c))
         Proc(p, pp, [first, ...rest].join(' '), c),
 ];
+
+/// Every pid under [root] in [parentOf] (pid -> parent pid), deepest first,
+/// so killing in order never lets a child be reparented out of reach.
+List<int> descendants(int root, Map<int, int> parentOf) {
+  final children = <int, List<int>>{};
+  parentOf.forEach((pid, parent) {
+    if (pid != parent) (children[parent] ??= []).add(pid);
+  });
+  final out = <int>[];
+  void walk(int pid) {
+    for (final c in children[pid] ?? const <int>[]) {
+      if (out.contains(c) || c == root) continue;
+      walk(c);
+      out.add(c);
+    }
+  }
+
+  walk(root);
+  return out;
+}
+
+/// Parses `ps -A -o pid=,ppid=` output into pid -> parent pid.
+Map<int, int> parsePpids(String listing) => {
+  for (final line in listing.split('\n'))
+    if (line.trim().split(RegExp(r'\s+')) case [final pid, final parent])
+      if ((int.tryParse(pid), int.tryParse(parent)) case (
+        final int p,
+        final int pp,
+      ))
+        p: pp,
+};
+
+/// Kills flutter_tester processes orphaned since [baseline]. Windows only:
+/// the orphans and the DLL locks they hold were seen there.
+void killOrphans(DateTime baseline, {String who = 'adapter'}) {
+  if (!Platform.isWindows) return;
+  final r = Process.runSync('powershell.exe', [
+    '-NoProfile',
+    '-Command',
+    'Get-CimInstance Win32_Process | ForEach-Object { '
+        '"{0} {1} {2} {3}" -f \$_.ProcessId, \$_.ParentProcessId, '
+        '\$_.CreationDate.ToUniversalTime().ToString("o"), \$_.Name }',
+  ]);
+  for (final pid in orphans(parseProcs(r.stdout as String), baseline)) {
+    Process.killPid(pid, ProcessSignal.sigkill);
+    stderr.writeln('$who: killed orphaned flutter_tester $pid');
+  }
+}
