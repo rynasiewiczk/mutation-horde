@@ -13,11 +13,11 @@ import 'dart:convert';
 import 'dart:io';
 
 import '../lib/src/dart_mutant_worker.dart';
+import '../lib/src/failed_run.dart';
 import '../lib/src/history_row.dart';
 import '../lib/src/options.dart';
 import '../lib/src/orphans.dart';
 import '../lib/src/parallel_run.dart';
-import '../lib/src/report_merge.dart';
 import '../lib/src/scope.dart';
 import '../lib/src/shard_cancel.dart';
 import '../lib/src/shard_lock.dart';
@@ -186,22 +186,13 @@ Never _fail(
   String outcome,
   int code,
 ) {
-  final merged = mergeReports([
-    for (final f in files)
-      FileOutcome(shardRoot: '', file: f, failure: outcome),
-  ]);
-  try {
-    report.parent.createSync(recursive: true);
-    report.writeAsStringSync(
-      const JsonEncoder.withIndent('  ').convert(merged),
-    );
-    _history(options, scope, merged, outcome);
-  } finally {
-    File(events).writeAsStringSync(
-      '${jsonEncode({'type': 'runFinished', 'report': report.path, 'error': outcome})}\n',
-      mode: FileMode.append,
-    );
-  }
+  writeFailedRun(
+    files: files,
+    outcome: outcome,
+    report: report,
+    events: events,
+    history: (merged, outcome) => _history(options, scope, merged, outcome),
+  );
   exit(code);
 }
 
