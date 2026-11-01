@@ -76,9 +76,9 @@ void main() {
     final tested = out.where((l) => l.contains('mutantTested')).length;
     final report = mergeReports([
       for (var k = 0; k < 3; k++)
-        ShardReport(
+        FileOutcome(
           shardRoot: 's$k',
-          files: ['lib/f$k.dart'],
+          file: 'lib/f$k.dart',
           report: {
             'schemaVersion': '1',
             'files': {

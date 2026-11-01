@@ -3,8 +3,9 @@ abstract interface class ShardWorker {
   /// Runs the shard's green baseline; false when it is red.
   Future<bool> baseline();
 
-  /// Mutates and tests one target file; throws when the shard fails on it.
-  Future<void> run(String file);
+  /// Mutates and tests one target file and returns its reconciled report;
+  /// throws when the shard fails on it.
+  Future<Map<String, dynamic>> run(String file);
 }
 
 class QueueResult {
@@ -13,8 +14,9 @@ class QueueResult {
     this.failed,
     this.notRun,
     this.redBaselines,
-    this.aborted,
-  );
+    this.aborted, {
+    this.reports = const {},
+  });
 
   /// File -> index of the worker that finished it.
   final Map<String, int> done;
@@ -28,6 +30,9 @@ class QueueResult {
   /// Indexes of workers whose baseline was red; non-empty means no mutant ran.
   final List<int> redBaselines;
   final bool aborted;
+
+  /// File -> the report its worker returned, for every file in [done].
+  final Map<String, Map<String, dynamic>> reports;
 }
 
 /// Runs every worker's baseline, then lets each worker take the next file
@@ -50,11 +55,12 @@ Future<QueueResult> runFileQueue(
   var aborted = false;
   final done = <String, int>{};
   final failed = <String, String>{};
+  final reports = <String, Map<String, dynamic>>{};
   Future<void> loop(int k) async {
     while (!aborted && next < files.length) {
       final file = files[next++];
       try {
-        await workers[k].run(file);
+        reports[file] = await workers[k].run(file);
         done[file] = k;
       } catch (e) {
         failed[file] = 'shard $k: $e';
@@ -64,5 +70,12 @@ Future<QueueResult> runFileQueue(
   }
 
   await Future.wait([for (var k = 0; k < workers.length; k++) loop(k)]);
-  return QueueResult(done, failed, files.sublist(next), const [], aborted);
+  return QueueResult(
+    done,
+    failed,
+    files.sublist(next),
+    const [],
+    aborted,
+    reports: reports,
+  );
 }

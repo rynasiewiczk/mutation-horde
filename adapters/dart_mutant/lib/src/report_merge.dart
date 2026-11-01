@@ -1,19 +1,45 @@
-/// One shard's contribution to a parallel run: the files it was assigned and
-/// its reconciled report, or null with a [failure] reason when it crashed.
-class ShardReport {
-  ShardReport({
+import 'file_queue.dart';
+
+/// One target file's result: its report, or a [failure] reason when no
+/// report exists for it (worker failure, red baseline, abort).
+class FileOutcome {
+  FileOutcome({
     required this.shardRoot,
-    required this.files,
-    required this.report,
+    required this.file,
+    this.report,
     this.failure,
   });
 
+  /// Root the report's keys are relative to; empty when the file never ran.
   final String shardRoot;
 
-  /// Real-root-relative `/` paths this shard was assigned.
-  final List<String> files;
+  /// Real-root-relative `/` path.
+  final String file;
   final Map<String, dynamic>? report;
   final String? failure;
+}
+
+/// One [FileOutcome] per target file of [result], so no file can go missing
+/// from the merged report. [shardRoots] is indexed like the queue's workers.
+List<FileOutcome> outcomesOf(QueueResult result, List<String> shardRoots) {
+  final notRunReason = result.redBaselines.isNotEmpty
+      ? 'not run: red baseline in shard ${result.redBaselines.join(', ')}'
+      : 'not run: run aborted';
+  return [
+    for (final MapEntry(key: file, value: k) in result.done.entries)
+      FileOutcome(
+        shardRoot: shardRoots[k],
+        file: file,
+        report: result.reports[file],
+        failure: result.reports[file] == null
+            ? 'shard $k returned no report'
+            : null,
+      ),
+    for (final MapEntry(key: file, value: why) in result.failed.entries)
+      FileOutcome(shardRoot: '', file: file, failure: why),
+    for (final file in result.notRun)
+      FileOutcome(shardRoot: '', file: file, failure: notRunReason),
+  ];
 }
 
 class ReportMergeException implements Exception {
@@ -30,25 +56,23 @@ const defaultReportHead = <String, Object>{
   'thresholds': {'high': 80, 'low': 60},
 };
 
-/// Merges disjoint shard reports into one report keyed by real-root-relative
+/// Merges disjoint per-file reports into one report keyed by real-root-relative
 /// paths. Metrics are recomputed from the merged mutants, never summed.
-/// Files of a shard without a report go to `failedFiles` (path -> reason),
+/// Files without a report go to `failedFiles` (path -> reason),
 /// not into `files`, whose entries must stay schema FileResults; `metrics`
 /// then marks the score as partial, so a crash is never mistaken for a file
 /// with no mutants.
 Map<String, dynamic> mergeReports(
-  List<ShardReport> shards, {
+  List<FileOutcome> outcomes, {
   Map<String, Object> head = defaultReportHead,
 }) {
   Map<String, dynamic>? first;
   final files = <String, Object?>{};
   final failed = <String, String>{};
-  for (final shard in shards) {
-    final report = shard.report;
+  for (final outcome in outcomes) {
+    final report = outcome.report;
     if (report == null) {
-      for (final path in shard.files) {
-        failed[path] = shard.failure ?? 'shard produced no report';
-      }
+      failed[outcome.file] = outcome.failure ?? 'no report';
       continue;
     }
     if (first == null) {
@@ -57,7 +81,7 @@ Map<String, dynamic> mergeReports(
       for (final key in ['schemaVersion', 'thresholds']) {
         if (!_equal(first[key], report[key])) {
           throw ReportMergeException(
-            'shard ${shard.shardRoot} has $key ${report[key]}, '
+            '${outcome.file} has $key ${report[key]}, '
             'expected ${first[key]}',
           );
         }
@@ -65,9 +89,9 @@ Map<String, dynamic> mergeReports(
     }
     for (final MapEntry(:key, :value)
         in (report['files'] as Map<String, dynamic>).entries) {
-      final path = rebase(key, shard.shardRoot);
+      final path = rebase(key, outcome.shardRoot);
       if (files.containsKey(path)) {
-        throw ReportMergeException('$path is reported by two shards');
+        throw ReportMergeException('$path is reported twice');
       }
       files[path] = value;
     }

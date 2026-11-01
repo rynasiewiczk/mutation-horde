@@ -24,11 +24,12 @@ class _FakeWorker implements ShardWorker {
   }
 
   @override
-  Future<void> run(String file) async {
+  Future<Map<String, dynamic>> run(String file) async {
     log.add('start $id $file');
     await Future<void>.delayed(Duration(milliseconds: delay));
     log.add('end $id $file');
     if (file == failOn) throw StateError('boom');
+    return {'files': <String, dynamic>{}};
   }
 }
 
@@ -50,6 +51,7 @@ void main() {
       ];
       expect(started..sort(), [..._files]..sort());
       expect(result.done.keys.toSet(), _files.toSet());
+      expect(result.reports.keys.toSet(), _files.toSet());
       expect(result.failed, isEmpty);
       var remaining = _files.length - 3;
       for (var i = 0; i < log.length; i++) {

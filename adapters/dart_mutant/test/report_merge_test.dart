@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:test/test.dart';
 
+import '../lib/src/file_queue.dart';
 import '../lib/src/report_merge.dart';
 
 Map<String, dynamic> _mutant(String id, String status) => {
@@ -29,16 +30,16 @@ Map<String, dynamic> _report(
 void main() {
   test('disjoint shard reports merge keyed real-root-relative', () {
     final merged = mergeReports([
-      ShardReport(
+      FileOutcome(
         shardRoot: r'C:\mshards\s0\mobile\app',
-        files: const ['lib/a.dart'],
+        file: 'lib/a.dart',
         report: _report({
           r'C:\mshards\s0\mobile\app\lib\a.dart': [_mutant('a1', 'Killed')],
         }),
       ),
-      ShardReport(
+      FileOutcome(
         shardRoot: 'C:/mshards/s1/mobile/app',
-        files: const ['lib/b.dart'],
+        file: 'lib/b.dart',
         report: _report({
           'lib/b.dart': [_mutant('b1', 'Survived')],
         }),
@@ -49,16 +50,16 @@ void main() {
 
   test('metrics are recomputed from the merged mutants', () {
     Map<String, dynamic> run(String bStatus) => mergeReports([
-      ShardReport(
+      FileOutcome(
         shardRoot: 's0',
-        files: const ['lib/a.dart'],
+        file: 'lib/a.dart',
         report: _report({
           'lib/a.dart': [_mutant('a1', 'Killed'), _mutant('a2', 'Killed')],
         }),
       ),
-      ShardReport(
+      FileOutcome(
         shardRoot: 's1',
-        files: const ['lib/b.dart'],
+        file: 'lib/b.dart',
         report: _report({
           'lib/b.dart': [_mutant('b1', bStatus)],
         }),
@@ -75,10 +76,10 @@ void main() {
   test('unequal schemaVersion throws', () {
     expect(
       () => mergeReports([
-        ShardReport(shardRoot: 's0', files: const [], report: _report({})),
-        ShardReport(
+        FileOutcome(shardRoot: 's0', file: 'lib/x.dart', report: _report({})),
+        FileOutcome(
           shardRoot: 's1',
-          files: const [],
+          file: 'lib/x.dart',
           report: _report({}, schemaVersion: '2'),
         ),
       ]),
@@ -88,17 +89,21 @@ void main() {
 
   test("a crashed shard's files are listed as failed, outside files", () {
     final merged = mergeReports([
-      ShardReport(
+      FileOutcome(
         shardRoot: 's0',
-        files: const ['lib/a.dart'],
+        file: 'lib/a.dart',
         report: _report({
           'lib/a.dart': [_mutant('a1', 'Killed')],
         }),
       ),
-      ShardReport(
+      FileOutcome(
         shardRoot: 's1',
-        files: const ['lib/b.dart', 'lib/c.dart'],
-        report: null,
+        file: 'lib/b.dart',
+        failure: 'shard 1 crashed',
+      ),
+      FileOutcome(
+        shardRoot: 's1',
+        file: 'lib/c.dart',
         failure: 'shard 1 crashed',
       ),
     ]);
@@ -114,9 +119,9 @@ void main() {
 
   test('a run with no failed file is not partial', () {
     final merged = mergeReports([
-      ShardReport(
+      FileOutcome(
         shardRoot: 's0',
-        files: const ['lib/a.dart'],
+        file: 'lib/a.dart',
         report: _report({
           'lib/a.dart': [_mutant('a1', 'Killed')],
         }),
@@ -129,9 +134,9 @@ void main() {
 
   test('zero scored mutants gives a null score that jsonEncode accepts', () {
     final merged = mergeReports([
-      ShardReport(
+      FileOutcome(
         shardRoot: 's0',
-        files: const ['lib/a.dart'],
+        file: 'lib/a.dart',
         report: _report({
           'lib/a.dart': [_mutant('a1', 'CompileError')],
         }),
@@ -143,14 +148,7 @@ void main() {
 
   test('every shard crashed still yields schemaVersion and thresholds', () {
     final merged = mergeReports(
-      [
-        ShardReport(
-          shardRoot: 's0',
-          files: const ['lib/a.dart'],
-          report: null,
-          failure: 'boom',
-        ),
-      ],
+      [FileOutcome(shardRoot: 's0', file: 'lib/a.dart', failure: 'boom')],
       head: const {
         'schemaVersion': '1',
         'thresholds': {'high': 70, 'low': 50},
@@ -160,5 +158,47 @@ void main() {
     expect(merged['thresholds'], {'high': 70, 'low': 50});
     expect(merged['files'], isEmpty);
     expect(() => jsonEncode(merged), returnsNormally);
+  });
+
+  test('outcomesOf lists every target file exactly once', () {
+    final result = QueueResult(
+      {'lib/a.dart': 0},
+      {'lib/b.dart': 'shard 1: boom'},
+      ['lib/c.dart'],
+      const [],
+      true,
+      reports: {
+        'lib/a.dart': _report({
+          'lib/a.dart': [_mutant('a1', 'Killed')],
+        }),
+      },
+    );
+    final outcomes = outcomesOf(result, const ['s0', 's1']);
+    expect(outcomes.map((o) => o.file).toList()..sort(), [
+      'lib/a.dart',
+      'lib/b.dart',
+      'lib/c.dart',
+    ]);
+    final merged = mergeReports(outcomes);
+    expect((merged['files'] as Map).keys, ['lib/a.dart']);
+    expect((merged['failedFiles'] as Map).keys.toSet(), {
+      'lib/b.dart',
+      'lib/c.dart',
+    });
+    expect(merged['failedFiles']['lib/b.dart'], 'shard 1: boom');
+    expect(merged['failedFiles']['lib/c.dart'], contains('aborted'));
+  });
+
+  test('a done file without a report is failed, not dropped', () {
+    final result = QueueResult({'lib/a.dart': 0}, {}, [], const [], false);
+    final merged = mergeReports(outcomesOf(result, const ['s0']));
+    expect(merged['files'], isEmpty);
+    expect((merged['failedFiles'] as Map).keys, ['lib/a.dart']);
+  });
+
+  test('notRun files after a red baseline name the red shard', () {
+    final result = QueueResult({}, {}, ['lib/a.dart'], const [1], false);
+    final merged = mergeReports(outcomesOf(result, const ['s0', 's1']));
+    expect(merged['failedFiles']['lib/a.dart'], contains('red baseline'));
   });
 }
