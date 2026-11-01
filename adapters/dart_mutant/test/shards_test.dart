@@ -179,46 +179,97 @@ void creationTests() {
           .where((l) => l.startsWith('worktree '))
           .toList();
 
+  List<String> shards(int count, {String? root}) => ensureShards(
+    realRoot: real,
+    count: count,
+    root: root ?? '${tmp.path}/shards',
+    longPathsEnabled: () => true,
+  );
+
   test('first call creates N worktrees', () {
-    final shards = ensureShards(realRoot: real, count: 3);
-    expect(shards, hasLength(3));
-    for (final s in shards) {
+    final made = shards(3);
+    expect(made, hasLength(3));
+    for (final s in made) {
       expect(File('$s/a.txt').readAsStringSync(), 'a');
     }
     expect(worktrees(), hasLength(4));
   });
 
   test('a second call reuses them', () {
-    final first = ensureShards(realRoot: real, count: 2);
+    final first = shards(2);
     write(first[0], 'marker', 'kept');
-    final second = ensureShards(realRoot: real, count: 2);
+    final second = shards(2);
     expect(second, first);
     expect(File('${first[0]}/marker').readAsStringSync(), 'kept');
     expect(worktrees(), hasLength(3));
   });
 
   test('growing N adds only the new ones', () {
-    final first = ensureShards(realRoot: real, count: 2);
+    final first = shards(2);
     write(first[1], 'marker', 'kept');
-    final grown = ensureShards(realRoot: real, count: 4);
+    final grown = shards(4);
     expect(grown.take(2), first);
     expect(File('${first[1]}/marker').readAsStringSync(), 'kept');
     expect(worktrees(), hasLength(5));
   });
 
   test('the root defaults outside the repo', () {
-    final shards = ensureShards(realRoot: real, count: 1);
-    final repo = Directory(real).absolute.path.replaceAll(r'\', '/');
-    final shard = Directory(shards.single).absolute.path.replaceAll(r'\', '/');
-    expect(shard.startsWith('$repo/'), isFalse);
-    expect(shard, startsWith('${tmp.path.replaceAll(r'\', '/')}/'));
+    String slash(String p) => p.replaceAll(r'\', '/');
+    final repo = slash(Directory(real).absolute.path);
+    for (final windows in [true, false]) {
+      final base = slash(defaultShardBase(real, windows: windows));
+      expect(base.startsWith('$repo/'), isFalse);
+    }
+    expect(
+      slash(defaultShardBase(real, windows: false)),
+      startsWith('${slash(tmp.path)}/'),
+    );
+  });
+
+  test('the Windows default shard path stays short', () {
+    const deep =
+        'C:/Users/someone/AndroidStudioProjects/a/very/long/path/to/project';
+    final base = defaultShardBase(deep, windows: true);
+    expect(base, startsWith('C:/mshards/'));
+    expect('$base/s9'.length, lessThanOrEqualTo(40));
+  });
+
+  test('a shard path longer than the real root fails fast without long '
+      'paths', () {
+    expect(
+      () => ensureShards(
+        realRoot: real,
+        count: 1,
+        root: '${tmp.path}/a/much/longer/shard/root/than/the/repo',
+        longPathsEnabled: () => false,
+        windows: true,
+      ),
+      throwsA(
+        isA<ShardSyncException>().having(
+          (e) => e.message,
+          'message',
+          allOf(contains('core.longpaths'), contains('LongPathsEnabled')),
+        ),
+      ),
+    );
+  });
+
+  test('long paths enabled lets a long shard root through', () {
+    final made = ensureShards(
+      realRoot: real,
+      count: 1,
+      root: '${tmp.path}/a/much/longer/shard/root/than/the/repo',
+      longPathsEnabled: () => true,
+      windows: true,
+    );
+    expect(made, hasLength(1));
   });
 
   test('a configured root is used', () {
     final root = '${tmp.path}/custom';
-    final shards = ensureShards(realRoot: real, count: 1, root: root);
+    final made = shards(1, root: root);
     expect(
-      shards.single.replaceAll(r'\', '/'),
+      made.single.replaceAll(r'\', '/'),
       startsWith('$root/'.replaceAll(r'\', '/')),
     );
   });

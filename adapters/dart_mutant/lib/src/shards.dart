@@ -127,22 +127,66 @@ class ShardSync {
 /// those that do not exist yet: shards persist across runs so each keeps its
 /// own resolved `.dart_tool`.
 ///
-/// [root] defaults to `<repo name>-mutation-shards` beside the repository, so
-/// the shards are never inside the tree they mirror. Each is a full-repo
-/// detached worktree, so relative path dependencies between packages resolve.
+/// [root] defaults to [defaultShardBase]. Each shard is a full-repo detached
+/// worktree, so relative path dependencies between packages resolve.
+///
+/// On Windows a shard path longer than [realRoot] is refused unless long
+/// paths are enabled: the real tree is known to build at its own depth, and
+/// native build output (dartcv4 under `.dart_tool`) is what overruns
+/// MAX_PATH first.
 List<String> ensureShards({
   required String realRoot,
   required int count,
   String? root,
+  bool Function() longPathsEnabled = windowsLongPathsEnabled,
+  bool? windows,
 }) {
   final repo = Directory(realRoot).absolute;
-  final base =
-      root ??
-      '${repo.parent.path}/${repo.uri.pathSegments.lastWhere((s) => s.isNotEmpty)}-mutation-shards';
+  final base = root ?? defaultShardBase(repo.path, windows: windows);
+  final paths = [for (var i = 0; i < count; i++) '$base/s$i'];
+  if ((windows ?? Platform.isWindows) && paths.isNotEmpty) {
+    final longest = Directory(paths.last).absolute.path;
+    if (longest.length > repo.path.length && !longPathsEnabled()) {
+      throw ShardSyncException(
+        'shard path $longest is longer than the repository path '
+        '${repo.path} and Windows long paths are not enabled; enable both '
+        '`git config --global core.longpaths true` and the LongPathsEnabled '
+        'registry value, or configure a shorter shard root',
+      );
+    }
+  }
   Directory(base).createSync(recursive: true);
-  return [
-    for (var i = 0; i < count; i++) _ensureShard(repo.path, '$base/shard-$i'),
-  ];
+  return [for (final p in paths) _ensureShard(repo.path, p)];
+}
+
+/// Where shards live when no root is configured: never inside the repo.
+///
+/// On Windows a short `<drive>:/mshards/<repo name>` keeps deep build paths
+/// under MAX_PATH; elsewhere `<repo name>-mutation-shards` beside the repo.
+String defaultShardBase(String realRoot, {bool? windows}) {
+  final repo = Directory(realRoot).absolute;
+  final name = repo.uri.pathSegments.lastWhere((s) => s.isNotEmpty);
+  if (windows ?? Platform.isWindows) {
+    final path = repo.path.replaceAll(r'\', '/');
+    final drive = RegExp(r'^[A-Za-z]:').stringMatch(path) ?? 'C:';
+    final short = name.length > 16 ? name.substring(0, 16) : name;
+    return '$drive/mshards/$short';
+  }
+  return '${repo.parent.path}/$name-mutation-shards';
+}
+
+/// Whether both git (`core.longpaths`) and Windows (`LongPathsEnabled`)
+/// accept paths past MAX_PATH.
+bool windowsLongPathsEnabled() {
+  final git = Process.runSync('git', ['config', '--get', 'core.longpaths']);
+  if ((git.stdout as String).trim().toLowerCase() != 'true') return false;
+  final reg = Process.runSync('reg', [
+    'query',
+    r'HKLM\SYSTEM\CurrentControlSet\Control\FileSystem',
+    '/v',
+    'LongPathsEnabled',
+  ]);
+  return RegExp(r'0x0*1\b').hasMatch(reg.stdout as String);
 }
 
 String _ensureShard(String realRoot, String path) {
