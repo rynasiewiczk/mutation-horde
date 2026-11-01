@@ -7,6 +7,7 @@ import pl.rynasiewicz.mutationtesting.decoration.FolderScores
 import pl.rynasiewicz.mutationtesting.decoration.ReportKeys
 import pl.rynasiewicz.mutationtesting.discovery.Discovery
 import pl.rynasiewicz.mutationtesting.discovery.RelatedTest
+import pl.rynasiewicz.mutationtesting.history.Attempt
 import pl.rynasiewicz.mutationtesting.history.HistoryEntry
 import pl.rynasiewicz.mutationtesting.history.HistoryStore
 import pl.rynasiewicz.mutationtesting.report.Metrics
@@ -51,6 +52,8 @@ data class WorkspaceView(
     val reportRoot: String?,
     /** Current content hashes of the given workspace paths, for staleness when there are no `watch` globs. */
     val sourceHashes: (Set<String>) -> Map<String, String> = { emptyMap() },
+    /** The newest unscored run per target ([AttemptStore]); shown instead of [ExplorerModel.NO_SCORE] when newer than the scored run. */
+    val attempts: Map<String, Attempt> = emptyMap(),
 )
 
 /** A score as shown: [level] picks the colour and is null when there is no score. */
@@ -101,6 +104,7 @@ data class ExplorerRoot(
  */
 object ExplorerModel {
     const val NO_SCORE = "–"
+    const val NO_MUTANTS = "no mutants generated"
     const val FALLBACK_NOTE = "no related tests, cannot run"
 
     fun roots(workspaces: List<WorkspaceView>): List<ExplorerRoot> = workspaces.map { view ->
@@ -117,7 +121,8 @@ object ExplorerModel {
         val folders = nested.map { start + it.path.removePrefix(start).substringBefore('/') }.distinct().sorted().map { path ->
             val children = nest(view, path, nested)
             val all = nested.filter { it.path.startsWith("$path/") }
-            val score = FolderScores.label(path, view.history, view.reportRoot, view.thresholds) ?: ScoreLabel(NO_SCORE, null)
+            val newest = view.history.entries.filter { !it.subset }.firstOrNull { it.target == path || ReportKeys.encloses(it.target.orEmpty(), path) }
+            val score = attempted(view, path, newest) ?: FolderScores.label(path, view.history, view.reportRoot, view.thresholds) ?: ScoreLabel(NO_SCORE, null)
             val note = if (view.discovery.select(path).tests.isNotEmpty()) null else FALLBACK_NOTE
             ExplorerFolder(path, folderFreshness(all), score, all.flatMap { it.tests }.distinctBy { it.path }.sortedBy { it.path }, note, children)
         }
@@ -158,7 +163,7 @@ object ExplorerModel {
     private fun target(view: WorkspaceView, entries: List<HistoryEntry>, path: String, tests: List<RelatedTest>): ExplorerTarget {
         val scored = RunResolver.resolve(view.history, entries, path, view.reportRoot)
         val full = RunResolver.resolve(view.history, entries.filter { !it.sampled }, path, view.reportRoot)
-        val score = scored?.let { entry ->
+        val score = attempted(view, path, scored) ?: scored?.let { entry ->
             val statuses = view.history.report(entry).mutants.filter { ReportKeys.encloses(path, ReportKeys.toWorkspace(it.file, view.reportRoot)) }.map { it.mutant.status }
             label(Metrics.of(statuses), entry, view.thresholds)
         } ?: ScoreLabel(NO_SCORE, null)
@@ -166,8 +171,12 @@ object ExplorerModel {
         return ExplorerTarget(path, freshness(full, view.fingerprint, view.running, view.sourceHashes), score, tests, note)
     }
 
+    /** The newest unscored run of [path] when it is newer than [scored]: the reason it has no score. */
+    private fun attempted(view: WorkspaceView, path: String, scored: HistoryEntry?): ScoreLabel? =
+        view.attempts[path]?.takeIf { scored == null || it.finishedAtMillis > scored.finishedAtMillis }?.let { ScoreLabel(it.summary, null) }
+
     fun label(metrics: Metrics, entry: HistoryEntry, thresholds: Thresholds): ScoreLabel {
-        val score = metrics.mutationScore ?: return ScoreLabel(NO_SCORE, null)
+        val score = metrics.mutationScore ?: return ScoreLabel(if (metrics.counts.values.sum() == 0) NO_MUTANTS else NO_SCORE, null)
         val covered = if (metrics.showsCoveredCodeScore) ", covered " + percent(metrics.coveredCodeScore!!) else ""
         val sampled = if (entry.sampled) " (sampled, ${entry.sampleSize ?: "?"} mutants)" else ""
         return ScoreLabel(percent(score) + covered + sampled, thresholds.level(score))

@@ -21,6 +21,7 @@ import pl.rynasiewicz.mutationtesting.controller.RunOutcome
 import pl.rynasiewicz.mutationtesting.controller.RunSlots
 import pl.rynasiewicz.mutationtesting.discovery.DefaultDiscovery
 import pl.rynasiewicz.mutationtesting.discovery.Discovery
+import pl.rynasiewicz.mutationtesting.history.AttemptStore
 import pl.rynasiewicz.mutationtesting.history.HistoryStore
 import pl.rynasiewicz.mutationtesting.history.RecordResult
 import pl.rynasiewicz.mutationtesting.report.ReportPaths
@@ -99,6 +100,10 @@ class MutationRunState(
             )
             val history = HistoryStore(reports, workspace.name!!, workspace.storage!!)
             val result = MutationRunController(commands).run(workspace, request.target.orEmpty(), context, converter, history, cancel, request.sampleSize, request.subset, request.testsRestricted)
+            AttemptStore.summary(result)?.let {
+                AttemptStore(reports, workspace.name!!).record(request.target.orEmpty(), it)
+                project.messageBus.syncPublisher(RunStoredListener.TOPIC).runStored(workspace.name!!)
+            }
             if (result.record is RecordResult.Stored) project.messageBus.syncPublisher(RunStoredListener.TOPIC).runStored(workspace.name!!)
             problem(result)?.let { converter.output(it) }
             converter.finish(end(result, request.sampleSize))

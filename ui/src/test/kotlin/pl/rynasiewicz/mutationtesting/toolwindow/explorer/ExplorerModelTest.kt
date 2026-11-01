@@ -18,6 +18,7 @@ import pl.rynasiewicz.mutationtesting.controller.PromptException
 import pl.rynasiewicz.mutationtesting.discovery.DiscoveredTarget
 import pl.rynasiewicz.mutationtesting.discovery.Discovery
 import pl.rynasiewicz.mutationtesting.discovery.RelatedTest
+import pl.rynasiewicz.mutationtesting.history.Attempt
 import pl.rynasiewicz.mutationtesting.history.HistoryEntry
 import pl.rynasiewicz.mutationtesting.history.HistoryStore
 import pl.rynasiewicz.mutationtesting.protocol.ProtocolFixtures
@@ -70,7 +71,8 @@ class ExplorerModelTest {
         fingerprint: Map<String, String> = watched,
         running: Boolean = false,
         sourceHashes: (Set<String>) -> Map<String, String> = { emptyMap() },
-    ) = WorkspaceView(name, discovery, FakeHistory(runs), fingerprint, running, thresholds, reportRoot = null, sourceHashes = sourceHashes)
+        attempts: Map<String, Attempt> = emptyMap(),
+    ) = WorkspaceView(name, discovery, FakeHistory(runs), fingerprint, running, thresholds, reportRoot = null, sourceHashes = sourceHashes, attempts = attempts)
 
     private fun target(view: WorkspaceView, path: String = "lib/a.dart") =
         ExplorerModel.roots(listOf(view)).single().targets.single { it.path == path }
@@ -92,6 +94,34 @@ class ExplorerModelTest {
         val problem = "listTargets output was rejected: /: must be an array"
         val discovery = discovery(DiscoveredTarget("lib/a.dart", emptyList())).copy(problems = listOf(problem))
         assertEquals(listOf(problem), ExplorerModel.roots(listOf(view(discovery = discovery))).single().problems)
+    }
+
+    @Test
+    fun `an unscored run shows why instead of the no-score dash`() {
+        val attempt = Attempt("lib/a.dart", 5, "no score: 0 mutants, adapter failed, no report")
+        assertEquals(ScoreLabel(attempt.summary, null), target(view(attempts = mapOf("lib/a.dart" to attempt))).score)
+    }
+
+    @Test
+    fun `a newer scored run hides an older unscored one`() {
+        val run = HistoryEntry(runId = "1", target = "lib/a.dart", finishedAtMillis = 10, watched = watched)
+        val attempt = Attempt("lib/a.dart", 5, "no score: 0 mutants, adapter failed, no report")
+        val t = target(view(runs = listOf(run to report("lib/a.dart" to listOf("Killed"))), attempts = mapOf("lib/a.dart" to attempt)))
+        assertEquals("100.00%", t.score.text)
+    }
+
+    @Test
+    fun `an unscored folder run labels the folder`() {
+        val attempt = Attempt("lib/nav", 5, "no score: 0 mutants, adapter failed, no report")
+        val v = view(discovery = discovery(DiscoveredTarget("lib/nav/x.dart", emptyList())), attempts = mapOf("lib/nav" to attempt))
+        val lib = ExplorerModel.roots(listOf(v)).single().nodes.single() as ExplorerFolder
+        assertEquals(attempt.summary, lib.children.filterIsInstance<ExplorerFolder>().single().score.text)
+    }
+
+    @Test
+    fun `a stored run with no mutants says so`() {
+        val run = HistoryEntry(runId = "1", target = "lib/a.dart", watched = watched)
+        assertEquals(ExplorerModel.NO_MUTANTS, target(view(runs = listOf(run to report("lib/a.dart" to emptyList())))).score.text)
     }
 
     @Test

@@ -27,3 +27,4 @@ Appended by `tool/mutation/run.sh`, one row per folder run. Score = (killed + ti
 | 2026-11-01 11:18 | `lib/app/app_navigation.dart` | yes | 5b600f4 | 170 | 0 | 0 | 0 | 0 | 0 | - | - | failed:no report |
 | 2026-11-01 11:27 | `lib/navigation/external_maps_uris.dart` | yes | 5b600f4 | 1 | 0 | 0 | 0 | 0 | 0 | - | - | failed:no report |
 | 2026-11-01 11:52 | `lib/navigation` | yes | ed1798c+dirty | 3 | 125 | 34 | 67 | 1 | 23 | 34% | - | ok |
+| 2026-11-01 16:12 | `lib/navigation/external_maps_uris.dart` | yes | e1e38b1 | 1 | 0 | 0 | 0 | 0 | 0 | - | - | failed:no report |

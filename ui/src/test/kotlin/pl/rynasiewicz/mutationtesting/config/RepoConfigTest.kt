@@ -60,7 +60,7 @@ class RepoConfigTest {
     fun `with no local file the merged values equal today's plugin and run sh defaults`() {
         val workspace = ConfigLoader.load(copyOf(committed), emptyList()).config!!.workspaces!!.single()
         assertEquals(".", workspace.root)
-        assertEquals(120, workspace.defaults!!.timeout)
+        assertEquals(160, workspace.defaults!!.timeout)
         // dart_mutant declares neither sample nor nested (spec § Out of scope).
         assertNull(workspace.defaults!!.sample)
         assertEquals(1, workspace.defaults!!.jobs)
