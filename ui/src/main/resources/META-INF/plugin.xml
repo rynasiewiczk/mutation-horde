@@ -26,6 +26,10 @@
                 text="Open Mutation Report..." description="Shows a mutation report file as a run in the Run window">
             <add-to-group group-id="ToolsMenu" anchor="last"/>
         </action>
+        <action id="pl.rynasiewicz.mutationtesting.OpenRelatedTest" class="pl.rynasiewicz.mutationtesting.console.OpenRelatedTestAction"
+                text="Open Test" description="Opens the test that killed or covered this mutant">
+            <add-to-group group-id="TestTreePopupMenu" anchor="first"/>
+        </action>
     </actions>
 
     <extensions defaultExtensionNs="JavaScript">

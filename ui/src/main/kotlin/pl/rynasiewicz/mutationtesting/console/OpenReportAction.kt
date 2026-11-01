@@ -24,6 +24,8 @@ import com.intellij.openapi.project.Project
 import com.intellij.openapi.ui.Messages
 import pl.rynasiewicz.mutationtesting.config.ConfigLoader
 import pl.rynasiewicz.mutationtesting.config.Workspace
+import pl.rynasiewicz.mutationtesting.report.ReconciledRun
+import pl.rynasiewicz.mutationtesting.report.ReportPaths
 import pl.rynasiewicz.mutationtesting.runconfig.RunRequest
 import java.nio.file.Path
 import javax.swing.Icon
@@ -38,8 +40,14 @@ class OpenedReportProfile(private val name: String) : RunProfile {
 }
 
 /** A report opened from file: no run configuration behind it, so Rerun Failed is disabled. */
-class OpenedReportConsoleProperties(project: Project, executor: Executor, private val locator: SMTestLocator, name: String = "") :
-    SMTRunnerConsoleProperties(project, OpenedReportProfile(name), MutationConsoleProperties.FRAMEWORK, executor) {
+class OpenedReportConsoleProperties(
+    project: Project,
+    executor: Executor,
+    private val locator: SMTestLocator,
+    name: String = "",
+    override val relatedRun: ReconciledRun? = null,
+    override val paths: ReportPaths = ReportPaths(Path.of(project.basePath!!), null),
+) : SMTRunnerConsoleProperties(project, OpenedReportProfile(name), MutationConsoleProperties.FRAMEWORK, executor), RelatedTestSource {
     init {
         isIdBasedTestTree = true
     }
@@ -87,7 +95,7 @@ class OpenReportAction : DumbAwareAction() {
         private fun show(project: Project, file: Path, workspace: Workspace, workspaceRoot: Path, opened: OpenedReport.Opened) {
             val executor = DefaultRunExecutor.getRunExecutorInstance()
             val name = "${file.fileName} (${workspace.name})"
-            val properties = OpenedReportConsoleProperties(project, executor, MutantLocator(OpenReport.paths(workspaceRoot, workspace)), name)
+            val properties = OpenedReportConsoleProperties(project, executor, MutantLocator(opened.paths), name, opened.run, opened.paths)
             val handler = MutationProcessHandler { h, _ -> opened.events.flatMap(ServiceMessages::lines).forEach(h::line) }
             val console = SMTestRunnerConnectionUtil.createAndAttachConsole(MutationConsoleProperties.FRAMEWORK, handler, properties)
             val descriptor = RunContentDescriptor(console, handler, console.component, name)

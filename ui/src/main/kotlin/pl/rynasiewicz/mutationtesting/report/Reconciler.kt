@@ -1,5 +1,6 @@
 package pl.rynasiewicz.mutationtesting.report
 
+import com.fasterxml.jackson.databind.JsonNode
 import pl.rynasiewicz.mutationtesting.config.Thresholds
 import pl.rynasiewicz.mutationtesting.controller.AdapterEvent
 import pl.rynasiewicz.mutationtesting.controller.FileMutant
@@ -29,6 +30,8 @@ data class ReconciledRun(
     val lost: Int,
     val added: Int,
     val changed: Int,
+    /** The final report's `testFiles`, when it has them; what `killedBy` / `coveredBy` ids resolve against. */
+    val testFiles: JsonNode? = null,
 ) {
     val mismatches get() = lost + added + changed
 
@@ -82,6 +85,6 @@ object Reconciler {
         val testedById = tested.associateBy { it.mutant.id }
         val changed = reported.count { r -> testedById[r.mutant.id]?.let { it.mutant.status != r.mutant.status } == true }
         val mutants = reported.map { RunMutant(it, MutantState.REPORTED) } + lost.map { RunMutant(it, MutantState.LOST) }
-        return ReconciledRun(mutants, partial = false, sampled = sampled, lost = lost.size, added = added, changed = changed)
+        return ReconciledRun(mutants, partial = false, sampled = sampled, lost = lost.size, added = added, changed = changed, testFiles = report.testFiles)
     }
 }

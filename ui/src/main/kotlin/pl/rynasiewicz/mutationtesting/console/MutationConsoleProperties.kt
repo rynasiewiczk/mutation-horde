@@ -6,6 +6,7 @@ import com.intellij.execution.testframework.sm.runner.SMTRunnerConsoleProperties
 import com.intellij.execution.testframework.sm.runner.SMTestLocator
 import com.intellij.execution.ui.ConsoleView
 import pl.rynasiewicz.mutationtesting.config.Capability
+import pl.rynasiewicz.mutationtesting.report.ReconciledRun
 import pl.rynasiewicz.mutationtesting.report.ReportPaths
 import pl.rynasiewicz.mutationtesting.runconfig.MutationRunConfiguration
 import pl.rynasiewicz.mutationtesting.runconfig.RunSettings
@@ -16,11 +17,13 @@ class MutationConsoleProperties(
     executor: Executor,
     private val locator: SMTestLocator,
     val settings: RunSettings,
-    val paths: ReportPaths,
+    override val paths: ReportPaths,
     val capabilities: Set<Capability>,
-) : SMTRunnerConsoleProperties(configuration, FRAMEWORK, executor) {
+) : SMTRunnerConsoleProperties(configuration, FRAMEWORK, executor), RelatedTestSource {
     @Volatile
     var lastRun: LastRun? = null
+
+    override val relatedRun: ReconciledRun? get() = lastRun?.run
 
     init {
         isIdBasedTestTree = true
