@@ -24,7 +24,9 @@ class FileOutcome {
 List<FileOutcome> outcomesOf(QueueResult result, List<String> shardRoots) {
   final notRunReason = result.redBaselines.isNotEmpty
       ? 'not run: red baseline in shard ${result.redBaselines.join(', ')}'
-      : 'not run: run aborted';
+      : result.aborted
+      ? 'not run: run aborted'
+      : 'not run: no healthy shard left';
   return [
     for (final MapEntry(key: file, value: k) in result.done.entries)
       FileOutcome(

@@ -9,6 +9,9 @@ class _FakeWorker implements ShardWorker {
     this.delay = 1,
     this.failOn,
     this.red = false,
+    this.baselineThrows = false,
+    this.recovers = true,
+    this.alwaysFail = false,
   });
 
   final int id;
@@ -16,11 +19,21 @@ class _FakeWorker implements ShardWorker {
   final int delay;
   final String? failOn;
   final bool red;
+  final bool baselineThrows;
+  final bool recovers;
+  final bool alwaysFail;
 
   @override
   Future<bool> baseline() async {
     log.add('baseline $id');
+    if (baselineThrows) throw StateError('no baseline');
     return !red;
+  }
+
+  @override
+  Future<bool> recover() async {
+    log.add('recover $id');
+    return recovers;
   }
 
   @override
@@ -28,7 +41,7 @@ class _FakeWorker implements ShardWorker {
     log.add('start $id $file');
     await Future<void>.delayed(Duration(milliseconds: delay));
     log.add('end $id $file');
-    if (file == failOn) throw StateError('boom');
+    if (alwaysFail || file == failOn) throw StateError('boom');
     return {'files': <String, dynamic>{}};
   }
 }
@@ -111,4 +124,63 @@ void main() {
       expect(result.notRun, _files);
     },
   );
+
+  test('a failed worker is recovered before it takes its next file', () async {
+    final log = <String>[];
+    await runFileQueue(_files, [_FakeWorker(0, log, failOn: 'lib/f0.dart')]);
+    final i = log.indexOf('end 0 lib/f0.dart');
+    expect(log[i + 1], 'recover 0');
+    expect(log[i + 2], startsWith('start 0 '));
+  });
+
+  test('a worker that cannot recover is retired after one file', () async {
+    final log = <String>[];
+    final result = await runFileQueue(_files, [
+      _FakeWorker(0, log, alwaysFail: true, recovers: false),
+      _FakeWorker(1, log, delay: 5),
+    ]);
+    expect(log.where((l) => l.startsWith('start 0 ')).length, 1);
+    expect(result.retired, [0]);
+    expect(result.failed.length, 1);
+    expect(result.done.length, _files.length - 1);
+  });
+
+  test('when every worker is retired the rest are notRun', () async {
+    final log = <String>[];
+    final result = await runFileQueue(_files, [
+      _FakeWorker(0, log, alwaysFail: true, recovers: false),
+    ]);
+    expect(result.failed.length, 1);
+    expect(result.notRun.length, _files.length - 1);
+    expect(result.retired, [0]);
+  });
+
+  test('a baseline that throws marks its shard red', () async {
+    final log = <String>[];
+    final result = await runFileQueue(_files, [
+      _FakeWorker(0, log),
+      _FakeWorker(1, log, baselineThrows: true),
+    ]);
+    expect(result.redBaselines, [1]);
+    expect(result.notRun, _files);
+  });
+
+  test('on abort, files already in flight are still recorded', () async {
+    final log = <String>[];
+    final result = await runFileQueue(_files, [
+      _FakeWorker(0, log, failOn: 'lib/f0.dart', delay: 1),
+      _FakeWorker(1, log, delay: 30),
+    ], abortOnFailure: true);
+    expect(result.done.keys, contains('lib/f1.dart'));
+    final handled = {
+      ...result.done.keys,
+      ...result.failed.keys,
+      ...result.notRun,
+    };
+    expect(handled, _files.toSet());
+    expect(
+      result.done.length + result.failed.length + result.notRun.length,
+      _files.length,
+    );
+  });
 }
