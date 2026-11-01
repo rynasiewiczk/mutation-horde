@@ -95,7 +95,16 @@ Map<String, dynamic> mergeReports(
       if (files.containsKey(path)) {
         throw ReportMergeException('$path is reported twice');
       }
-      files[path] = value;
+      final file = Map<String, dynamic>.of(value as Map<String, dynamic>);
+      file['mutants'] = [
+        for (final m in file['mutants'] as List)
+          {
+            ...(m as Map<String, dynamic>),
+            if (m['id'] is String)
+              'id': rebaseId(m['id'] as String, outcome.shardRoot),
+          },
+      ];
+      files[path] = file;
     }
   }
   return {
@@ -111,15 +120,33 @@ Map<String, dynamic> mergeReports(
   };
 }
 
-/// [key] as a `/` path relative to [shardRoot] when it lies under it.
+/// [key] as a `/` path relative to [shardRoot]. A relative key is taken
+/// as already root-relative; an absolute key outside [shardRoot] throws, so
+/// a root mismatch never leaks a shard path into the merged report.
 String rebase(String key, String shardRoot) {
   final path = key.replaceAll(r'\', '/');
   final root = shardRoot.replaceAll(r'\', '/');
   final prefix = root.endsWith('/') ? root : '$root/';
-  return path.toLowerCase().startsWith(prefix.toLowerCase())
-      ? path.substring(prefix.length)
-      : path;
+  if (path.toLowerCase().startsWith(prefix.toLowerCase())) {
+    return path.substring(prefix.length);
+  }
+  if (_isAbsolute(path)) {
+    throw ReportMergeException('$key is not under $shardRoot');
+  }
+  return path;
 }
+
+/// [id] (`<file>:<rest>`) with its file part rebased like [rebase], so one
+/// mutant has one id whichever shard tested it.
+String rebaseId(String id, String shardRoot) {
+  final from = RegExp(r'^[A-Za-z]:').hasMatch(id) ? 2 : 0;
+  final colon = id.indexOf(':', from);
+  if (colon < 0) return id;
+  return '${rebase(id.substring(0, colon), shardRoot)}${id.substring(colon)}';
+}
+
+bool _isAbsolute(String path) =>
+    path.startsWith('/') || RegExp(r'^[A-Za-z]:/').hasMatch(path);
 
 /// Status counts and the mutation score over [files]. Score =
 /// (killed + timeout) / (killed + survived + timeout), Survived including

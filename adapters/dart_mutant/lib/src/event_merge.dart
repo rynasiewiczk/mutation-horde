@@ -1,18 +1,23 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'report_merge.dart';
+
 /// Tails N per-shard event files and forwards whole lines to one sink.
 ///
 /// Reads by byte offset and splits on `\n` bytes before decoding, so neither
 /// a line nor a multi-byte character is ever split. Each shard's own
 /// `runFinished` is swallowed: the run finishes once, after every shard.
+/// With [shardRoots] (indexed like [paths]), absolute `file` and id paths
+/// under a shard root are rewritten root-relative, matching the report.
 class EventMerge {
-  EventMerge(this.paths, this.forward)
+  EventMerge(this.paths, this.forward, {this.shardRoots})
     : _offsets = List.filled(paths.length, 0),
       _pending = [for (final _ in paths) <int>[]];
 
   final List<String> paths;
   final void Function(String line) forward;
+  final List<String>? shardRoots;
   final List<int> _offsets;
   final List<List<int>> _pending;
 
@@ -32,7 +37,7 @@ class EventMerge {
         var start = 0;
         for (var i = 0; i < pending.length; i++) {
           if (pending[i] != 0x0A) continue;
-          _emit(pending.sublist(start, i));
+          _emit(k, pending.sublist(start, i));
           start = i + 1;
         }
         pending.removeRange(0, start);
@@ -46,12 +51,13 @@ class EventMerge {
   /// complete JSON value, then emits [runFinishedLine] exactly once.
   void finish(String runFinishedLine) {
     pump();
-    for (final pending in _pending) {
+    for (var k = 0; k < _pending.length; k++) {
+      final pending = _pending[k];
       if (pending.isEmpty) continue;
       final tail = utf8.decode(pending, allowMalformed: true);
       try {
         jsonDecode(tail);
-        _emit(pending);
+        _emit(k, pending);
       } on FormatException {
         // A shard died mid-write; the half line is not an event.
       }
@@ -60,11 +66,46 @@ class EventMerge {
     forward(runFinishedLine);
   }
 
-  void _emit(List<int> bytes) {
+  void _emit(int k, List<int> bytes) {
     var line = utf8.decode(bytes, allowMalformed: true);
     if (line.endsWith('\r')) line = line.substring(0, line.length - 1);
     if (line.trim().isEmpty || _isRunFinished(line)) return;
-    forward(line);
+    final roots = shardRoots;
+    forward(roots == null ? line : _rebased(line, roots[k]));
+  }
+
+  /// [line] with its paths made relative to [root]; unchanged when it is not
+  /// a JSON object or carries no absolute path.
+  static String _rebased(String line, String root) {
+    final Object? decoded;
+    try {
+      decoded = jsonDecode(line);
+    } on FormatException {
+      return line;
+    }
+    if (decoded is! Map<String, dynamic>) return line;
+    var changed = false;
+    String fix(String v, String Function(String, String) f) {
+      final out = f(v, root);
+      if (out != v) changed = true;
+      return out;
+    }
+
+    final event = Map<String, dynamic>.of(decoded);
+    if (event['file'] is String) {
+      event['file'] = fix(event['file'] as String, rebase);
+    }
+    if (event['id'] is String) {
+      event['id'] = fix(event['id'] as String, rebaseId);
+    }
+    final mutant = event['mutant'];
+    if (mutant is Map<String, dynamic> && mutant['id'] is String) {
+      event['mutant'] = {
+        ...mutant,
+        'id': fix(mutant['id'] as String, rebaseId),
+      };
+    }
+    return changed ? jsonEncode(event) : line;
   }
 
   static bool _isRunFinished(String line) {

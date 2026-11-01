@@ -93,4 +93,29 @@ void main() {
     ]);
     expect(tested, (report['metrics'] as Map)['totalMutants']);
   });
+
+  test('forwarded events carry real-root-relative paths and ids', () {
+    final roots = [for (var k = 0; k < 3; k++) '${dir.path}/s$k'];
+    final rebasing = EventMerge(
+      [for (final f in files) f.path],
+      out.add,
+      shardRoots: roots,
+    );
+    final abs = '${roots[1]}/lib/a.dart';
+    final tested = jsonEncode({
+      'type': 'mutantTested',
+      'file': abs,
+      'mutant': {'id': '$abs:1:2:Kw==', 'status': 'Killed'},
+    });
+    final started = jsonEncode({
+      'type': 'mutantStarted',
+      'id': '$abs:1:2:Kw==',
+    });
+    append(1, '$tested\n$started\n');
+    rebasing.pump();
+    final first = jsonDecode(out[0]) as Map;
+    expect(first['file'], 'lib/a.dart');
+    expect((first['mutant'] as Map)['id'], 'lib/a.dart:1:2:Kw==');
+    expect((jsonDecode(out[1]) as Map)['id'], 'lib/a.dart:1:2:Kw==');
+  });
 }

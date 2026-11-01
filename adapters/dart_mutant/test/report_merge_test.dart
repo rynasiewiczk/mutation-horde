@@ -201,4 +201,49 @@ void main() {
     final merged = mergeReports(outcomesOf(result, const ['s0', 's1']));
     expect(merged['failedFiles']['lib/a.dart'], contains('red baseline'));
   });
+
+  test('an absolute key outside the shard root throws', () {
+    expect(
+      () => mergeReports([
+        FileOutcome(
+          shardRoot: 'C:/mshards/s0/mobile/app',
+          file: 'lib/a.dart',
+          report: _report({
+            'C:/elsewhere/lib/a.dart': [_mutant('a1', 'Killed')],
+          }),
+        ),
+      ]),
+      throwsA(isA<ReportMergeException>()),
+    );
+  });
+
+  test('one file merged from two shard roots yields identical ids', () {
+    List<Object?> ids(String root) {
+      final merged = mergeReports([
+        FileOutcome(
+          shardRoot: root,
+          file: 'lib/a.dart',
+          report: _report({
+            '$root/lib/a.dart': [
+              _mutant('$root/lib/a.dart:10:12:Kw==', 'Killed'),
+              _mutant('lib/a.dart:20:22:LQ==', 'Survived'),
+            ],
+          }),
+        ),
+      ]);
+      final file = (merged['files'] as Map)['lib/a.dart'] as Map;
+      return [for (final m in file['mutants'] as List) (m as Map)['id']];
+    }
+
+    final a = ids('C:/mshards/s0/mobile/app');
+    expect(a, ['lib/a.dart:10:12:Kw==', 'lib/a.dart:20:22:LQ==']);
+    expect(ids(r'D:\other\s3\mobilepp'), a);
+  });
+
+  test('an id whose absolute file is outside the shard root throws', () {
+    expect(
+      () => rebaseId('C:/elsewhere/lib/a.dart:1:2:Kw==', 'C:/mshards/s0'),
+      throwsA(isA<ReportMergeException>()),
+    );
+  });
 }
