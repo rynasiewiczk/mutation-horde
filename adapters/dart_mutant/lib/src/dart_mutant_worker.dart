@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'file_queue.dart';
+import 'mutant_timeout.dart';
 import 'options.dart';
 import 'reconcile.dart';
 import 'scope.dart';
@@ -43,14 +44,26 @@ class DartMutantWorker implements ShardWorker {
   final ShardProcesses processes;
   var _runs = 0;
 
+  /// Wall time of this shard's green baseline; null until measured.
+  Duration? measuredBaseline;
+
+  /// The per-mutant timeout in seconds, derived from [measuredBaseline] and
+  /// capped by the configured timeout.
+  int get timeoutSeconds => mutantTimeoutSeconds(
+    baseline: measuredBaseline,
+    ceilingSeconds: options.timeout,
+  );
+
   @override
   Future<bool> baseline() async {
+    final clock = Stopwatch()..start();
     final r = await Process.run(
       'flutter',
       ['test', '--concurrency=$testConcurrency', ...options.tests],
       workingDirectory: packageRoot,
       runInShell: true,
     );
+    if (r.exitCode == 0) measuredBaseline = clock.elapsed;
     if (r.exitCode != 0) {
       stderr.writeln('shard $index baseline is red:\n${r.stdout}${r.stderr}');
     }
@@ -89,7 +102,7 @@ class DartMutantWorker implements ShardWorker {
       '-j',
       '${Options.perShardWorkers}',
       '-t',
-      '${options.timeout}',
+      '$timeoutSeconds',
       for (final e in [...excludes, ...scope.excludes]) ...['--exclude', e],
       '-o',
       out.path,
@@ -107,7 +120,7 @@ class DartMutantWorker implements ShardWorker {
         'DART_MUTANT_TESTS': options.tests.join(';'),
         'MUTATION_EVENTS_FILE': eventsPath,
         'MUTATION_LIB': options.lib,
-        'MUTATION_TIMEOUT': '${options.timeout}',
+        'MUTATION_TIMEOUT': '$timeoutSeconds',
         'MUTATION_TEST_CONCURRENCY': '$testConcurrency',
       },
     );
