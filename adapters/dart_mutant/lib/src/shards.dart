@@ -122,3 +122,42 @@ class ShardSync {
     return utf8.decode(r.stdout as List<int>);
   }
 }
+
+/// Returns [count] shard worktrees of [realRoot] under [root], creating only
+/// those that do not exist yet: shards persist across runs so each keeps its
+/// own resolved `.dart_tool`.
+///
+/// [root] defaults to `<repo name>-mutation-shards` beside the repository, so
+/// the shards are never inside the tree they mirror. Each is a full-repo
+/// detached worktree, so relative path dependencies between packages resolve.
+List<String> ensureShards({
+  required String realRoot,
+  required int count,
+  String? root,
+}) {
+  final repo = Directory(realRoot).absolute;
+  final base =
+      root ??
+      '${repo.parent.path}/${repo.uri.pathSegments.lastWhere((s) => s.isNotEmpty)}-mutation-shards';
+  Directory(base).createSync(recursive: true);
+  return [
+    for (var i = 0; i < count; i++) _ensureShard(repo.path, '$base/shard-$i'),
+  ];
+}
+
+String _ensureShard(String realRoot, String path) {
+  if (!File('$path/.git').existsSync()) {
+    final r = Process.runSync('git', [
+      'worktree',
+      'add',
+      '-q',
+      '--detach',
+      path,
+      'HEAD',
+    ], workingDirectory: realRoot);
+    if (r.exitCode != 0) {
+      throw ShardSyncException('git worktree add $path: ${r.stderr}');
+    }
+  }
+  return path;
+}

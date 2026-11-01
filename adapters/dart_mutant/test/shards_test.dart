@@ -27,6 +27,8 @@ String read(String root, String path) => File('$root/$path').readAsStringSync();
 bool exists(String root, String path) => File('$root/$path').existsSync();
 
 void main() {
+  group('ensureShards', creationTests);
+
   late Directory tmp;
   late String real;
   late String shard;
@@ -140,6 +142,84 @@ void main() {
           allOf(contains(shard), contains('does not match')),
         ),
       ),
+    );
+  });
+}
+
+void creationTests() {
+  late Directory tmp;
+  late String real;
+
+  setUp(() {
+    tmp = Directory.systemTemp.createTempSync('shard_create_');
+    real = '${tmp.path}/repo';
+    Directory(real).createSync();
+    git(real, ['init', '-q']);
+    write(real, 'a.txt', 'a');
+    git(real, ['add', '-A']);
+    git(real, ['commit', '-q', '-m', 'init']);
+  });
+
+  tearDown(() {
+    try {
+      tmp.deleteSync(recursive: true);
+    } on FileSystemException {
+      // Windows can hold a handle briefly; a leaked temp dir is harmless.
+    }
+  });
+
+  List<String> worktrees() =>
+      (Process.runSync('git', [
+                'worktree',
+                'list',
+                '--porcelain',
+              ], workingDirectory: real).stdout
+              as String)
+          .split('\n')
+          .where((l) => l.startsWith('worktree '))
+          .toList();
+
+  test('first call creates N worktrees', () {
+    final shards = ensureShards(realRoot: real, count: 3);
+    expect(shards, hasLength(3));
+    for (final s in shards) {
+      expect(File('$s/a.txt').readAsStringSync(), 'a');
+    }
+    expect(worktrees(), hasLength(4));
+  });
+
+  test('a second call reuses them', () {
+    final first = ensureShards(realRoot: real, count: 2);
+    write(first[0], 'marker', 'kept');
+    final second = ensureShards(realRoot: real, count: 2);
+    expect(second, first);
+    expect(File('${first[0]}/marker').readAsStringSync(), 'kept');
+    expect(worktrees(), hasLength(3));
+  });
+
+  test('growing N adds only the new ones', () {
+    final first = ensureShards(realRoot: real, count: 2);
+    write(first[1], 'marker', 'kept');
+    final grown = ensureShards(realRoot: real, count: 4);
+    expect(grown.take(2), first);
+    expect(File('${first[1]}/marker').readAsStringSync(), 'kept');
+    expect(worktrees(), hasLength(5));
+  });
+
+  test('the root defaults outside the repo', () {
+    final shards = ensureShards(realRoot: real, count: 1);
+    final repo = Directory(real).absolute.path.replaceAll(r'\', '/');
+    final shard = Directory(shards.single).absolute.path.replaceAll(r'\', '/');
+    expect(shard.startsWith('$repo/'), isFalse);
+    expect(shard, startsWith('${tmp.path.replaceAll(r'\', '/')}/'));
+  });
+
+  test('a configured root is used', () {
+    final root = '${tmp.path}/custom';
+    final shards = ensureShards(realRoot: real, count: 1, root: root);
+    expect(
+      shards.single.replaceAll(r'\', '/'),
+      startsWith('$root/'.replaceAll(r'\', '/')),
     );
   });
 }
