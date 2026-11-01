@@ -189,19 +189,41 @@ bool windowsLongPathsEnabled() {
   return RegExp(r'0x0*1\b').hasMatch(reg.stdout as String);
 }
 
+/// Reuses [path] only when it is a worktree of [realRoot]'s repository;
+/// otherwise creates it. A registration whose directory was deleted is
+/// pruned first, and `add -f` covers one that is still locked or listed.
 String _ensureShard(String realRoot, String path) {
-  if (!File('$path/.git').existsSync()) {
-    final r = Process.runSync('git', [
-      'worktree',
-      'add',
-      '-q',
-      '--detach',
-      path,
-      'HEAD',
-    ], workingDirectory: realRoot);
-    if (r.exitCode != 0) {
-      throw ShardSyncException('git worktree add $path: ${r.stderr}');
+  if (File('$path/.git').existsSync() || Directory('$path/.git').existsSync()) {
+    final mine = _commonDir(realRoot);
+    final theirs = _commonDir(path);
+    if (theirs != mine) {
+      throw ShardSyncException(
+        'shard $path is a worktree of another repository '
+        '(${theirs ?? 'unreadable'}); remove it or configure another '
+        'shard root',
+      );
     }
+    return path;
   }
+  _runGit(realRoot, ['worktree', 'prune']);
+  _runGit(realRoot, ['worktree', 'add', '-q', '-f', '--detach', path, 'HEAD']);
   return path;
+}
+
+String? _commonDir(String dir) {
+  final r = Process.runSync('git', [
+    'rev-parse',
+    '--path-format=absolute',
+    '--git-common-dir',
+  ], workingDirectory: dir);
+  if (r.exitCode != 0) return null;
+  final p = (r.stdout as String).trim().replaceAll(r'\', '/');
+  return Platform.isWindows ? p.toLowerCase() : p;
+}
+
+void _runGit(String dir, List<String> args) {
+  final r = Process.runSync('git', args, workingDirectory: dir);
+  if (r.exitCode != 0) {
+    throw ShardSyncException('git ${args.join(' ')} in $dir: ${r.stderr}');
+  }
 }

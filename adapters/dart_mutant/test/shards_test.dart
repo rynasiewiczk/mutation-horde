@@ -265,6 +265,38 @@ void creationTests() {
     expect(made, hasLength(1));
   });
 
+  test('a shard directory deleted by hand is recreated', () {
+    final first = shards(2);
+    Directory(first[1]).deleteSync(recursive: true);
+    final again = shards(2);
+    expect(again, first);
+    expect(File('${first[1]}/a.txt').readAsStringSync(), 'a');
+    expect(worktrees(), hasLength(3));
+  });
+
+  test('a shard whose .git points at a foreign repo is never reused', () {
+    final other = '${tmp.path}/other';
+    Directory(other).createSync();
+    git(other, ['init', '-q']);
+    write(other, 'b.txt', 'b');
+    git(other, ['add', '-A']);
+    git(other, ['commit', '-q', '-m', 'init']);
+    final foreign = '${tmp.path}/shards/s0';
+    git(other, ['worktree', 'add', '-q', '--detach', foreign]);
+
+    expect(
+      () => shards(1),
+      throwsA(
+        isA<ShardSyncException>().having(
+          (e) => e.message,
+          'message',
+          allOf(contains('s0'), contains('another repository')),
+        ),
+      ),
+    );
+    expect(File('$foreign/a.txt').existsSync(), isFalse);
+  });
+
   test('a configured root is used', () {
     final root = '${tmp.path}/custom';
     final made = shards(1, root: root);
