@@ -1,5 +1,12 @@
 import 'dart:io' as io;
-import 'dart:io' show Directory, File, FileSystemException, Platform, Process;
+import 'dart:io'
+    show
+        Directory,
+        File,
+        FileLock,
+        FileMode,
+        FileSystemException,
+        RandomAccessFile;
 
 class ShardLockException implements Exception {
   ShardLockException(this.message);
@@ -13,41 +20,49 @@ class ShardLockException implements Exception {
 /// Exclusive lock on a shard root: shards are reset at the start of every
 /// run, so two runs sharing them would wipe each other's mutants.
 ///
-/// The lock file holds the holder's pid. A second run fails fast naming that
-/// pid; a lock left by a process that no longer exists is reclaimed.
+/// Exclusion is an OS file lock held on an open handle for the whole run, so
+/// there is no check-then-act window and a killed holder's lock is freed by
+/// the OS at once. The pid written into the file only names the holder in
+/// the refusal message; its content never decides whether the lock is free.
 class ShardLock {
-  ShardLock._(this._file, this.pid);
+  ShardLock._(this._handle, this._key, this.pid);
 
   static const fileName = '.mutation-shards.lock';
 
-  final File _file;
-  final int pid;
+  /// The locked byte lies past any pid text, so readers of the pid never
+  /// touch the locked range (Windows locks are mandatory).
+  static const _lockOffset = 1 << 20;
 
-  static ShardLock acquire(
-    String root, {
-    int? pid,
-    bool Function(int pid) isAlive = processAlive,
-  }) {
+  /// fcntl locks are per process on POSIX, so a second acquire from this
+  /// process would succeed at the OS level; this set refuses it here.
+  static final _heldHere = <String>{};
+
+  final RandomAccessFile _handle;
+  final String _key;
+  final int pid;
+  bool _released = false;
+
+  static ShardLock acquire(String root, {int? pid}) {
     final me = pid ?? io.pid;
     Directory(root).createSync(recursive: true);
     final file = File('$root/$fileName');
-    for (var attempt = 0; attempt < 2; attempt++) {
-      try {
-        file.createSync(exclusive: true);
-        file.writeAsStringSync('$me');
-        return ShardLock._(file, me);
-      } on FileSystemException {
-        final holder = int.tryParse(_readOrEmpty(file).trim());
-        if (holder != null && isAlive(holder)) {
-          throw ShardLockException(
-            'shard root $root is locked by pid $holder (another mutation run); '
-            'wait for it to finish or cancel it',
-          );
-        }
-        _deleteIfPresent(file);
-      }
+    final key = file.absolute.path.toLowerCase();
+    if (_heldHere.contains(key)) {
+      throw _refusal(root, me);
     }
-    throw ShardLockException('could not lock shard root $root');
+    final handle = file.openSync(mode: FileMode.append);
+    try {
+      handle.lockSync(FileLock.exclusive, _lockOffset, _lockOffset + 1);
+    } on FileSystemException {
+      handle.closeSync();
+      throw _refusal(root, int.tryParse(_readOrEmpty(file).trim()));
+    }
+    handle
+      ..truncateSync(0)
+      ..writeStringSync('$me')
+      ..flushSync();
+    _heldHere.add(key);
+    return ShardLock._(handle, key, me);
   }
 
   /// Runs [body] holding the lock on [root], releasing it however [body]
@@ -56,9 +71,8 @@ class ShardLock {
     String root,
     Future<T> Function() body, {
     int? pid,
-    bool Function(int pid) isAlive = processAlive,
   }) async {
-    final lock = acquire(root, pid: pid, isAlive: isAlive);
+    final lock = acquire(root, pid: pid);
     try {
       return await body();
     } finally {
@@ -66,36 +80,32 @@ class ShardLock {
     }
   }
 
-  void release() => _deleteIfPresent(_file);
+  /// Drops this lock; a second call, or a call on a lock already superseded,
+  /// does nothing. The file is kept: deleting it would let a later run lock
+  /// a fresh file while another still holds the unlinked one.
+  void release() {
+    if (_released) return;
+    _released = true;
+    _heldHere.remove(_key);
+    try {
+      _handle.unlockSync(_lockOffset, _lockOffset + 1);
+    } on FileSystemException {
+      // Closing below releases it anyway.
+    }
+    _handle.closeSync();
+  }
 }
 
-/// Whether a process with [pid] exists.
-bool processAlive(int pid) {
-  if (Platform.isWindows) {
-    final r = Process.runSync('tasklist', [
-      '/FI',
-      'PID eq $pid',
-      '/NH',
-      '/FO',
-      'CSV',
-    ]);
-    return (r.stdout as String).contains('"$pid"');
-  }
-  return Process.runSync('kill', ['-0', '$pid']).exitCode == 0;
-}
+ShardLockException _refusal(String root, int? holder) => ShardLockException(
+  'shard root $root is locked by '
+  '${holder == null ? 'another process (pid not yet written)' : 'pid $holder'}'
+  ' (another mutation run); wait for it to finish or cancel it',
+);
 
 String _readOrEmpty(File f) {
   try {
     return f.readAsStringSync();
   } on FileSystemException {
     return '';
-  }
-}
-
-void _deleteIfPresent(File f) {
-  try {
-    f.deleteSync();
-  } on FileSystemException {
-    // Already gone.
   }
 }
