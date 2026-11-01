@@ -6,7 +6,14 @@ plugins {
 }
 
 group = "pl.rynasiewicz"
-version = "0.4.1"
+// x.y.z+w from gradle.properties; a build that runs buildPlugin bumps z there first.
+// x, y and w are edited by hand.
+val pluginVersionFile = file("gradle.properties")
+version = if (gradle.startParameter.taskNames.any { it.substringAfterLast(':') == "buildPlugin" }) {
+    PluginVersion.bumpInFile(pluginVersionFile)
+} else {
+    PluginVersion.readFromFile(pluginVersionFile)
+}.toString()
 
 kotlin {
     jvmToolchain(21)
