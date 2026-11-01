@@ -55,7 +55,7 @@ Future<void> main(List<String> args) async {
     '--path',
     scope.path,
     '-j',
-    '1',
+    '${Options.perShardWorkers}',
     '-t',
     '${options.timeout}',
     for (final e in excludes) ...['--exclude', e],

@@ -18,6 +18,13 @@ class Options {
   String? get history => _values['--history'];
   int get timeout => int.parse(_values['--timeout'] ?? '120');
 
+  /// Shard count: how many dart_mutant processes run side by side.
+  int get jobs => int.parse(_values['--jobs'] ?? '1');
+
+  /// Each shard runs dart_mutant single-threaded; parallelism comes from
+  /// [jobs] shards, never from dart_mutant's own workers.
+  static const perShardWorkers = 1;
+
   /// Comma-separated files or folders, workspace-relative.
   List<String> get targets => _split(_values['--target']!, ',');
 
@@ -32,6 +39,7 @@ class Options {
     '--target',
     '--tests',
     '--timeout',
+    '--jobs',
     '--events',
     '--report',
     '--history',
@@ -83,6 +91,10 @@ class Options {
     final timeout = values['--timeout'];
     if (timeout != null && int.tryParse(timeout) == null) {
       throw const FormatException('--timeout: need whole seconds.');
+    }
+    final jobs = values['--jobs'];
+    if (jobs != null && (int.tryParse(jobs) ?? 0) < 1) {
+      throw const FormatException('--jobs: need a whole number >= 1.');
     }
     return Options._(values, excludes, nested, extra);
   }
