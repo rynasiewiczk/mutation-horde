@@ -19,16 +19,16 @@ class ShardSyncException implements Exception {
 /// stranded by a killed run cannot survive), then every dirty or untracked
 /// file under [sourceDirs] is copied over and every deletion repeated. A
 /// package whose `pubspec.yaml`/`pubspec.lock` changed, or that was never
-/// resolved in the shard, gets [pubGet]. Finally the `lib/`+`test/` hash of
-/// every [packageDirs] entry must equal the real tree's, or the run is
-/// refused.
+/// resolved in the shard, gets [pubGet]. Finally the git-visible
+/// `lib/`+`test/` files of every [packageDirs] entry must match the real
+/// tree's ([treeManifest]), or the run is refused naming the first
+/// differing file.
 class ShardSync {
   ShardSync({
     required this.realRoot,
     required this.sourceDirs,
     required this.packageDirs,
     required this.pubGet,
-    this.hash = treeHash,
   });
 
   /// The real repository's top-level directory.
@@ -42,7 +42,6 @@ class ShardSync {
   final List<String> packageDirs;
 
   final Future<void> Function(String packageDir) pubGet;
-  final String Function(List<String> roots) hash;
 
   static const _pubFiles = ['pubspec.yaml', 'pubspec.lock'];
 
@@ -72,12 +71,17 @@ class ShardSync {
       }
     }
 
-    final realHash = hash([for (final p in packageDirs) '$realRoot/$p']);
-    final shardHash = hash([for (final p in packageDirs) '$shardRoot/$p']);
-    if (realHash != shardHash) {
+    final diff = firstDifference(
+      treeManifest([for (final p in packageDirs) '$realRoot/$p']),
+      treeManifest([for (final p in packageDirs) '$shardRoot/$p']),
+    );
+    if (diff != null) {
+      final slash = diff.indexOf('/');
+      final index = int.parse(diff.substring(0, slash));
+      final path = '${packageDirs[index]}/${diff.substring(slash + 1)}';
       throw ShardSyncException(
-        'shard $shardRoot does not match the real tree after sync '
-        '(lib/test hash $shardHash, real $realHash); refusing to run',
+        'shard $shardRoot does not match the real tree after sync: '
+        '$path differs; refusing to run',
       );
     }
   }

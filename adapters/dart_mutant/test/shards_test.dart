@@ -3,7 +3,6 @@ import 'dart:io';
 import 'package:test/test.dart';
 
 import '../lib/src/shards.dart';
-import '../lib/src/tree_hash.dart';
 
 void git(String dir, List<String> args) {
   final r = Process.runSync('git', [
@@ -60,12 +59,14 @@ void main() {
     }
   });
 
-  ShardSync sync({String Function(List<String>)? hash}) => ShardSync(
+  ShardSync sync({void Function(String dir)? afterPubGet}) => ShardSync(
     realRoot: real,
     sourceDirs: const ['mobile/app', 'mobile/packages'],
     packageDirs: const ['mobile/app', 'mobile/packages/p'],
-    pubGet: (dir) async => pubGets.add(dir.replaceAll(r'\', '/')),
-    hash: hash ?? treeHash,
+    pubGet: (dir) async {
+      pubGets.add(dir.replaceAll(r'\', '/'));
+      afterPubGet?.call(dir);
+    },
   );
 
   test('restores a mutated, a deleted and an untracked file', () async {
@@ -130,18 +131,56 @@ void main() {
     expect(pubGets, hasLength(2));
   });
 
-  test('a hash mismatch refuses with a clear error', () async {
-    var n = 0;
-    final s = sync(hash: (_) => '${n++}');
+  test('a drift sync missed refuses and names the file', () async {
+    final s = sync(
+      afterPubGet: (_) => write(shard, 'mobile/app/lib/a.dart', 'int a = 6;'),
+    );
     await expectLater(
       s.sync(shard),
       throwsA(
         isA<ShardSyncException>().having(
           (e) => e.message,
           'message',
-          allOf(contains(shard), contains('does not match')),
+          allOf(
+            contains(shard),
+            contains('does not match'),
+            contains('mobile/app/lib/a.dart'),
+          ),
         ),
       ),
+    );
+  });
+
+  test('a gitignored generated file under lib does not refuse', () async {
+    write(real, 'mobile/app/.gitignore', '*.g.dart\n');
+    git(real, ['add', '-A']);
+    git(real, ['commit', '-q', '-m', 'ignore']);
+    write(real, 'mobile/app/lib/a.g.dart', 'int generated = 1;');
+
+    await sync().sync(shard);
+
+    expect(exists(shard, 'mobile/app/lib/a.g.dart'), isFalse);
+  });
+
+  test('a line-ending-only difference under autocrlf matches', () async {
+    // The real tree keeps an LF file git reports clean under
+    // core.autocrlf=true, while the shard's checkout of the same blob is
+    // CRLF. (The reverse, a CRLF edit of an LF blob, git reports as
+    // modified, so sync copies it byte for byte.)
+    write(real, 'mobile/app/lib/a.dart', 'int a = 1;\nint b = 2;\n');
+    git(real, ['commit', '-q', '-am', 'lines']);
+    Process.runSync('git', [
+      'config',
+      'core.autocrlf',
+      'true',
+    ], workingDirectory: real);
+
+    await sync().sync(shard);
+
+    expect(read(real, 'mobile/app/lib/a.dart'), 'int a = 1;\nint b = 2;\n');
+    expect(
+      read(shard, 'mobile/app/lib/a.dart'),
+      'int a = 1;\r\nint b = 2;\r\n',
     );
   });
 }

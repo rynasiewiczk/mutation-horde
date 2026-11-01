@@ -1,50 +1,108 @@
+import 'dart:convert';
 import 'dart:io';
 
-/// Directory names skipped at any depth: build output, never source.
+/// Directory names skipped at any depth when a root is not in git: build
+/// output, never source.
 const _ignoredDirs = {'.dart_tool', 'build'};
 
-/// Content hash of the `lib/` and `test/` trees of each package root in
-/// [roots], in order (the app first, then its sibling packages).
+/// Per-file content hashes of the `lib/` and `test/` trees of each package
+/// root in [roots], keyed `<root index>/<lib|test>/<relative path>` with `/`
+/// separators, so the same tree yields the same manifest on any platform and
+/// a file moved between packages changes its key.
 ///
-/// Used to prove a shard holds exactly the real tree's source before a run.
-/// Relative paths use `/` so the same tree hashes equal on any platform and
-/// under either separator; each path is prefixed with its root's index so a
-/// file moved between packages changes the hash. FNV-1a 64-bit keeps the
-/// adapter free of dependencies; it detects drift, not tampering.
-String treeHash(List<String> roots) {
-  final entries = <String, File>{};
+/// Inside a git work tree only git-visible files count (tracked plus
+/// untracked-not-ignored), so generated, gitignored output never reads as
+/// drift. Text content is compared with CRLF folded to LF, as git does under
+/// `core.autocrlf`, so a checkout's line endings are not drift either. A
+/// file holding a NUL byte is treated as binary and compared verbatim.
+/// FNV-1a 64-bit keeps the adapter free of dependencies; it detects drift,
+/// not tampering.
+Map<String, String> treeManifest(List<String> roots) {
+  final out = <String, String>{};
   for (final (i, root) in roots.indexed) {
     final base = root.replaceAll(r'\', '/');
-    for (final sub in const ['lib', 'test']) {
-      final dir = Directory('$base/$sub');
-      if (!dir.existsSync()) continue;
-      _collect(dir, '$i/$sub', entries);
+    for (final rel in _sourceFiles(base)) {
+      final file = File('$base/$rel');
+      if (!file.existsSync()) continue;
+      out['$i/$rel'] = _hashBytes(_normalise(file.readAsBytesSync()));
     }
   }
-  final keys = entries.keys.toList()..sort();
-  var h = _offset;
-  for (final key in keys) {
-    h = _mix(h, key.codeUnits);
-    h = _mix(h, const [0]);
-    final bytes = entries[key]!.readAsBytesSync();
-    h = _mix(h, '${bytes.length}'.codeUnits);
-    h = _mix(h, const [0]);
-    h = _mix(h, bytes);
-  }
-  return h.toUnsigned(64).toRadixString(16).padLeft(16, '0');
+  return out;
 }
 
-void _collect(Directory dir, String prefix, Map<String, File> out) {
+/// One hash over [treeManifest].
+String treeHash(List<String> roots) {
+  final manifest = treeManifest(roots);
+  final keys = manifest.keys.toList()..sort();
+  var h = _offset;
+  for (final key in keys) {
+    h = _mix(h, utf8.encode(key));
+    h = _mix(h, const [0]);
+    h = _mix(h, manifest[key]!.codeUnits);
+  }
+  return _hex(h);
+}
+
+/// The first key, in sorted order, on which [a] and [b] differ, or null.
+String? firstDifference(Map<String, String> a, Map<String, String> b) {
+  final keys = {...a.keys, ...b.keys}.toList()..sort();
+  for (final k in keys) {
+    if (a[k] != b[k]) return k;
+  }
+  return null;
+}
+
+/// Paths under `lib/` and `test/` relative to [base].
+List<String> _sourceFiles(String base) {
+  final r = Process.runSync(
+    'git',
+    ['ls-files', '-z', '-c', '-o', '--exclude-standard', '--', 'lib', 'test'],
+    workingDirectory: base,
+    stdoutEncoding: null,
+  );
+  if (r.exitCode == 0) {
+    return {
+      for (final p in utf8.decode(r.stdout as List<int>).split('\x00'))
+        if (p.isNotEmpty) p,
+    }.toList();
+  }
+  final out = <String>[];
+  for (final sub in const ['lib', 'test']) {
+    final dir = Directory('$base/$sub');
+    if (dir.existsSync()) _collect(dir, sub, out);
+  }
+  return out;
+}
+
+void _collect(Directory dir, String prefix, List<String> out) {
   for (final entity in dir.listSync(followLinks: false)) {
     final name = entity.uri.pathSegments.lastWhere((s) => s.isNotEmpty);
     if (entity is Directory) {
       if (_ignoredDirs.contains(name)) continue;
       _collect(entity, '$prefix/$name', out);
     } else if (entity is File) {
-      out['$prefix/$name'] = entity;
+      out.add('$prefix/$name');
     }
   }
 }
+
+List<int> _normalise(List<int> bytes) {
+  if (bytes.contains(0)) return bytes;
+  final out = <int>[];
+  for (var i = 0; i < bytes.length; i++) {
+    final crlf = bytes[i] == 13 && i + 1 < bytes.length && bytes[i + 1] == 10;
+    if (!crlf) out.add(bytes[i]);
+  }
+  return out;
+}
+
+String _hashBytes(List<int> bytes) {
+  var h = _mix(_offset, '${bytes.length}'.codeUnits);
+  h = _mix(h, const [0]);
+  return _hex(_mix(h, bytes));
+}
+
+String _hex(int h) => h.toUnsigned(64).toRadixString(16).padLeft(16, '0');
 
 const _offset = 0xcbf29ce484222325;
 const _prime = 0x100000001b3;
