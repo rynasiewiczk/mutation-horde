@@ -23,37 +23,42 @@ class ReportMergeException implements Exception {
   String toString() => 'ReportMergeException: $message';
 }
 
+/// Report head used when no shard produced a report, so the merged report
+/// stays valid against the Stryker schema.
+const defaultReportHead = <String, Object>{
+  'schemaVersion': '1',
+  'thresholds': {'high': 80, 'low': 60},
+};
+
 /// Merges disjoint shard reports into one report keyed by real-root-relative
-/// paths. Metrics are recomputed from the merged mutants, never summed. Files
-/// of a shard without a report are kept with status `failed`, so a crash is
-/// never mistaken for a file with no mutants.
-Map<String, dynamic> mergeReports(List<ShardReport> shards) {
-  Map<String, dynamic>? head;
+/// paths. Metrics are recomputed from the merged mutants, never summed.
+/// Files of a shard without a report go to `failedFiles` (path -> reason),
+/// not into `files`, whose entries must stay schema FileResults; `metrics`
+/// then marks the score as partial, so a crash is never mistaken for a file
+/// with no mutants.
+Map<String, dynamic> mergeReports(
+  List<ShardReport> shards, {
+  Map<String, Object> head = defaultReportHead,
+}) {
+  Map<String, dynamic>? first;
   final files = <String, Object?>{};
-  final failed = <String>[];
+  final failed = <String, String>{};
   for (final shard in shards) {
     final report = shard.report;
     if (report == null) {
       for (final path in shard.files) {
-        files[path] = {
-          'language': 'dart',
-          'source': '',
-          'mutants': const <Object?>[],
-          'status': 'failed',
-          'statusReason': shard.failure ?? 'shard produced no report',
-        };
-        failed.add(path);
+        failed[path] = shard.failure ?? 'shard produced no report';
       }
       continue;
     }
-    if (head == null) {
-      head = report;
+    if (first == null) {
+      first = report;
     } else {
       for (final key in ['schemaVersion', 'thresholds']) {
-        if (!_equal(head[key], report[key])) {
+        if (!_equal(first[key], report[key])) {
           throw ReportMergeException(
             'shard ${shard.shardRoot} has $key ${report[key]}, '
-            'expected ${head[key]}',
+            'expected ${first[key]}',
           );
         }
       }
@@ -68,9 +73,14 @@ Map<String, dynamic> mergeReports(List<ShardReport> shards) {
     }
   }
   return {
-    ...?head,
+    ...head,
+    ...?first,
     'files': files,
-    'metrics': metricsOf(files),
+    'metrics': {
+      ...metricsOf(files),
+      'failedFiles': failed.length,
+      'partial': failed.isNotEmpty,
+    },
     'failedFiles': failed,
   };
 }
@@ -88,7 +98,7 @@ String rebase(String key, String shardRoot) {
 /// Status counts and the mutation score over [files]. Score =
 /// (killed + timeout) / (killed + survived + timeout), Survived including
 /// NoCoverage, as in HISTORY.md.
-Map<String, Object> metricsOf(Map<String, Object?> files) {
+Map<String, Object?> metricsOf(Map<String, Object?> files) {
   final counts = <String, int>{};
   for (final file in files.values) {
     for (final m in (file as Map)['mutants'] as List) {
@@ -111,9 +121,8 @@ Map<String, Object> metricsOf(Map<String, Object?> files) {
     'compileErrors': n('CompileError'),
     'runtimeErrors': n('RuntimeError'),
     'totalMutants': counts.values.fold<int>(0, (a, b) => a + b),
-    'mutationScore': scored == 0
-        ? double.nan
-        : (killed + timeout) * 100 / scored,
+    // Null, not NaN: jsonEncode rejects NaN, and no score exists here.
+    'mutationScore': scored == 0 ? null : (killed + timeout) * 100 / scored,
   };
 }
 

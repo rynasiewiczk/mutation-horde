@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:test/test.dart';
 
 import '../lib/src/report_merge.dart';
@@ -84,7 +86,7 @@ void main() {
     );
   });
 
-  test("a crashed shard's files appear with a failed status", () {
+  test("a crashed shard's files are listed as failed, outside files", () {
     final merged = mergeReports([
       ShardReport(
         shardRoot: 's0',
@@ -100,11 +102,63 @@ void main() {
         failure: 'shard 1 crashed',
       ),
     ]);
-    final files = merged['files'] as Map;
-    for (final f in ['lib/b.dart', 'lib/c.dart']) {
-      expect(files[f]['status'], 'failed');
-      expect(files[f]['statusReason'], 'shard 1 crashed');
-    }
-    expect(merged['failedFiles'], ['lib/b.dart', 'lib/c.dart']);
+    expect((merged['files'] as Map).keys, ['lib/a.dart']);
+    expect(merged['failedFiles'], {
+      'lib/b.dart': 'shard 1 crashed',
+      'lib/c.dart': 'shard 1 crashed',
+    });
+    final metrics = merged['metrics'] as Map;
+    expect(metrics['failedFiles'], 2);
+    expect(metrics['partial'], isTrue);
+  });
+
+  test('a run with no failed file is not partial', () {
+    final merged = mergeReports([
+      ShardReport(
+        shardRoot: 's0',
+        files: const ['lib/a.dart'],
+        report: _report({
+          'lib/a.dart': [_mutant('a1', 'Killed')],
+        }),
+      ),
+    ]);
+    final metrics = merged['metrics'] as Map;
+    expect(metrics['partial'], isFalse);
+    expect(metrics['failedFiles'], 0);
+  });
+
+  test('zero scored mutants gives a null score that jsonEncode accepts', () {
+    final merged = mergeReports([
+      ShardReport(
+        shardRoot: 's0',
+        files: const ['lib/a.dart'],
+        report: _report({
+          'lib/a.dart': [_mutant('a1', 'CompileError')],
+        }),
+      ),
+    ]);
+    expect((merged['metrics'] as Map)['mutationScore'], isNull);
+    expect(() => jsonEncode(merged), returnsNormally);
+  });
+
+  test('every shard crashed still yields schemaVersion and thresholds', () {
+    final merged = mergeReports(
+      [
+        ShardReport(
+          shardRoot: 's0',
+          files: const ['lib/a.dart'],
+          report: null,
+          failure: 'boom',
+        ),
+      ],
+      head: const {
+        'schemaVersion': '1',
+        'thresholds': {'high': 70, 'low': 50},
+      },
+    );
+    expect(merged['schemaVersion'], '1');
+    expect(merged['thresholds'], {'high': 70, 'low': 50});
+    expect(merged['files'], isEmpty);
+    expect(() => jsonEncode(merged), returnsNormally);
   });
 }
