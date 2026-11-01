@@ -75,6 +75,8 @@ Future<void> main(List<String> args) async {
       'MUTATION_EVENTS_FILE': events,
       'MUTATION_LIB': options.lib,
       'MUTATION_TIMEOUT': '${options.timeout}',
+      'MUTATION_TEST_CONCURRENCY':
+          '${options.testConcurrency(Platform.numberOfProcessors)}',
     },
     mode: ProcessStartMode.inheritStdio,
   );

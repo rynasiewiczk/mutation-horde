@@ -25,6 +25,10 @@ class Options {
   /// [jobs] shards, never from dart_mutant's own workers.
   static const perShardWorkers = 1;
 
+  /// flutter test concurrency per shard: the [cores] split across [jobs]
+  /// shards, at least 1.
+  int testConcurrency(int cores) => cores ~/ jobs < 1 ? 1 : cores ~/ jobs;
+
   /// Comma-separated files or folders, workspace-relative.
   List<String> get targets => _split(_values['--target']!, ',');
 

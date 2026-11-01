@@ -15,6 +15,7 @@ import 'dart:io';
 import '../lib/src/classify.dart';
 import '../lib/src/diff.dart';
 import '../lib/src/orphans.dart';
+import '../lib/src/shim_args.dart';
 
 Future<void> main(List<String> args) async {
   if (args.isEmpty || args.first != 'test') {
@@ -61,7 +62,7 @@ Future<void> main(List<String> args) async {
   final started = DateTime.now();
   final process = await Process.start(
     'flutter',
-    ['test', '-r', 'failures-only', ...args.skip(1), ...tests],
+    flutterTestArgs(args, tests, env),
     workingDirectory: root,
     runInShell: true,
   );
