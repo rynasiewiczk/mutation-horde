@@ -13,14 +13,17 @@ bool isCompileError(String output) => _compileError.hasMatch(output);
 /// dart_mutant restores the file and moves on after its timeout without
 /// waiting for the tests, so a restored file means Timeout only once the
 /// run has lasted [timeout]; a file restored sooner raced a normal finish,
-/// and the exit code decides.
+/// and the exit code decides. A run the shim itself stopped at the
+/// per-mutant timeout ([shimTimedOut]) is Timeout whatever its output.
 String classify({
   required bool stillApplied,
   required Duration elapsed,
   required Duration? timeout,
   required int exitCode,
   required String output,
+  bool shimTimedOut = false,
 }) {
+  if (shimTimedOut) return 'Timeout';
   if (!stillApplied && (timeout == null || elapsed >= timeout)) {
     return 'Timeout';
   }

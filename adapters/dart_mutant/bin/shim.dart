@@ -15,7 +15,9 @@ import 'dart:io';
 import '../lib/src/classify.dart';
 import '../lib/src/diff.dart';
 import '../lib/src/orphans.dart';
+import '../lib/src/shard_cancel.dart';
 import '../lib/src/shim_args.dart';
+import '../lib/src/timed_run.dart';
 
 Future<void> main(List<String> args) async {
   if (args.isEmpty || args.first != 'test') {
@@ -79,16 +81,26 @@ Future<void> main(List<String> args) async {
       stderr.write(s);
     }),
   ];
-  final code = await process.exitCode;
+  final seconds = int.tryParse(env['MUTATION_TIMEOUT'] ?? '');
+  final limit = seconds == null ? null : Duration(seconds: seconds);
+  // Only a mutant's run is bounded; dart_mutant's baseline run (no edit yet)
+  // must finish however slow a loaded machine makes it.
+  final run = await timedRun(
+    pid: process.pid,
+    exitCode: process.exitCode,
+    limit: edit == null ? null : limit,
+    kill: killTree,
+  );
+  final code = run.timedOut && run.exitCode == 0 ? 1 : run.exitCode;
   await Future.wait(done);
   if (eventsPath != null && edit != null) {
-    final seconds = int.tryParse(env['MUTATION_TIMEOUT'] ?? '');
     final status = classify(
       stillApplied: File('$root/${edit.file}').readAsStringSync() == mutated,
       elapsed: DateTime.now().difference(started),
-      timeout: seconds == null ? null : Duration(seconds: seconds),
+      timeout: limit,
       exitCode: code,
       output: output.toString(),
+      shimTimedOut: run.timedOut,
     );
     _emit(eventsPath, {
       'type': 'mutantTested',

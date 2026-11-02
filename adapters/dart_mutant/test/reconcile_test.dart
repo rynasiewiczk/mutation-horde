@@ -114,6 +114,26 @@ void main() {
     },
   );
 
+  test('a Killed mutant the shim stopped at its timeout becomes Timeout', () {
+    final edit = _edit(_mutated(lt, lt + 1, '<='));
+    final m = _only(
+      _run([_reportMutant(lt, lt + 1, '<=')], [_tested(edit, 'Timeout')]),
+    );
+    expect(m['status'], 'Timeout');
+    expect(m['statusReason'], isNotEmpty);
+  });
+
+  test('a Survived mutant keeps its status whatever the event says', () {
+    final edit = _edit(_mutated(lt, lt + 1, '<='));
+    final m = _only(
+      _run(
+        [_reportMutant(lt, lt + 1, '<=', status: 'Survived')],
+        [_tested(edit, 'Timeout')],
+      ),
+    );
+    expect(m['status'], 'Survived');
+  });
+
   test('a mutant with only mutantStarted matches through its id', () {
     final edit = _edit(_mutated(lt, lt + 1, '<='));
     final r = _run(

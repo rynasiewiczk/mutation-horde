@@ -16,12 +16,14 @@ String _status({
   Duration? timeout = const Duration(seconds: 120),
   int exitCode = 1,
   String output = '',
+  bool shimTimedOut = false,
 }) => classify(
   stillApplied: stillApplied,
   elapsed: elapsed,
   timeout: timeout,
   exitCode: exitCode,
   output: output,
+  shimTimedOut: shimTimedOut,
 );
 
 void main() {
@@ -56,6 +58,10 @@ void main() {
     test('a file restored before the timeout raced a normal finish', () {
       expect(_status(stillApplied: false, exitCode: 1), 'Killed');
       expect(_status(stillApplied: false, exitCode: 0), 'Survived');
+    });
+    test('a run the shim stopped at its own timeout is Timeout', () {
+      expect(_status(shimTimedOut: true), 'Timeout');
+      expect(_status(shimTimedOut: true, output: _frontEnd), 'Timeout');
     });
     test('with no known timeout a restored file is Timeout', () {
       expect(_status(stillApplied: false, timeout: null), 'Timeout');

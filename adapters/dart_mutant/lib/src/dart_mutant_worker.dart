@@ -55,6 +55,10 @@ class DartMutantWorker implements ShardWorker {
     ceilingSeconds: options.timeout,
   );
 
+  /// dart_mutant's `-t`. It also bounds dart_mutant's own baseline check, so
+  /// it stays at the ceiling; the shim enforces [timeoutSeconds] per mutant.
+  int get dartMutantTimeoutSeconds => options.timeout;
+
   @override
   Future<bool> baseline() async {
     final clock = Stopwatch()..start();
@@ -103,7 +107,7 @@ class DartMutantWorker implements ShardWorker {
       '-j',
       '${Options.perShardWorkers}',
       '-t',
-      '$timeoutSeconds',
+      '$dartMutantTimeoutSeconds',
       for (final e in [...excludes, ...scope.excludes]) ...['--exclude', e],
       '-o',
       out.path,

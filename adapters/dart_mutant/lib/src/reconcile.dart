@@ -29,7 +29,8 @@ class Reconciled {
 /// include text it keeps (`(x)` -> `(true)`). A matched mutant takes the
 /// event's id, location, replacement and mutator name, so events and report
 /// agree; dart_mutant's own mutator name stays in `description`. dart_mutant
-/// counts a mutant that does not compile as Killed; the shim's CompileError
+/// counts a mutant that does not compile, or that the shim stopped at the
+/// per-mutant timeout, as Killed; the shim's CompileError or Timeout
 /// overrides that. Unmatched mutants keep their values and get unique ids.
 Reconciled reconcile({
   required Map<String, dynamic> report,
@@ -102,15 +103,21 @@ Reconciled reconcile({
           want.replacement,
         );
         final status = mutant['status'] as String;
-        final compileError =
-            hit.value.$2 == 'CompileError' && status == 'Killed';
-        if (compileError) reclassified++;
+        // dart_mutant sees only a failing exit for a compile error or a run
+        // the shim stopped at its timeout, and records Killed.
+        final shim = status == 'Killed' ? hit.value.$2 : null;
+        final override = shim == 'CompileError' || shim == 'Timeout'
+            ? shim
+            : null;
+        if (override != null) reclassified++;
         mutant
           ..['description'] ??= mutant['mutatorName']
-          ..addAll(edit.mutant(source, compileError ? 'CompileError' : status))
+          ..addAll(edit.mutant(source, override ?? status))
           ..['id'] = hit.key;
-        if (compileError) {
+        if (override == 'CompileError') {
           mutant['statusReason'] = 'compile error in the test output';
+        } else if (override == 'Timeout') {
+          mutant['statusReason'] = 'stopped at the per-mutant timeout';
         }
       } else {
         final start = location['start'] as Map<String, dynamic>;

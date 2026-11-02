@@ -79,5 +79,10 @@ void main() {
       final w = worker()..measuredBaseline = const Duration(seconds: 4);
       expect(w.timeoutSeconds, 11);
     });
+
+    test('dart_mutant gets the configured ceiling, not the derived value', () {
+      final w = worker()..measuredBaseline = const Duration(seconds: 4);
+      expect(w.dartMutantTimeoutSeconds, 60);
+    });
   });
 }
