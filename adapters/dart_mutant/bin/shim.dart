@@ -93,10 +93,14 @@ Future<void> main(List<String> args) async {
   );
   final code = run.timedOut && run.exitCode == 0 ? 1 : run.exitCode;
   await Future.wait(done);
+  final elapsed = DateTime.now().difference(started);
+  if (eventsPath != null && edit == null) {
+    _timing(eventsPath, 'baseline', elapsed, null, 'exit $code');
+  }
   if (eventsPath != null && edit != null) {
     final status = classify(
       stillApplied: File('$root/${edit.file}').readAsStringSync() == mutated,
-      elapsed: DateTime.now().difference(started),
+      elapsed: elapsed,
       timeout: limit,
       exitCode: code,
       output: output.toString(),
@@ -107,6 +111,7 @@ Future<void> main(List<String> args) async {
       'file': edit.file,
       'mutant': edit.mutant(before!, status),
     });
+    _timing(eventsPath, edit.id, elapsed, limit, status);
   }
   exit(code);
 }
@@ -114,6 +119,17 @@ Future<void> main(List<String> args) async {
 void _emit(String path, Map<String, Object?> event) => File(
   path,
 ).writeAsStringSync('${jsonEncode(event)}\n', mode: FileMode.append);
+
+void _timing(
+  String eventsPath,
+  String id,
+  Duration elapsed,
+  Duration? limit,
+  String status,
+) => File('$eventsPath.timings').writeAsStringSync(
+  '${timingLine(id: id, elapsed: elapsed, limit: limit, status: status)}\n',
+  mode: FileMode.append,
+);
 
 /// Every Dart file under [lib] of [root], keyed by its root-relative `/` path.
 Map<String, String> _snapshot(String root, String lib) => {

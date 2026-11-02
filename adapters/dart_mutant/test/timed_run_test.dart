@@ -42,4 +42,25 @@ void main() {
     );
     expect(r, (exitCode: 0, timedOut: false));
   });
+
+  test('a timing line is id, elapsed ms, limit ms or -, status', () {
+    expect(
+      timingLine(
+        id: 'lib/a.dart:1:2:IQ==',
+        elapsed: const Duration(milliseconds: 1500),
+        limit: const Duration(seconds: 20),
+        status: 'Survived',
+      ),
+      'lib/a.dart:1:2:IQ==	1500	20000	Survived',
+    );
+    expect(
+      timingLine(
+        id: 'baseline',
+        elapsed: Duration.zero,
+        limit: null,
+        status: 'exit 0',
+      ),
+      'baseline	0	-	exit 0',
+    );
+  });
 }

@@ -21,3 +21,18 @@ Future<({int exitCode, bool timedOut})> timedRun({
   timer?.cancel();
   return (exitCode: code, timedOut: timedOut);
 }
+
+/// One tab-separated line of the shim's timings sidecar: which run, how long
+/// it took, its limit and its status, so a Timeout can be told apart from a
+/// load spike after the fact.
+String timingLine({
+  required String id,
+  required Duration elapsed,
+  required Duration? limit,
+  required String status,
+}) => [
+  id,
+  '${elapsed.inMilliseconds}',
+  limit == null ? '-' : '${limit.inMilliseconds}',
+  status,
+].join('\t');

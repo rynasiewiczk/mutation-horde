@@ -68,7 +68,13 @@ class DartMutantWorker implements ShardWorker {
       workingDirectory: packageRoot,
       runInShell: true,
     );
-    if (r.exitCode == 0) measuredBaseline = clock.elapsed;
+    if (r.exitCode == 0) {
+      measuredBaseline = clock.elapsed;
+      stdout.writeln(
+        'shard $index baseline ${clock.elapsed.inSeconds}s, '
+        'per-mutant timeout ${timeoutSeconds}s',
+      );
+    }
     if (r.exitCode != 0) {
       stderr.writeln('shard $index baseline is red:\n${r.stdout}${r.stderr}');
     }
