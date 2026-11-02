@@ -54,7 +54,7 @@ void main() {
   });
 
   group('DartMutantWorker.timeoutSeconds', () {
-    DartMutantWorker worker() => DartMutantWorker(
+    DartMutantWorker worker([SharedBaseline? shared]) => DartMutantWorker(
       index: 0,
       packageRoot: '.',
       eventsPath: 'e.jsonl',
@@ -69,6 +69,7 @@ void main() {
       testConcurrency: 1,
       resync: () async {},
       processes: ShardProcesses(sweep: () async {}),
+      baselines: shared,
     );
 
     test('is the configured timeout before a baseline is measured', () {
@@ -80,9 +81,36 @@ void main() {
       expect(w.timeoutSeconds, 11);
     });
 
+    test('shards sharing a baseline all use the slowest one', () {
+      final shared = SharedBaseline();
+      final fast = worker(shared)
+        ..measuredBaseline = const Duration(seconds: 4);
+      final slow = worker(shared)
+        ..measuredBaseline = const Duration(seconds: 40);
+      expect(fast.timeoutSeconds, 60);
+      expect(slow.timeoutSeconds, 60);
+      final mid = worker(SharedBaseline())
+        ..measuredBaseline = const Duration(seconds: 10);
+      expect(mid.timeoutSeconds, 20);
+    });
+
     test('dart_mutant gets the configured ceiling, not the derived value', () {
       final w = worker()..measuredBaseline = const Duration(seconds: 4);
       expect(w.dartMutantTimeoutSeconds, 60);
+    });
+  });
+
+  group('SharedBaseline', () {
+    test('keeps the slowest recorded baseline', () {
+      final b = SharedBaseline()
+        ..record(const Duration(seconds: 14))
+        ..record(const Duration(seconds: 61))
+        ..record(const Duration(seconds: 57));
+      expect(b.value, const Duration(seconds: 61));
+    });
+
+    test('is null until a baseline is recorded', () {
+      expect(SharedBaseline().value, isNull);
     });
   });
 }

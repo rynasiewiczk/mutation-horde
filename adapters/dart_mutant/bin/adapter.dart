@@ -15,6 +15,7 @@ import 'dart:io';
 import '../lib/src/dart_mutant_worker.dart';
 import '../lib/src/failed_run.dart';
 import '../lib/src/history_row.dart';
+import '../lib/src/mutant_timeout.dart';
 import '../lib/src/options.dart';
 import '../lib/src/orphans.dart';
 import '../lib/src/parallel_run.dart';
@@ -121,6 +122,7 @@ Future<void> main(List<String> args) async {
           for (var k = 0; k < shards.length; k++)
             '${scratch.path}/shard$k.ndjson',
         ];
+        final baselines = SharedBaseline();
         return runParallel(
           files: files,
           shardPackageRoots: roots,
@@ -138,6 +140,7 @@ Future<void> main(List<String> args) async {
                 testConcurrency: concurrency,
                 resync: () => sync.sync(shards[k]),
                 processes: processes,
+                baselines: baselines,
               ),
           ],
           forward: (line) =>

@@ -27,3 +27,19 @@ int mutantTimeoutSeconds({
   );
   return (t.inMilliseconds + 999) ~/ 1000;
 }
+
+/// The slowest green baseline across a run's shards. Shards measure their
+/// baselines concurrently and the results vary widely (14 s next to 61 s on
+/// the same tests), so every shard derives its timeout from the slowest one
+/// rather than its own: a lucky fast baseline would otherwise give a tight
+/// limit that a loaded mutant run crosses.
+class SharedBaseline {
+  Duration? _max;
+
+  Duration? get value => _max;
+
+  void record(Duration baseline) {
+    final max = _max;
+    if (max == null || baseline > max) _max = baseline;
+  }
+}

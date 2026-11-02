@@ -23,7 +23,8 @@ class DartMutantWorker implements ShardWorker {
     required this.testConcurrency,
     required this.resync,
     required this.processes,
-  });
+    SharedBaseline? baselines,
+  }) : baselines = baselines ?? SharedBaseline();
 
   final int index;
 
@@ -45,8 +46,15 @@ class DartMutantWorker implements ShardWorker {
   final ShardProcesses processes;
   var _runs = 0;
 
-  /// Wall time of this shard's green baseline; null until measured.
-  Duration? measuredBaseline;
+  /// Shared by every shard of a run; see [SharedBaseline].
+  final SharedBaseline baselines;
+
+  /// The slowest green baseline recorded across the shards; null until one
+  /// is measured. Setting it records this shard's baseline.
+  Duration? get measuredBaseline => baselines.value;
+  set measuredBaseline(Duration? d) {
+    if (d != null) baselines.record(d);
+  }
 
   /// The per-mutant timeout in seconds, derived from [measuredBaseline] and
   /// capped by the configured timeout.
@@ -70,10 +78,7 @@ class DartMutantWorker implements ShardWorker {
     );
     if (r.exitCode == 0) {
       measuredBaseline = clock.elapsed;
-      stdout.writeln(
-        'shard $index baseline ${clock.elapsed.inSeconds}s, '
-        'per-mutant timeout ${timeoutSeconds}s',
-      );
+      stdout.writeln('shard $index baseline ${clock.elapsed.inSeconds}s');
     }
     if (r.exitCode != 0) {
       stderr.writeln('shard $index baseline is red:\n${r.stdout}${r.stderr}');
