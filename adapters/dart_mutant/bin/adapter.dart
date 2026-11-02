@@ -169,6 +169,17 @@ Future<void> main(List<String> args) async {
   );
   _history(options, scope, run.report, outcome);
   run.finish(jsonEncode({'type': 'runFinished', 'report': report.path}));
+  // The shards' timing sidecars live in scratch; keep them next to --events.
+  final eventsOut = options.events;
+  if (eventsOut != null) {
+    for (final t in scratch.listSync().whereType<File>()) {
+      if (t.path.endsWith('.timings')) {
+        File(
+          '$eventsOut.timings',
+        ).writeAsStringSync(t.readAsStringSync(), mode: FileMode.append);
+      }
+    }
+  }
   scratch.deleteSync(recursive: true);
   if (outcome != 'ok') exit(1);
 }
