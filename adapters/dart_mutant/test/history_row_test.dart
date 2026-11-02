@@ -63,7 +63,10 @@ void main() {
       shards: 1,
       wall: Duration.zero,
     );
-    expect(row, contains('| 0 | 0 | 0 | 0 | 0 | - | --sample 1 | ok | 1 | 0 |'));
+    expect(
+      row,
+      contains('| 0 | 0 | 0 | 0 | 0 | - | --sample 1 | ok | 1 | 0 |'),
+    );
   });
 
   group('runOutcome', () {
