@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'file_queue.dart';
 import 'mutant_timeout.dart';
+import 'no_mutants.dart';
 import 'options.dart';
 import 'reconcile.dart';
 import 'scope.dart';
@@ -126,11 +127,15 @@ class DartMutantWorker implements ShardWorker {
     );
     processes.started(process.pid);
     final prefix = 'shard $index | ';
+    final output = StringBuffer();
     final pipes = [
       process.stdout
           .transform(utf8.decoder)
           .transform(const LineSplitter())
-          .forEach((l) => stdout.writeln('$prefix$l')),
+          .forEach((l) {
+            output.writeln(l);
+            stdout.writeln('$prefix$l');
+          }),
       process.stderr
           .transform(utf8.decoder)
           .transform(const LineSplitter())
@@ -143,7 +148,18 @@ class DartMutantWorker implements ShardWorker {
     processes.exited(process.pid);
     final raw = File('${out.path}/mutation-report.json');
     if (!raw.existsSync()) {
-      throw StateError('dart_mutant wrote no report for $file');
+      final empty = noMutantsReport(
+        output.toString(),
+        file,
+        () => File('$packageRoot/$file').readAsStringSync(),
+      );
+      if (empty == null) {
+        throw StateError('dart_mutant wrote no report for $file');
+      }
+      stderr.writeln(
+        '${prefix}warning: $file has no mutants; check dart_mutant parsed it',
+      );
+      return empty;
     }
     final r = reconcile(
       report: jsonDecode(raw.readAsStringSync()) as Map<String, dynamic>,

@@ -61,6 +61,41 @@ class DartMutantAdapterContractTest {
     }
 
     @Test
+    fun `two shards run concurrently and merge every file once`() {
+        // Two files so both shards take one: concurrent pub get and native builds across worktrees.
+        val files = listOf(target, "lib/navigation/external_maps_uris.dart")
+        val history = app.resolve("tool/mutation/HISTORY.md")
+        val before = Files.readAllBytes(history)
+        val tree = treeDigest()
+        val driver = ConfigDriver(
+            app,
+            files.joinToString(","),
+            scratch,
+            mapOf(
+                "tests" to "test/navigation/compass_math_test.dart;test/navigation/external_maps_uris_test.dart",
+                "timeout" to "120",
+                "jobs" to "2",
+            ),
+        )
+        try {
+            val result = ContractSuite().check(driver)
+            assertTrue(result.passed) { "${result.findings}\n${driver.output.joinToString("\n")}" }
+            assertEquals(tree, treeDigest(), "the real tree's lib/ and test/ changed during the run")
+            assertTrue(driver.output.any { "over 2 shards" in it }, driver.output.toString())
+            assertFalse(
+                driver.output.any { "being used by another process" in it || "LNK1104" in it },
+                "an inter-shard file lock failed a build:\n${driver.output.joinToString("\n")}",
+            )
+            val report = ConfigJson.read(Files.readString(scratch.resolve("report.json")))
+            val why = "failedFiles=${report["failedFiles"]}\n${driver.output.joinToString("\n")}"
+            assertTrue(report["failedFiles"].isEmpty, why)
+            assertEquals(files.sorted(), report["files"].properties().map { it.key }.sorted(), why)
+        } finally {
+            Files.write(history, before)
+        }
+    }
+
+    @Test
     fun `a run is refused while another holds the shard lock`() {
         val history = app.resolve("tool/mutation/HISTORY.md")
         val before = Files.readAllBytes(history)
