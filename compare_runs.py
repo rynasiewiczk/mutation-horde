@@ -4,11 +4,21 @@
 
 Prints id-set differences, every status difference, and the count of
 Survived<->Timeout flips (the plan's equivalence check requires zero).
-Exits 1 when the id sets differ or any status differs.
+
+Killed<->Timeout is listed but not counted as a difference: both are
+"detected" in Stryker's scoring, and a slow kill near the per-mutant limit
+(e.g. pumpAndSettle exhausting its fake-clock timeout over an endless
+animation, ~95-130 s of real frames) lands on either side depending on load
+and on the derived limit, which grows with N.
+
+Exits 1 when the id sets differ, any counted status differs, or either side
+has failed files.
 """
 import collections
 import json
 import sys
+
+DETECTED = {"Killed", "Timeout"}
 
 
 def load(path):
@@ -21,6 +31,17 @@ def load(path):
     return statuses, report.get("failedFiles") or {}
 
 
+def classify(a, b):
+    """Return (diffs, detected_equivalent) over ids present in both maps."""
+    diffs, equivalent = [], []
+    for i in sorted(a.keys() & b.keys()):
+        if a[i] == b[i]:
+            continue
+        pair = (i, a[i], b[i])
+        (equivalent if {a[i], b[i]} <= DETECTED else diffs).append(pair)
+    return diffs, equivalent
+
+
 def main(a_path, b_path):
     a, fa = load(a_path)
     b, fb = load(b_path)
@@ -29,10 +50,13 @@ def main(a_path, b_path):
     only_a, only_b = sorted(a.keys() - b.keys()), sorted(b.keys() - a.keys())
     print(f"only in A: {len(only_a)} {only_a[:10]}")
     print(f"only in B: {len(only_b)} {only_b[:10]}")
-    diffs = [(i, a[i], b[i]) for i in sorted(a.keys() & b.keys()) if a[i] != b[i]]
+    diffs, equivalent = classify(a, b)
     flips = [d for d in diffs if {d[1], d[2]} == {"Survived", "Timeout"}]
     print(f"status differences: {len(diffs)}, Survived<->Timeout flips: {len(flips)}")
     for d in diffs:
+        print("  ", *d)
+    print(f"Killed<->Timeout (both detected, not counted): {len(equivalent)}")
+    for d in equivalent:
         print("  ", *d)
     print("A:", dict(collections.Counter(a.values())))
     print("B:", dict(collections.Counter(b.values())))
