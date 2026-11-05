@@ -33,6 +33,7 @@ class HardCodedScanTest {
         ("toolwindow/explorer/ExplorerPanel.kt" to "4") to "UI padding in px; layout only, no effect on results",
         ("toolwindow/explorer/ExplorerPanel.kt" to "8") to "UI padding in px; layout only, no effect on results",
         ("toolwindow/explorer/ExplorerPanel.kt" to "0.6f") to "initial splitter proportion; layout only, no effect on results",
+        ("toolwindow/explorer/ExplorerPanel.kt" to "0.5f") to "initial split between related tests and survivors; layout only, no effect on results",
         ("report/Score.kt" to "100.0") to "a score is a percentage; Stryker's definition, which the spec fixes",
     )
 

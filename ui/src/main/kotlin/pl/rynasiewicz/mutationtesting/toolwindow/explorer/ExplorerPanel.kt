@@ -82,6 +82,9 @@ class ExplorerPanel(private val project: Project) : SimpleToolWindowPanel(true, 
     private val targetsHeader = header("Targets", AllIcons.Nodes.Folder)
     private val search = SearchTextField(false)
     private var all: List<ExplorerRoot> = emptyList()
+    private val survivors = com.intellij.ui.components.JBList<SurvivorRow>()
+    private val survivorsHeader = header("Survivors", AllIcons.RunConfigurations.TestFailed)
+    private var survivorList = SurvivorList(null, null, ExplorerSurvivors.NO_RUN, emptyList())
 
     /** The config and discovery the current roots were built from. */
     private data class Loaded(val config: MutationConfig?, val discoveries: Map<String, Discovery>, val views: Map<String, WorkspaceView>)
@@ -92,10 +95,16 @@ class ExplorerPanel(private val project: Project) : SimpleToolWindowPanel(true, 
         tree.addTreeSelectionListener { showTests() }
         tests.emptyText.text = "Select a target above to see its related tests"
         tests.setCheckBoxListListener { _, _ -> updateTestsHeader() }
-        val right = JPanel(BorderLayout()).apply {
+        val testsPane = JPanel(BorderLayout()).apply {
             add(JPanel(BorderLayout()).apply { add(testsHeader, BorderLayout.NORTH); add(note, BorderLayout.CENTER) }, BorderLayout.NORTH)
             add(JBScrollPane(tests).apply { border = com.intellij.util.ui.JBUI.Borders.empty() }, BorderLayout.CENTER)
         }
+        survivors.cellRenderer = SurvivorRenderer()
+        val survivorsPane = JPanel(BorderLayout()).apply {
+            add(survivorsHeader, BorderLayout.NORTH)
+            add(JBScrollPane(survivors).apply { border = com.intellij.util.ui.JBUI.Borders.empty() }, BorderLayout.CENTER)
+        }
+        val right = com.intellij.ui.OnePixelSplitter(true, SURVIVORS_SHARE).apply { firstComponent = testsPane; secondComponent = survivorsPane }
         search.addDocumentListener(object : DocumentAdapter() {
             override fun textChanged(e: DocumentEvent) = show(all)
         })
@@ -123,6 +132,23 @@ class ExplorerPanel(private val project: Project) : SimpleToolWindowPanel(true, 
                 return openTest(tests.getItemAt(index) ?: return false)
             }
         }.installOn(tests)
+        object : DoubleClickListener() {
+            override fun onDoubleClick(event: MouseEvent): Boolean {
+                val index = survivors.locationToIndex(event.point).takeIf { it >= 0 } ?: return false
+                survivors.selectedIndex = index
+                return openSurvivor(survivors.model.getElementAt(index))
+            }
+        }.installOn(survivors)
+        PopupHandler.installPopupMenu(
+            survivors,
+            DefaultActionGroup(
+                action("Jump to Source", AllIcons.Actions.EditSource, enabled = { survivors.selectedValue != null }) {
+                    survivors.selectedValue?.let(::openSurvivor)
+                },
+                eventAction("Open Test", AllIcons.RunConfigurations.Junit, enabled = { survivorTests().isNotEmpty() }) { openSurvivorTest(it) },
+            ),
+            SURVIVORS_PLACE,
+        )
         toolbar = ActionManager.getInstance().createActionToolbar(PLACE, group, true).also { it.targetComponent = this }.component
         state.onChange { roots -> ApplicationManager.getApplication().invokeLater { show(roots) } }
         state.connect(project, this)
@@ -182,6 +208,63 @@ class ExplorerPanel(private val project: Project) : SimpleToolWindowPanel(true, 
         selected?.target?.tests?.forEach { tests.addItem(it.path, it.label, true) }
         note.isVisible = note.text.isNotEmpty()
         updateTestsHeader()
+        showSurvivors(selected)
+    }
+
+    /** Fills the Survivors pane from the run the selected entry's score comes from. */
+    private fun showSurvivors(selected: Selected?) {
+        val view = selected?.let { loaded.views[it.workspace] }
+        survivorList = if (view == null) SurvivorList(null, null, null, emptyList())
+        else runCatching { ExplorerSurvivors.rows(view.history, selected.target.path, view.reportRoot) }
+            .getOrElse { SurvivorList(null, null, "the run's report could not be read: ${it.message}", emptyList()) }
+        survivors.setListData(survivorList.rows.toTypedArray())
+        survivors.emptyText.text = when {
+            selected == null -> "Select a target above to see its survivors"
+            else -> survivorList.note ?: "no survivors"
+        }
+        survivorsHeader.text = if (selected == null) "Survivors" else SurvivorActions.title(survivorList)
+    }
+
+    private fun openSurvivor(row: SurvivorRow): Boolean {
+        val selected = selected() ?: return false
+        val opened = ExplorerNavigation.openMutant(project, wsRoot(selected.workspace), loaded.views[selected.workspace]?.reportRoot, row)
+        if (!opened) {
+            com.intellij.notification.NotificationGroupManager.getInstance().getNotificationGroup(NOTIFICATION_GROUP)
+                ?.createNotification("Cannot open ${row.file}:${row.line}:${row.column}: the file is gone or shorter than the run saw", com.intellij.notification.NotificationType.WARNING)
+                ?.notify(project)
+        }
+        return opened
+    }
+
+    /** The selected survivor's tests, resolved as the Run window's "Open Test" does. */
+    private fun survivorTests(): List<pl.rynasiewicz.mutationtesting.console.RelatedTest> {
+        val row = survivors.selectedValue ?: return emptyList()
+        val selected = selected() ?: return emptyList()
+        val view = loaded.views[selected.workspace] ?: return emptyList()
+        val entry = survivorList.entry ?: return emptyList()
+        val paths = pl.rynasiewicz.mutationtesting.report.ReportPaths(wsRoot(selected.workspace), view.reportRoot)
+        return runCatching {
+            SurvivorActions.tests(SurvivorActions.run(view.history.report(entry), entry.sampled), row) { file ->
+                runCatching { Files.isRegularFile(paths.resolve(file)) }.getOrDefault(false)
+            }
+        }.getOrDefault(emptyList())
+    }
+
+    private fun openSurvivorTest(e: AnActionEvent) {
+        val selected = selected() ?: return
+        val view = loaded.views[selected.workspace] ?: return
+        val paths = pl.rynasiewicz.mutationtesting.report.ReportPaths(wsRoot(selected.workspace), view.reportRoot)
+        val tests = survivorTests()
+        val open = { t: pl.rynasiewicz.mutationtesting.console.RelatedTest -> pl.rynasiewicz.mutationtesting.console.OpenRelatedTestAction.open(project, paths, t) }
+        when (tests.size) {
+            0 -> Unit
+            1 -> open(tests.single())
+            else -> JBPopupFactory.getInstance().createPopupChooserBuilder(tests)
+                .setTitle("Open Test")
+                .setRenderer(com.intellij.ui.SimpleListCellRenderer.create("") { pl.rynasiewicz.mutationtesting.console.OpenRelatedTestAction.label(it) })
+                .setItemChosenCallback { open(it) }
+                .createPopup().showInBestPositionFor(e.dataContext)
+        }
     }
 
     private fun updateTestsHeader() {
@@ -295,6 +378,15 @@ class ExplorerPanel(private val project: Project) : SimpleToolWindowPanel(true, 
         override fun getActionUpdateThread() = ActionUpdateThread.EDT
     }
 
+    private class SurvivorRenderer : com.intellij.ui.ColoredListCellRenderer<SurvivorRow>() {
+        override fun customizeCellRenderer(list: javax.swing.JList<out SurvivorRow>, value: SurvivorRow?, index: Int, selected: Boolean, hasFocus: Boolean) {
+            value ?: return
+            icon = if (value.noCoverage) AllIcons.RunConfigurations.TestIgnored else AllIcons.RunConfigurations.TestFailed
+            append(value.file.substringAfterLast('/') + ":", SimpleTextAttributes.GRAYED_ATTRIBUTES)
+            append(value.label)
+        }
+    }
+
     private class Renderer : ColoredTreeCellRenderer() {
         override fun customizeCellRenderer(tree: JTree, value: Any?, selected: Boolean, expanded: Boolean, leaf: Boolean, row: Int, hasFocus: Boolean) {
             when (val item = (value as? DefaultMutableTreeNode)?.userObject) {
@@ -325,10 +417,13 @@ class ExplorerPanel(private val project: Project) : SimpleToolWindowPanel(true, 
 
     private companion object {
         const val PLACE = "MutationExplorer"
+        const val SURVIVORS_PLACE = "MutationExplorerSurvivors"
+        const val NOTIFICATION_GROUP = "Mutation Test Runner"
         const val COPY_TITLE = "Copy as Prompt"
         const val GAP_S = 2
         const val GAP_M = 4
         const val GAP_L = 8
         const val TREE_SHARE = 0.6f
+        const val SURVIVORS_SHARE = 0.5f
     }
 }
