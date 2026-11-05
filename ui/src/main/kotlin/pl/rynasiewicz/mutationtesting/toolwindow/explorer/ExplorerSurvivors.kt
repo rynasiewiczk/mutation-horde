@@ -1,0 +1,78 @@
+package pl.rynasiewicz.mutationtesting.toolwindow.explorer
+
+import pl.rynasiewicz.mutationtesting.controller.MutantStatus
+import pl.rynasiewicz.mutationtesting.decoration.DocumentRanges
+import pl.rynasiewicz.mutationtesting.decoration.ReportKeys
+import pl.rynasiewicz.mutationtesting.history.HistoryEntry
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+
+/** One undetected mutant as the Explorer lists it; [file] is the workspace path, [line]/[column] 1-based. */
+data class SurvivorRow(
+    val file: String,
+    val reportKey: String,
+    val mutantId: String,
+    val line: Int,
+    val column: Int,
+    val mutator: String,
+    val original: String,
+    val replacement: String?,
+    val noCoverage: Boolean,
+    val reason: String?,
+) {
+    val label: String
+        get() {
+            val change = "$original → ${replacement ?: "?"}"
+            val kind = if (noCoverage) " [NoCoverage]" else ""
+            val why = reason?.let { " — $it" }.orEmpty()
+            return "$line:$column  $mutator  $change$kind$why"
+        }
+}
+
+/** The survivors of a target: [header] names the run they come from, [note] explains an empty list. */
+data class SurvivorList(val entry: HistoryEntry?, val header: String?, val note: String?, val rows: List<SurvivorRow>)
+
+/**
+ * The Survived and NoCoverage mutants of a target file, or of every file below a folder, from the run
+ * [RunResolver] picks for it (the same run its score comes from), subset reruns aside. Sorted by file,
+ * then line, then column.
+ */
+object ExplorerSurvivors {
+    const val NO_RUN = "no run"
+    private val UNDETECTED = setOf(MutantStatus.Survived, MutantStatus.NoCoverage)
+    private val DATE: DateTimeFormatter = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm")
+
+    fun rows(history: RunHistory, path: String, reportRoot: String?, zone: ZoneId = ZoneId.systemDefault()): SurvivorList {
+        val entry = RunResolver.resolve(history, history.entries.filter { !it.subset }, path, reportRoot)
+            ?: return SurvivorList(null, null, NO_RUN, emptyList())
+        val report = history.report(entry)
+        val rows = report.files.flatMap { (key, file) ->
+            val workspacePath = ReportKeys.toWorkspace(key, reportRoot)
+            if (!ReportKeys.encloses(path, workspacePath)) return@flatMap emptyList()
+            val source = file.source.replace("\r\n", "\n")
+            file.mutants.filter { it.status in UNDETECTED }.map { m ->
+                SurvivorRow(
+                    file = workspacePath,
+                    reportKey = key,
+                    mutantId = m.id,
+                    line = m.location.start.line,
+                    column = m.location.start.column,
+                    mutator = m.mutatorName,
+                    original = source.substring(DocumentRanges.range(source, m.location)).let(::oneLine),
+                    replacement = m.replacement?.let(::oneLine),
+                    noCoverage = m.status == MutantStatus.NoCoverage,
+                    reason = m.raw["statusReason"]?.takeUnless { it.isNull }?.asText(),
+                )
+            }
+        }.sortedWith(compareBy<SurvivorRow> { it.file }.thenBy { it.line }.thenBy { it.column })
+        return SurvivorList(entry, header(entry, zone), if (rows.isEmpty()) "no survivors" else null, rows)
+    }
+
+    /** The run's id and finish time, plus its size when it was sampled. */
+    fun header(entry: HistoryEntry, zone: ZoneId = ZoneId.systemDefault()): String {
+        val sampled = if (entry.sampled) " · sampled, ${entry.sampleSize ?: "?"} mutants" else ""
+        return "run ${entry.runId} · ${DATE.withZone(zone).format(entry.finishedAt)}$sampled"
+    }
+
+    private fun oneLine(text: String) = text.lines().joinToString(" ") { it.trim() }.trim()
+}

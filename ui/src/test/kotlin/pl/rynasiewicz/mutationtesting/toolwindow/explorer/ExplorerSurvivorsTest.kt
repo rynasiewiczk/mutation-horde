@@ -1,0 +1,160 @@
+package pl.rynasiewicz.mutationtesting.toolwindow.explorer
+
+import com.fasterxml.jackson.databind.node.ArrayNode
+import com.fasterxml.jackson.databind.node.ObjectNode
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertNull
+import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.Test
+import pl.rynasiewicz.mutationtesting.history.HistoryEntry
+import pl.rynasiewicz.mutationtesting.protocol.ProtocolFixtures
+import pl.rynasiewicz.mutationtesting.report.MutationReport
+import java.time.Instant
+import java.time.ZoneOffset
+
+class ExplorerSurvivorsTest {
+    /** A mutant on [line]:[column]..[column]+3 of the fixture source. */
+    private fun mutant(id: String, line: Int, status: String, column: Int = 1, reason: String? = null): ObjectNode =
+        ProtocolFixtures.mutant(id, line, status).also { m ->
+            (m["location"]["start"] as ObjectNode).put("column", column)
+            (m["location"]["end"] as ObjectNode).put("column", column + 3)
+            if (reason != null) m.put("statusReason", reason)
+        }
+
+    private fun report(vararg files: Pair<String, List<ObjectNode>>): MutationReport {
+        val tree = ProtocolFixtures.report("2")
+        val template = tree["files"][ProtocolFixtures.FILE] as ObjectNode
+        val out = (tree["files"] as ObjectNode).also { it.removeAll() }
+        files.forEach { (key, mutants) ->
+            val file = template.deepCopy()
+            (file.putArray("mutants") as ArrayNode).addAll(mutants)
+            out.set<ObjectNode>(key, file)
+        }
+        return MutationReport.read(tree)
+    }
+
+    private class FakeHistory(val runs: List<Pair<HistoryEntry, MutationReport>>) : RunHistory {
+        override val entries get() = runs.map { it.first }.sortedByDescending { it.runId }
+        override fun report(entry: HistoryEntry) = runs.first { it.first == entry }.second
+    }
+
+    private fun entry(runId: String, target: String, sampled: Boolean = false, subset: Boolean = false) = HistoryEntry(
+        runId = runId,
+        target = target,
+        sampled = sampled,
+        sampleSize = if (sampled) 20 else null,
+        subset = subset,
+        finishedAtMillis = Instant.parse("2026-11-05T10:30:00Z").toEpochMilli(),
+    )
+
+    private fun rows(path: String, vararg runs: Pair<HistoryEntry, MutationReport>) =
+        ExplorerSurvivors.rows(FakeHistory(runs.toList()), path, reportRoot = null, zone = ZoneOffset.UTC)
+
+    @Test
+    fun `only Survived and NoCoverage appear, NoCoverage marked`() {
+        val statuses = listOf("Killed", "Timeout", "CompileError", "Ignored", "RuntimeError", "Survived", "NoCoverage")
+        val list = rows("lib/a.dart", entry("r1", "lib/a.dart") to report("lib/a.dart" to statuses.mapIndexed { i, s -> mutant("$i", 1, s, column = i + 1) }))
+        assertEquals(listOf("5", "6"), list.rows.map { it.mutantId })
+        assertEquals(listOf(false, true), list.rows.map { it.noCoverage })
+    }
+
+    @Test
+    fun `a row gives file, line and column, mutator, original to replacement and statusReason`() {
+        val row = rows("lib/a.dart", entry("r1", "lib/a.dart") to report("lib/a.dart" to listOf(mutant("1", 1, "Survived", reason = "no assertion"))))
+            .rows.single()
+        assertEquals("lib/a.dart", row.file)
+        assertEquals(1 to 1, row.line to row.column)
+        assertEquals("ArithmeticOperator", row.mutator)
+        assertEquals("int", row.original)
+        assertEquals("x", row.replacement)
+        assertEquals("no assertion", row.reason)
+        assertEquals("1:1  ArithmeticOperator  int → x — no assertion", row.label)
+    }
+
+    @Test
+    fun `a missing statusReason is null`() {
+        val row = rows("lib/a.dart", entry("r1", "lib/a.dart") to report("lib/a.dart" to listOf(mutant("1", 1, "Survived")))).rows.single()
+        assertNull(row.reason)
+    }
+
+    @Test
+    fun `rows sort by line then column`() {
+        val list = rows(
+            "lib/a.dart",
+            entry("r1", "lib/a.dart") to report("lib/a.dart" to listOf(mutant("a", 3, "Survived"), mutant("b", 1, "Survived", column = 5), mutant("c", 1, "Survived"))),
+        )
+        assertEquals(listOf("c", "b", "a"), list.rows.map { it.mutantId })
+    }
+
+    @Test
+    fun `a folder gives every file below it, grouped by file`() {
+        val list = rows(
+            "lib",
+            entry("r1", "lib") to report(
+                "lib/b.dart" to listOf(mutant("1", 2, "Survived")),
+                "lib/a.dart" to listOf(mutant("2", 3, "Survived"), mutant("3", 1, "NoCoverage")),
+                "other/c.dart" to listOf(mutant("4", 1, "Survived")),
+            ),
+        )
+        assertEquals(listOf("lib/a.dart", "lib/a.dart", "lib/b.dart"), list.rows.map { it.file })
+        assertEquals(listOf("3", "2", "1"), list.rows.map { it.mutantId })
+    }
+
+    @Test
+    fun `a target sliced from an enclosing folder run gives only its own rows`() {
+        val list = rows(
+            "lib/a.dart",
+            entry("r1", "lib") to report("lib/a.dart" to listOf(mutant("1", 1, "Survived")), "lib/b.dart" to listOf(mutant("2", 1, "Survived"))),
+        )
+        assertEquals(listOf("1"), list.rows.map { it.mutantId })
+    }
+
+    @Test
+    fun `rows come from the run that produced the score, subset reruns aside`() {
+        val older = entry("r1", "lib/a.dart") to report("lib/a.dart" to listOf(mutant("old", 1, "Survived")))
+        val newer = entry("r2", "lib") to report("lib/a.dart" to listOf(mutant("new", 1, "Survived")))
+        val subset = entry("r3", "lib/a.dart", subset = true) to report("lib/a.dart" to listOf(mutant("subset", 1, "Survived")))
+        val list = rows("lib/a.dart", older, newer, subset)
+        assertEquals(listOf("new"), list.rows.map { it.mutantId })
+        assertEquals("r2", list.entry?.runId)
+    }
+
+    @Test
+    fun `the header names the run, and says sampled for a sampled run`() {
+        assertEquals("run r1 · 2026-11-05 10:30", rows("lib/a.dart", entry("r1", "lib/a.dart") to report("lib/a.dart" to emptyList())).header)
+        val sampled = rows("lib/a.dart", entry("r1", "lib/a.dart", sampled = true) to report("lib/a.dart" to emptyList())).header!!
+        assertTrue(sampled.contains("sampled, 20 mutants"), sampled)
+    }
+
+    @Test
+    fun `no run gives an empty list with a no run note`() {
+        val list = rows("lib/a.dart")
+        assertTrue(list.rows.isEmpty())
+        assertEquals(ExplorerSurvivors.NO_RUN, list.note)
+        assertNull(list.header)
+    }
+
+    @Test
+    fun `a run with no survivors says so`() {
+        val list = rows("lib/a.dart", entry("r1", "lib/a.dart") to report("lib/a.dart" to listOf(mutant("1", 1, "Killed"))))
+        assertTrue(list.rows.isEmpty())
+        assertEquals("no survivors", list.note)
+        assertFalse(list.header.isNullOrEmpty())
+    }
+
+    @Test
+    fun `a 74-mutant run with 3 survivors gives exactly 3 rows`() {
+        val mutants = (1..74).map { i ->
+            val status = when (i) { 10, 40 -> "Survived"; 70 -> "NoCoverage"; else -> if (i % 7 == 0) "Timeout" else "Killed" }
+            mutant("$i", 1 + i % 3, status, column = 1 + i % 5)
+        }
+        assertEquals(3, rows("lib/a.dart", entry("r1", "lib/a.dart") to report("lib/a.dart" to mutants)).rows.size)
+    }
+
+    @Test
+    fun `a location past EOF is clamped, never throws`() {
+        val row = rows("lib/a.dart", entry("r1", "lib/a.dart") to report("lib/a.dart" to listOf(mutant("1", 99, "Survived")))).rows.single()
+        assertEquals("", row.original)
+    }
+}
