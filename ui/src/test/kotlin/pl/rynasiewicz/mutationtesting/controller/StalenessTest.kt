@@ -299,6 +299,22 @@ class StalenessTest {
     }
 
     @Test
+    fun `a test discovery newly relates to the file makes a selected run TESTS_CHANGED`() {
+        write("lib/a.dart", "a"); write("test/a_test.dart", "t")
+        val run = lastRun(tests = used("test/a_test.dart")).copy(target = "lib/a.dart")
+        val scope = StaleScope("lib/a.dart", setOf("test/a_test.dart", "test/a_extra_test.dart"))
+        assertEquals(Staleness(StaleReason.TESTS_CHANGED, listOf("test/a_extra_test.dart")), staleness(run, now(), running = false, scope = scope))
+    }
+
+    @Test
+    fun `a test the user unticked is not an added test`() {
+        write("lib/a.dart", "a"); write("test/a_test.dart", "t")
+        val narrowed = lastRun(tests = used("test/a_test.dart")).copy(target = "lib/a.dart", testsRestricted = true, narrowed = true, finishedAtMillis = 2)
+        val scope = StaleScope("lib/a.dart", setOf("test/a_test.dart", "test/b_test.dart"))
+        assertEquals(StaleReason.PARTIAL_ONLY, staleness(null, now(), running = false, lastPartialRun = narrowed, scope = scope).reason)
+    }
+
+    @Test
     fun `a single-target run still sees every change under it`() {
         write("lib/x.dart", "x"); write("lib/y.dart", "y")
         val run = lastRun()

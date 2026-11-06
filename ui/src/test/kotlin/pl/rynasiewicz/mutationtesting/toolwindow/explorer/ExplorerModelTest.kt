@@ -61,8 +61,13 @@ class ExplorerModelTest {
         override fun report(entry: HistoryEntry) = runs.first { it.first == entry }.second
     }
 
-    private fun entry(runId: String, target: String?, sampled: Boolean = false, watched: Map<String, String> = this.watched, subset: Boolean = false) =
-        HistoryEntry(runId = runId, target = target, sampled = sampled, sampleSize = if (sampled) 20 else null, watched = watched, subset = subset, fingerprint = RunFingerprint(), tests = emptyMap(), manifests = emptyMap())
+    private fun entry(runId: String, target: String?, sampled: Boolean = false, watched: Map<String, String> = this.watched, subset: Boolean = false, tests: Map<String, UsedTest> = emptyMap()) =
+        HistoryEntry(runId = runId, target = target, sampled = sampled, sampleSize = if (sampled) 20 else null, watched = watched, subset = subset, fingerprint = RunFingerprint(), tests = tests, manifests = emptyMap())
+
+    /** [paths] as a run records the tests discovery selected, each with the hash [unchangedTests] reports. */
+    private fun ran(vararg paths: String) = paths.associateWith { UsedTest(TEST_HASH, listOf("naming:dart")) }
+
+    private val unchangedTests: (Set<String>) -> Map<String, String> = { it.associateWith { TEST_HASH } }
 
     private fun discovery(vararg targets: DiscoveredTarget, allTests: List<String> = listOf("test/a_test.dart", "test/b_test.dart", "test/c_test.dart")) =
         Discovery(targets.toList(), emptyList(), allTests)
@@ -308,6 +313,7 @@ class ExplorerModelTest {
     private companion object {
         const val EMPTY = "–"
         const val FALLBACK = "no related tests, cannot run"
+        const val TEST_HASH = "t"
     }
 
     private fun nodes(view: WorkspaceView) = ExplorerModel.roots(listOf(view)).single().nodes
@@ -415,8 +421,8 @@ class ExplorerModelTest {
 
     @Test
     fun `run stale targets exactly the files that need a run and can run`() {
-        val fresh = entry("1", "lib/a/x.dart") to report("lib/a/x.dart" to listOf("Killed"))
-        val a = folderA(view(discovery = pair, runs = listOf(fresh)))
+        val fresh = entry("1", "lib/a/x.dart", tests = ran("test/x_test.dart")) to report("lib/a/x.dart" to listOf("Killed"))
+        val a = folderA(view(discovery = pair, runs = listOf(fresh), sourceHashes = unchangedTests))
         assertEquals("lib/a/y.dart", ExplorerBadges.staleTargets(listOf(a)))
         assertNull(ExplorerBadges.staleTargets(listOf(a.children.first { it.path == "lib/a/x.dart" })))
         assertEquals(RunSettingsFor("app", "lib/a/y.dart"), ExplorerLaunch.staleSettings("app", listOf(a))?.let { RunSettingsFor(it.workspace!!, it.target!!) })
@@ -424,12 +430,12 @@ class ExplorerModelTest {
 
     @Test
     fun `a multi-file run is a full run of each listed file, and the folder goes FRESH by roll-up`() {
-        val both = entry("1", "lib/a/x.dart,lib/a/y.dart") to report("lib/a/x.dart" to listOf("Killed"), "lib/a/y.dart" to listOf("Survived"))
+        val both = entry("1", "lib/a/x.dart,lib/a/y.dart", tests = ran("test/x_test.dart", "test/y_test.dart")) to report("lib/a/x.dart" to listOf("Killed"), "lib/a/y.dart" to listOf("Survived"))
         val two = discovery(
             DiscoveredTarget("lib/a/x.dart", listOf(RelatedTest("test/x_test.dart", listOf("naming:dart")))),
             DiscoveredTarget("lib/a/y.dart", listOf(RelatedTest("test/y_test.dart", listOf("naming:dart")))),
         )
-        val folder = folderA(view(discovery = two, runs = listOf(both)))
+        val folder = folderA(view(discovery = two, runs = listOf(both), sourceHashes = unchangedTests))
         assertEquals(listOf(StaleReason.FRESH, StaleReason.FRESH), folder.children.map { it.staleness.reason })
         assertEquals(StaleReason.FRESH, folder.staleness.reason)
         assertEquals("0.00%", folder.children.single { it.path == "lib/a/y.dart" }.score.text)
@@ -438,8 +444,8 @@ class ExplorerModelTest {
 
     @Test
     fun `a multi-file run leaves an unlisted sibling NO_RUN, so the folder still needs a run`() {
-        val one = entry("1", "lib/a/x.dart,lib/b.dart") to report("lib/a/x.dart" to listOf("Killed"))
-        val folder = folderA(view(discovery = pair, runs = listOf(one)))
+        val one = entry("1", "lib/a/x.dart,lib/b.dart", tests = ran("test/x_test.dart")) to report("lib/a/x.dart" to listOf("Killed"))
+        val folder = folderA(view(discovery = pair, runs = listOf(one), sourceHashes = unchangedTests))
         assertEquals(StaleReason.NO_RUN, folder.children.single { it.path == "lib/a/y.dart" }.staleness.reason)
         assertEquals(StaleReason.FRESH, folder.children.single { it.path == "lib/a/x.dart" }.staleness.reason)
         assertEquals(StaleReason.NO_RUN, folder.staleness.reason)
@@ -451,9 +457,9 @@ class ExplorerModelTest {
         val stale = view(discovery = ticked)
         val request = request(ExplorerLaunch.staleSettings("app", nodes(stale))!!)
         assertEquals("lib/a.dart", request.target)
-        val run = entry("1", request.target).copy(testsRestricted = request.testsRestricted, narrowed = request.narrowed)
+        val run = entry("1", request.target, tests = ran(*request.tests!!.split(RunRequest.TESTS_SEPARATOR).toTypedArray())).copy(testsRestricted = request.testsRestricted, narrowed = request.narrowed)
         assertFalse(run.partial)
-        val ran = view(discovery = ticked, runs = listOf(run to report("lib/a.dart" to listOf("Killed"))))
+        val ran = view(discovery = ticked, runs = listOf(run to report("lib/a.dart" to listOf("Killed"))), sourceHashes = unchangedTests)
         assertEquals(StaleReason.FRESH, target(ran).staleness.reason)
     }
 

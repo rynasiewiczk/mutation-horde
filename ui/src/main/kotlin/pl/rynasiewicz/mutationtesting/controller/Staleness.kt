@@ -203,7 +203,7 @@ private fun changes(run: HistoryEntry, now: CurrentInputs, scope: StaleScope?): 
     return listOfNotNull(
         sourceChange(entry, current),
         configChange(entry, current),
-        testsChange(entry, current),
+        testsChange(entry, current, scope),
     ).minByOrNull { it.reason.ordinal } ?: Staleness.FRESH
 }
 
@@ -231,12 +231,19 @@ private fun configChange(last: HistoryEntry, current: CurrentInputs): Staleness?
     return changed.takeIf { it.isNotEmpty() }?.let { keys -> Staleness(StaleReason.CONFIG_CHANGED, keys.map { "$it: ${old[it] ?: NONE} -> ${now[it] ?: NONE}" }) }
 }
 
-private fun testsChange(last: HistoryEntry, current: CurrentInputs): Staleness? {
+private fun testsChange(last: HistoryEntry, current: CurrentInputs, scope: StaleScope?): Staleness? {
     val tests = last.tests ?: return null
     val recorded = tests.mapValues { it.value.hash }
     val changedTests = if (recorded.isEmpty()) emptyList() else differing(recorded, current.hashFiles(recorded.keys).filterKeys { it in recorded })
     val unrestricted = tests.isNotEmpty() && tests.values.all { UsedTests.ALL in it.provenance }
-    val added = if (unrestricted) current.allTests.filter { it !in recorded } else emptyList()
+    // A discovery selection used every test related then; one related now and not used is added. A user
+    // narrowing left tests out on purpose, so its missing tests are not.
+    val selectedByDiscovery = !unrestricted && !(last.narrowed ?: last.testsRestricted)
+    val added = when {
+        unrestricted -> current.allTests.filter { it !in recorded }
+        selectedByDiscovery && scope != null -> scope.ownTests.filter { it !in recorded }
+        else -> emptyList()
+    }
     val manifests = differing(last.manifests.orEmpty(), current.manifests)
     val changed = (changedTests + added + manifests).distinct().sorted()
     return changed.takeIf { it.isNotEmpty() }?.let { Staleness(StaleReason.TESTS_CHANGED, it) }
