@@ -5,6 +5,7 @@ import pl.rynasiewicz.mutationtesting.config.ConfigJson
 import pl.rynasiewicz.mutationtesting.config.Storage
 import pl.rynasiewicz.mutationtesting.controller.FileMutant
 import pl.rynasiewicz.mutationtesting.controller.MutantStatus
+import pl.rynasiewicz.mutationtesting.controller.RunFingerprint
 import pl.rynasiewicz.mutationtesting.report.Metrics
 import pl.rynasiewicz.mutationtesting.report.MutationReport
 import pl.rynasiewicz.mutationtesting.report.ReconciledRun
@@ -48,6 +49,8 @@ data class HistoryEntry(
     val testsRestricted: Boolean = false,
     /** A rerun of part of an earlier run (Rerun Failed). */
     val subset: Boolean = false,
+    /** What the run depended on beyond source content; null for an entry written before it was recorded. */
+    val fingerprint: RunFingerprint? = null,
 ) {
     @get:JsonIgnore
     val finishedAt: Instant get() = Instant.ofEpochMilli(finishedAtMillis)
@@ -83,6 +86,7 @@ class HistoryStore(private val dir: Path, private val workspace: String, private
         testsRestricted: Boolean = false,
         sources: Map<String, String> = emptyMap(),
         subset: Boolean = false,
+        fingerprint: RunFingerprint? = null,
     ): RecordResult {
         when {
             run.partial -> return RecordResult.Skipped("the run ended without runFinished")
@@ -108,6 +112,7 @@ class HistoryStore(private val dir: Path, private val workspace: String, private
             sources = sources,
             testsRestricted = testsRestricted,
             subset = subset,
+            fingerprint = fingerprint,
         )
         Files.write(dir.resolve(name + ENTRY_SUFFIX), ConfigJson.mapper.writeValueAsBytes(entry))
         prune()

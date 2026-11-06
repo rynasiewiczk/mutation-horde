@@ -209,4 +209,19 @@ class HistoryStoreTest {
         assertTrue(errors("run.json").isNotEmpty())
         assertTrue(errors("sub/{runId}.json").isNotEmpty())
     }
+
+    @Test
+    fun `a run fingerprint survives a store and load`() {
+        val fingerprint = pl.rynasiewicz.mutationtesting.controller.RunFingerprint(mapOf("adapter.id" to "dart_mutant", "timeout" to "30"), "windows")
+        val report = report("Killed")
+        store().record(Reconciler.reconcile(emptyList(), report, false), report, invalid = false, stableIds = true, sampleSize = null, fingerprint = fingerprint)
+        assertEquals(fingerprint, store().load().entries.single().fingerprint)
+    }
+
+    @Test
+    fun `an entry written without a fingerprint loads with none`() {
+        Files.createDirectories(root.resolve("app"))
+        root.resolve("app").resolve("old.json" + HistoryStore.ENTRY_SUFFIX).writeText("""{"runId":"r1","workspace":"app","report":"old.json"}""")
+        assertEquals(null, store().load().entries.single().fingerprint)
+    }
 }

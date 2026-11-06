@@ -1,5 +1,9 @@
 package pl.rynasiewicz.mutationtesting.console
 
+import pl.rynasiewicz.mutationtesting.config.Os
+import pl.rynasiewicz.mutationtesting.controller.DescribeCache
+import pl.rynasiewicz.mutationtesting.controller.Fingerprint
+import pl.rynasiewicz.mutationtesting.protocol.ProtocolSchema
 import com.intellij.execution.DefaultExecutionResult
 import com.intellij.execution.ExecutionException
 import com.intellij.execution.ExecutionResult
@@ -99,7 +103,10 @@ class MutationRunState(
                 journal = reports.resolve(workspace.name + JOURNAL_SUFFIX),
             )
             val history = HistoryStore(reports, workspace.name!!, workspace.storage!!)
-            val result = MutationRunController(commands).run(workspace, request.target.orEmpty(), context, converter, history, cancel, request.sampleSize, request.subset, request.testsRestricted)
+            val described = DescribeCache { commands.describe(it, context, converter) }.get(workspace, request.workspaceRoot)
+            described.problem?.let { converter.output("The run fingerprint is untracked: $it") }
+            val fingerprint = Fingerprint.of(workspace, projectRoot, described.keys, ProtocolSchema.protocolVersion, Os.current())
+            val result = MutationRunController(commands).run(workspace, request.target.orEmpty(), context, converter, history, cancel, request.sampleSize, request.subset, request.testsRestricted, fingerprint)
             AttemptStore.summary(result)?.let {
                 AttemptStore(reports, workspace.name!!).record(request.target.orEmpty(), it)
                 project.messageBus.syncPublisher(RunStoredListener.TOPIC).runStored(workspace.name!!)
