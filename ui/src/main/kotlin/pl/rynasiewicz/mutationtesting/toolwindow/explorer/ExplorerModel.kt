@@ -176,13 +176,14 @@ object ExplorerModel {
 
     private fun target(view: WorkspaceView, entries: List<HistoryEntry>, path: String, tests: List<RelatedTest>): ExplorerTarget {
         val scored = RunResolver.resolve(view.history, entries, path, view.reportRoot)
-        val full = RunResolver.resolve(view.history, entries.filter { !it.sampled }, path, view.reportRoot)
+        val full = RunResolver.resolve(view.history, entries.filter { !it.partial }, path, view.reportRoot)
+        val partial = RunResolver.resolve(view.history, view.history.entries.filter { it.partial }, path, view.reportRoot)
         val score = attempted(view, path, scored) ?: scored?.let { entry ->
             val statuses = view.history.report(entry).mutants.filter { ReportKeys.encloses(path, ReportKeys.toWorkspace(it.file, view.reportRoot)) }.map { it.mutant.status }
             label(Metrics.of(statuses), entry, view.thresholds)
         } ?: ScoreLabel(NO_SCORE, null)
         val note = if (view.discovery.select(path).tests.isNotEmpty()) null else FALLBACK_NOTE
-        return ExplorerTarget(path, staleness(full, view.current(), view.running), score, tests, note)
+        return ExplorerTarget(path, staleness(full, view.current(), view.running, partial), score, tests, note)
     }
 
     /** The newest unscored run of [path] when it is newer than [scored]: the reason it has no score. */

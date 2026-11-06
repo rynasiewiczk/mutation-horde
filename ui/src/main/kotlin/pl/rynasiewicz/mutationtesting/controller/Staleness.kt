@@ -70,16 +70,24 @@ object Watch {
  * no `watch` globs on either side, the run's report files are compared instead, so the badge agrees
  * with the editor highlights that drop on the same edit. An `untracked` fingerprint value is never
  * equal to anything, and an entry missing a recorded field reads as [StaleReason.CONFIG_CHANGED].
+ *
+ * A partial run (sampled, test-restricted or a subset rerun) never clears staleness: when
+ * [lastPartialRun] is newer than [lastFullRun] and its own inputs are unchanged, the target is
+ * [StaleReason.PARTIAL_ONLY], keeping the full run's changed paths.
  */
-fun staleness(lastFullRun: HistoryEntry?, current: CurrentInputs, running: Boolean): Staleness {
-    if (lastFullRun == null) return Staleness.NO_RUN
-    if (running) return Staleness.FRESH
-    return listOfNotNull(
-        sourceChange(lastFullRun, current),
-        configChange(lastFullRun, current),
-        testsChange(lastFullRun, current),
-    ).minByOrNull { it.reason.ordinal } ?: Staleness.FRESH
+fun staleness(lastFullRun: HistoryEntry?, current: CurrentInputs, running: Boolean, lastPartialRun: HistoryEntry? = null): Staleness {
+    if (running) return if (lastFullRun == null && lastPartialRun == null) Staleness.NO_RUN else Staleness.FRESH
+    val full = lastFullRun?.let { changes(it, current) } ?: Staleness.NO_RUN
+    val partial = lastPartialRun?.takeIf { lastFullRun == null || it.finishedAtMillis > lastFullRun.finishedAtMillis } ?: return full
+    return if (full.reason != StaleReason.FRESH && changes(partial, current).reason == StaleReason.FRESH) Staleness(StaleReason.PARTIAL_ONLY, full.changedPaths) else full
 }
+
+private fun changes(entry: HistoryEntry, current: CurrentInputs): Staleness =
+    listOfNotNull(
+        sourceChange(entry, current),
+        configChange(entry, current),
+        testsChange(entry, current),
+    ).minByOrNull { it.reason.ordinal } ?: Staleness.FRESH
 
 private fun sourceChange(last: HistoryEntry, current: CurrentInputs): Staleness? {
     val changed = differing(last.watched, current.watched).ifEmpty {

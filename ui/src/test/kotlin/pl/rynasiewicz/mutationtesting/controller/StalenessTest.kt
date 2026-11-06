@@ -205,4 +205,50 @@ class StalenessTest {
         dir.resolve("lib/a.dart").writeText("a")
         assertEquals(mapOf("lib/a.dart" to Watch.hash("a".toByteArray())), Watch.hashFiles(dir, setOf("lib/a.dart", "lib/gone.dart")))
     }
+
+    @Test
+    fun `a sampled run after an edit is PARTIAL_ONLY, a full run after it is FRESH`() {
+        val a = write("lib/a.dart", "a")
+        val full = lastRun().copy(finishedAtMillis = 1)
+        a.writeText("b")
+        val sampled = lastRun().copy(runId = "2", finishedAtMillis = 2, sampled = true)
+        assertEquals(Staleness(StaleReason.PARTIAL_ONLY, listOf("lib/a.dart")), staleness(full, now(), running = false, lastPartialRun = sampled))
+        val newFull = lastRun().copy(runId = "3", finishedAtMillis = 3)
+        assertEquals(StaleReason.FRESH, staleness(newFull, now(), running = false, lastPartialRun = sampled).reason)
+    }
+
+    @Test
+    fun `restricted and subset runs after an edit are PARTIAL_ONLY too`() {
+        val a = write("lib/a.dart", "a")
+        val full = lastRun().copy(finishedAtMillis = 1)
+        a.writeText("b")
+        listOf(lastRun().copy(testsRestricted = true), lastRun().copy(subset = true)).forEach {
+            assertEquals(StaleReason.PARTIAL_ONLY, staleness(full, now(), running = false, lastPartialRun = it.copy(finishedAtMillis = 2)).reason)
+        }
+    }
+
+    @Test
+    fun `a partial run that is itself out of date leaves the full run's reason`() {
+        val a = write("lib/a.dart", "a")
+        val full = lastRun().copy(finishedAtMillis = 1)
+        a.writeText("b")
+        val sampled = lastRun().copy(finishedAtMillis = 2, sampled = true)
+        a.writeText("c")
+        assertEquals(StaleReason.SOURCE_CHANGED, staleness(full, now(), running = false, lastPartialRun = sampled).reason)
+    }
+
+    @Test
+    fun `a partial run older than the full run is ignored`() {
+        val a = write("lib/a.dart", "a")
+        val sampled = lastRun().copy(finishedAtMillis = 1, sampled = true)
+        val full = lastRun().copy(finishedAtMillis = 2)
+        a.writeText("b")
+        assertEquals(StaleReason.SOURCE_CHANGED, staleness(full, now(), running = false, lastPartialRun = sampled).reason)
+    }
+
+    @Test
+    fun `only partial runs and no full run is PARTIAL_ONLY`() {
+        write("lib/a.dart", "a")
+        assertEquals(StaleReason.PARTIAL_ONLY, staleness(null, now(), running = false, lastPartialRun = lastRun().copy(sampled = true)).reason)
+    }
 }

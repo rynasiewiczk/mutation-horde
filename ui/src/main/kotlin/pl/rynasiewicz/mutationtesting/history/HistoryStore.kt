@@ -59,6 +59,10 @@ data class HistoryEntry(
 ) {
     @get:JsonIgnore
     val finishedAt: Instant get() = Instant.ofEpochMilli(finishedAtMillis)
+
+    /** Sampled, test-restricted or a subset rerun: it never clears staleness. */
+    @get:JsonIgnore
+    val partial: Boolean get() = sampled || testsRestricted || subset
 }
 
 sealed interface RecordResult {
@@ -146,8 +150,8 @@ class HistoryStore(private val dir: Path, private val workspace: String, private
     /** The newest stored run for [target], subset reruns aside. */
     fun lastFor(target: String): HistoryEntry? = load().entries.firstOrNull { it.target == target && !it.subset }
 
-    /** The newest full run for [target] — neither subset nor sampled — the one [freshness] judges; a sampled run never clears a stale dot. */
-    fun lastFullFor(target: String): HistoryEntry? = load().entries.firstOrNull { it.target == target && !it.subset && !it.sampled }
+    /** The newest full run for [target], not [HistoryEntry.partial], the one [staleness] judges; a partial run never clears a stale badge. */
+    fun lastFullFor(target: String): HistoryEntry? = load().entries.firstOrNull { it.target == target && !it.partial }
 
     /** The reconciled report stored with [entry]. */
     fun report(entry: HistoryEntry): MutationReport = MutationReport.read(Files.readString(dir.resolve(entry.report)))
