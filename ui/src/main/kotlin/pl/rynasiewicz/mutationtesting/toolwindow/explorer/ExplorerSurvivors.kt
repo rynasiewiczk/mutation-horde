@@ -68,6 +68,12 @@ object ExplorerSurvivors {
         return SurvivorList(entry, header(entry, zone), if (rows.isEmpty()) "no survivors" else null, rows)
     }
 
+    /** The rows as a prompt's `{survivors}` value: one line per row, empty with none. */
+    fun promptText(list: SurvivorList): String = list.rows.joinToString("\n") { r ->
+        val kind = if (r.noCoverage) " [NoCoverage]" else ""
+        "- ${r.file}:${r.line}:${r.column} ${r.mutator} ${r.original} -> ${r.replacement.orEmpty()}$kind"
+    }
+
     /** The run's id and finish time, plus its size when it was sampled. */
     fun header(entry: HistoryEntry, zone: ZoneId = ZoneId.systemDefault()): String {
         val sampled = if (entry.sampled) " · sampled, ${entry.sampleSize ?: "?"} mutants" else ""

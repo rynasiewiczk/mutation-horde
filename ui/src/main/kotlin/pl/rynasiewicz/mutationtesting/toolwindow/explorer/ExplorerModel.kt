@@ -2,6 +2,7 @@ package pl.rynasiewicz.mutationtesting.toolwindow.explorer
 
 import pl.rynasiewicz.mutationtesting.config.Thresholds
 import pl.rynasiewicz.mutationtesting.controller.Freshness
+import pl.rynasiewicz.mutationtesting.controller.MutantStatus
 import pl.rynasiewicz.mutationtesting.controller.freshness
 import pl.rynasiewicz.mutationtesting.decoration.FolderScores
 import pl.rynasiewicz.mutationtesting.decoration.ReportKeys
@@ -56,8 +57,8 @@ data class WorkspaceView(
     val attempts: Map<String, Attempt> = emptyMap(),
 )
 
-/** A score as shown: [level] picks the colour and is null when there is no score. */
-data class ScoreLabel(val text: String, val level: ScoreLevel?)
+/** A score as shown: [level] picks the colour and is null when there is no score; [tooltip] gives the counts behind it. */
+data class ScoreLabel(val text: String, val level: ScoreLevel?, val tooltip: String? = null)
 
 /** A row of the Explorer tree: a target file or a folder of them, each runnable as `${target}`. */
 sealed interface ExplorerNode {
@@ -179,7 +180,8 @@ object ExplorerModel {
         val score = metrics.mutationScore ?: return ScoreLabel(if (metrics.counts.values.sum() == 0) NO_MUTANTS else NO_SCORE, null)
         val covered = if (metrics.showsCoveredCodeScore) ", covered " + percent(metrics.coveredCodeScore!!) else ""
         val sampled = if (entry.sampled) " (sampled, ${entry.sampleSize ?: "?"} mutants)" else ""
-        return ScoreLabel(percent(score) + covered + sampled, thresholds.level(score))
+        val counts = "${metrics.detected} killed / ${metrics.undetected} survived / ${metrics.count(MutantStatus.Ignored)} excluded"
+        return ScoreLabel(percent(score) + covered + sampled, thresholds.level(score), counts)
     }
 
     private fun percent(value: Double) = "%.2f%%".format(Locale.ROOT, value)
