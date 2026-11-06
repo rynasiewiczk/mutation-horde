@@ -86,6 +86,7 @@ class ExplorerPanel(private val project: Project) : SimpleToolWindowPanel(true, 
     private val targetsHeader = header("Targets", AllIcons.Nodes.Folder)
     private val search = SearchTextField(false)
     private var all: List<ExplorerRoot> = emptyList()
+    private var staleOnly = false
     private val survivors = com.intellij.ui.components.JBList<SurvivorRow>()
     private val survivorsHeader = header("Survivors", AllIcons.RunConfigurations.TestFailed)
     private var survivorList = SurvivorList(null, null, ExplorerSurvivors.NO_RUN, emptyList())
@@ -121,6 +122,14 @@ class ExplorerPanel(private val project: Project) : SimpleToolWindowPanel(true, 
         val group = DefaultActionGroup(
             action("Run", AllIcons.Actions.Execute, enabled = { runSettings() != null }) { run() },
             action("Copy as Prompt", AllIcons.Actions.Copy) { copyPrompt() },
+            object : com.intellij.openapi.actionSystem.ToggleAction("Stale Only", "Hide targets whose inputs are unchanged", AllIcons.General.Filter), DumbAware {
+                override fun getActionUpdateThread() = ActionUpdateThread.EDT
+                override fun isSelected(e: AnActionEvent) = staleOnly
+                override fun setSelected(e: AnActionEvent, state: Boolean) {
+                    staleOnly = state
+                    show(all)
+                }
+            },
             action("Refresh", AllIcons.Actions.Refresh) { reload() },
         )
         PopupHandler.installPopupMenu(
@@ -199,7 +208,7 @@ class ExplorerPanel(private val project: Project) : SimpleToolWindowPanel(true, 
     private fun show(roots: List<ExplorerRoot>) {
         all = roots
         val query = search.text
-        val shown = ExplorerModel.filter(roots, query)
+        val shown = ExplorerModel.filter(if (staleOnly) ExplorerBadges.staleOnly(roots) else roots, query)
         tree.emptyText.text = ExplorerModel.emptyText(query) ?: com.intellij.util.ui.StatusText.getDefaultEmptyText()
         val top = DefaultMutableTreeNode()
         shown.forEach { r -> top.add(DefaultMutableTreeNode(r).also { node -> add(node, r.workspace, r.nodes) }) }
@@ -436,8 +445,11 @@ class ExplorerPanel(private val project: Project) : SimpleToolWindowPanel(true, 
                     }
                     append(t.name, if (t is ExplorerFolder) SimpleTextAttributes.REGULAR_BOLD_ATTRIBUTES else SimpleTextAttributes.REGULAR_ATTRIBUTES)
                     if (t is ExplorerFolder) append("/", SimpleTextAttributes.GRAYED_ATTRIBUTES)
-                    toolTipText = t.score.tooltip
+                    toolTipText = "<html>" + com.intellij.openapi.util.text.StringUtil.escapeXmlEntities(ExplorerBadges.tooltip(t.staleness, t.score.tooltip)).replace("
+", "<br>") + "</html>"
                     append("  " + t.score.text, t.score.level?.let { SimpleTextAttributes(SimpleTextAttributes.STYLE_PLAIN, colour(it)) } ?: SimpleTextAttributes.GRAYED_ATTRIBUTES)
+                    val badge = if (t is ExplorerFolder) ExplorerBadges.rollUp(t) else ExplorerBadges.badge(t.staleness.reason)
+                    badge?.let { append("  $it", SimpleTextAttributes.GRAYED_ITALIC_ATTRIBUTES) }
                 }
             }
         }

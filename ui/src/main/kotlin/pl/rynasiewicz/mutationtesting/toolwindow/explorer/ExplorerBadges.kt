@@ -1,0 +1,59 @@
+package pl.rynasiewicz.mutationtesting.toolwindow.explorer
+
+import pl.rynasiewicz.mutationtesting.controller.StaleReason
+import pl.rynasiewicz.mutationtesting.controller.Staleness
+
+/** What the Explorer shows of a node's [Staleness]: a short badge, a tooltip, a folder roll-up and the "Stale only" filter. */
+object ExplorerBadges {
+    /** The badge after a row's name; null for FRESH, which shows none. */
+    fun badge(reason: StaleReason): String? = when (reason) {
+        StaleReason.NO_RUN -> "no run"
+        StaleReason.SOURCE_CHANGED -> "source changed"
+        StaleReason.CONFIG_CHANGED -> "config changed"
+        StaleReason.TESTS_CHANGED -> "tests changed"
+        StaleReason.PARTIAL_ONLY -> "partial run only"
+        StaleReason.DEPS_MAYBE -> "imports changed?"
+        StaleReason.FRESH -> null
+    }
+
+    /**
+     * The reason with its changed paths one per line, then [scoreTooltip]. FRESH says only that the inputs
+     * are unchanged: timeouts and flaky tests can still differ on a rerun.
+     */
+    fun tooltip(staleness: Staleness, scoreTooltip: String?): String {
+        val head = when (staleness.reason) {
+            StaleReason.FRESH -> "Inputs unchanged since the last full run (not re-verified)"
+            StaleReason.NO_RUN -> "No full run yet"
+            else -> badge(staleness.reason)!!.replaceFirstChar(Char::uppercaseChar) + " since the last full run:"
+        }
+        return (listOf(head) + staleness.changedPaths + listOfNotNull(scoreTooltip)).joinToString("\n")
+    }
+
+    /** The files below [node] (or [node] itself) per reason, FRESH left out. */
+    fun counts(node: ExplorerNode): Map<StaleReason, Int> =
+        files(node).map { it.staleness.reason }.filter { it != StaleReason.FRESH }.groupingBy { it }.eachCount().toSortedMap()
+
+    /** A folder's "N need a run", or null when every file below it is FRESH. */
+    fun rollUp(folder: ExplorerFolder): String? = counts(folder).values.sum().takeIf { it > 0 }?.let { "$it need a run" }
+
+    /** Every file target that needs a run below [node], in tree order. */
+    fun files(node: ExplorerNode): List<ExplorerTarget> = when (node) {
+        is ExplorerTarget -> listOf(node)
+        is ExplorerFolder -> node.children.flatMap(::files)
+    }
+
+    /** [roots] without FRESH files, folders left empty or roots left empty. */
+    fun staleOnly(roots: List<ExplorerRoot>): List<ExplorerRoot> = roots.mapNotNull { root ->
+        val nodes = prune(root.nodes)
+        if (nodes.isEmpty()) null else root.copy(targets = root.targets.filter { needsRun(it) }, nodes = nodes)
+    }
+
+    private fun needsRun(node: ExplorerNode) = node.staleness.reason != StaleReason.FRESH
+
+    private fun prune(nodes: List<ExplorerNode>): List<ExplorerNode> = nodes.mapNotNull { node ->
+        when (node) {
+            is ExplorerTarget -> node.takeIf(::needsRun)
+            is ExplorerFolder -> prune(node.children).takeIf { it.isNotEmpty() }?.let { node.copy(children = it) }
+        }
+    }
+}
