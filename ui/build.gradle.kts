@@ -55,6 +55,13 @@ intellijPlatform {
     instrumentCode = false
 }
 
+// Opening an editor in a platform test makes the LSP service ask every LSP provider about the file,
+// on a pooled thread. The bundled Vue provider fails to initialise headless, and the test logger
+// fails whichever test is running at that moment. The plugin under test needs no Vue support.
+tasks.prepareTestSandbox {
+    disabledPlugins.add("org.jetbrains.plugins.vue")
+}
+
 tasks.test {
     useJUnitPlatform {
         excludeTags("adapter")
