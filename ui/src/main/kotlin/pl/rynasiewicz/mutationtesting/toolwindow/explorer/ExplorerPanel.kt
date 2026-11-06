@@ -158,6 +158,9 @@ class ExplorerPanel(private val project: Project) : SimpleToolWindowPanel(true, 
         toolbar = ActionManager.getInstance().createActionToolbar(PLACE, group, true).also { it.targetComponent = this }.component
         state.onChange { roots -> ApplicationManager.getApplication().invokeLater { show(roots) } }
         state.connect(project, this)
+        state.connectFiles(project, this, project.service<ProjectHashCache>().cache) { refresh ->
+            ApplicationManager.getApplication().executeOnPooledThread(refresh)
+        }
     }
 
     fun reload() = ApplicationManager.getApplication().executeOnPooledThread { state.refresh() }
@@ -167,6 +170,7 @@ class ExplorerPanel(private val project: Project) : SimpleToolWindowPanel(true, 
         if (config == null || !project.isTrustedForMutationRuns()) return emptyList<ExplorerRoot>().also { loaded = Loaded(config, emptyMap(), emptyMap()) }
         val slots = project.service<MutationRuns>().slots
         val describeCache = project.service<ProjectDescribeCache>().cache
+        val hashes = project.service<ProjectHashCache>().cache
         val views = config.workspaces.orEmpty().map { workspace ->
             val wsRoot = RunRequest.workspaceRoot(root, workspace)
             val described = describeCache.peek(workspace, wsRoot)?.keys.orEmpty()
@@ -174,14 +178,14 @@ class ExplorerPanel(private val project: Project) : SimpleToolWindowPanel(true, 
                 workspace.name!!,
                 WorkspaceDiscovery.of(slots, workspace, wsRoot),
                 history(workspace, wsRoot).asRunHistory(),
-                Watch.fingerprint(wsRoot, workspace.watch.orEmpty()),
+                Watch.fingerprint(wsRoot, workspace.watch.orEmpty(), hashes),
                 slots.isRunning(workspace.name),
                 workspace.results!!.thresholds!!,
                 workspace.adapter?.reportRoot,
-                { Watch.hashFiles(wsRoot, it) },
+                { Watch.hashFiles(wsRoot, it, hashes) },
                 AttemptStore(wsRoot.resolve(workspace.storage!!.reports!!), workspace.name!!).load(),
                 Fingerprint.of(workspace, root, described, ProtocolSchema.protocolVersion, Os.current(), wsRoot).keys,
-                Watch.fingerprint(wsRoot, workspace.tests?.manifests.orEmpty()),
+                Watch.fingerprint(wsRoot, workspace.tests?.manifests.orEmpty(), hashes),
                 WorkspaceDiscovery.deps(slots, workspace, wsRoot),
             )
         }

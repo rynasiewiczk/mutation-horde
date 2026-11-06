@@ -41,15 +41,16 @@ data class CurrentInputs(
 
 /** The files a workspace's `watch` globs match, by `/`-separated workspace-relative path, with a content hash each. */
 object Watch {
-    fun fingerprint(root: Path, globs: List<String>): Map<String, String> {
+    /** With a [cache], the tree is walked only after [HashCache.structureChanged] and only changed files are reread. */
+    fun fingerprint(root: Path, globs: List<String>, cache: HashCache? = null): Map<String, String> {
         if (globs.isEmpty() || !Files.isDirectory(root)) return emptyMap()
         val matchers = globs.map { FileSystems.getDefault().getPathMatcher("glob:$it") }
-        return Files.walk(root).use { paths ->
-            paths.filter(Files::isRegularFile).toList()
-        }.mapNotNull { file ->
+        val files = cache?.list(root) ?: HashCache.walkFiles(root)
+        return files.mapNotNull { file ->
             val relative = root.relativize(file)
             if (matchers.none { it.matches(relative) }) return@mapNotNull null
-            relative.joinToString("/") to hash(Files.readAllBytes(file))
+            val hash = if (cache != null) cache.hash(file) else runCatching { hash(Files.readAllBytes(file)) }.getOrNull()
+            hash?.let { relative.joinToString("/") to it }
         }.toMap()
     }
 
@@ -57,12 +58,51 @@ object Watch {
      * The workspace-relative [paths] that are readable files under [root], with a content hash each.
      * A file that is gone or cannot be read is left out rather than failing the caller.
      */
-    fun hashFiles(root: Path, paths: Set<String>): Map<String, String> = paths.mapNotNull { path ->
-        runCatching { path to hash(Files.readAllBytes(root.resolve(path))) }.getOrNull()
+    fun hashFiles(root: Path, paths: Set<String>, cache: HashCache? = null): Map<String, String> = paths.mapNotNull { path ->
+        val file = root.resolve(path)
+        val hash = if (cache != null) cache.hash(file) else runCatching { hash(Files.readAllBytes(file)) }.getOrNull()
+        hash?.let { path to it }
     }.toMap()
 
     fun hash(bytes: ByteArray): String =
         MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
+}
+
+/**
+ * Content hashes reused while a file's mtime and size are unchanged and no VFS event named it, plus
+ * each root's file listing, reused until a file is created, deleted or moved. Keeps a refresh after an
+ * edit from rereading or rewalking the whole workspace.
+ */
+class HashCache(
+    private val read: (Path) -> ByteArray = Files::readAllBytes,
+    private val walk: (Path) -> List<Path> = ::walkFiles,
+) {
+    private data class Entry(val mtime: Long, val size: Long, val hash: String)
+
+    private val hashes = java.util.concurrent.ConcurrentHashMap<Path, Entry>()
+    private val listings = java.util.concurrent.ConcurrentHashMap<Path, List<Path>>()
+
+    /** The file's content hash, or null when it is gone or unreadable. */
+    fun hash(file: Path): String? {
+        val key = file.toAbsolutePath().normalize()
+        val (mtime, size) = runCatching { Files.getLastModifiedTime(key).toMillis() to Files.size(key) }.getOrNull() ?: return null.also { hashes.remove(key) }
+        hashes[key]?.takeIf { it.mtime == mtime && it.size == size }?.let { return it.hash }
+        val hash = runCatching { Watch.hash(read(key)) }.getOrNull() ?: return null
+        hashes[key] = Entry(mtime, size, hash)
+        return hash
+    }
+
+    fun list(root: Path): List<Path> = listings.computeIfAbsent(root.toAbsolutePath().normalize()) { walk(it) }
+
+    /** Paths a VFS content event named: their next [hash] rereads them. */
+    fun invalidate(paths: Collection<Path>) = paths.forEach { hashes.remove(it.toAbsolutePath().normalize()) }
+
+    /** A file was created, deleted or moved: the next [list] walks again. */
+    fun structureChanged() = listings.clear()
+
+    companion object {
+        fun walkFiles(root: Path): List<Path> = Files.walk(root).use { paths -> paths.filter(Files::isRegularFile).toList() }
+    }
 }
 
 /**
