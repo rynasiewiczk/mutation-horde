@@ -3,6 +3,7 @@ package pl.rynasiewicz.mutationtesting.toolwindow.explorer
 import pl.rynasiewicz.mutationtesting.config.Thresholds
 import pl.rynasiewicz.mutationtesting.controller.CurrentInputs
 import pl.rynasiewicz.mutationtesting.controller.DepsCheck
+import pl.rynasiewicz.mutationtesting.controller.StaleScope
 import pl.rynasiewicz.mutationtesting.controller.Staleness
 import pl.rynasiewicz.mutationtesting.controller.StaleReason
 import pl.rynasiewicz.mutationtesting.controller.MutantStatus
@@ -191,8 +192,9 @@ object ExplorerModel {
             val statuses = view.history.report(entry).mutants.filter { ReportKeys.encloses(path, ReportKeys.toWorkspace(it.file, view.reportRoot)) }.map { it.mutant.status }
             label(Metrics.of(statuses), entry, view.thresholds)
         } ?: ScoreLabel(NO_SCORE, null)
-        val note = if (view.discovery.select(path).tests.isNotEmpty()) null else FALLBACK_NOTE
-        return ExplorerTarget(path, staleness(full, view.current(), view.running, partial, view.deps?.invoke(path)), score, tests, note)
+        val selected = view.discovery.select(path).tests
+        val note = if (selected.isNotEmpty()) null else FALLBACK_NOTE
+        return ExplorerTarget(path, staleness(full, view.current(), view.running, partial, view.deps?.invoke(path), StaleScope(path, selected.toSet())), score, tests, note)
     }
 
     /** The newest unscored run of [path] when it is newer than [scored]: the reason it has no score. */

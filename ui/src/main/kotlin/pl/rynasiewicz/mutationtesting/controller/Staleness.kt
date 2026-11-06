@@ -116,6 +116,11 @@ class HashCache(
  * [lastPartialRun] is newer than [lastFullRun] and its own inputs are unchanged, the target is
  * [StaleReason.PARTIAL_ONLY], keeping the full run's changed paths.
  *
+ * With a [scope], a run listing several comma-separated targets is judged for the scope's path alone:
+ * files under another listed target, and tests related only to another listed target, are not its
+ * inputs. A shared input (a watched file outside every listed target, a test used because the run was
+ * unrestricted) still counts for each.
+ *
  * [deps] is the opt-in transitive check: only an otherwise FRESH target can be
  * [StaleReason.DEPS_MAYBE], so it never hides a stronger reason.
  */
@@ -125,16 +130,37 @@ fun staleness(
     running: Boolean,
     lastPartialRun: HistoryEntry? = null,
     deps: DepsCheck? = null,
+    scope: StaleScope? = null,
 ): Staleness {
     if (running) return if (lastFullRun == null && lastPartialRun == null) Staleness.NO_RUN else Staleness.FRESH
-    val full = lastFullRun?.let { changes(it, current) } ?: Staleness.NO_RUN
+    val full = lastFullRun?.let { changes(it, current, scope) } ?: Staleness.NO_RUN
     val partial = lastPartialRun?.takeIf { lastFullRun == null || it.finishedAtMillis > lastFullRun.finishedAtMillis }
-    if (partial != null && full.reason != StaleReason.FRESH && changes(partial, current).reason == StaleReason.FRESH) {
+    if (partial != null && full.reason != StaleReason.FRESH && changes(partial, current, scope).reason == StaleReason.FRESH) {
         return Staleness(StaleReason.PARTIAL_ONLY, full.changedPaths)
     }
     if (full.reason != StaleReason.FRESH || deps == null) return full
     val changed = deps.reachable().filter { deps.modifiedAfter(it, lastFullRun!!.finishedAtMillis) }.sorted()
     return if (changed.isEmpty()) full else Staleness(StaleReason.DEPS_MAYBE, changed)
+}
+
+/** The path a target is judged for, and the tests discovery relates to it. */
+data class StaleScope(val path: String, val ownTests: Set<String>)
+
+/** [entry] and [current] without the inputs that belong only to the other targets the entry listed. */
+private fun scoped(entry: HistoryEntry, current: CurrentInputs, scope: StaleScope?): Pair<HistoryEntry, CurrentInputs> {
+    val others = entry.target.orEmpty().split(TARGET_SEPARATOR).map { it.trim() }
+        .filter { it.isNotEmpty() && scope != null && !encloses(it, scope.path) }
+    if (scope == null || others.isEmpty()) return entry to current
+    // A selected test the scope's path does not relate to was there for another listed target.
+    fun ownTest(path: String, test: UsedTest) = path in scope.ownTests || UsedTests.ALL in test.provenance
+    val otherTests = entry.tests.orEmpty().filterNot { (path, test) -> ownTest(path, test) }.keys
+    fun own(key: String) = key !in otherTests && (encloses(scope.path, key) || others.none { encloses(it, key) })
+    val narrowed = entry.copy(
+        watched = entry.watched.filterKeys(::own),
+        sources = entry.sources.filterKeys(::own),
+        tests = entry.tests?.filter { (path, test) -> ownTest(path, test) },
+    )
+    return narrowed to current.copy(watched = current.watched.filterKeys(::own))
 }
 
 /**
@@ -172,12 +198,14 @@ object ImportGraph {
     }.getOrDefault(emptyMap())
 }
 
-private fun changes(entry: HistoryEntry, current: CurrentInputs): Staleness =
-    listOfNotNull(
+private fun changes(run: HistoryEntry, now: CurrentInputs, scope: StaleScope?): Staleness {
+    val (entry, current) = scoped(run, now, scope)
+    return listOfNotNull(
         sourceChange(entry, current),
         configChange(entry, current),
         testsChange(entry, current),
     ).minByOrNull { it.reason.ordinal } ?: Staleness.FRESH
+}
 
 private fun sourceChange(last: HistoryEntry, current: CurrentInputs): Staleness? {
     val changed = differing(last.watched, current.watched).ifEmpty {
@@ -219,3 +247,7 @@ private fun differing(before: Map<String, String>, after: Map<String, String>): 
     (before.keys + after.keys).filter { before[it] != after[it] }.sorted()
 
 private const val NONE = "none"
+
+private fun encloses(folder: String, path: String) = folder.isEmpty() || path == folder || path.startsWith("$folder/")
+
+private const val TARGET_SEPARATOR = ","
