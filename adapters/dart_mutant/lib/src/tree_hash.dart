@@ -46,7 +46,7 @@ String treeHash(List<String> roots, {List<String> dirs = _defaultDirs}) {
     h = _mix(h, const [0]);
     h = _mix(h, manifest[key]!.codeUnits);
   }
-  return _hex(h);
+  return hex64(h);
 }
 
 /// The first key, in sorted order, on which [a] and [b] differ, or null.
@@ -105,10 +105,14 @@ List<int> _normalise(List<int> bytes) {
 String _hashBytes(List<int> bytes) {
   var h = _mix(_offset, '${bytes.length}'.codeUnits);
   h = _mix(h, const [0]);
-  return _hex(_mix(h, bytes));
+  return hex64(_mix(h, bytes));
 }
 
-String _hex(int h) => h.toUnsigned(64).toRadixString(16).padLeft(16, '0');
+/// [h] as 16 unsigned hex digits. A VM int is signed 64-bit, so `toUnsigned(64)`
+/// cannot clear the top bit; the two 32-bit halves are rendered separately.
+String hex64(int h) => _hex32((h >> 32) & 0xffffffff) + _hex32(h & 0xffffffff);
+
+String _hex32(int v) => v.toRadixString(16).padLeft(8, '0');
 
 const _offset = 0xcbf29ce484222325;
 const _prime = 0x100000001b3;

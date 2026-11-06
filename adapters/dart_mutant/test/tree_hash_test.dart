@@ -106,4 +106,32 @@ void main() {
       isNot(treeHash([b], dirs: ['bin', 'lib'])),
     );
   });
+
+  group('hex64', () {
+    test('a value with the top bit set renders as 16 unsigned hex digits', () {
+      expect(hex64(-1), 'ffffffffffffffff');
+      expect(hex64(0x8000000000000000), '8000000000000000');
+      expect(hex64(0xcbf29ce484222325), 'cbf29ce484222325');
+    });
+
+    test(
+      'a non-negative value renders as before, so stored manifests still compare equal',
+      () {
+        for (final v in [0, 1, 0x100000001b3, 0x7fffffffffffffff]) {
+          expect(hex64(v), v.toRadixString(16).padLeft(16, '0'));
+        }
+      },
+    );
+
+    test('every manifest value and the tree hash are 16 hex digits', () {
+      final root = tree('x', base);
+      final values = [
+        ...treeManifest([root.path]).values,
+        treeHash([root.path]),
+      ];
+      for (final v in values) {
+        expect(v, matches(RegExp(r'^[0-9a-f]{16}$')));
+      }
+    });
+  });
 }
