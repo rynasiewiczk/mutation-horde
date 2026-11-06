@@ -66,10 +66,25 @@ object Fingerprint {
      */
     internal fun rebase(arg: String, root: String, os: Os): String {
         val posixRoot = root.replace('\\', '/').trimEnd('/')
-        val options = if (os == Os.WINDOWS) setOf(RegexOption.IGNORE_CASE) else emptySet()
-        val pattern = Regex(Regex.escape(posixRoot) + """(/|(?=[^\w.\-/])|$)""", options)
-        return pattern.replace(arg.replace('\\', '/')) { if (it.groupValues[1] == "/") "" else "." }
+        val text = arg.replace('\\', '/')
+        val ignoreCase = os == Os.WINDOWS
+        val out = StringBuilder()
+        var from = 0
+        while (true) {
+            val at = text.indexOf(posixRoot, from, ignoreCase)
+            if (at < 0) break
+            val end = at + posixRoot.length
+            val next = text.getOrNull(end)
+            when {
+                next == '/' -> out.append(text, from, at).also { from = end + 1 }
+                next == null || !continuesName(next) -> out.append(text, from, at).append('.').also { from = end }
+                else -> out.append(text, from, end).also { from = end }
+            }
+        }
+        return out.append(text, from, text.length).toString()
     }
+
+    private fun continuesName(c: Char) = c.isLetterOrDigit() || c == '_' || c == '.' || c == '-'
 
     private fun sha256(text: String): String =
         MessageDigest.getInstance("SHA-256").digest(text.toByteArray()).joinToString("") { "%02x".format(it) }
