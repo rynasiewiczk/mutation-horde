@@ -88,6 +88,15 @@ class ProtocolSchemaTest {
     }
 
     @Test
+    fun `the describe shape is validated`() {
+        val full = """{"adapter":{"id":"dart_mutant","version":"1.0.0"},"tool":{"name":"dart_mutant","version":"0.5.1"},"sdk":{"name":"dart","version":"3.9.0"},"mutators":["a","b"],"inputs":["/bin/dart"]}"""
+        assertEquals(emptyList<ProtocolError>(), ProtocolSchema.validateDescribe(ConfigJson.read(full)))
+        assertEquals(emptyList<ProtocolError>(), ProtocolSchema.validateDescribe(ConfigJson.read("""{"adapter":{"id":"a","version":"1"},"mutators":null}""")))
+        assertTrue(ProtocolSchema.validateDescribe(ConfigJson.read("""{"tool":{"name":"t","version":"1"}}""")).isNotEmpty())
+        assertTrue(ProtocolSchema.validateDescribe(ConfigJson.read("""{"adapter":{"id":"a","version":"1"},"extra":1}""")).isNotEmpty())
+    }
+
+    @Test
     fun `schemas resolve without the context classloader, as in the IDE where it is not the plugin's`() {
         val thread = Thread.currentThread()
         val previous = thread.contextClassLoader

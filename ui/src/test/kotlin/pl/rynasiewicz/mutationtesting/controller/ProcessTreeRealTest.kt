@@ -40,7 +40,7 @@ class ProcessTreeRealTest {
     @Test
     fun `a timed-out adapter leaves no live child behind`() {
         val pidFile = root.resolve("child.pid")
-        assertEquals(TargetsOutcome.TimedOut, list(TreeSpawner.argv("spawn", pidFile.toString())))
+        assertEquals(CaptureOutcome.TimedOut, list(TreeSpawner.argv("spawn", pidFile.toString())))
         val child = pidIn(pidFile)
         assertTrue(ended(child), "child ${child?.pid()} still alive")
     }

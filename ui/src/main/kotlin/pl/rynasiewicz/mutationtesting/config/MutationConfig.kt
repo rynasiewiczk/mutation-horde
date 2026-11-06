@@ -54,6 +54,7 @@ data class TestFiles(
 data class Adapter(
     val prepare: List<String>? = null,
     val listTargets: List<String>? = null,
+    val describe: List<String>? = null,
     val run: List<String>? = null,
     val cleanup: List<String>? = null,
     val events: EventChannel? = null,
@@ -69,6 +70,7 @@ data class Adapter(
 data class OsOverride(
     val prepare: List<String>? = null,
     val listTargets: List<String>? = null,
+    val describe: List<String>? = null,
     val run: List<String>? = null,
     val cleanup: List<String>? = null,
     val env: Map<String, String>? = null,
@@ -82,7 +84,7 @@ data class Storage(val reports: String? = null, val reportName: String? = null, 
 
 data class RunDefaults(val sample: Int? = null, val nested: Boolean? = null, val timeout: Int? = null, val jobs: Int? = null)
 
-data class Timeouts(val listTargets: Int? = null, val run: Int? = null)
+data class Timeouts(val listTargets: Int? = null, val describe: Int? = null, val run: Int? = null)
 
 data class Concurrency(val parallelRuns: Int? = null)
 

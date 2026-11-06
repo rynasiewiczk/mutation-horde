@@ -91,6 +91,7 @@ class CommandRunnerTest {
         run: List<String> = listOf("run", "\${target}"),
         cleanup: List<String>? = listOf("cleanup"),
         listTargets: List<String>? = null,
+        describe: List<String>? = null,
         capabilities: List<Capability> = emptyList(),
         inPlace: Boolean = false,
         events: EventChannel = EventChannel.STDOUT,
@@ -99,7 +100,7 @@ class CommandRunnerTest {
     ) = Workspace(
         name = "app",
         adapter = Adapter(
-            prepare = prepare, listTargets = listTargets, run = run, cleanup = cleanup, events = events, eventPrefix = prefix,
+            prepare = prepare, listTargets = listTargets, describe = describe, run = run, cleanup = cleanup, events = events, eventPrefix = prefix,
             mutatesInPlace = inPlace, capabilities = capabilities, env = env,
         ),
         defaults = RunDefaults(timeout = 120),
@@ -228,17 +229,42 @@ class CommandRunnerTest {
         val launcher = FakeLauncher(mapOf("list" to Script(exit = null, tree = tree)))
         val observer = RecordingObserver()
         val outcome = runner(launcher).listTargets(workspace(listTargets = listOf("list"), timeouts = Timeouts(listTargets = 3)), context(), observer)
-        assertEquals(TargetsOutcome.TimedOut, outcome)
+        assertEquals(CaptureOutcome.TimedOut, outcome)
         assertTrue(tree.all().none { it.alive })
         assertEquals(listOf("list"), launcher.names)
         assertTrue(observer.warnings.single().contains("listTargets"))
     }
 
     @Test
+    fun `describe returns its stdout, and the OS override replaces it`() {
+        val json = """{"adapter":{"id":"a","version":"1"}}"""
+        val ws = workspace(describe = listOf("desc")).let { w -> w.copy(adapter = w.adapter!!.copy(windows = OsOverride(describe = listOf("desc.bat")))) }
+        val launcher = FakeLauncher(mapOf("desc" to Script(stdout = json), "desc.bat" to Script(stdout = json)))
+        assertEquals(CaptureOutcome.Printed(json), CommandRunner(launcher, RunSlots(), editor, Os.WINDOWS) { now }.describe(ws, context(), RecordingObserver()))
+        assertEquals(listOf("desc.bat"), launcher.names)
+    }
+
+    @Test
+    fun `describe without the command returns null and launches nothing`() {
+        val launcher = FakeLauncher(emptyMap())
+        assertEquals(null, runner(launcher).describe(workspace(), context(), RecordingObserver()))
+        assertTrue(launcher.launches.isEmpty())
+    }
+
+    @Test
+    fun `describe past its timeout is killed and reported`() {
+        val launcher = FakeLauncher(mapOf("desc" to Script(exit = null)))
+        val observer = RecordingObserver()
+        val outcome = runner(launcher).describe(workspace(describe = listOf("desc"), timeouts = Timeouts(describe = 2)), context(), observer)
+        assertEquals(CaptureOutcome.TimedOut, outcome)
+        assertTrue(observer.warnings.single().contains("describe"))
+    }
+
+    @Test
     fun `listTargets returns its stdout`() {
         val json = """[{"target":"lib/a.dart","tests":[]}]"""
         val launcher = FakeLauncher(mapOf("list" to Script(stdout = json)))
-        assertEquals(TargetsOutcome.Listed(json), runner(launcher).listTargets(workspace(listTargets = listOf("list")), context(), RecordingObserver()))
+        assertEquals(CaptureOutcome.Printed(json), runner(launcher).listTargets(workspace(listTargets = listOf("list")), context(), RecordingObserver()))
     }
 
     @Test

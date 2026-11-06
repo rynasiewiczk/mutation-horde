@@ -39,6 +39,7 @@ class ConfigSchemaTest {
             "/\$defs/workspace/properties/tests/properties/include", "/\$defs/workspace/properties/tests/properties/naming",
             "/\$defs/workspace/properties/adapter/properties/prepare", "/\$defs/workspace/properties/adapter/properties/listTargets",
             "/\$defs/workspace/properties/adapter/properties/run", "/\$defs/workspace/properties/adapter/properties/cleanup",
+            "/\$defs/workspace/properties/adapter/properties/describe", "/\$defs/workspace/properties/timeouts/properties/describe",
             "/\$defs/workspace/properties/adapter/properties/events", "/\$defs/workspace/properties/adapter/properties/eventPrefix",
             "/\$defs/workspace/properties/adapter/properties/reportRoot",
             "/\$defs/workspace/properties/adapter/properties/mutatesInPlace", "/\$defs/workspace/properties/adapter/properties/capabilities",

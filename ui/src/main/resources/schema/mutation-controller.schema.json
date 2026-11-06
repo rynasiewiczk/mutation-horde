@@ -39,6 +39,7 @@
       "properties": {
         "prepare": { "$ref": "#/$defs/argv" },
         "listTargets": { "$ref": "#/$defs/argv" },
+        "describe": { "$ref": "#/$defs/argv" },
         "run": { "$ref": "#/$defs/argv" },
         "cleanup": { "$ref": "#/$defs/argv" },
         "env": { "$ref": "#/$defs/env" }
@@ -99,6 +100,7 @@
           "properties": {
             "prepare": { "$ref": "#/$defs/argv", "description": "Runs once before run." },
             "listTargets": { "$ref": "#/$defs/argv", "description": "Prints the targets and their related tests." },
+            "describe": { "$ref": "#/$defs/argv", "description": "Optional. Prints, as JSON, what a run depends on (adapter id and version, tool and SDK version, effective mutators, and the input files whose change makes that stale); feeds the run fingerprint." },
             "run": { "$ref": "#/$defs/argv", "description": "Runs the mutation tool. The only required command." },
             "cleanup": { "$ref": "#/$defs/argv", "description": "Runs after run, also after a cancel, crash or timeout. Must never discard work it did not create." },
             "events": { "enum": ["stdout", "file"], "description": "Where run writes its newline-delimited JSON events: prefixed stdout lines, or ${eventsFile}." },
@@ -165,6 +167,7 @@
           "description": "Timeouts the controller enforces, in seconds.",
           "properties": {
             "listTargets": { "$ref": "#/$defs/positiveInt", "description": "Seconds listTargets may take before it is killed." },
+            "describe": { "$ref": "#/$defs/positiveInt", "description": "Seconds describe may take before it is killed." },
             "run": { "$ref": "#/$defs/positiveInt", "description": "Whole run; on expiry the process tree is killed and cleanup runs." }
           }
         },

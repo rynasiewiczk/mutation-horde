@@ -62,6 +62,16 @@ class ConfigDriver(
 
     override fun prepare() = adapter.prepare?.let(::exec)
     override fun listTargets(): String? = null
+
+    /** stdout only: `dart run` prints build-hook progress on stderr, which is not part of the document. */
+    override fun describe(): String? = adapter.describe?.let { argv ->
+        val process = ProcessBuilder(variables.expandArgv(argv)).directory(workspaceRoot.toFile())
+            .redirectError(ProcessBuilder.Redirect.DISCARD).start()
+        val out = process.inputStream.bufferedReader().readText()
+        check(process.waitFor(TIMEOUT_MINUTES, TimeUnit.MINUTES)) { "$argv did not finish" }
+        check(process.exitValue() == 0) { "$argv exited with ${process.exitValue()}" }
+        out
+    }
     override fun cleanup() = adapter.cleanup?.let(::exec)
 
     override fun run(): AdapterRun {

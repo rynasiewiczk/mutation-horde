@@ -10,7 +10,7 @@ import pl.rynasiewicz.mutationtesting.config.Capability
 import pl.rynasiewicz.mutationtesting.config.ConfigFiles
 import pl.rynasiewicz.mutationtesting.config.ConfigLoader
 import pl.rynasiewicz.mutationtesting.config.Workspace
-import pl.rynasiewicz.mutationtesting.controller.TargetsOutcome
+import pl.rynasiewicz.mutationtesting.controller.CaptureOutcome
 import pl.rynasiewicz.mutationtesting.discovery.DiscoveredTarget
 import pl.rynasiewicz.mutationtesting.discovery.Discovery
 import java.nio.file.Files
@@ -155,7 +155,7 @@ class RunConfigCheckTest {
         val choices = TargetChoices.of(
             ConfigLoader.load(root, emptyList()).config!!.workspaces!!.single(),
             isTrusted = { false },
-            listTargets = { launches++; TargetsOutcome.Listed("[]") },
+            listTargets = { launches++; CaptureOutcome.Printed("[]") },
             discover = { Discovery(emptyList(), emptyList()) },
         )
         assertTrue(problems.single().contains("trust"))
@@ -170,7 +170,7 @@ class RunConfigCheckTest {
         val discovered = Discovery(listOf(DiscoveredTarget("lib/b", emptyList())), emptyList())
         assertEquals(
             listOf("lib/a"),
-            TargetChoices.of(listed, { true }, { TargetsOutcome.Listed("""[{"target":"lib/a","tests":[]}]""") }, { discovered }).targets,
+            TargetChoices.of(listed, { true }, { CaptureOutcome.Printed("""[{"target":"lib/a","tests":[]}]""") }, { discovered }).targets,
         )
         assertEquals(listOf("lib/b"), TargetChoices.of(plain, { true }, { error("not called") }, { discovered }).targets)
     }
@@ -179,7 +179,7 @@ class RunConfigCheckTest {
     fun `a listTargets failure or timeout shows the error and still accepts a typed target`() {
         write(extra = ",\"listTargets\":[\"list\"]")
         val workspace = Workspace(adapter = Adapter(listTargets = listOf("list")))
-        for (outcome in listOf(TargetsOutcome.Failed(3), TargetsOutcome.TimedOut, TargetsOutcome.Listed("""{"path":"lib"}"""))) {
+        for (outcome in listOf(CaptureOutcome.Failed(3), CaptureOutcome.TimedOut, CaptureOutcome.Printed("""{"path":"lib"}"""))) {
             val choices = TargetChoices.of(workspace, { true }, { outcome }, { error("not called") })
             assertEquals(emptyList<String>(), choices.targets)
             assertFalse(choices.error.isNullOrEmpty())

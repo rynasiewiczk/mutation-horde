@@ -17,6 +17,9 @@ interface AdapterDriver {
 
     fun prepare(): Int?
     fun listTargets(): String?
+
+    /** The `describe` output; null when the adapter declares none. */
+    fun describe(): String? = null
     fun run(): AdapterRun
     fun cleanup(): Int?
 }
@@ -25,7 +28,7 @@ interface AdapterDriver {
 data class AdapterRun(val eventLines: List<String>, val exitCode: Int)
 
 enum class ContractRule {
-    EVENT_SCHEMA, UNKNOWN_EVENT_TYPE, PROTOCOL_VERSION, LIST_TARGETS_SHAPE, RUN_FINISHED, REPORT_SCHEMA,
+    EVENT_SCHEMA, UNKNOWN_EVENT_TYPE, PROTOCOL_VERSION, LIST_TARGETS_SHAPE, DESCRIBE_SHAPE, RUN_FINISHED, REPORT_SCHEMA,
     REPORT_LOCATION, UNIQUE_IDS, UNKNOWN_EVENT_ID, DUPLICATE_TESTED, PLAN_SHORTFALL, TESTED_MISMATCH,
     LIVE_EVENTS, STABLE_IDS, IN_PLACE_RESTORE,
 }
@@ -49,6 +52,7 @@ class ContractSuite {
         val findings = mutableListOf<ContractFinding>()
         driver.prepare()
         driver.listTargets()?.let { checkTargets(it, findings) }
+        driver.describe()?.let { checkDescribe(it, findings) }
         val snapshot = if (driver.mutatesInPlace) snapshot(driver.targetFiles) else emptyMap()
         val first = runOnce(driver, findings)
         checkRestored(snapshot, "after run", findings)
@@ -66,6 +70,11 @@ class ContractSuite {
     private fun checkTargets(output: String, findings: MutableList<ContractFinding>) {
         val errors = parse(output)?.let(ProtocolSchema::validateTargets) ?: listOf(ProtocolError("", "not JSON"))
         errors.forEach { findings += ContractFinding(ContractRule.LIST_TARGETS_SHAPE, "listTargets output ${it.pointer}: ${it.message}") }
+    }
+
+    private fun checkDescribe(output: String, findings: MutableList<ContractFinding>) {
+        val errors = parse(output)?.let(ProtocolSchema::validateDescribe) ?: listOf(ProtocolError("", "not JSON"))
+        errors.forEach { findings += ContractFinding(ContractRule.DESCRIBE_SHAPE, "describe output ${it.pointer}: ${it.message}") }
     }
 
     /** Runs the adapter once; returns its report's mutants as identity key to id, or null when there is no valid report. */

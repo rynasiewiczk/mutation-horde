@@ -10,6 +10,7 @@
     "adapter": {
       "prepare": ["gradle", "classes"],
       "listTargets": ["gradle", "-q", "listTargets"],
+      "describe": ["gradle", "-q", "describe"],
       "run": ["gradle", "pitest", "-PtargetClasses=${target}"],
       "cleanup": ["gradle", "pitestCleanup"],
       "events": "stdout",
@@ -18,7 +19,7 @@
       "mutatesInPlace": false,
       "capabilities": ["sample", "nested", "testSelection", "liveEvents", "fileTarget", "mutantTarget", "mutantTimeout", "stableIds"],
       "env": { "JAVA_HOME": "${env:JAVA_HOME}" },
-      "windows": { "prepare": ["gradlew.bat", "classes"], "listTargets": ["gradlew.bat", "listTargets"], "run": ["gradlew.bat", "pitest"], "cleanup": ["gradlew.bat", "clean"], "env": { "A": "1" } },
+      "windows": { "prepare": ["gradlew.bat", "classes"], "listTargets": ["gradlew.bat", "listTargets"], "describe": ["gradlew.bat", "describe"], "run": ["gradlew.bat", "pitest"], "cleanup": ["gradlew.bat", "clean"], "env": { "A": "1" } },
       "unix": { "run": ["./gradlew", "pitest"], "env": { "B": "2" } }
     },
     "results": {
@@ -27,7 +28,7 @@
     },
     "storage": { "reports": ".mutation/reports", "reportName": "run-{runId}.json", "keepRuns": 50, "keepDays": 30 },
     "defaults": { "sample": 30, "nested": true, "timeout": 120, "jobs": 2 },
-    "timeouts": { "listTargets": 120, "run": 3600 },
+    "timeouts": { "listTargets": 120, "describe": 60, "run": 3600 },
     "concurrency": { "parallelRuns": 1 },
     "watch": ["src/**"],
     "prompts": { "survivors": "Kill the survivors in {target}." },

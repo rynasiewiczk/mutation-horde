@@ -84,11 +84,12 @@ sealed interface RunOutcome {
 
 data class RunResult(val outcome: RunOutcome, val events: List<AdapterEvent>, val invalid: Boolean)
 
-sealed interface TargetsOutcome {
-    data class Listed(val json: String) : TargetsOutcome
-    data class Failed(val exitCode: Int) : TargetsOutcome
-    data object TimedOut : TargetsOutcome
-    data class ConfigProblem(val message: String) : TargetsOutcome
+/** The result of a command whose stdout is its whole answer (`listTargets`, `describe`). */
+sealed interface CaptureOutcome {
+    data class Printed(val output: String) : CaptureOutcome
+    data class Failed(val exitCode: Int) : CaptureOutcome
+    data object TimedOut : CaptureOutcome
+    data class ConfigProblem(val message: String) : CaptureOutcome
 }
 
 /**
@@ -110,30 +111,40 @@ class CommandRunner(
 ) {
     private fun Workspace.onOs() = copy(adapter = adapter!!.forOs(os))
 
-    fun listTargets(configured: Workspace, context: RunContext, observer: RunObserver): TargetsOutcome {
+    fun listTargets(configured: Workspace, context: RunContext, observer: RunObserver): CaptureOutcome {
         val workspace = configured.onOs()
-        val adapter = workspace.adapter!!
-        val argv = adapter.listTargets!!
+        return capture(LIST_TARGETS, workspace, workspace.adapter!!.listTargets!!, workspace.timeouts?.listTargets, context, observer)
+    }
+
+    /** The adapter's `describe` output, or null when it declares no `describe` command. */
+    fun describe(configured: Workspace, context: RunContext, observer: RunObserver): CaptureOutcome? {
+        val workspace = configured.onOs()
+        val argv = workspace.adapter!!.describe ?: return null
+        return capture(DESCRIBE, workspace, argv, workspace.timeouts?.describe, context, observer)
+    }
+
+    /** Runs a command whose whole stdout is its result, killing it after [timeoutSeconds]. */
+    private fun capture(name: String, workspace: Workspace, argv: List<String>, timeoutSeconds: Int?, context: RunContext, observer: RunObserver): CaptureOutcome {
         val (expanded, env) = try {
             expand(workspace, context, argv)
         } catch (e: VariableException) {
-            return TargetsOutcome.ConfigProblem(e.message!!)
+            return CaptureOutcome.ConfigProblem(e.message!!)
         }
         val process = launcher.start(expanded, env, context.workspaceRoot)
         val out = StringBuilder()
         val stderr = LineSplitter(observer::output)
         val readers = listOf(pump(process.stdout) { out.append(it) }, pump(process.stderr, stderr::feed))
-        val timeout = workspace.timeouts?.listTargets?.let { Duration.ofSeconds(it.toLong()) }
+        val timeout = timeoutSeconds?.let { Duration.ofSeconds(it.toLong()) }
         if (!waitUntil(process, timeout, CancelToken())) {
             killTree(process.tree)
             readers.forEach { it.join() }
-            observer.warning("listTargets did not finish within ${timeout!!.seconds} s and was stopped")
-            return TargetsOutcome.TimedOut
+            observer.warning("$name did not finish within ${timeout!!.seconds} s and was stopped")
+            return CaptureOutcome.TimedOut
         }
         readers.forEach { it.join() }
         stderr.finish()
         val code = process.exitCode()
-        return if (code == 0) TargetsOutcome.Listed(out.toString()) else TargetsOutcome.Failed(code)
+        return if (code == 0) CaptureOutcome.Printed(out.toString()) else CaptureOutcome.Failed(code)
     }
 
     /**
@@ -320,6 +331,8 @@ class CommandRunner(
     private companion object {
         const val TIMEOUT = "timeout"
         const val EVENTS_FILE = "eventsFile"
+        const val LIST_TARGETS = "listTargets"
+        const val DESCRIBE = "describe"
 
         /** How often a waiting run checks for cancel, the deadline and new lines in the events file. */
         val POLL: Duration = Duration.ofMillis(50)

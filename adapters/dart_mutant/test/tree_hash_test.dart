@@ -96,4 +96,14 @@ void main() {
       isNot(treeHash([app2.path, sib2.path])),
     );
   });
+
+  test('dirs selects which subtrees are hashed', () {
+    final a = tree('dirs_a', {...base, 'bin/x.dart': 'one'}).path;
+    final b = tree('dirs_b', {...base, 'bin/x.dart': 'two'}).path;
+    expect(treeHash([a]), treeHash([b]));
+    expect(
+      treeHash([a], dirs: ['bin', 'lib']),
+      isNot(treeHash([b], dirs: ['bin', 'lib'])),
+    );
+  });
 }

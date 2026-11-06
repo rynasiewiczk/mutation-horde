@@ -5,8 +5,11 @@ import 'dart:io';
 /// output, never source.
 const _ignoredDirs = {'.dart_tool', 'build'};
 
-/// Per-file content hashes of the `lib/` and `test/` trees of each package
-/// root in [roots], keyed `<root index>/<lib|test>/<relative path>` with `/`
+const _defaultDirs = ['lib', 'test'];
+
+/// Per-file content hashes of the [dirs] trees (`lib/` and `test/` by
+/// default) of each package root in [roots], keyed
+/// `<root index>/<dir>/<relative path>` with `/`
 /// separators, so the same tree yields the same manifest on any platform and
 /// a file moved between packages changes its key.
 ///
@@ -17,11 +20,14 @@ const _ignoredDirs = {'.dart_tool', 'build'};
 /// file holding a NUL byte is treated as binary and compared verbatim.
 /// FNV-1a 64-bit keeps the adapter free of dependencies; it detects drift,
 /// not tampering.
-Map<String, String> treeManifest(List<String> roots) {
+Map<String, String> treeManifest(
+  List<String> roots, {
+  List<String> dirs = _defaultDirs,
+}) {
   final out = <String, String>{};
   for (final (i, root) in roots.indexed) {
     final base = root.replaceAll(r'\', '/');
-    for (final rel in _sourceFiles(base)) {
+    for (final rel in _sourceFiles(base, dirs)) {
       final file = File('$base/$rel');
       if (!file.existsSync()) continue;
       out['$i/$rel'] = _hashBytes(_normalise(file.readAsBytesSync()));
@@ -31,8 +37,8 @@ Map<String, String> treeManifest(List<String> roots) {
 }
 
 /// One hash over [treeManifest].
-String treeHash(List<String> roots) {
-  final manifest = treeManifest(roots);
+String treeHash(List<String> roots, {List<String> dirs = _defaultDirs}) {
+  final manifest = treeManifest(roots, dirs: dirs);
   final keys = manifest.keys.toList()..sort();
   var h = _offset;
   for (final key in keys) {
@@ -52,11 +58,11 @@ String? firstDifference(Map<String, String> a, Map<String, String> b) {
   return null;
 }
 
-/// Paths under `lib/` and `test/` relative to [base].
-List<String> _sourceFiles(String base) {
+/// Paths under [dirs] relative to [base].
+List<String> _sourceFiles(String base, List<String> dirs) {
   final r = Process.runSync(
     'git',
-    ['ls-files', '-z', '-c', '-o', '--exclude-standard', '--', 'lib', 'test'],
+    ['ls-files', '-z', '-c', '-o', '--exclude-standard', '--', ...dirs],
     workingDirectory: base,
     stdoutEncoding: null,
   );
@@ -67,7 +73,7 @@ List<String> _sourceFiles(String base) {
     }.toList();
   }
   final out = <String>[];
-  for (final sub in const ['lib', 'test']) {
+  for (final sub in dirs) {
     final dir = Directory('$base/$sub');
     if (dir.existsSync()) _collect(dir, sub, out);
   }

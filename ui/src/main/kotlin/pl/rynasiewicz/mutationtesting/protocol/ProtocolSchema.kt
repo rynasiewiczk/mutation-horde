@@ -14,7 +14,7 @@ import java.util.Locale
 data class ProtocolError(val pointer: String, val message: String)
 
 /**
- * The adapter protocol: event shapes, the final report's requirements and the `listTargets` output, all
+ * The adapter protocol: event shapes, the final report's requirements, the `listTargets` and the `describe` output, all
  * in one schema resource that also carries the protocol version. The report part references the
  * vendored Stryker report schema, copied unchanged from the pinned npm package.
  */
@@ -61,4 +61,6 @@ object ProtocolSchema {
     fun validateReport(report: JsonNode): List<ProtocolError> = errors(def("adapterReport"), report)
 
     fun validateTargets(targets: JsonNode): List<ProtocolError> = errors(def("targets"), targets)
+
+    fun validateDescribe(description: JsonNode): List<ProtocolError> = errors(def("describe"), description)
 }

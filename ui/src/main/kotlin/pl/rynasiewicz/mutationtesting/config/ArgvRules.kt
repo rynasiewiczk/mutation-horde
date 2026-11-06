@@ -35,7 +35,7 @@ object ArgvRules {
      */
     fun problems(adapter: Adapter): List<String> =
         listOfNotNull(adapter, adapter.windows?.let(::asAdapter), adapter.unix?.let(::asAdapter))
-            .flatMap { listOfNotNull(it.prepare, it.listTargets, it.run, it.cleanup) }
+            .flatMap { listOfNotNull(it.prepare, it.listTargets, it.describe, it.run, it.cleanup) }
             .mapNotNull { problem(adapter, it) }
             .distinct() + listOfNotNull(sampleProblem(adapter))
 
@@ -48,5 +48,5 @@ object ArgvRules {
 
     private fun uses(argv: List<String>, variable: String) = argv.any { it.replace("\$\${", "").contains("\${$variable}") }
 
-    private fun asAdapter(o: OsOverride) = Adapter(prepare = o.prepare, listTargets = o.listTargets, run = o.run, cleanup = o.cleanup)
+    private fun asAdapter(o: OsOverride) = Adapter(prepare = o.prepare, listTargets = o.listTargets, describe = o.describe, run = o.run, cleanup = o.cleanup)
 }

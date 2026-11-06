@@ -5,6 +5,11 @@ Mutation Test Runner adapter for [dart_mutant](https://dartmutant.dev/docs/) 0.5
 runs it from the terminal. Run from the package root; `bin/adapter.dart` lists its flags.
 The layout (`--lib`, `--test-dir`, `--package`, `--exclude`) always comes from the caller.
 
+`bin/describe.dart` is the protocol's `describe` command: it prints the adapter version (a
+hash of its own `bin/` and `lib/`), the dart_mutant and Dart SDK versions, the effective
+mutator set (`--operators` after `--`, else `all`) and the executables whose change makes
+that stale. Progress from `dart run` goes to stderr; stdout is only the JSON document.
+
 What it compensates for (spec decision 12 of track `mobile_mutationcontroller_20261026`):
 
 - **`dart test` only.** dart_mutant ignores `--test-command`. `bin/shim.dart` is compiled

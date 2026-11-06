@@ -5,7 +5,7 @@ import pl.rynasiewicz.mutationtesting.controller.CommandRunner
 import pl.rynasiewicz.mutationtesting.controller.JavaProcessLauncher
 import pl.rynasiewicz.mutationtesting.controller.RunContext
 import pl.rynasiewicz.mutationtesting.controller.RunSlots
-import pl.rynasiewicz.mutationtesting.controller.TargetsOutcome
+import pl.rynasiewicz.mutationtesting.controller.CaptureOutcome
 import pl.rynasiewicz.mutationtesting.controller.Watch
 import pl.rynasiewicz.mutationtesting.discovery.DefaultDiscovery
 import pl.rynasiewicz.mutationtesting.discovery.Discovery
@@ -22,7 +22,7 @@ object WorkspaceDiscovery {
     ) {
         val runner = CommandRunner(JavaProcessLauncher(), slots, NoLock)
         when (val outcome = runner.listTargets(it, RunContext(root, emptyMap(), System::getenv), Silent)) {
-            is TargetsOutcome.Listed -> Discovery.fromListTargets(outcome.json)
+            is CaptureOutcome.Printed -> Discovery.fromListTargets(outcome.output)
             else -> Discovery(emptyList(), emptyList())
         }
     }.of(workspace, root)

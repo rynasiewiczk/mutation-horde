@@ -9,6 +9,7 @@ fun Adapter.forOs(os: Os): Adapter {
     return copy(
         prepare = override?.prepare ?: prepare,
         listTargets = override?.listTargets ?: listTargets,
+        describe = override?.describe ?: describe,
         run = override?.run ?: run,
         cleanup = override?.cleanup ?: cleanup,
         env = if (override?.env == null) env else (env.orEmpty() + override.env),

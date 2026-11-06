@@ -30,6 +30,7 @@ class ContractSuiteTest {
         val hasPrepare: Boolean = true,
         val targets: String? = """[{"target":"lib/a.dart","tests":["test/a_test.dart"]}]""",
         val hasCleanup: Boolean = true,
+        val description: String? = null,
         val events: (Int) -> List<String> = { _ -> healthyEvents() },
         val report: (Int) -> JsonNode = { _ -> report() },
         val duringRun: () -> Unit = {},
@@ -41,6 +42,7 @@ class ContractSuiteTest {
 
         override fun prepare(): Int? = if (hasPrepare) 0 else null
         override fun listTargets(): String? = targets
+        override fun describe(): String? = description
         override fun run(): AdapterRun {
             val run = runs++
             duringRun()
@@ -92,6 +94,16 @@ class ContractSuiteTest {
     @Test
     fun `listTargets output of the wrong shape fails`() {
         assertFailsWith(ContractRule.LIST_TARGETS_SHAPE, FakeAdapter(targets = """[{"target":"lib/a.dart"}]"""))
+    }
+
+    @Test
+    fun `describe output of the wrong shape fails`() {
+        assertFailsWith(ContractRule.DESCRIBE_SHAPE, FakeAdapter(description = """{"tool":{"name":"t","version":"1"}}"""))
+    }
+
+    @Test
+    fun `a valid describe output passes`() {
+        assertTrue(check(FakeAdapter(description = """{"adapter":{"id":"a","version":"1"}}""")).passed)
     }
 
     @Test
