@@ -31,27 +31,46 @@ class Reconciled {
 /// agree; dart_mutant's own mutator name stays in `description`. dart_mutant
 /// counts a mutant that does not compile, or that the shim stopped at the
 /// per-mutant timeout, as Killed; the shim's CompileError or Timeout
-/// overrides that. Unmatched mutants keep their values and get unique ids.
+/// overrides that. Report mutants sharing one edit take that id's attempts in
+/// report order; the second and later get `#2`, `#3`, ... ids. Unmatched
+/// mutants keep their values and get unique ids.
 Reconciled reconcile({
   required Map<String, dynamic> report,
   required List<Map<String, dynamic>> events,
   required String workspaceRoot,
   required String Function(String path) readSource,
 }) {
-  final edits = <String, (Edit, String?)>{};
+  // dart_mutant can emit one edit twice; the shim tests each copy under the
+  // same id, so an id holds one attempt per copy, in the order they ran.
+  final edits = <String, Edit>{};
+  final started = <String, int>{};
+  final tested = <String, List<String?>>{};
   for (final e in events) {
     switch (e['type']) {
       case 'mutantTested':
         final mutant = e['mutant'] as Map<String, dynamic>;
         final id = mutant['id'] as String;
         final edit = Edit.fromId(id);
-        if (edit != null) edits[id] = (edit, mutant['status'] as String?);
+        if (edit == null) continue;
+        edits[id] = edit;
+        (tested[id] ??= []).add(mutant['status'] as String?);
       case 'mutantStarted':
         final id = e['id'] as String;
         final edit = Edit.fromId(id);
-        if (edit != null) edits.putIfAbsent(id, () => (edit, null));
+        if (edit == null) continue;
+        edits[id] = edit;
+        started[id] = (started[id] ?? 0) + 1;
     }
   }
+  final attempts = <String, List<String?>>{
+    for (final id in edits.keys)
+      id: [
+        ...?tested[id],
+        for (var i = tested[id]?.length ?? 0; i < (started[id] ?? 0); i++) null,
+      ],
+  };
+  final consumed = <String, int>{for (final id in edits.keys) id: 0};
+  bool open(String id) => consumed[id]! < attempts[id]!.length;
   final taken = <String>{};
   final files = <String, Object?>{};
   final unmatchedMutants = <String>[];
@@ -78,7 +97,7 @@ Reconciled reconcile({
               mutant['replacement'] as String? ?? '',
               [
                 for (final e in edits.entries)
-                  if (!taken.contains(e.key)) e.value.$1,
+                  if (open(e.key)) e.value,
               ],
             ) ??
             location['start'];
@@ -87,10 +106,10 @@ Reconciled reconcile({
       final hit = edits.entries
           .where(
             (e) =>
-                !taken.contains(e.key) &&
-                e.value.$1.file == path &&
-                e.value.$1.start == want.start &&
-                e.value.$1.replacement == want.replacement,
+                open(e.key) &&
+                e.value.file == path &&
+                e.value.start == want.start &&
+                e.value.replacement == want.replacement,
           )
           .firstOrNull;
       if (hit != null) {
@@ -105,7 +124,9 @@ Reconciled reconcile({
         final status = mutant['status'] as String;
         // dart_mutant sees only a failing exit for a compile error or a run
         // the shim stopped at its timeout, and records Killed.
-        final shim = status == 'Killed' ? hit.value.$2 : null;
+        final n = consumed[hit.key]!;
+        consumed[hit.key] = n + 1;
+        final shim = status == 'Killed' ? attempts[hit.key]![n] : null;
         final override = shim == 'CompileError' || shim == 'Timeout'
             ? shim
             : null;
@@ -113,7 +134,7 @@ Reconciled reconcile({
         mutant
           ..['description'] ??= mutant['mutatorName']
           ..addAll(edit.mutant(source, override ?? status))
-          ..['id'] = hit.key;
+          ..['id'] = n == 0 ? hit.key : '${hit.key}#${n + 1}';
         if (override == 'CompileError') {
           mutant['statusReason'] = 'compile error in the test output';
         } else if (override == 'Timeout') {
@@ -149,7 +170,7 @@ Reconciled reconcile({
     reclassified,
     [
       for (final id in edits.keys)
-        if (!taken.contains(id)) id,
+        if (open(id)) id,
     ],
     unmatchedMutants,
   );

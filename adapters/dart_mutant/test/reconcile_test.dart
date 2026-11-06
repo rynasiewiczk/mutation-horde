@@ -227,6 +227,69 @@ void main() {
     expect(r.unmatchedMutants, hasLength(1));
   });
 
+  group('two report mutants with the same edit', () {
+    // dart_mutant emits some literal mutants twice with identical edits; the
+    // shim tests each and gives both attempts the same id.
+    late Edit edit;
+    late Reconciled r;
+    late List<Map<String, dynamic>> mutants;
+
+    setUp(() {
+      edit = _edit(_mutated(lt, lt + 1, '<='));
+      r = _run(
+        [
+          _reportMutant(lt, lt + 1, '<='),
+          _reportMutant(lt, lt + 1, '<=', status: 'Survived'),
+        ],
+        [_tested(edit, 'Timeout'), _tested(edit, 'Survived')],
+      );
+      mutants = [
+        for (final m
+            in ((r.report['files'] as Map)[_file] as Map)['mutants'] as List)
+          m as Map<String, dynamic>,
+      ];
+    });
+
+    test('take the shim attempts in report order', () {
+      expect(mutants.map((m) => m['status']), ['Timeout', 'Survived']);
+    });
+
+    test('both count as matched, the second with a distinct id', () {
+      expect(r.matched, 2);
+      expect(mutants.map((m) => m['id']), [edit.id, '${edit.id}#2']);
+      expect(r.unmatchedMutants, isEmpty);
+      expect(r.unmatchedEvents, isEmpty);
+    });
+
+    test('neither is labelled as having no live event', () {
+      final both = _run(
+        [_reportMutant(lt, lt + 1, '<='), _reportMutant(lt, lt + 1, '<=')],
+        [_tested(edit, 'Timeout'), _tested(edit, 'CompileError')],
+      );
+      final out =
+          ((both.report['files'] as Map)[_file] as Map)['mutants'] as List;
+      expect(out.map((m) => (m as Map)['status']), ['Timeout', 'CompileError']);
+      for (final m in out) {
+        expect(
+          (m as Map)['statusReason'] ?? '',
+          isNot(contains('no live event')),
+        );
+      }
+    });
+  });
+
+  test('a single-mutant edit reconciles to its one attempt', () {
+    final edit = _edit(_mutated(lt, lt + 1, '<='));
+    final r = _run(
+      [_reportMutant(lt, lt + 1, '<=')],
+      [_tested(edit, 'Timeout')],
+    );
+    expect(r.matched, 1);
+    expect(_only(r)['id'], edit.id);
+    expect(_only(r)['status'], 'Timeout');
+    expect(r.unmatchedEvents, isEmpty);
+  });
+
   test('the report round-trips through JSON', () {
     final edit = _edit(_mutated(lt, lt + 1, '<='));
     final r = _run(
