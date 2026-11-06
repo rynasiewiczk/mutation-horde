@@ -14,37 +14,68 @@ class StalenessTest {
     lateinit var root: Path
 
     private val globs = listOf("lib/**", "test/**")
+    private val config = mapOf(Fingerprint.RUN_ARGV to "[\"run\"]", Fingerprint.TIMEOUT to "30", "tool.version" to "1.0")
 
     private fun write(rel: String, text: String) = root.resolve(rel).also { Files.createDirectories(it.parent); it.writeText(text) }
 
-    private fun lastRun() = HistoryEntry(runId = "1", target = "lib", watched = Watch.fingerprint(root, globs))
+    private fun hashes(vararg paths: String) = Watch.hashFiles(root, paths.toSet())
+
+    /** A complete entry as a run writes it now: watched files, fingerprint, the tests it used and manifests. */
+    private fun lastRun(
+        tests: Map<String, UsedTest> = emptyMap(),
+        manifests: Map<String, String> = emptyMap(),
+        fingerprint: Map<String, String> = config,
+    ) = HistoryEntry(
+        runId = "1",
+        target = "lib",
+        watched = Watch.fingerprint(root, globs),
+        fingerprint = RunFingerprint(fingerprint),
+        tests = tests,
+        manifests = manifests,
+    )
+
+    private fun used(vararg paths: String, provenance: String = "import") =
+        hashes(*paths).mapValues { UsedTest(it.value, listOf(provenance)) }
+
+    private fun now(
+        fingerprint: Map<String, String> = config,
+        manifests: Map<String, String> = emptyMap(),
+        allTests: List<String> = emptyList(),
+    ) = CurrentInputs(
+        watched = Watch.fingerprint(root, globs),
+        fingerprint = fingerprint,
+        manifests = manifests,
+        allTests = allTests,
+        hashFiles = { Watch.hashFiles(root, it) },
+    )
+
+    private fun reason(last: HistoryEntry?, current: CurrentInputs = now(), running: Boolean = false) = staleness(last, current, running).reason
 
     @Test
     fun `a target never run shows no run`() {
-        assertEquals(Freshness.NO_RUN, freshness(null, Watch.fingerprint(root, globs), running = false))
+        assertEquals(StaleReason.NO_RUN, reason(null))
     }
 
     @Test
-    fun `unchanged watched files keep the target fresh`() {
+    fun `unchanged inputs keep the target fresh`() {
         write("lib/a.dart", "a")
-        val last = lastRun()
-        assertEquals(Freshness.FRESH, freshness(last, Watch.fingerprint(root, globs), running = false))
+        assertEquals(Staleness(StaleReason.FRESH), staleness(lastRun(), now(), running = false))
     }
 
     @Test
-    fun `a changed watched file makes the target stale`() {
+    fun `a changed watched file is SOURCE_CHANGED and names the file`() {
         val a = write("lib/a.dart", "a")
         val last = lastRun()
         a.writeText("b")
-        assertEquals(Freshness.STALE, freshness(last, Watch.fingerprint(root, globs), running = false))
+        assertEquals(Staleness(StaleReason.SOURCE_CHANGED, listOf("lib/a.dart")), staleness(last, now(), running = false))
     }
 
     @Test
-    fun `an added watched file makes the target stale`() {
-        write("lib/a.dart", "a")
+    fun `a format-only edit is SOURCE_CHANGED`() {
+        val a = write("lib/a.dart", "int f() => 1;")
         val last = lastRun()
-        write("test/a_test.dart", "t")
-        assertEquals(Freshness.STALE, freshness(last, Watch.fingerprint(root, globs), running = false))
+        a.writeText("int f() =>   1;\n")
+        assertEquals(StaleReason.SOURCE_CHANGED, reason(last))
     }
 
     @Test
@@ -52,7 +83,7 @@ class StalenessTest {
         val a = write("lib/a.dart", "a")
         val last = lastRun()
         Files.setLastModifiedTime(a, FileTime.fromMillis(Files.getLastModifiedTime(a).toMillis() + 60_000))
-        assertEquals(Freshness.FRESH, freshness(last, Watch.fingerprint(root, globs), running = false))
+        assertEquals(StaleReason.FRESH, reason(last))
     }
 
     @Test
@@ -60,7 +91,7 @@ class StalenessTest {
         write("lib/a.dart", "a")
         val last = lastRun()
         write("docs/notes.md", "n")
-        assertEquals(Freshness.FRESH, freshness(last, Watch.fingerprint(root, globs), running = false))
+        assertEquals(StaleReason.FRESH, reason(last))
     }
 
     @Test
@@ -68,7 +99,104 @@ class StalenessTest {
         val a = write("lib/a.dart", "a")
         val last = lastRun()
         a.writeText("mutated in place")
-        assertEquals(Freshness.FRESH, freshness(last, Watch.fingerprint(root, globs), running = true))
+        assertEquals(StaleReason.FRESH, reason(last, running = true))
+    }
+
+    @Test
+    fun `with no watch globs an edited reported source is SOURCE_CHANGED`() {
+        val a = write("lib/a.dart", "a")
+        val last = lastRun().copy(watched = emptyMap(), sources = hashes("lib/a.dart"))
+        val current = now().copy(watched = emptyMap())
+        assertEquals(StaleReason.FRESH, reason(last, current))
+        a.writeText("edited")
+        assertEquals(Staleness(StaleReason.SOURCE_CHANGED, listOf("lib/a.dart")), staleness(last, current, running = false))
+    }
+
+    @Test
+    fun `an edited used test is TESTS_CHANGED and names it`() {
+        write("lib/a.dart", "a")
+        val t = write("spec/a_test.dart", "t")
+        val last = lastRun(tests = used("spec/a_test.dart"))
+        t.writeText("t2")
+        assertEquals(Staleness(StaleReason.TESTS_CHANGED, listOf("spec/a_test.dart")), staleness(last, now(), running = false))
+    }
+
+    @Test
+    fun `a deleted used test is TESTS_CHANGED`() {
+        val t = write("spec/a_test.dart", "t")
+        val last = lastRun(tests = used("spec/a_test.dart"))
+        Files.delete(t)
+        assertEquals(Staleness(StaleReason.TESTS_CHANGED, listOf("spec/a_test.dart")), staleness(last, now(), running = false))
+    }
+
+    @Test
+    fun `an unrestricted run is TESTS_CHANGED when a test is added to the discovered set`() {
+        write("spec/a_test.dart", "t")
+        val last = lastRun(tests = used("spec/a_test.dart", provenance = UsedTests.ALL))
+        assertEquals(StaleReason.FRESH, reason(last, now(allTests = listOf("spec/a_test.dart"))))
+        val current = now(allTests = listOf("spec/a_test.dart", "spec/b_test.dart"))
+        assertEquals(Staleness(StaleReason.TESTS_CHANGED, listOf("spec/b_test.dart")), staleness(last, current, running = false))
+    }
+
+    @Test
+    fun `a restricted run ignores tests added outside its selection`() {
+        write("spec/a_test.dart", "t")
+        val last = lastRun(tests = used("spec/a_test.dart"))
+        assertEquals(StaleReason.FRESH, reason(last, now(allTests = listOf("spec/a_test.dart", "spec/b_test.dart"))))
+    }
+
+    @Test
+    fun `a changed or newly appearing manifest is TESTS_CHANGED`() {
+        val last = lastRun(manifests = mapOf("pubspec.lock" to "h1"))
+        assertEquals(Staleness(StaleReason.TESTS_CHANGED, listOf("pubspec.lock")), staleness(last, now(manifests = mapOf("pubspec.lock" to "h2")), running = false))
+        val appeared = now(manifests = mapOf("pubspec.lock" to "h1", "analysis_options.yaml" to "h3"))
+        assertEquals(Staleness(StaleReason.TESTS_CHANGED, listOf("analysis_options.yaml")), staleness(last, appeared, running = false))
+    }
+
+    @Test
+    fun `an argv or timeout change is CONFIG_CHANGED with old and new values`() {
+        val last = lastRun()
+        val changed = config + (Fingerprint.TIMEOUT to "60")
+        assertEquals(Staleness(StaleReason.CONFIG_CHANGED, listOf("timeout: 30 -> 60")), staleness(last, now(fingerprint = changed), running = false))
+        assertEquals(StaleReason.CONFIG_CHANGED, reason(last, now(fingerprint = config + (Fingerprint.RUN_ARGV to "[\"run\",\"-v\"]"))))
+    }
+
+    @Test
+    fun `a manifest glob change is CONFIG_CHANGED`() {
+        val last = lastRun(fingerprint = config + (Fingerprint.MANIFEST_GLOBS to "[\"pubspec.lock\"]"))
+        assertEquals(StaleReason.CONFIG_CHANGED, reason(last, now(fingerprint = config + (Fingerprint.MANIFEST_GLOBS to "[\"*.lock\"]"))))
+    }
+
+    @Test
+    fun `an untracked key on either side is CONFIG_CHANGED, never equal`() {
+        val untracked = config + ("tool.version" to AdapterDescription.UNTRACKED)
+        assertEquals(StaleReason.CONFIG_CHANGED, reason(lastRun(fingerprint = untracked), now(fingerprint = untracked)))
+        assertEquals(StaleReason.CONFIG_CHANGED, reason(lastRun(), now(fingerprint = untracked)))
+        assertEquals(StaleReason.CONFIG_CHANGED, reason(lastRun(fingerprint = untracked), now(fingerprint = config - "tool.version")))
+    }
+
+    @Test
+    fun `a key not known now is not compared`() {
+        assertEquals(StaleReason.FRESH, reason(lastRun(), now(fingerprint = config - "tool.version")))
+    }
+
+    @Test
+    fun `a legacy entry with any recorded field missing is CONFIG_CHANGED`() {
+        val full = lastRun()
+        listOf(full.copy(fingerprint = null), full.copy(tests = null), full.copy(manifests = null)).forEach {
+            assertEquals(StaleReason.CONFIG_CHANGED, reason(it))
+        }
+    }
+
+    @Test
+    fun `the highest-priority reason wins when several apply`() {
+        val a = write("lib/a.dart", "a")
+        val last = lastRun(manifests = mapOf("pubspec.lock" to "h1"))
+        a.writeText("b")
+        val all = now(fingerprint = config + (Fingerprint.TIMEOUT to "60"), manifests = mapOf("pubspec.lock" to "h2"))
+        assertEquals(StaleReason.SOURCE_CHANGED, reason(last, all))
+        assertEquals(StaleReason.CONFIG_CHANGED, reason(last.copy(watched = Watch.fingerprint(root, globs)), all))
+        assertEquals(StaleReason.TESTS_CHANGED, reason(last.copy(watched = Watch.fingerprint(root, globs)), all.copy(fingerprint = config)))
     }
 
     @Test
@@ -76,15 +204,5 @@ class StalenessTest {
         Files.createDirectories(dir.resolve("lib"))
         dir.resolve("lib/a.dart").writeText("a")
         assertEquals(mapOf("lib/a.dart" to Watch.hash("a".toByteArray())), Watch.hashFiles(dir, setOf("lib/a.dart", "lib/gone.dart")))
-    }
-
-    @Test
-    fun `with no watch globs an edited reported source makes the target stale`() {
-        val a = write("lib/a.dart", "a")
-        val last = HistoryEntry(runId = "1", target = "lib", sources = Watch.hashFiles(root, setOf("lib/a.dart")))
-        val current = { paths: Set<String> -> Watch.hashFiles(root, paths) }
-        assertEquals(Freshness.FRESH, freshness(last, emptyMap(), running = false, current))
-        a.writeText("edited")
-        assertEquals(Freshness.STALE, freshness(last, emptyMap(), running = false, current))
     }
 }

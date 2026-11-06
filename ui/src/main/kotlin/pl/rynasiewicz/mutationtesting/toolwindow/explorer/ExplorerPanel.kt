@@ -30,9 +30,13 @@ import pl.rynasiewicz.mutationtesting.config.ConfigLoader
 import pl.rynasiewicz.mutationtesting.config.MutationConfig
 import pl.rynasiewicz.mutationtesting.config.Workspace
 import pl.rynasiewicz.mutationtesting.config.isTrustedForMutationRuns
-import pl.rynasiewicz.mutationtesting.controller.Freshness
+import pl.rynasiewicz.mutationtesting.config.Os
+import pl.rynasiewicz.mutationtesting.console.ProjectDescribeCache
+import pl.rynasiewicz.mutationtesting.controller.Fingerprint
 import pl.rynasiewicz.mutationtesting.controller.PromptException
+import pl.rynasiewicz.mutationtesting.controller.StaleReason
 import pl.rynasiewicz.mutationtesting.controller.Watch
+import pl.rynasiewicz.mutationtesting.protocol.ProtocolSchema
 import pl.rynasiewicz.mutationtesting.discovery.Discovery
 import pl.rynasiewicz.mutationtesting.history.AttemptStore
 import pl.rynasiewicz.mutationtesting.history.HistoryStore
@@ -162,8 +166,10 @@ class ExplorerPanel(private val project: Project) : SimpleToolWindowPanel(true, 
         val config = ConfigLoader.load(root, emptyList()).config
         if (config == null || !project.isTrustedForMutationRuns()) return emptyList<ExplorerRoot>().also { loaded = Loaded(config, emptyMap(), emptyMap()) }
         val slots = project.service<MutationRuns>().slots
+        val describeCache = project.service<ProjectDescribeCache>().cache
         val views = config.workspaces.orEmpty().map { workspace ->
             val wsRoot = RunRequest.workspaceRoot(root, workspace)
+            val described = describeCache.peek(workspace, wsRoot)?.keys.orEmpty()
             WorkspaceView(
                 workspace.name!!,
                 WorkspaceDiscovery.of(slots, workspace, wsRoot),
@@ -174,6 +180,8 @@ class ExplorerPanel(private val project: Project) : SimpleToolWindowPanel(true, 
                 workspace.adapter?.reportRoot,
                 { Watch.hashFiles(wsRoot, it) },
                 AttemptStore(wsRoot.resolve(workspace.storage!!.reports!!), workspace.name!!).load(),
+                Fingerprint.of(workspace, root, described, ProtocolSchema.protocolVersion, Os.current(), wsRoot).keys,
+                Watch.fingerprint(wsRoot, workspace.tests?.manifests.orEmpty()),
             )
         }
         loaded = Loaded(config, views.associate { it.name to it.discovery }, views.associateBy { it.name })
@@ -336,7 +344,7 @@ class ExplorerPanel(private val project: Project) : SimpleToolWindowPanel(true, 
 
     private fun canOpenTest(): Boolean {
         val target = selected()?.target ?: return false
-        return target.tests.isNotEmpty() || target.freshness != Freshness.NO_RUN
+        return target.tests.isNotEmpty() || target.staleness.reason != StaleReason.NO_RUN
     }
 
     /** The selected entry's related tests with their lines: the last report covering it first, a text scan otherwise. */
@@ -416,10 +424,10 @@ class ExplorerPanel(private val project: Project) : SimpleToolWindowPanel(true, 
                 }
                 is Selected -> {
                     val t = item.target
-                    icon = when (t.freshness) {
-                        Freshness.STALE -> AllIcons.General.Warning
-                        Freshness.FRESH -> AllIcons.RunConfigurations.TestPassed
-                        Freshness.NO_RUN -> AllIcons.RunConfigurations.TestNotRan
+                    icon = when {
+                        t.staleness.reason.stale -> AllIcons.General.Warning
+                        t.staleness.reason == StaleReason.FRESH -> AllIcons.RunConfigurations.TestPassed
+                        else -> AllIcons.RunConfigurations.TestNotRan
                     }
                     append(t.name, if (t is ExplorerFolder) SimpleTextAttributes.REGULAR_BOLD_ATTRIBUTES else SimpleTextAttributes.REGULAR_ATTRIBUTES)
                     if (t is ExplorerFolder) append("/", SimpleTextAttributes.GRAYED_ATTRIBUTES)

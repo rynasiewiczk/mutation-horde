@@ -6,7 +6,37 @@ import java.nio.file.Files
 import java.nio.file.Path
 import java.security.MessageDigest
 
-enum class Freshness { NO_RUN, FRESH, STALE }
+/** Why a target needs a run, highest priority first: when several apply, the earliest one is reported. */
+enum class StaleReason {
+    NO_RUN, SOURCE_CHANGED, CONFIG_CHANGED, TESTS_CHANGED, PARTIAL_ONLY, DEPS_MAYBE, FRESH;
+
+    /** Neither fresh nor never run: a run exists but its inputs moved. */
+    val stale: Boolean get() = this != NO_RUN && this != FRESH
+}
+
+/**
+ * A target's [reason] and what caused it: workspace paths for source and test changes, `key: old -> new`
+ * for a changed fingerprint key, the missing field names for an entry written before they were recorded.
+ */
+data class Staleness(val reason: StaleReason, val changedPaths: List<String> = emptyList()) {
+    companion object {
+        val FRESH = Staleness(StaleReason.FRESH)
+        val NO_RUN = Staleness(StaleReason.NO_RUN)
+    }
+}
+
+/**
+ * The inputs as they are now. [fingerprint] holds only the keys known now: a key missing here (the
+ * adapter has not been described since the IDE started) is not compared. [allTests] is the discovered
+ * test set, which an unrestricted run used in full.
+ */
+data class CurrentInputs(
+    val watched: Map<String, String> = emptyMap(),
+    val fingerprint: Map<String, String> = emptyMap(),
+    val manifests: Map<String, String> = emptyMap(),
+    val allTests: List<String> = emptyList(),
+    val hashFiles: (Set<String>) -> Map<String, String> = { emptyMap() },
+)
 
 /** The files a workspace's `watch` globs match, by `/`-separated workspace-relative path, with a content hash each. */
 object Watch {
@@ -35,21 +65,59 @@ object Watch {
 }
 
 /**
- * Whether a target's last full run still describes the code: stale once a watched file's content
- * differs from what it was when that run started (an mtime change alone does not count). While the
- * target runs, the tool's own in-place edits never make it stale. With no `watch` globs on either
- * side, the run's report files are compared instead, via [currentSources], so the dot agrees with the
- * editor highlights that drop on the same edit.
+ * Why [lastFullRun] no longer describes the code, or [Staleness.FRESH] when its inputs are unchanged
+ * (content, not mtime). While the target runs, the tool's own in-place edits never make it stale. With
+ * no `watch` globs on either side, the run's report files are compared instead, so the badge agrees
+ * with the editor highlights that drop on the same edit. An `untracked` fingerprint value is never
+ * equal to anything, and an entry missing a recorded field reads as [StaleReason.CONFIG_CHANGED].
  */
-fun freshness(
-    lastFullRun: HistoryEntry?,
-    current: Map<String, String>,
-    running: Boolean,
-    currentSources: (Set<String>) -> Map<String, String> = { emptyMap() },
-): Freshness = when {
-    lastFullRun == null -> Freshness.NO_RUN
-    running -> Freshness.FRESH
-    lastFullRun.watched != current -> Freshness.STALE
-    current.isEmpty() && lastFullRun.sources.isNotEmpty() && currentSources(lastFullRun.sources.keys) != lastFullRun.sources -> Freshness.STALE
-    else -> Freshness.FRESH
+fun staleness(lastFullRun: HistoryEntry?, current: CurrentInputs, running: Boolean): Staleness {
+    if (lastFullRun == null) return Staleness.NO_RUN
+    if (running) return Staleness.FRESH
+    return listOfNotNull(
+        sourceChange(lastFullRun, current),
+        configChange(lastFullRun, current),
+        testsChange(lastFullRun, current),
+    ).minByOrNull { it.reason.ordinal } ?: Staleness.FRESH
 }
+
+private fun sourceChange(last: HistoryEntry, current: CurrentInputs): Staleness? {
+    val changed = differing(last.watched, current.watched).ifEmpty {
+        if (current.watched.isEmpty() && last.sources.isNotEmpty()) differing(last.sources, current.hashFiles(last.sources.keys)) else emptyList()
+    }
+    return changed.takeIf { it.isNotEmpty() }?.let { Staleness(StaleReason.SOURCE_CHANGED, it) }
+}
+
+private fun configChange(last: HistoryEntry, current: CurrentInputs): Staleness? {
+    val missing = listOfNotNull(
+        "fingerprint".takeIf { last.fingerprint == null },
+        "tests".takeIf { last.tests == null },
+        "manifests".takeIf { last.manifests == null },
+    )
+    if (missing.isNotEmpty()) return Staleness(StaleReason.CONFIG_CHANGED, missing.map { "$it: not recorded" })
+    val old = last.fingerprint!!.keys
+    val now = current.fingerprint
+    val changed = (old.keys + now.keys).sorted().filter { key ->
+        val before = old[key]
+        val after = now[key]
+        before == AdapterDescription.UNTRACKED || (after != null && (after == AdapterDescription.UNTRACKED || after != before))
+    }
+    return changed.takeIf { it.isNotEmpty() }?.let { keys -> Staleness(StaleReason.CONFIG_CHANGED, keys.map { "$it: ${old[it] ?: NONE} -> ${now[it] ?: NONE}" }) }
+}
+
+private fun testsChange(last: HistoryEntry, current: CurrentInputs): Staleness? {
+    val tests = last.tests ?: return null
+    val recorded = tests.mapValues { it.value.hash }
+    val changedTests = if (recorded.isEmpty()) emptyList() else differing(recorded, current.hashFiles(recorded.keys).filterKeys { it in recorded })
+    val unrestricted = tests.isNotEmpty() && tests.values.all { UsedTests.ALL in it.provenance }
+    val added = if (unrestricted) current.allTests.filter { it !in recorded } else emptyList()
+    val manifests = differing(last.manifests.orEmpty(), current.manifests)
+    val changed = (changedTests + added + manifests).distinct().sorted()
+    return changed.takeIf { it.isNotEmpty() }?.let { Staleness(StaleReason.TESTS_CHANGED, it) }
+}
+
+/** Keys added, removed or with a different value, sorted. */
+private fun differing(before: Map<String, String>, after: Map<String, String>): List<String> =
+    (before.keys + after.keys).filter { before[it] != after[it] }.sorted()
+
+private const val NONE = "none"

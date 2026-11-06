@@ -12,6 +12,8 @@ import pl.rynasiewicz.mutationtesting.config.ReportStatus
 import pl.rynasiewicz.mutationtesting.config.Results
 import pl.rynasiewicz.mutationtesting.config.RunDefaults
 import pl.rynasiewicz.mutationtesting.config.SourceFiles
+import pl.rynasiewicz.mutationtesting.config.TestFiles
+import pl.rynasiewicz.mutationtesting.config.Variables
 import pl.rynasiewicz.mutationtesting.config.Workspace
 import java.nio.file.Path
 
@@ -104,5 +106,38 @@ class FingerprintTest {
     fun `path case matters on Linux`() {
         assertEquals("/Home/app/x", Fingerprint.rebase("/Home/app/x", "/home/app", Os.LINUX))
         assertEquals("x", Fingerprint.rebase("/home/app/x", "/home/app", Os.LINUX))
+    }
+
+    @Test
+    fun `manifest globs are a fingerprint key`() {
+        val a = of(workspace("/p").copy(tests = TestFiles(manifests = listOf("pubspec.lock"))), Path.of("/p")).keys
+        val b = of(workspace("/p").copy(tests = TestFiles(manifests = listOf("*.lock"))), Path.of("/p")).keys
+        assertNotEquals(a[Fingerprint.MANIFEST_GLOBS], b[Fingerprint.MANIFEST_GLOBS])
+    }
+
+    @Test
+    fun `config-time variables are expanded and rebased, env keeps its name`() {
+        val ws = workspace("/p").copy(adapter = Adapter(run = listOf("\${projectRoot}/tool/run", "\${configDir}/c", "\${workspaceRoot}/w", "\${env:HOME}")))
+        val argv = Fingerprint.of(ws, Path.of("/p"), described, 1, Os.LINUX, workspaceRoot = Path.of("/p/app")).keys.getValue(Fingerprint.RUN_ARGV)
+        assertEquals("[\"tool/run\",\"c\",\"app/w\",\"\${env:HOME}\"]", argv)
+    }
+
+    @Test
+    fun `an escaped placeholder is not expanded`() {
+        val ws = workspace("/p").copy(adapter = Adapter(run = listOf("\$\${projectRoot}")))
+        assertEquals("[\"\$\${projectRoot}\"]", of(ws, Path.of("/p")).keys.getValue(Fingerprint.RUN_ARGV))
+    }
+
+    /** Guards the fingerprint against a placeholder whose value differs per run or per machine. */
+    @Test
+    fun `no placeholder outside the allowlist survives in fingerprinted argv`() {
+        val every = Variables.KNOWN.map { "\${$it}" } + "\${env:SECRET}"
+        val ws = workspace("/p").copy(adapter = Adapter(run = every, prepare = every))
+        val keys = Fingerprint.of(ws, Path.of("/p"), described, 1, Os.LINUX, workspaceRoot = Path.of("/p"))
+        listOf(Fingerprint.RUN_ARGV, Fingerprint.PREPARE_ARGV).forEach { key ->
+            val left = Regex("""\$\{([^}]*)}""").findAll(keys.keys.getValue(key)).map { it.groupValues[1] }.toSet()
+            val unexpected = left.filterNot { it in Fingerprint.ALLOWED_PLACEHOLDERS || it.startsWith("env:") }
+            assertTrue(unexpected.isEmpty(), "unexpected placeholders in $key: $unexpected")
+        }
     }
 }

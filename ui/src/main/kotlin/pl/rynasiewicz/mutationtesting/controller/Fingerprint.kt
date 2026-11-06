@@ -25,18 +25,29 @@ object Fingerprint {
     const val ADAPTER_ENV = "adapter.env"
     const val TIMEOUT = "timeout"
     const val EXCLUDES = "excludes"
+    const val MANIFEST_GLOBS = "tests.manifests"
+
+    /**
+     * Variables left as placeholders in a fingerprinted argv: their values change per run or per OS
+     * without changing what is mutated (`os` stays so the OS is recorded, never compared;
+     * `${jobs}` elements are dropped). `${env:NAME}` is kept by name too. Every other variable is expanded.
+     */
+    val ALLOWED_PLACEHOLDERS = setOf("target", "tests", "eventsFile", "timeout", "reportPath", "mutants", "sample", "os")
     private const val NONE = "none"
 
     private const val JOBS = "\${jobs}"
 
-    fun of(workspace: Workspace, projectRoot: Path, described: Map<String, String>, protocolVersion: Int?, os: Os): RunFingerprint {
+    /** [workspaceRoot] expands `${workspaceRoot}`; the config file sits in [projectRoot], which also expands `${configDir}`. */
+    fun of(workspace: Workspace, projectRoot: Path, described: Map<String, String>, protocolVersion: Int?, os: Os, workspaceRoot: Path = projectRoot): RunFingerprint {
         val adapter = workspace.adapter?.forOs(os)
+        val roots = mapOf("projectRoot" to root(projectRoot), "configDir" to root(projectRoot), "workspaceRoot" to root(workspaceRoot))
         val keys = described + mapOf(
             PROTOCOL_VERSION to (protocolVersion?.toString() ?: NONE),
-            RUN_ARGV to argv(adapter?.run, projectRoot, os),
-            PREPARE_ARGV to argv(adapter?.prepare, projectRoot, os),
+            RUN_ARGV to argv(adapter?.run, projectRoot, roots, os),
+            PREPARE_ARGV to argv(adapter?.prepare, projectRoot, roots, os),
             ADAPTER_ENV to adapter?.env.orEmpty().toSortedMap().entries.joinToString(",") { "${it.key}=${sha256(it.value)}" },
             TIMEOUT to (workspace.defaults?.timeout?.toString() ?: NONE),
+            MANIFEST_GLOBS to ConfigJson.mapper.writeValueAsString(workspace.tests?.manifests.orEmpty()),
             EXCLUDES to sha256(ConfigJson.mapper.writeValueAsString(listOf(workspace.sources?.exclude.orEmpty(), workspace.tests?.exclude.orEmpty()))),
         )
         return RunFingerprint(keys.toSortedMap(), os.variableValue)
@@ -47,15 +58,35 @@ object Fingerprint {
      * `${jobs}` dropped together with a bare flag right before it. Which flag carries the job count
      * is the config's business, so it is recognised by the variable, never by a flag name.
      */
-    private fun argv(argv: List<String>?, projectRoot: Path, os: Os): String {
+    private fun argv(argv: List<String>?, projectRoot: Path, roots: Map<String, String>, os: Os): String {
         if (argv == null) return NONE
         val dropped = argv.indices.filter { argv[it].contains(JOBS) }.flatMap { i ->
             val flag = argv.getOrNull(i - 1)?.takeIf { it.startsWith("-") && !it.contains("=") }
             listOfNotNull(i, flag?.let { i - 1 })
         }.toSet()
-        val kept = argv.filterIndexed { i, _ -> i !in dropped }.map { rebase(it, root(projectRoot), os) }
+        val kept = argv.filterIndexed { i, _ -> i !in dropped }.map { rebase(expand(it, roots), root(projectRoot), os) }
         return ConfigJson.mapper.writeValueAsString(kept)
     }
+
+    /** [arg] with each `${name}` from [values] replaced; an escaped `$${` and every other variable stay as written. */
+    private fun expand(arg: String, values: Map<String, String>): String {
+        val out = StringBuilder()
+        var i = 0
+        while (i < arg.length) {
+            val escaped = arg.startsWith(ESCAPED_OPEN, i)
+            val end = if (!escaped && arg.startsWith(OPEN, i)) arg.indexOf('}', i) else -1
+            val value = if (end > 0) values[arg.substring(i + OPEN.length, end)] else null
+            when {
+                escaped -> out.append(ESCAPED_OPEN).also { i += ESCAPED_OPEN.length }
+                value != null -> out.append(value).also { i = end + 1 }
+                else -> out.append(arg[i++])
+            }
+        }
+        return out.toString()
+    }
+
+    private const val OPEN = "\${"
+    private const val ESCAPED_OPEN = "\$\${"
 
     private fun root(projectRoot: Path) = projectRoot.toAbsolutePath().normalize().toString()
 

@@ -35,6 +35,7 @@ class DescribeCacheTest {
         fun cache() = this
         fun get(workspace: Workspace, root: Path) = cache.get(workspace, root) { ws -> calls++; if (ws.adapter!!.describe == null) null else output() }
         fun invalidate() = cache.invalidate()
+        fun peek(workspace: Workspace, root: Path) = cache.peek(workspace, root)
     }
 
     private fun touch(path: Path, content: String) {
@@ -192,5 +193,16 @@ class DescribeCacheTest {
         cache.get(ws, root)
         cache.get(ws, root)
         assertEquals(1, counting.calls)
+    }
+
+    @Test
+    fun `peek returns a valid cached description and never runs describe`() {
+        val cache = Counting()
+        assertEquals(null, cache.peek(workspace(), root))
+        val described = cache.get(workspace(), root)
+        assertEquals(described, cache.peek(workspace(), root))
+        cache.invalidate()
+        assertEquals(null, cache.peek(workspace(), root))
+        assertEquals(1, cache.calls)
     }
 }

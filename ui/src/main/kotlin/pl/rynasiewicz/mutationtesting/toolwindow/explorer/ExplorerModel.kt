@@ -1,9 +1,11 @@
 package pl.rynasiewicz.mutationtesting.toolwindow.explorer
 
 import pl.rynasiewicz.mutationtesting.config.Thresholds
-import pl.rynasiewicz.mutationtesting.controller.Freshness
+import pl.rynasiewicz.mutationtesting.controller.CurrentInputs
+import pl.rynasiewicz.mutationtesting.controller.Staleness
+import pl.rynasiewicz.mutationtesting.controller.StaleReason
 import pl.rynasiewicz.mutationtesting.controller.MutantStatus
-import pl.rynasiewicz.mutationtesting.controller.freshness
+import pl.rynasiewicz.mutationtesting.controller.staleness
 import pl.rynasiewicz.mutationtesting.decoration.FolderScores
 import pl.rynasiewicz.mutationtesting.decoration.ReportKeys
 import pl.rynasiewicz.mutationtesting.discovery.Discovery
@@ -55,7 +57,13 @@ data class WorkspaceView(
     val sourceHashes: (Set<String>) -> Map<String, String> = { emptyMap() },
     /** The newest unscored run per target ([AttemptStore]); shown instead of [ExplorerModel.NO_SCORE] when newer than the scored run. */
     val attempts: Map<String, Attempt> = emptyMap(),
-)
+    /** The run fingerprint keys known now; a key left out is not compared. */
+    val runFingerprint: Map<String, String> = emptyMap(),
+    /** The dependency manifests' current content hashes. */
+    val manifests: Map<String, String> = emptyMap(),
+) {
+    fun current() = CurrentInputs(fingerprint, runFingerprint, manifests, discovery.allTests, sourceHashes)
+}
 
 /** A score as shown: [level] picks the colour and is null when there is no score; [tooltip] gives the counts behind it. */
 data class ScoreLabel(val text: String, val level: ScoreLevel?, val tooltip: String? = null)
@@ -63,7 +71,7 @@ data class ScoreLabel(val text: String, val level: ScoreLevel?, val tooltip: Str
 /** A row of the Explorer tree: a target file or a folder of them, each runnable as `${target}`. */
 sealed interface ExplorerNode {
     val path: String
-    val freshness: Freshness
+    val staleness: Staleness
     val score: ScoreLabel
     val tests: List<RelatedTest>
     val testsNote: String?
@@ -72,7 +80,7 @@ sealed interface ExplorerNode {
 
 data class ExplorerTarget(
     override val path: String,
-    override val freshness: Freshness,
+    override val staleness: Staleness,
     override val score: ScoreLabel,
     override val tests: List<RelatedTest>,
     override val testsNote: String?,
@@ -81,7 +89,7 @@ data class ExplorerTarget(
 /** A folder of targets; its score sums the counts of the files below it in the run that covers it. */
 data class ExplorerFolder(
     override val path: String,
-    override val freshness: Freshness,
+    override val staleness: Staleness,
     override val score: ScoreLabel,
     override val tests: List<RelatedTest>,
     override val testsNote: String?,
@@ -125,7 +133,7 @@ object ExplorerModel {
             val newest = view.history.entries.filter { !it.subset }.firstOrNull { it.target == path || ReportKeys.encloses(it.target.orEmpty(), path) }
             val score = attempted(view, path, newest) ?: FolderScores.label(path, view.history, view.reportRoot, view.thresholds) ?: ScoreLabel(NO_SCORE, null)
             val note = if (view.discovery.select(path).tests.isNotEmpty()) null else FALLBACK_NOTE
-            ExplorerFolder(path, folderFreshness(all), score, all.flatMap { it.tests }.distinctBy { it.path }.sortedBy { it.path }, note, children)
+            ExplorerFolder(path, folderStaleness(all), score, all.flatMap { it.tests }.distinctBy { it.path }.sortedBy { it.path }, note, children)
         }
         return folders + files
     }
@@ -155,10 +163,15 @@ object ExplorerModel {
         }
     }
 
-    private fun folderFreshness(targets: List<ExplorerTarget>) = when {
-        targets.any { it.freshness == Freshness.STALE } -> Freshness.STALE
-        targets.any { it.freshness == Freshness.FRESH } -> Freshness.FRESH
-        else -> Freshness.NO_RUN
+    /** The highest-priority stale reason below the folder with every child's paths for it; else FRESH if any child ran. */
+    private fun folderStaleness(targets: List<ExplorerTarget>): Staleness {
+        val stale = targets.map { it.staleness }.filter { it.reason.stale }
+        val top = stale.minByOrNull { it.reason.ordinal }
+        return when {
+            top != null -> Staleness(top.reason, stale.filter { it.reason == top.reason }.flatMap { it.changedPaths }.distinct().sorted())
+            targets.any { it.staleness.reason == StaleReason.FRESH } -> Staleness.FRESH
+            else -> Staleness.NO_RUN
+        }
     }
 
     private fun target(view: WorkspaceView, entries: List<HistoryEntry>, path: String, tests: List<RelatedTest>): ExplorerTarget {
@@ -169,7 +182,7 @@ object ExplorerModel {
             label(Metrics.of(statuses), entry, view.thresholds)
         } ?: ScoreLabel(NO_SCORE, null)
         val note = if (view.discovery.select(path).tests.isNotEmpty()) null else FALLBACK_NOTE
-        return ExplorerTarget(path, freshness(full, view.fingerprint, view.running, view.sourceHashes), score, tests, note)
+        return ExplorerTarget(path, staleness(full, view.current(), view.running), score, tests, note)
     }
 
     /** The newest unscored run of [path] when it is newer than [scored]: the reason it has no score. */

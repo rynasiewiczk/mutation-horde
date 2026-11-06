@@ -13,7 +13,8 @@ import pl.rynasiewicz.mutationtesting.config.MutationConfig
 import pl.rynasiewicz.mutationtesting.config.Storage
 import pl.rynasiewicz.mutationtesting.config.Thresholds
 import pl.rynasiewicz.mutationtesting.config.Workspace
-import pl.rynasiewicz.mutationtesting.controller.Freshness
+import pl.rynasiewicz.mutationtesting.controller.RunFingerprint
+import pl.rynasiewicz.mutationtesting.controller.StaleReason
 import pl.rynasiewicz.mutationtesting.controller.PromptException
 import pl.rynasiewicz.mutationtesting.discovery.DiscoveredTarget
 import pl.rynasiewicz.mutationtesting.discovery.Discovery
@@ -59,7 +60,7 @@ class ExplorerModelTest {
     }
 
     private fun entry(runId: String, target: String?, sampled: Boolean = false, watched: Map<String, String> = this.watched, subset: Boolean = false) =
-        HistoryEntry(runId = runId, target = target, sampled = sampled, sampleSize = if (sampled) 20 else null, watched = watched, subset = subset)
+        HistoryEntry(runId = runId, target = target, sampled = sampled, sampleSize = if (sampled) 20 else null, watched = watched, subset = subset, fingerprint = RunFingerprint(), tests = emptyMap(), manifests = emptyMap())
 
     private fun discovery(vararg targets: DiscoveredTarget, allTests: List<String> = listOf("test/a_test.dart", "test/b_test.dart", "test/c_test.dart")) =
         Discovery(targets.toList(), emptyList(), allTests)
@@ -127,16 +128,16 @@ class ExplorerModelTest {
     @Test
     fun `no run is NO_RUN with no score`() {
         val t = target(view())
-        assertEquals(Freshness.NO_RUN, t.freshness)
+        assertEquals(StaleReason.NO_RUN, t.staleness.reason)
         assertEquals(ScoreLabel(EMPTY, null), t.score)
     }
 
     @Test
     fun `with no watch globs a STALE dot follows an edited reported source, as the highlight does`() {
-        val run = HistoryEntry(runId = "1", target = "lib/a.dart", sources = mapOf("lib/a.dart" to "h1"))
+        val run = entry("1", "lib/a.dart", watched = emptyMap()).copy(sources = mapOf("lib/a.dart" to "h1"))
         val runs = listOf(run to report("lib/a.dart" to listOf("Survived")))
-        assertEquals(Freshness.FRESH, target(view(runs = runs, fingerprint = emptyMap(), sourceHashes = { mapOf("lib/a.dart" to "h1") })).freshness)
-        assertEquals(Freshness.STALE, target(view(runs = runs, fingerprint = emptyMap(), sourceHashes = { mapOf("lib/a.dart" to "h2") })).freshness)
+        assertEquals(StaleReason.FRESH, target(view(runs = runs, fingerprint = emptyMap(), sourceHashes = { mapOf("lib/a.dart" to "h1") })).staleness.reason)
+        assertEquals(StaleReason.SOURCE_CHANGED, target(view(runs = runs, fingerprint = emptyMap(), sourceHashes = { mapOf("lib/a.dart" to "h2") })).staleness.reason)
     }
 
     @Test
@@ -144,13 +145,13 @@ class ExplorerModelTest {
         val full = entry("1", "lib/a.dart", watched = mapOf("lib/a.dart" to "old"))
         val sampled = entry("2", "lib/a.dart", sampled = true)
         val t = target(view(runs = listOf(full to report("lib/a.dart" to listOf("Killed")), sampled to report("lib/a.dart" to listOf("Killed")))))
-        assertEquals(Freshness.STALE, t.freshness)
+        assertEquals(StaleReason.SOURCE_CHANGED, t.staleness.reason)
     }
 
     @Test
     fun `a stale target stays FRESH while it runs`() {
         val full = entry("1", "lib/a.dart", watched = mapOf("lib/a.dart" to "old"))
-        assertEquals(Freshness.FRESH, target(view(runs = listOf(full to report("lib/a.dart" to listOf("Killed"))), running = true)).freshness)
+        assertEquals(StaleReason.FRESH, target(view(runs = listOf(full to report("lib/a.dart" to listOf("Killed"))), running = true)).staleness.reason)
     }
 
     @Test
@@ -190,7 +191,7 @@ class ExplorerModelTest {
         )
         val a = target(view, "lib/a.dart")
         assertEquals("50.00%", a.score.text)
-        assertEquals(Freshness.STALE, a.freshness)
+        assertEquals(StaleReason.SOURCE_CHANGED, a.staleness.reason)
         assertEquals("100.00%", target(view, "lib/b.dart").score.text)
     }
 
@@ -315,8 +316,8 @@ class ExplorerModelTest {
     fun `a folder is STALE if any file below it is`() {
         val runs = listOf(entry("1", "lib/a/x.dart", watched = mapOf("lib/a.dart" to "old")) to report("lib/a/x.dart" to listOf("Killed")))
         val lib = nodes(view(discovery = nested, runs = runs)).single() as ExplorerFolder
-        assertEquals(Freshness.STALE, lib.freshness)
-        assertEquals(Freshness.NO_RUN, (nodes(view(discovery = nested)).single() as ExplorerFolder).freshness)
+        assertEquals(StaleReason.SOURCE_CHANGED, lib.staleness.reason)
+        assertEquals(StaleReason.NO_RUN, (nodes(view(discovery = nested)).single() as ExplorerFolder).staleness.reason)
     }
 
     @Test

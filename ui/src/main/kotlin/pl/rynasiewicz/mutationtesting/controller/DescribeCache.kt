@@ -93,7 +93,7 @@ class DescribeCache {
     fun get(workspace: Workspace, root: Path, describe: (Workspace) -> CaptureOutcome?): DescribeResult {
         val name = workspace.name.orEmpty()
         val key = key(workspace, root)
-        entries[name]?.takeIf { it.key == key && it.files.all { (path, stat) -> stat(path) == stat } }?.let { return it.result }
+        valid(name, key)?.let { return it }
         entries.remove(name)
         val outcome = describe(workspace) ?: return DescribeResult(AdapterDescription.untrackedKeys(), null)
         val description = when (outcome) {
@@ -112,6 +112,13 @@ class DescribeCache {
         entries[name] = Entry(key, files, result)
         return result
     }
+
+    /** The cached description while it is still valid, without ever running `describe`; null otherwise. */
+    @Synchronized
+    fun peek(workspace: Workspace, root: Path): DescribeResult? = valid(workspace.name.orEmpty(), key(workspace, root))
+
+    private fun valid(name: String, key: String): DescribeResult? =
+        entries[name]?.takeIf { it.key == key && it.files.all { (path, stat) -> stat(path) == stat } }?.result
 
     /** Forgets every description, so the next [get] asks the adapter again. */
     @Synchronized

@@ -109,7 +109,7 @@ class MutationRunState(
             val describeCache = project.service<ProjectDescribeCache>().cache
             val described = describeCache.get(workspace, request.workspaceRoot) { commands.describe(it, context, converter) }
             described.problem?.let { converter.output("The run fingerprint is untracked: $it") }
-            val fingerprint = Fingerprint.of(workspace, projectRoot, described.keys, ProtocolSchema.protocolVersion, Os.current())
+            val fingerprint = Fingerprint.of(workspace, projectRoot, described.keys, ProtocolSchema.protocolVersion, Os.current(), request.workspaceRoot)
             val result = MutationRunController(commands).run(workspace, request.target.orEmpty(), context, converter, history, cancel, request.sampleSize, request.subset, request.testsRestricted, fingerprint, usedTests(request))
             describeCache.invalidate()
             AttemptStore.summary(result)?.let {
