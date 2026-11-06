@@ -314,6 +314,22 @@ class StalenessTest {
         modifiedAfter = { path, _ -> path in changed },
     )
 
+    /** lib/a.dart imports lib/b.dart, last modified at [modifiedAt]. */
+    private fun depsModifiedAt(modifiedAt: Long) = DepsCheck(setOf("lib/a.dart"), 1, { if (it == "lib/a.dart") listOf("lib/b.dart") else emptyList() }) { _, since -> modifiedAt > since }
+
+    @Test
+    fun `an import modified while the run was in progress is DEPS_MAYBE`() {
+        val run = lastRun().copy(startedAtMillis = 10, finishedAtMillis = 20)
+        assertEquals(StaleReason.DEPS_MAYBE, staleness(run, now(), running = false, deps = depsModifiedAt(15)).reason)
+        assertEquals(StaleReason.FRESH, staleness(run, now(), running = false, deps = depsModifiedAt(5)).reason)
+    }
+
+    @Test
+    fun `an entry without a start time compares with its finish time`() {
+        val run = lastRun().copy(startedAtMillis = null, finishedAtMillis = 20)
+        assertEquals(StaleReason.FRESH, staleness(run, now(), running = false, deps = depsModifiedAt(15)).reason)
+    }
+
     @Test
     fun `transitive imports are off by default`() {
         assertEquals(StaleReason.FRESH, reason(lastRun()))

@@ -58,6 +58,8 @@ data class HistoryEntry(
     val manifests: Map<String, String>? = null,
     /** The user narrowed `${tests}`; null for an entry written before it was recorded, which falls back to [testsRestricted]. */
     val narrowed: Boolean? = null,
+    /** When the run started; null for an older entry. An input modified after this may not be in the run. */
+    val startedAtMillis: Long? = null,
 ) {
     @get:JsonIgnore
     val finishedAt: Instant get() = Instant.ofEpochMilli(finishedAtMillis)
@@ -101,6 +103,7 @@ class HistoryStore(private val dir: Path, private val workspace: String, private
         tests: Map<String, UsedTest>? = null,
         manifests: Map<String, String>? = null,
         narrowed: Boolean = testsRestricted,
+        startedAtMillis: Long? = null,
     ): RecordResult {
         when {
             run.partial -> return RecordResult.Skipped("the run ended without runFinished")
@@ -130,6 +133,7 @@ class HistoryStore(private val dir: Path, private val workspace: String, private
             tests = tests,
             manifests = manifests,
             narrowed = narrowed,
+            startedAtMillis = startedAtMillis,
         )
         Files.write(dir.resolve(name + ENTRY_SUFFIX), ConfigJson.mapper.writeValueAsBytes(entry))
         prune()

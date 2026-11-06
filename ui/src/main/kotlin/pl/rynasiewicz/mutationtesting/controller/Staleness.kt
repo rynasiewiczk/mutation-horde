@@ -139,7 +139,7 @@ fun staleness(
         return Staleness(StaleReason.PARTIAL_ONLY, full.changedPaths)
     }
     if (full.reason != StaleReason.FRESH || deps == null) return full
-    val changed = deps.reachable().filter { deps.modifiedAfter(it, lastFullRun!!.finishedAtMillis) }.sorted()
+    val changed = deps.reachable().filter { deps.modifiedAfter(it, lastFullRun!!.startedAtMillis ?: lastFullRun.finishedAtMillis) }.sorted()
     return if (changed.isEmpty()) full else Staleness(StaleReason.DEPS_MAYBE, changed)
 }
 
@@ -166,7 +166,7 @@ private fun scoped(entry: HistoryEntry, current: CurrentInputs, scope: StaleScop
 /**
  * The transitive-import check, off unless the workspace sets `staleness.transitiveDepth`. A file up to
  * [depth] imports away from [roots] (the target's own files, never counted themselves) that was
- * modified after the run makes the result only maybe current: an import can change behaviour without
+ * modified after the run started makes the result only maybe current: an import can change behaviour without
  * a test or the target changing. [modifiedAfter] compares mtimes, which is enough for a "maybe".
  */
 data class DepsCheck(

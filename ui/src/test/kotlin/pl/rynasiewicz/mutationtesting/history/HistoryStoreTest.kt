@@ -181,6 +181,13 @@ class HistoryStoreTest {
     }
 
     @Test
+    fun `the run's start time is recorded on the entry`() {
+        val report = report("Killed")
+        val stored = store().record(Reconciler.reconcile(emptyList(), report, false), report, false, true, null, startedAtMillis = 1234L)
+        assertEquals(1234L, (stored as RecordResult.Stored).entry.startedAtMillis)
+    }
+
+    @Test
     fun `status changes are computed only for keys in both runs`() {
         val store = store()
         record(store, report("Survived", "Killed"))

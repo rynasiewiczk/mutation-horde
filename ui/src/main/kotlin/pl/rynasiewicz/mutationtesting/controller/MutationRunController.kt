@@ -18,7 +18,7 @@ data class ControllerRun(val run: RunResult, val reconciled: ReconciledRun?, val
  * the final report is read, reconciled with the events and stored. No IDE class is involved, so the
  * whole cycle runs in a plain JVM.
  */
-class MutationRunController(private val runner: CommandRunner) {
+class MutationRunController(private val runner: CommandRunner, private val clock: () -> Long = System::currentTimeMillis) {
     fun run(
         workspace: Workspace,
         target: String,
@@ -34,6 +34,7 @@ class MutationRunController(private val runner: CommandRunner) {
         narrowed: Boolean = testsRestricted,
     ): ControllerRun {
         val capabilities = workspace.adapter!!.capabilities.orEmpty()
+        val startedAt = clock()
         // Hashed before the run starts, so the tool's own in-place edits never count as a change.
         val watched = Watch.fingerprint(context.workspaceRoot, workspace.watch.orEmpty())
         val tests = UsedTests.hash(context.workspaceRoot, usedTests)
@@ -64,7 +65,7 @@ class MutationRunController(private val runner: CommandRunner) {
             // restored before this callback, and walking the target ("" is the whole workspace) would
             // read build output.
             val sources = targetSources + Watch.hashFiles(context.workspaceRoot, reported - targetKeys)
-            record = history.record(run, report, result.invalid, Capability.STABLE_IDS in capabilities, sampleSize, target, watched, testsRestricted = testsRestricted, subset = subset, sources = sources, fingerprint = fingerprint, tests = tests, manifests = manifests, narrowed = narrowed)
+            record = history.record(run, report, result.invalid, Capability.STABLE_IDS in capabilities, sampleSize, target, watched, testsRestricted = testsRestricted, subset = subset, sources = sources, fingerprint = fingerprint, tests = tests, manifests = manifests, narrowed = narrowed, startedAtMillis = startedAt)
         }
         return ControllerRun(result, reconciled, record)
     }
