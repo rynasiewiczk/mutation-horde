@@ -49,6 +49,7 @@ data class TestFiles(
     val preset: String? = null,
     val learn: Boolean? = null,
     val always: List<String>? = null,
+    val manifests: List<String>? = null,
 )
 
 data class Adapter(

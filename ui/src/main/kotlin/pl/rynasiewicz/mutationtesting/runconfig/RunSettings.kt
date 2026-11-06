@@ -100,8 +100,11 @@ data class RunRequest(
     val subset: Boolean = false,
     /** `${tests}` is a selection rather than the full test set, so the run may not remove learned links. */
     val testsRestricted: Boolean = false,
+    /** Each `${tests}` entry with the sources that related it; a test the run configuration names has [FROM_SETTINGS]. */
+    val testProvenance: Map<String, List<String>> = emptyMap(),
 ) {
     companion object {
+        const val FROM_SETTINGS = "runConfiguration"
         /**
          * Expands `${…}` in the target and tests by the argv rules; throws on an unknown variable.
          * Without tests in [settings], `${tests}` is [select]'s choice for each comma-separated target;
@@ -141,7 +144,12 @@ data class RunRequest(
                 defaults?.timeout?.let { RunSettings.TIMEOUT to it.toString() },
                 settings.mutants?.let { RunSettings.MUTANTS to it },
             ).toMap()
-            return RunRequest(workspace, root, target, tests, sample, values, settings.subset == true, restricted)
+            val provenance = if (settings.tests != null) {
+                tests.orEmpty().split(TESTS_SEPARATOR).filter { it.isNotEmpty() }.associateWith { listOf(FROM_SETTINGS) }
+            } else {
+                selections.orEmpty().flatMap { it.provenance.entries }.groupBy({ it.key }, { it.value }).mapValues { (_, lists) -> lists.flatten().distinct() }
+            }
+            return RunRequest(workspace, root, target, tests, sample, values, settings.subset == true, restricted, provenance)
         }
 
         private const val TARGET_SEPARATOR = ","

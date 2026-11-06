@@ -46,7 +46,7 @@ class RepoConfigTest {
     fun `the committed config relates compass_math to its own test only`() {
         val workspace = ConfigLoader.load(copyOf(committed), emptyList()).config!!.workspaces!!.single()
         val selection = RelatedTests(DefaultDiscovery) { error("listTargets is not configured") }.of(workspace, appRoot).select("lib/navigation/compass_math.dart")
-        assertEquals(TestSelection(listOf("test/navigation/compass_math_test.dart"), restricted = true), selection)
+        assertEquals(TestSelection(listOf("test/navigation/compass_math_test.dart"), restricted = true), selection.copy(provenance = emptyMap()))
     }
 
     @Test

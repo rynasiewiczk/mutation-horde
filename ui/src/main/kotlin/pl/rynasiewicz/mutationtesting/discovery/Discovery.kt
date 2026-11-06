@@ -32,7 +32,7 @@ data class DiscoveredTarget(val path: String, val tests: List<RelatedTest>)
  * The tests a run passes in `${tests}`. [restricted] when they are a selection; an unrestricted run
  * used the full test set, so only it may remove learned links.
  */
-data class TestSelection(val tests: List<String>, val restricted: Boolean)
+data class TestSelection(val tests: List<String>, val restricted: Boolean, val provenance: Map<String, List<String>> = emptyMap())
 
 /**
  * Targets and their related tests, sorted by path so equal trees give equal results. [allTests] is the
@@ -57,7 +57,8 @@ data class Discovery(
     fun select(target: String): TestSelection {
         val related = related(target)
         if (related.none(::stands)) return TestSelection(emptyList(), restricted = true)
-        return TestSelection(related.map { it.path }.distinct().sorted(), restricted = true)
+        val provenance = related.groupBy { it.path }.mapValues { (_, tests) -> tests.flatMap { it.provenance }.distinct() }
+        return TestSelection(provenance.keys.sorted(), restricted = true, provenance)
     }
 
     private fun related(target: String) = targets

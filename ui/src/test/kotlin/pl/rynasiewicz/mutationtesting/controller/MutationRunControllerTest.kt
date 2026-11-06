@@ -10,6 +10,7 @@ import pl.rynasiewicz.mutationtesting.config.Capability
 import pl.rynasiewicz.mutationtesting.config.Concurrency
 import pl.rynasiewicz.mutationtesting.config.EventChannel
 import pl.rynasiewicz.mutationtesting.config.Storage
+import pl.rynasiewicz.mutationtesting.config.TestFiles
 import pl.rynasiewicz.mutationtesting.config.Workspace
 import pl.rynasiewicz.mutationtesting.history.HistoryStore
 import pl.rynasiewicz.mutationtesting.history.RecordResult
@@ -153,5 +154,21 @@ class MutationRunControllerTest {
             loaded.declaredMethods
             loaded.declaredFields
         }
+    }
+
+    @Test
+    fun `the used tests and the manifests the config names are hashed and recorded`() {
+        Files.createDirectories(root.resolve("lib"))
+        Files.createDirectories(root.resolve("test"))
+        root.resolve("lib/a.dart").writeText("a")
+        root.resolve("test/a_test.dart").writeText("t")
+        root.resolve("pubspec.lock").writeText("lock")
+        root.resolve("other.lock").writeText("x")
+        val ws = workspace().copy(tests = TestFiles(manifests = listOf("pubspec.lock")))
+        val scripts = mapOf("prepare" to Script(), "run" to runScript(), "cleanup" to Script())
+        val used = mapOf("test/a_test.dart" to listOf("naming:a"))
+        val stored = (controller(scripts).run(ws, "lib", context, RecordingObserver(), history, usedTests = used).record as RecordResult.Stored).entry
+        assertEquals(mapOf("test/a_test.dart" to UsedTest(Watch.hash("t".toByteArray()), listOf("naming:a"))), stored.tests)
+        assertEquals(mapOf("pubspec.lock" to Watch.hash("lock".toByteArray())), stored.manifests)
     }
 }

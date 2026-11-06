@@ -3,6 +3,7 @@ package pl.rynasiewicz.mutationtesting.console
 import pl.rynasiewicz.mutationtesting.config.Os
 import pl.rynasiewicz.mutationtesting.controller.DescribeCache
 import pl.rynasiewicz.mutationtesting.controller.Fingerprint
+import pl.rynasiewicz.mutationtesting.controller.UsedTests
 import pl.rynasiewicz.mutationtesting.protocol.ProtocolSchema
 import com.intellij.execution.DefaultExecutionResult
 import com.intellij.execution.ExecutionException
@@ -106,7 +107,7 @@ class MutationRunState(
             val described = DescribeCache { commands.describe(it, context, converter) }.get(workspace, request.workspaceRoot)
             described.problem?.let { converter.output("The run fingerprint is untracked: $it") }
             val fingerprint = Fingerprint.of(workspace, projectRoot, described.keys, ProtocolSchema.protocolVersion, Os.current())
-            val result = MutationRunController(commands).run(workspace, request.target.orEmpty(), context, converter, history, cancel, request.sampleSize, request.subset, request.testsRestricted, fingerprint)
+            val result = MutationRunController(commands).run(workspace, request.target.orEmpty(), context, converter, history, cancel, request.sampleSize, request.subset, request.testsRestricted, fingerprint, usedTests(request))
             AttemptStore.summary(result)?.let {
                 AttemptStore(reports, workspace.name!!).record(request.target.orEmpty(), it)
                 project.messageBus.syncPublisher(RunStoredListener.TOPIC).runStored(workspace.name!!)
@@ -124,6 +125,12 @@ class MutationRunState(
             Files.deleteIfExists(events)
             Files.deleteIfExists(report)
         }
+    }
+
+    /** The tests the run depends on: the selection for a restricted run, the full test set otherwise. */
+    private fun usedTests(request: RunRequest): Map<String, List<String>> {
+        val all = if (request.testsRestricted) emptyList() else DefaultDiscovery.testSet(request.workspace, request.workspaceRoot).second
+        return UsedTests.select(request.testsRestricted, request.testProvenance, all)
     }
 
     companion object {

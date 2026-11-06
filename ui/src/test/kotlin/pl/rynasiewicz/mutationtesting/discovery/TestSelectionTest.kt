@@ -68,6 +68,8 @@ class TestSelectionTest {
         val selection = related(workspace()).select("lib/a.dart")
         assertEquals(listOf("test/a_test.dart", "test/architecture_test.dart"), selection.tests)
         assertTrue(selection.restricted)
+        assertEquals(selection.tests.toSet(), selection.provenance.keys)
+        assertEquals(listOf(Discovery.ALWAYS), selection.provenance["test/architecture_test.dart"])
     }
 
     @Test

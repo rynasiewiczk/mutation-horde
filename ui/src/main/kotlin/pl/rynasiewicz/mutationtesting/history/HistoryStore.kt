@@ -6,6 +6,7 @@ import pl.rynasiewicz.mutationtesting.config.Storage
 import pl.rynasiewicz.mutationtesting.controller.FileMutant
 import pl.rynasiewicz.mutationtesting.controller.MutantStatus
 import pl.rynasiewicz.mutationtesting.controller.RunFingerprint
+import pl.rynasiewicz.mutationtesting.controller.UsedTest
 import pl.rynasiewicz.mutationtesting.report.Metrics
 import pl.rynasiewicz.mutationtesting.report.MutationReport
 import pl.rynasiewicz.mutationtesting.report.ReconciledRun
@@ -51,6 +52,10 @@ data class HistoryEntry(
     val subset: Boolean = false,
     /** What the run depended on beyond source content; null for an entry written before it was recorded. */
     val fingerprint: RunFingerprint? = null,
+    /** The tests the run used, by workspace path; null for an entry written before it was recorded. */
+    val tests: Map<String, UsedTest>? = null,
+    /** The dependency manifests the config names (`tests.manifests`), with a content hash each; null for an older entry. */
+    val manifests: Map<String, String>? = null,
 ) {
     @get:JsonIgnore
     val finishedAt: Instant get() = Instant.ofEpochMilli(finishedAtMillis)
@@ -87,6 +92,8 @@ class HistoryStore(private val dir: Path, private val workspace: String, private
         sources: Map<String, String> = emptyMap(),
         subset: Boolean = false,
         fingerprint: RunFingerprint? = null,
+        tests: Map<String, UsedTest>? = null,
+        manifests: Map<String, String>? = null,
     ): RecordResult {
         when {
             run.partial -> return RecordResult.Skipped("the run ended without runFinished")
@@ -113,6 +120,8 @@ class HistoryStore(private val dir: Path, private val workspace: String, private
             testsRestricted = testsRestricted,
             subset = subset,
             fingerprint = fingerprint,
+            tests = tests,
+            manifests = manifests,
         )
         Files.write(dir.resolve(name + ENTRY_SUFFIX), ConfigJson.mapper.writeValueAsBytes(entry))
         prune()
