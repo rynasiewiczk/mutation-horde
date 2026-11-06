@@ -132,7 +132,7 @@ class MutationRunState(
     }
 
     /** The tests the run depends on: the selection for a restricted run, the full test set otherwise. */
-    private fun usedTests(request: RunRequest): Map<String, List<String>> {
+    private fun usedTests(request: RunRequest): Map<String, List<String>>? {
         val all = if (request.testsRestricted) emptyList() else DefaultDiscovery.testSet(request.workspace, request.workspaceRoot).second
         return UsedTests.select(request.testsRestricted, request.testProvenance, all)
     }

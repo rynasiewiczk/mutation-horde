@@ -30,7 +30,7 @@ class MutationRunController(private val runner: CommandRunner) {
         subset: Boolean = false,
         testsRestricted: Boolean = false,
         fingerprint: RunFingerprint? = null,
-        usedTests: Map<String, List<String>> = emptyMap(),
+        usedTests: Map<String, List<String>>? = null,
     ): ControllerRun {
         val capabilities = workspace.adapter!!.capabilities.orEmpty()
         // Hashed before the run starts, so the tool's own in-place edits never count as a change.

@@ -1,6 +1,7 @@
 package pl.rynasiewicz.mutationtesting.controller
 
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
 import java.nio.file.Files
@@ -22,8 +23,23 @@ class UsedTestsTest {
     @Test
     fun `an unrestricted run uses every test`() {
         val used = UsedTests.select(restricted = false, chosen = chosen, allTests = all)
-        assertEquals(all.toSet(), used.keys)
+        assertEquals(all.toSet(), used!!.keys)
         assertEquals(listOf(UsedTests.ALL), used.getValue("test/b_test.dart"))
+    }
+
+    @Test
+    fun `a restricted run with no provenance records the test set as unknown`() {
+        assertNull(UsedTests.select(restricted = true, chosen = emptyMap(), allTests = all))
+    }
+
+    @Test
+    fun `an unrestricted run whose discovery found no tests records the test set as unknown`() {
+        assertNull(UsedTests.select(restricted = false, chosen = chosen, allTests = emptyList()))
+    }
+
+    @Test
+    fun `an unknown test set hashes to unknown`() {
+        assertNull(UsedTests.hash(root, null))
     }
 
     @Test
