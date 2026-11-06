@@ -252,6 +252,16 @@ class CommandRunnerTest {
     }
 
     @Test
+    fun `listImports returns its stdout, the OS override replaces it, and without the command it is null`() {
+        val json = """{"lib/a.dart":["lib/b.dart"]}"""
+        val ws = workspace().let { w -> w.copy(adapter = w.adapter!!.copy(listImports = listOf("imp"), windows = OsOverride(listImports = listOf("imp.bat")))) }
+        val launcher = FakeLauncher(mapOf("imp" to Script(stdout = json), "imp.bat" to Script(stdout = json)))
+        assertEquals(CaptureOutcome.Printed(json), CommandRunner(launcher, RunSlots(), editor, Os.WINDOWS) { now }.listImports(ws, context(), RecordingObserver()))
+        assertEquals(listOf("imp.bat"), launcher.names)
+        assertEquals(null, runner(FakeLauncher(emptyMap())).listImports(workspace(), context(), RecordingObserver()))
+    }
+
+    @Test
     fun `describe past its timeout is killed and reported`() {
         val launcher = FakeLauncher(mapOf("desc" to Script(exit = null)))
         val observer = RecordingObserver()
