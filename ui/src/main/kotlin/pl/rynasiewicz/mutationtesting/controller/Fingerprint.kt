@@ -33,8 +33,8 @@ object Fingerprint {
         val adapter = workspace.adapter?.forOs(os)
         val keys = described + mapOf(
             PROTOCOL_VERSION to (protocolVersion?.toString() ?: NONE),
-            RUN_ARGV to argv(adapter?.run, projectRoot),
-            PREPARE_ARGV to argv(adapter?.prepare, projectRoot),
+            RUN_ARGV to argv(adapter?.run, projectRoot, os),
+            PREPARE_ARGV to argv(adapter?.prepare, projectRoot, os),
             ADAPTER_ENV to adapter?.env.orEmpty().toSortedMap().entries.joinToString(",") { "${it.key}=${sha256(it.value)}" },
             TIMEOUT to (workspace.defaults?.timeout?.toString() ?: NONE),
             EXCLUDES to sha256(ConfigJson.mapper.writeValueAsString(listOf(workspace.sources?.exclude.orEmpty(), workspace.tests?.exclude.orEmpty()))),
@@ -47,20 +47,28 @@ object Fingerprint {
      * `${jobs}` dropped together with a bare flag right before it. Which flag carries the job count
      * is the config's business, so it is recognised by the variable, never by a flag name.
      */
-    private fun argv(argv: List<String>?, projectRoot: Path): String {
+    private fun argv(argv: List<String>?, projectRoot: Path, os: Os): String {
         if (argv == null) return NONE
         val dropped = argv.indices.filter { argv[it].contains(JOBS) }.flatMap { i ->
             val flag = argv.getOrNull(i - 1)?.takeIf { it.startsWith("-") && !it.contains("=") }
             listOfNotNull(i, flag?.let { i - 1 })
         }.toSet()
-        val kept = argv.filterIndexed { i, _ -> i !in dropped }.map { rebase(it, projectRoot) }
+        val kept = argv.filterIndexed { i, _ -> i !in dropped }.map { rebase(it, root(projectRoot), os) }
         return ConfigJson.mapper.writeValueAsString(kept)
     }
 
-    private fun rebase(arg: String, projectRoot: Path): String {
-        val posix = arg.replace('\\', '/')
-        val root = projectRoot.toAbsolutePath().normalize().toString().replace('\\', '/').trimEnd('/')
-        return posix.replace("$root/", "").replace(root, ".")
+    private fun root(projectRoot: Path) = projectRoot.toAbsolutePath().normalize().toString()
+
+    /**
+     * [arg] with every occurrence of [root] that is a whole path prefix made relative POSIX: followed by
+     * `/` or by a character that cannot continue a file name, so `C:/p/app` never touches `C:/p/app2`.
+     * Windows paths compare case-insensitively, other systems exactly.
+     */
+    internal fun rebase(arg: String, root: String, os: Os): String {
+        val posixRoot = root.replace('\\', '/').trimEnd('/')
+        val options = if (os == Os.WINDOWS) setOf(RegexOption.IGNORE_CASE) else emptySet()
+        val pattern = Regex(Regex.escape(posixRoot) + """(/|(?=[^\w.\-/])|$)""", options)
+        return pattern.replace(arg.replace('\\', '/')) { if (it.groupValues[1] == "/") "" else "." }
     }
 
     private fun sha256(text: String): String =

@@ -85,4 +85,24 @@ class FingerprintTest {
         assertTrue(keys.containsKey(Fingerprint.EXCLUDES))
         assertEquals(keys.keys.sorted(), keys.keys.toList())
     }
+
+    @Test
+    fun `a sibling directory sharing the root as a prefix is not rebased`() {
+        assertEquals("C:/p/app2/x", Fingerprint.rebase("C:/p/app2/x", "C:/p/app", Os.WINDOWS))
+        assertEquals("--out=C:/p/app2", Fingerprint.rebase("--out=C:/p/app2", "C:/p/app", Os.WINDOWS))
+        assertEquals("--out=x", Fingerprint.rebase("--out=C:/p/app/x", "C:/p/app", Os.WINDOWS))
+        assertEquals(".", Fingerprint.rebase("C:/p/app", "C:/p/app", Os.WINDOWS))
+    }
+
+    @Test
+    fun `drive letter case does not matter on Windows`() {
+        assertEquals("x", Fingerprint.rebase("c:/p/app/x", "C:/p/app", Os.WINDOWS))
+        assertEquals("x", Fingerprint.rebase("""C:\P\App\x""","c:/p/app", Os.WINDOWS))
+    }
+
+    @Test
+    fun `path case matters on Linux`() {
+        assertEquals("/Home/app/x", Fingerprint.rebase("/Home/app/x", "/home/app", Os.LINUX))
+        assertEquals("x", Fingerprint.rebase("/home/app/x", "/home/app", Os.LINUX))
+    }
 }
