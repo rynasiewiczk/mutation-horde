@@ -30,6 +30,10 @@
                 text="Open Test" description="Opens the test that killed or covered this mutant">
             <add-to-group group-id="TestTreePopupMenu" anchor="first"/>
         </action>
+        <action id="pl.rynasiewicz.mutationtesting.CopyRunPrompt" class="pl.rynasiewicz.mutationtesting.console.CopyRunPromptAction"
+                text="Copy as Prompt" description="Copies the workspace's prompt for the selected file or folder">
+            <add-to-group group-id="TestTreePopupMenu" relative-to-action="pl.rynasiewicz.mutationtesting.OpenRelatedTest" anchor="after"/>
+        </action>
     </actions>
 
     <extensions defaultExtensionNs="JavaScript">

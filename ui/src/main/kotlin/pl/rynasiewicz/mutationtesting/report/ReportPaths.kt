@@ -8,7 +8,7 @@ class PathEscapesWorkspace(key: String) : IllegalArgumentException("Report file 
  * Places report file keys in the workspace: `adapter.reportRoot` (a workspace-relative prefix) joined
  * with the key's `/` segments, so a key resolves to the same file on Windows and POSIX.
  */
-class ReportPaths(private val workspaceRoot: Path, reportRoot: String?) {
+class ReportPaths(private val workspaceRoot: Path, val reportRoot: String?) {
     private val root = workspaceRoot.toAbsolutePath().normalize()
     private val base = reportRoot.orEmpty().split('/').filter { it.isNotEmpty() }.fold(root, Path::resolve).normalize()
 
