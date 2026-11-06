@@ -15,6 +15,8 @@ import pl.rynasiewicz.mutationtesting.config.Thresholds
 import pl.rynasiewicz.mutationtesting.config.Workspace
 import pl.rynasiewicz.mutationtesting.controller.RunFingerprint
 import pl.rynasiewicz.mutationtesting.controller.StaleReason
+import pl.rynasiewicz.mutationtesting.controller.Staleness
+import pl.rynasiewicz.mutationtesting.controller.UsedTest
 import pl.rynasiewicz.mutationtesting.controller.PromptException
 import pl.rynasiewicz.mutationtesting.discovery.DiscoveredTarget
 import pl.rynasiewicz.mutationtesting.discovery.Discovery
@@ -146,6 +148,36 @@ class ExplorerModelTest {
         val sampled = entry("2", "lib/a.dart", sampled = true)
         val t = target(view(runs = listOf(full to report("lib/a.dart" to listOf("Killed")), sampled to report("lib/a.dart" to listOf("Killed")))))
         assertEquals(StaleReason.SOURCE_CHANGED, t.staleness.reason)
+    }
+
+    @Test
+    fun `a deleted source drops out of the tree, run history or not`() {
+        val run = entry("1", "lib/a.dart") to report("lib/a.dart" to listOf("Killed"))
+        val roots = ExplorerModel.roots(listOf(view(discovery = discovery(DiscoveredTarget("lib/b.dart", emptyList())), runs = listOf(run))))
+        assertEquals(listOf("lib/b.dart"), roots.single().targets.map { it.path })
+    }
+
+    @Test
+    fun `a renamed source is NO_RUN under its new name, even below a folder run`() {
+        val own = entry("1", "lib/a.dart") to report("lib/a.dart" to listOf("Killed"))
+        val folder = entry("2", "lib") to report("lib/a.dart" to listOf("Killed"))
+        val renamed = discovery(DiscoveredTarget("lib/renamed.dart", emptyList()))
+        listOf(own, folder).forEach { assertEquals(StaleReason.NO_RUN, target(view(discovery = renamed, runs = listOf(it)), "lib/renamed.dart").staleness.reason) }
+    }
+
+    @Test
+    fun `a deleted reported source is never read as unchanged`() {
+        val run = entry("1", "lib/a.dart", watched = emptyMap()).copy(sources = mapOf("lib/a.dart" to "h1"))
+        val t = target(view(runs = listOf(run to report("lib/a.dart" to listOf("Killed"))), fingerprint = emptyMap(), sourceHashes = { emptyMap() }))
+        assertEquals(StaleReason.SOURCE_CHANGED, t.staleness.reason)
+        assertEquals(listOf("lib/a.dart"), t.staleness.changedPaths)
+    }
+
+    @Test
+    fun `a deleted related test is TESTS_CHANGED`() {
+        val run = entry("1", "lib/a.dart").copy(tests = mapOf("test/a_test.dart" to UsedTest("h", listOf("import"))))
+        val t = target(view(runs = listOf(run to report("lib/a.dart" to listOf("Killed"))), sourceHashes = { emptyMap() }))
+        assertEquals(Staleness(StaleReason.TESTS_CHANGED, listOf("test/a_test.dart")), t.staleness)
     }
 
     @Test
