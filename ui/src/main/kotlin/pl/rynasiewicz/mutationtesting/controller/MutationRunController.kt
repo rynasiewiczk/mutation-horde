@@ -37,6 +37,10 @@ class MutationRunController(private val runner: CommandRunner) {
         val watched = Watch.fingerprint(context.workspaceRoot, workspace.watch.orEmpty())
         val tests = UsedTests.hash(context.workspaceRoot, usedTests)
         val manifests = Watch.fingerprint(context.workspaceRoot, workspace.tests?.manifests.orEmpty())
+        // Only the target's own files, known up front: a save during the run must not be recorded as
+        // what was mutated, and the target list never means a walk of the whole workspace.
+        val targetKeys = context.targetFiles.map { context.workspaceRoot.relativize(it.toAbsolutePath()).joinToString("/") }.toSet()
+        val targetSources = Watch.hashFiles(context.workspaceRoot, targetKeys)
         var reconciled: ReconciledRun? = null
         var record: RecordResult? = null
         val result = runner.run(workspace, context, observer, cancel) { result ->
@@ -55,9 +59,10 @@ class MutationRunController(private val runner: CommandRunner) {
             val run = Reconciler.reconcile(result.events, report, sampleSize != null)
             reconciled = run
             val reported = report.files.keys.map { ReportKeys.toWorkspace(it, workspace.adapter.reportRoot) }.toSet()
-            // Only the report's files, hashed here: in-place edits are already restored before this
-            // callback, and walking the target (the whole workspace for "") would read build output.
-            val sources = Watch.hashFiles(context.workspaceRoot, reported)
+            // Report files outside the target are hashed here, for highlights: in-place edits are already
+            // restored before this callback, and walking the target ("" is the whole workspace) would
+            // read build output.
+            val sources = targetSources + Watch.hashFiles(context.workspaceRoot, reported - targetKeys)
             record = history.record(run, report, result.invalid, Capability.STABLE_IDS in capabilities, sampleSize, target, watched, testsRestricted = testsRestricted, subset = subset, sources = sources, fingerprint = fingerprint, tests = tests, manifests = manifests)
         }
         return ControllerRun(result, reconciled, record)

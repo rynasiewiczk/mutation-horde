@@ -114,6 +114,45 @@ class MutationRunControllerTest {
         assertEquals(mapOf("lib/a.dart" to Watch.hash("a".toByteArray())), stored.sources)
     }
 
+    private fun editingRun(path: String, content: String) =
+        runScript().let { Script(it.stdout, onStart = { it.onStart(); root.resolve(path).writeText(content) }) }
+
+    private fun targetContext(vararg files: String) = RunContext(root, mapOf("target" to "lib"), { null }, targetFiles = files.map(root::resolve))
+
+    @Test
+    fun `a target source edited while the run is in progress is recorded as it was when the run started`() {
+        Files.createDirectories(root.resolve("lib"))
+        root.resolve("lib/a.dart").writeText("before")
+        val scripts = mapOf("prepare" to Script(), "run" to editingRun("lib/a.dart", "saved during the run"), "cleanup" to Script())
+        val result = controller(scripts).run(workspace().copy(watch = null), "lib", targetContext("lib/a.dart"), RecordingObserver(), history)
+        val stored = (result.record as RecordResult.Stored).entry
+        assertEquals(mapOf("lib/a.dart" to Watch.hash("before".toByteArray())), stored.sources)
+    }
+
+    @Test
+    fun `only the target's files are hashed before the run, not the whole workspace`() {
+        Files.createDirectories(root.resolve("lib"))
+        root.resolve("lib/a.dart").writeText("a")
+        root.resolve("lib/b.dart").writeText("b")
+        root.resolve("lib/unrelated.dart").writeText("u")
+        val scripts = mapOf("prepare" to Script(), "run" to runScript(), "cleanup" to Script())
+        val result = controller(scripts).run(workspace().copy(watch = null), "lib", targetContext("lib/a.dart", "lib/b.dart"), RecordingObserver(), history)
+        val stored = (result.record as RecordResult.Stored).entry
+        assertEquals(setOf("lib/a.dart", "lib/b.dart"), stored.sources.keys)
+    }
+
+    @Test
+    fun `a report file outside the target is still hashed after the run`() {
+        Files.createDirectories(root.resolve("lib"))
+        root.resolve("lib/a.dart").writeText("before")
+        root.resolve("lib/b.dart").writeText("b")
+        val scripts = mapOf("prepare" to Script(), "run" to editingRun("lib/a.dart", "a"), "cleanup" to Script())
+        val result = controller(scripts).run(workspace().copy(watch = null), "lib", targetContext("lib/b.dart"), RecordingObserver(), history)
+        val stored = (result.record as RecordResult.Stored).entry
+        assertEquals(Watch.hash("a".toByteArray()), stored.sources["lib/a.dart"])
+        assertEquals(Watch.hash("b".toByteArray()), stored.sources["lib/b.dart"])
+    }
+
     @Test
     fun `cancel while prepare runs skips run and still runs cleanup`() {
         val cancel = CancelToken()
