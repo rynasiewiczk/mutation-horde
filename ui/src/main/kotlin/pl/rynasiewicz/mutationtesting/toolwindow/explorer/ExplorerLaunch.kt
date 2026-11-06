@@ -27,6 +27,10 @@ object ExplorerLaunch {
         return base.copy(tests = kept.joinToString(RunRequest.TESTS_SEPARATOR), testsRestricted = true)
     }
 
+    /** One run of every file below [nodes] that needs one; null when nothing does. */
+    fun staleSettings(workspace: String, nodes: List<ExplorerNode>): RunSettings? =
+        ExplorerBadges.staleTargets(nodes)?.let { RunSettings(workspace = workspace, target = it) }
+
     fun launch(
         project: Project,
         settings: RunSettings,

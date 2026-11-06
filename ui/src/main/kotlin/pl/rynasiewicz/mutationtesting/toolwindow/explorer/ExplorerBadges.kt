@@ -48,6 +48,16 @@ object ExplorerBadges {
         if (nodes.isEmpty()) null else root.copy(targets = root.targets.filter { needsRun(it) }, nodes = nodes)
     }
 
+    /**
+     * The `${target}` for "Run stale": every file below [nodes] that needs a run and has related tests to
+     * run it with, comma-separated in tree order; null when there is none.
+     */
+    fun staleTargets(nodes: List<ExplorerNode>): String? =
+        nodes.flatMap(::files).filter { needsRun(it) && it.tests.isNotEmpty() }.map { it.path }.distinct()
+            .takeIf { it.isNotEmpty() }?.joinToString(TARGET_SEPARATOR)
+
+    private const val TARGET_SEPARATOR = ","
+
     private fun needsRun(node: ExplorerNode) = node.staleness.reason != StaleReason.FRESH
 
     private fun prune(nodes: List<ExplorerNode>): List<ExplorerNode> = nodes.mapNotNull { node ->

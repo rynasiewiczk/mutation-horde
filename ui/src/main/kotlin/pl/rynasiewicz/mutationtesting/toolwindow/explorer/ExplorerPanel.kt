@@ -121,6 +121,7 @@ class ExplorerPanel(private val project: Project) : SimpleToolWindowPanel(true, 
         setContent(com.intellij.ui.OnePixelSplitter(true, TREE_SHARE).apply { firstComponent = left; secondComponent = right })
         val group = DefaultActionGroup(
             action("Run", AllIcons.Actions.Execute, enabled = { runSettings() != null }) { run() },
+            action("Run Stale", AllIcons.Actions.Rerun, enabled = { staleSettings() != null }) { ExplorerLaunch.launch(project, staleSettings() ?: return@action) },
             action("Copy as Prompt", AllIcons.Actions.Copy) { copyPrompt() },
             object : com.intellij.openapi.actionSystem.ToggleAction("Stale Only", "Hide targets whose inputs are unchanged", AllIcons.General.Filter), DumbAware {
                 override fun getActionUpdateThread() = ActionUpdateThread.EDT
@@ -320,6 +321,14 @@ class ExplorerPanel(private val project: Project) : SimpleToolWindowPanel(true, 
         val discovery = loaded.discoveries[selected.workspace] ?: return null
         return ExplorerLaunch.settings(selected.workspace, selected.target.path, discovery, unticked())
     }
+
+    /** "Run stale" over the selected folder or file, or over the whole workspace when its root is selected. */
+    private fun staleSettings(): pl.rynasiewicz.mutationtesting.runconfig.RunSettings? =
+        when (val item = (tree.lastSelectedPathComponent as? DefaultMutableTreeNode)?.userObject) {
+            is ExplorerRoot -> ExplorerLaunch.staleSettings(item.workspace, item.nodes)
+            is Selected -> ExplorerLaunch.staleSettings(item.workspace, listOf(item.target))
+            else -> null
+        }
 
     private fun run() {
         ExplorerLaunch.launch(project, runSettings() ?: return)

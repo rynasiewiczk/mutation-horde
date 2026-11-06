@@ -406,4 +406,47 @@ class ExplorerModelTest {
         val y = ((after.single().nodes.single() as ExplorerFolder).children.single() as ExplorerFolder).children.single()
         assertEquals("100.00%", y.score.text)
     }
+
+    private val pair = discovery(
+        DiscoveredTarget("lib/a/x.dart", listOf(RelatedTest("test/x_test.dart", listOf("naming:dart")))),
+        DiscoveredTarget("lib/a/y.dart", listOf(RelatedTest("test/y_test.dart", listOf("naming:dart")))),
+        DiscoveredTarget("lib/a/z.dart", emptyList()),
+    )
+
+    @Test
+    fun `run stale targets exactly the files that need a run and can run`() {
+        val fresh = entry("1", "lib/a/x.dart") to report("lib/a/x.dart" to listOf("Killed"))
+        val a = folderA(view(discovery = pair, runs = listOf(fresh)))
+        assertEquals("lib/a/y.dart", ExplorerBadges.staleTargets(listOf(a)))
+        assertNull(ExplorerBadges.staleTargets(listOf(a.children.first { it.path == "lib/a/x.dart" })))
+        assertEquals(RunSettingsFor("app", "lib/a/y.dart"), ExplorerLaunch.staleSettings("app", listOf(a))?.let { RunSettingsFor(it.workspace!!, it.target!!) })
+    }
+
+    @Test
+    fun `a multi-file run is a full run of each listed file, and the folder goes FRESH by roll-up`() {
+        val both = entry("1", "lib/a/x.dart,lib/a/y.dart") to report("lib/a/x.dart" to listOf("Killed"), "lib/a/y.dart" to listOf("Survived"))
+        val two = discovery(
+            DiscoveredTarget("lib/a/x.dart", listOf(RelatedTest("test/x_test.dart", listOf("naming:dart")))),
+            DiscoveredTarget("lib/a/y.dart", listOf(RelatedTest("test/y_test.dart", listOf("naming:dart")))),
+        )
+        val folder = folderA(view(discovery = two, runs = listOf(both)))
+        assertEquals(listOf(StaleReason.FRESH, StaleReason.FRESH), folder.children.map { it.staleness.reason })
+        assertEquals(StaleReason.FRESH, folder.staleness.reason)
+        assertEquals("0.00%", folder.children.single { it.path == "lib/a/y.dart" }.score.text)
+        assertEquals(EMPTY, folder.score.text)
+    }
+
+    @Test
+    fun `a multi-file run leaves an unlisted sibling NO_RUN, so the folder still needs a run`() {
+        val one = entry("1", "lib/a/x.dart,lib/b.dart") to report("lib/a/x.dart" to listOf("Killed"))
+        val folder = folderA(view(discovery = pair, runs = listOf(one)))
+        assertEquals(StaleReason.NO_RUN, folder.children.single { it.path == "lib/a/y.dart" }.staleness.reason)
+        assertEquals(StaleReason.FRESH, folder.children.single { it.path == "lib/a/x.dart" }.staleness.reason)
+        assertEquals(StaleReason.FRESH, folder.staleness.reason)
+        assertEquals("2 need a run", ExplorerBadges.rollUp(folder))
+    }
+
+    private fun folderA(view: WorkspaceView) = (nodes(view).single() as ExplorerFolder).children.single() as ExplorerFolder
+
+    private data class RunSettingsFor(val workspace: String, val target: String)
 }
