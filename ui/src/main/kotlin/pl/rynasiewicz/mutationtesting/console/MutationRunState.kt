@@ -2,6 +2,8 @@ package pl.rynasiewicz.mutationtesting.console
 
 import pl.rynasiewicz.mutationtesting.config.Os
 import pl.rynasiewicz.mutationtesting.controller.DescribeCache
+import com.intellij.openapi.components.Service
+import com.intellij.openapi.components.service
 import pl.rynasiewicz.mutationtesting.controller.Fingerprint
 import pl.rynasiewicz.mutationtesting.controller.UsedTests
 import pl.rynasiewicz.mutationtesting.protocol.ProtocolSchema
@@ -104,10 +106,12 @@ class MutationRunState(
                 journal = reports.resolve(workspace.name + JOURNAL_SUFFIX),
             )
             val history = HistoryStore(reports, workspace.name!!, workspace.storage!!)
-            val described = DescribeCache { commands.describe(it, context, converter) }.get(workspace, request.workspaceRoot)
+            val describeCache = project.service<ProjectDescribeCache>().cache
+            val described = describeCache.get(workspace, request.workspaceRoot) { commands.describe(it, context, converter) }
             described.problem?.let { converter.output("The run fingerprint is untracked: $it") }
             val fingerprint = Fingerprint.of(workspace, projectRoot, described.keys, ProtocolSchema.protocolVersion, Os.current())
             val result = MutationRunController(commands).run(workspace, request.target.orEmpty(), context, converter, history, cancel, request.sampleSize, request.subset, request.testsRestricted, fingerprint, usedTests(request))
+            describeCache.invalidate()
             AttemptStore.summary(result)?.let {
                 AttemptStore(reports, workspace.name!!).record(request.target.orEmpty(), it)
                 project.messageBus.syncPublisher(RunStoredListener.TOPIC).runStored(workspace.name!!)
@@ -185,3 +189,8 @@ class MutationRunState(
     }
 }
 
+/** One [DescribeCache] per project, so consecutive runs reuse an unchanged description. */
+@Service(Service.Level.PROJECT)
+class ProjectDescribeCache {
+    val cache = DescribeCache()
+}

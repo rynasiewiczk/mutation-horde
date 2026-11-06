@@ -6,6 +6,7 @@ import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
 import pl.rynasiewicz.mutationtesting.config.Adapter
+import pl.rynasiewicz.mutationtesting.config.TestFiles
 import pl.rynasiewicz.mutationtesting.config.Workspace
 import java.nio.file.Files
 import java.nio.file.Path
@@ -18,15 +19,28 @@ class DescribeCacheTest {
 
     private val tool: Path by lazy { root.resolve("bin/tool").also { Files.createDirectories(it.parent); it.writeText("v1") } }
 
-    private fun json(version: String = "0.5.1", mutators: String = """["b","a"]""") =
-        """{"adapter":{"id":"dart_mutant","version":"1.0.0"},"tool":{"name":"dart_mutant","version":"$version"},"sdk":{"name":"dart","version":"3.9.0"},"mutators":$mutators,"inputs":["${tool.toString().replace("\\", "/")}"]}"""
+    private val sdk: Path by lazy { root.resolve("sdk/bin/dart").also { Files.createDirectories(it.parent); it.writeText("sdk 3.9.0") } }
 
-    private fun workspace(describe: List<String>? = listOf("describe"), run: List<String> = listOf("run")) =
-        Workspace(name = "app", adapter = Adapter(run = run, describe = describe))
+    private fun slash(path: Path) = path.toString().replace("\\", "/")
+
+    private fun json(version: String = "0.5.1", mutators: String = """["b","a"]""", inputs: List<Path> = listOf(tool)) =
+        """{"adapter":{"id":"dart_mutant","version":"1.0.0"},"tool":{"name":"dart_mutant","version":"$version"},"sdk":{"name":"dart","version":"3.9.0"},"mutators":$mutators,"inputs":[${inputs.joinToString(",") { "\"${slash(it)}\"" }}]}"""
+
+    private fun workspace(describe: List<String>? = listOf("describe"), run: List<String> = listOf("run"), manifests: List<String>? = null) =
+        Workspace(name = "app", adapter = Adapter(run = run, describe = describe), tests = manifests?.let { TestFiles(manifests = it) })
 
     private inner class Counting(var output: () -> CaptureOutcome? = { CaptureOutcome.Printed(json()) }) {
         var calls = 0
-        fun cache() = DescribeCache { ws -> calls++; if (ws.adapter!!.describe == null) null else output() }
+        private val cache = DescribeCache()
+        fun cache() = this
+        fun get(workspace: Workspace, root: Path) = cache.get(workspace, root) { ws -> calls++; if (ws.adapter!!.describe == null) null else output() }
+        fun invalidate() = cache.invalidate()
+    }
+
+    private fun touch(path: Path, content: String) {
+        val before = Files.getLastModifiedTime(path).toMillis()
+        path.writeText(content)
+        Files.setLastModifiedTime(path, FileTime.fromMillis(before + 5_000))
     }
 
     @Test
@@ -133,5 +147,50 @@ class DescribeCacheTest {
         cache.get(workspace(), root)
         cache.get(workspace(), root)
         assertEquals(2, counting.calls)
+    }
+
+    @Test
+    fun `an SDK executable listed in inputs that changed describes again`() {
+        val counting = Counting { CaptureOutcome.Printed(json(inputs = listOf(sdk))) }
+        val cache = counting.cache()
+        cache.get(workspace(), root)
+        touch(sdk, "sdk 3.10.0 upgraded")
+        cache.get(workspace(), root)
+        assertEquals(2, counting.calls)
+    }
+
+    @Test
+    fun `a describe executable not listed in inputs that changed describes again`() {
+        val counting = Counting { CaptureOutcome.Printed(json(inputs = emptyList())) }
+        val cache = counting.cache()
+        val ws = workspace(describe = listOf("bin/tool", "describe"))
+        tool
+        cache.get(ws, root)
+        touch(tool, "v2 longer")
+        cache.get(ws, root)
+        assertEquals(2, counting.calls)
+    }
+
+    @Test
+    fun `a changed lockfile describes again`() {
+        val lock = root.resolve("pubspec.lock").also { it.writeText("a: 1") }
+        val counting = Counting()
+        val cache = counting.cache()
+        val ws = workspace(manifests = listOf("pubspec.lock"))
+        cache.get(ws, root)
+        lock.writeText("a: 2")
+        cache.get(ws, root)
+        assertEquals(2, counting.calls)
+    }
+
+    @Test
+    fun `an unchanged lockfile and executables are described once across runs`() {
+        root.resolve("pubspec.lock").writeText("a: 1")
+        val counting = Counting { CaptureOutcome.Printed(json(inputs = listOf(tool, sdk))) }
+        val cache = counting.cache()
+        val ws = workspace(describe = listOf("bin/tool", "describe"), manifests = listOf("pubspec.lock"))
+        cache.get(ws, root)
+        cache.get(ws, root)
+        assertEquals(1, counting.calls)
     }
 }

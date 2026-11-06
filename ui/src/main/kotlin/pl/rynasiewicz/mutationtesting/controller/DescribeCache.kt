@@ -2,6 +2,8 @@ package pl.rynasiewicz.mutationtesting.controller
 
 import com.fasterxml.jackson.databind.JsonNode
 import pl.rynasiewicz.mutationtesting.config.ConfigJson
+import pl.rynasiewicz.mutationtesting.config.Os
+import pl.rynasiewicz.mutationtesting.config.forOs
 import pl.rynasiewicz.mutationtesting.config.Workspace
 import pl.rynasiewicz.mutationtesting.protocol.ProtocolSchema
 import java.nio.file.Files
@@ -73,21 +75,25 @@ class DescribeRejected(val errors: List<String>) :
 data class DescribeResult(val keys: Map<String, String>, val problem: String?)
 
 /**
- * Runs `describe` only when its answer may have changed: per workspace, a description is reused while
- * the adapter config and every declared input file (by mtime and size) are unchanged, and dropped by
- * [invalidate] after each completed run. A failed or rejected `describe` is never cached.
+ * Runs `describe` only when its answer may have changed. Per workspace, a description is reused while
+ * the adapter config, the dependency manifests (`tests.manifests`), every file the adapter listed in
+ * `inputs` and the `describe` executable itself (argv[0], when it is an existing path) are unchanged,
+ * the files compared by mtime and size. The SDK version is covered by the SDK executable the adapter
+ * lists in `inputs`; argv[0] is not looked up on PATH, because a PATH hit on Windows is usually a
+ * `.bat` shim that an upgrade leaves untouched. Hold one cache per project and call [invalidate] after
+ * each completed run. A failed or rejected `describe` is never cached.
  */
-class DescribeCache(private val describe: (Workspace) -> CaptureOutcome?) {
-    private data class Entry(val configHash: String, val inputs: Map<Path, Stat?>, val result: DescribeResult)
+class DescribeCache {
+    private data class Entry(val key: String, val files: Map<Path, Stat?>, val result: DescribeResult)
     private data class Stat(val modifiedMillis: Long, val size: Long)
 
     private val entries = mutableMapOf<String, Entry>()
 
     @Synchronized
-    fun get(workspace: Workspace, root: Path): DescribeResult {
+    fun get(workspace: Workspace, root: Path, describe: (Workspace) -> CaptureOutcome?): DescribeResult {
         val name = workspace.name.orEmpty()
-        val configHash = configHash(workspace)
-        entries[name]?.takeIf { it.configHash == configHash && it.inputs.all { (path, stat) -> stat(path) == stat } }?.let { return it.result }
+        val key = key(workspace, root)
+        entries[name]?.takeIf { it.key == key && it.files.all { (path, stat) -> stat(path) == stat } }?.let { return it.result }
         entries.remove(name)
         val outcome = describe(workspace) ?: return DescribeResult(AdapterDescription.untrackedKeys(), null)
         val description = when (outcome) {
@@ -101,8 +107,9 @@ class DescribeCache(private val describe: (Workspace) -> CaptureOutcome?) {
             is CaptureOutcome.ConfigProblem -> return failed("describe: ${outcome.message}")
         }
         val result = DescribeResult(description.keys(), null)
-        val inputs = description.inputs.map { root.resolve(it).normalize() }.associateWith(::stat)
-        entries[name] = Entry(configHash, inputs, result)
+        val files = (description.inputs.map { root.resolve(it).normalize() } + listOfNotNull(executable(workspace, root)))
+            .associateWith(::stat)
+        entries[name] = Entry(key, files, result)
         return result
     }
 
@@ -115,8 +122,14 @@ class DescribeCache(private val describe: (Workspace) -> CaptureOutcome?) {
     private fun stat(path: Path): Stat? =
         if (Files.exists(path)) Stat(Files.getLastModifiedTime(path).toMillis(), Files.size(path)) else null
 
-    private fun configHash(workspace: Workspace): String {
-        val bytes = ConfigJson.mapper.writeValueAsBytes(workspace.adapter)
+    private fun executable(workspace: Workspace, root: Path): Path? {
+        val first = workspace.adapter?.forOs(Os.current())?.describe?.firstOrNull() ?: return null
+        return runCatching { root.resolve(first).normalize() }.getOrNull()?.takeIf(Files::isRegularFile)
+    }
+
+    private fun key(workspace: Workspace, root: Path): String {
+        val manifests = Watch.fingerprint(root, workspace.tests?.manifests.orEmpty()).toSortedMap()
+        val bytes = ConfigJson.mapper.writeValueAsBytes(listOf(workspace.adapter, manifests))
         return MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
     }
 }
