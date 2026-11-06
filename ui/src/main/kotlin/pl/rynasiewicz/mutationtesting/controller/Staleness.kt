@@ -116,9 +116,8 @@ class HashCache(
  * [lastPartialRun] is newer than [lastFullRun] and its own inputs are unchanged, the target is
  * [StaleReason.PARTIAL_ONLY], keeping the full run's changed paths.
  *
- * With a [scope], a run listing several comma-separated targets is judged for the scope's path alone:
- * files under another listed target, and tests related only to another listed target, are not its
- * inputs. A shared input (a watched file outside every listed target, a test used because the run was
+ * With a [scope], a run of several files (comma-separated targets, or a folder) is judged for the
+ * scope's path alone: other files the run covered, and tests related only to them, are not its inputs. A shared input (a watched file outside every listed target, a test used because the run was
  * unrestricted) still counts for each.
  *
  * [deps] is the opt-in transitive check: only an otherwise FRESH target can be
@@ -146,15 +145,17 @@ fun staleness(
 /** The path a target is judged for, and the tests discovery relates to it. */
 data class StaleScope(val path: String, val ownTests: Set<String>)
 
-/** [entry] and [current] without the inputs that belong only to the other targets the entry listed. */
+/**
+ * [entry] and [current] without the inputs that belong only to other files the entry ran: those under
+ * another listed target, or under a listed folder but outside the scope's path.
+ */
 private fun scoped(entry: HistoryEntry, current: CurrentInputs, scope: StaleScope?): Pair<HistoryEntry, CurrentInputs> {
-    val others = entry.target.orEmpty().split(TARGET_SEPARATOR).map { it.trim() }
-        .filter { it.isNotEmpty() && scope != null && !encloses(it, scope.path) }
-    if (scope == null || others.isEmpty()) return entry to current
-    // A selected test the scope's path does not relate to was there for another listed target.
+    val listed = entry.target.orEmpty().split(TARGET_SEPARATOR).map { it.trim() }.filter { it.isNotEmpty() }
+    if (scope == null || listed.all { it == scope.path }) return entry to current
+    // A selected test the scope's path does not relate to was there for another file of the run.
     fun ownTest(path: String, test: UsedTest) = path in scope.ownTests || UsedTests.ALL in test.provenance
     val otherTests = entry.tests.orEmpty().filterNot { (path, test) -> ownTest(path, test) }.keys
-    fun own(key: String) = key !in otherTests && (encloses(scope.path, key) || others.none { encloses(it, key) })
+    fun own(key: String) = key !in otherTests && (encloses(scope.path, key) || listed.none { encloses(it, key) })
     val narrowed = entry.copy(
         watched = entry.watched.filterKeys(::own),
         sources = entry.sources.filterKeys(::own),

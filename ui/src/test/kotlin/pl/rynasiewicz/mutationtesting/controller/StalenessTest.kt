@@ -253,12 +253,12 @@ class StalenessTest {
     }
 
     /** A run of lib/x.dart and lib/y.dart, each with its own test, plus [shared] used by both. */
-    private fun multiRun(shared: String = "import"): HistoryEntry {
+    private fun multiRun(shared: String = "import", target: String = "lib/x.dart,lib/y.dart"): HistoryEntry {
         write("lib/x.dart", "x"); write("lib/y.dart", "y"); write("pubspec.yaml", "p")
         write("test/x_test.dart", "tx"); write("test/y_test.dart", "ty"); write("test/all_test.dart", "ta")
         val tests = used("test/x_test.dart", "test/y_test.dart") + used("test/all_test.dart", provenance = shared)
         return HistoryEntry(
-            runId = "1", target = "lib/x.dart,lib/y.dart",
+            runId = "1", target = target,
             watched = Watch.fingerprint(root, multiGlobs),
             fingerprint = RunFingerprint(config), tests = tests, manifests = emptyMap(),
         )
@@ -315,11 +315,34 @@ class StalenessTest {
     }
 
     @Test
-    fun `a single-target run still sees every change under it`() {
-        write("lib/x.dart", "x"); write("lib/y.dart", "y")
-        val run = lastRun()
+    fun `a source edit in one file of a folder run leaves the other file FRESH`() {
+        val run = multiRun(target = "lib")
         write("lib/y.dart", "y2")
-        assertEquals(StaleReason.SOURCE_CHANGED, staleness(run, now(), running = false, scope = StaleScope("lib/x.dart", emptySet())).reason)
+        assertEquals(StaleReason.FRESH, scoped(run, "lib/x.dart"))
+        assertEquals(StaleReason.SOURCE_CHANGED, scoped(run, "lib/y.dart"))
+    }
+
+    @Test
+    fun `an edit of one file's own test leaves the other file of a folder run FRESH`() {
+        val run = multiRun(target = "lib")
+        write("test/y_test.dart", "ty2")
+        assertEquals(StaleReason.FRESH, scoped(run, "lib/x.dart"))
+        assertEquals(StaleReason.TESTS_CHANGED, scoped(run, "lib/y.dart"))
+    }
+
+    @Test
+    fun `a watched file outside the folder makes every file of a folder run stale`() {
+        val run = multiRun(target = "lib")
+        write("pubspec.yaml", "p2")
+        assertEquals(StaleReason.SOURCE_CHANGED, scoped(run, "lib/x.dart"))
+        assertEquals(StaleReason.SOURCE_CHANGED, scoped(run, "lib/y.dart"))
+    }
+
+    @Test
+    fun `a run judged for its own target sees every change under it`() {
+        val run = multiRun(target = "lib/x.dart")
+        write("lib/x.dart", "x2")
+        assertEquals(StaleReason.SOURCE_CHANGED, scoped(run, "lib/x.dart"))
     }
 
     /** lib/a.dart imports lib/b.dart, which imports lib/c.dart; [changed] files count as modified after the run. */
