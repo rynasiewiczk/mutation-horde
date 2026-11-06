@@ -34,6 +34,11 @@ tasks.test {
     useJUnitPlatform()
 }
 
+// Describe reports this as the adapter version.
+tasks.jar {
+    manifest.attributes("Implementation-Version" to project.version)
+}
+
 // The Maven preset's `prepare` installs the jar into the local Maven repository.
 publishing {
     publications {

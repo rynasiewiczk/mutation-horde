@@ -102,3 +102,11 @@ tasks.named<info.solidsoft.gradle.pitest.PitestTask>("pitest") {
     workingDir = ui.asFile
     outputs.upToDateWhen { false }
 }
+
+// The protocol's `describe` command: PIT's tool classpath (pitest and the listener) with this
+// build's mutator setting, so it reports the pitest version and mutators the run will use.
+val describe by tasks.registering(JavaExec::class) {
+    classpath = configurations["pitest"]
+    mainClass = "pl.rynasiewicz.mutationtesting.pit.Describe"
+    args(listOf("--mutators", pitest.mutators.getOrElse(emptySet()).joinToString(","), "--input", buildFile.absolutePath))
+}

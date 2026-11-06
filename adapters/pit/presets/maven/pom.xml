@@ -21,6 +21,10 @@
     <reportPath/>
     <workspaceRoot/>
     <target/>
+    <!-- pitest-maven reads its mutators from this property and describe reports the same value;
+         empty means PIT's defaults. -->
+    <mutators/>
+    <pitestVersion>1.30.1</pitestVersion>
   </properties>
 
   <dependencies>
@@ -42,7 +46,7 @@
       <plugin>
         <groupId>org.pitest</groupId>
         <artifactId>pitest-maven</artifactId>
-        <version>1.30.1</version>
+        <version>${pitestVersion}</version>
         <dependencies>
           <dependency>
             <groupId>org.pitest</groupId>
@@ -71,6 +75,43 @@
             <target>,${target}</target>
           </pluginConfiguration>
         </configuration>
+      </plugin>
+      <!-- The protocol's describe command: `mvnw -q exec:java@describe`. -->
+      <plugin>
+        <groupId>org.codehaus.mojo</groupId>
+        <artifactId>exec-maven-plugin</artifactId>
+        <version>3.5.0</version>
+        <executions>
+          <execution>
+            <id>describe</id>
+            <goals>
+              <goal>java</goal>
+            </goals>
+            <configuration>
+              <mainClass>pl.rynasiewicz.mutationtesting.pit.Describe</mainClass>
+              <includeProjectDependencies>false</includeProjectDependencies>
+              <includePluginDependencies>true</includePluginDependencies>
+              <arguments>
+                <!-- One argument: Maven drops an empty one. -->
+                <argument>--mutators=${mutators}</argument>
+                <argument>--input</argument>
+                <argument>${project.basedir}/pom.xml</argument>
+              </arguments>
+            </configuration>
+          </execution>
+        </executions>
+        <dependencies>
+          <dependency>
+            <groupId>org.pitest</groupId>
+            <artifactId>pitest-entry</artifactId>
+            <version>${pitestVersion}</version>
+          </dependency>
+          <dependency>
+            <groupId>pl.rynasiewicz.mutationtesting</groupId>
+            <artifactId>pit-listener</artifactId>
+            <version>1.0.0</version>
+          </dependency>
+        </dependencies>
       </plugin>
     </plugins>
   </build>
