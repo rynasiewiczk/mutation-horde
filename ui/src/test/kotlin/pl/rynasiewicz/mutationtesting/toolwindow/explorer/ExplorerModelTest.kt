@@ -449,7 +449,7 @@ class ExplorerModelTest {
         assertEquals(StaleReason.NO_RUN, folder.children.single { it.path == "lib/a/y.dart" }.staleness.reason)
         assertEquals(StaleReason.FRESH, folder.children.single { it.path == "lib/a/x.dart" }.staleness.reason)
         assertEquals(StaleReason.NO_RUN, folder.staleness.reason)
-        assertEquals("2 need a run", ExplorerBadges.rollUp(folder))
+        assertEquals("1 need a run", ExplorerBadges.rollUp(folder), "z.dart has no related tests, so it cannot need a run")
     }
 
     @Test

@@ -6,10 +6,16 @@ import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import pl.rynasiewicz.mutationtesting.controller.StaleReason
 import pl.rynasiewicz.mutationtesting.controller.Staleness
+import pl.rynasiewicz.mutationtesting.discovery.RelatedTest
 
 class ExplorerBadgesTest {
+    private val test = RelatedTest("test/a_test.dart", listOf("import"))
+
     private fun file(path: String, reason: StaleReason, vararg changed: String) =
-        ExplorerTarget(path, Staleness(reason, changed.toList()), ScoreLabel("-", null), emptyList(), null)
+        ExplorerTarget(path, Staleness(reason, changed.toList()), ScoreLabel("-", null), listOf(test), null)
+
+    private fun untested(path: String, reason: StaleReason = StaleReason.NO_RUN) =
+        ExplorerTarget(path, Staleness(reason), ScoreLabel("-", null), emptyList(), ExplorerModel.FALLBACK_NOTE)
 
     private fun folder(path: String, vararg children: ExplorerNode) =
         ExplorerFolder(path, Staleness.FRESH, ScoreLabel("-", null), emptyList(), null, children.toList())
@@ -62,5 +68,27 @@ class ExplorerBadgesTest {
         assertEquals(listOf("lib/a.dart"), shown.single().targets.map { it.path })
         val lib = shown.single().nodes.single() as ExplorerFolder
         assertEquals(listOf("lib/a.dart"), lib.children.map { it.path })
+    }
+
+    @Test
+    fun `a file with no related tests badges no tests whatever its reason`() {
+        assertEquals("no tests", ExplorerBadges.badge(untested("lib/a.dart")))
+        assertEquals("no tests", ExplorerBadges.badge(untested("lib/a.dart", StaleReason.SOURCE_CHANGED)))
+        assertEquals("no run", ExplorerBadges.badge(file("lib/b.dart", StaleReason.NO_RUN)))
+        assertNull(ExplorerBadges.badge(file("lib/b.dart", StaleReason.FRESH)))
+    }
+
+    @Test
+    fun `a file with no related tests says it cannot run`() {
+        assertEquals("No related tests, cannot run\n3 killed", ExplorerBadges.tooltip(untested("lib/a.dart"), "3 killed"))
+        assertEquals("No full run yet", ExplorerBadges.tooltip(file("lib/b.dart", StaleReason.NO_RUN), null))
+    }
+
+    @Test
+    fun `files with no related tests are not counted or kept as needing a run`() {
+        val tree = folder("lib", untested("lib/a.dart"), file("lib/b.dart", StaleReason.FRESH))
+        assertEquals(emptyMap<StaleReason, Int>(), ExplorerBadges.counts(tree))
+        assertNull(ExplorerBadges.rollUp(tree))
+        assertEquals(emptyList<ExplorerRoot>(), ExplorerBadges.staleOnly(listOf(ExplorerRoot("app", listOf(untested("lib/a.dart")), nodes = listOf(tree)))))
     }
 }

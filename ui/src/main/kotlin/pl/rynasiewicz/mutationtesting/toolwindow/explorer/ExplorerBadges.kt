@@ -17,6 +17,17 @@ object ExplorerBadges {
     }
 
     /**
+     * A file's badge: "no tests" when it has no related tests, since it cannot be run and so cannot
+     * leave NO_RUN; its reason's badge otherwise.
+     */
+    fun badge(file: ExplorerTarget): String? = if (runnable(file)) badge(file.staleness.reason) else NO_TESTS
+
+    /** A file's tooltip: one with no related tests says it cannot run instead of naming a reason. */
+    fun tooltip(file: ExplorerTarget, scoreTooltip: String?): String =
+        if (runnable(file)) tooltip(file.staleness, scoreTooltip)
+        else (listOf(CANNOT_RUN) + listOfNotNull(scoreTooltip)).joinToString("\n")
+
+    /**
      * The reason with its changed paths one per line, then [scoreTooltip]. FRESH says only that the inputs
      * are unchanged: timeouts and flaky tests can still differ on a rerun.
      */
@@ -29,9 +40,9 @@ object ExplorerBadges {
         return (listOf(head) + staleness.changedPaths + listOfNotNull(scoreTooltip)).joinToString("\n")
     }
 
-    /** The files below [node] (or [node] itself) per reason, FRESH left out. */
+    /** The runnable files below [node] (or [node] itself) per reason, FRESH left out. */
     fun counts(node: ExplorerNode): Map<StaleReason, Int> =
-        files(node).map { it.staleness.reason }.filter { it != StaleReason.FRESH }.groupingBy { it }.eachCount().toSortedMap()
+        files(node).filter(::runnable).map { it.staleness.reason }.filter { it != StaleReason.FRESH }.groupingBy { it }.eachCount().toSortedMap()
 
     /** A folder's "N need a run", or null when every file below it is FRESH. */
     fun rollUp(folder: ExplorerFolder): String? = counts(folder).values.sum().takeIf { it > 0 }?.let { "$it need a run" }
@@ -53,12 +64,17 @@ object ExplorerBadges {
      * run it with, comma-separated in tree order; null when there is none.
      */
     fun staleTargets(nodes: List<ExplorerNode>): String? =
-        nodes.flatMap(::files).filter { needsRun(it) && it.tests.isNotEmpty() }.map { it.path }.distinct()
+        nodes.flatMap(::files).filter(::needsRun).map { it.path }.distinct()
             .takeIf { it.isNotEmpty() }?.joinToString(TARGET_SEPARATOR)
 
     private const val TARGET_SEPARATOR = ","
+    private const val NO_TESTS = "no tests"
+    private const val CANNOT_RUN = "No related tests, cannot run"
 
-    private fun needsRun(node: ExplorerNode) = node.staleness.reason != StaleReason.FRESH
+    private fun runnable(node: ExplorerNode) = node.tests.isNotEmpty()
+
+    /** Not FRESH and runnable: a file with no related tests can never be brought FRESH by a run. */
+    private fun needsRun(node: ExplorerNode) = node.staleness.reason != StaleReason.FRESH && runnable(node)
 
     private fun prune(nodes: List<ExplorerNode>): List<ExplorerNode> = nodes.mapNotNull { node ->
         when (node) {
