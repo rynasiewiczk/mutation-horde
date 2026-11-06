@@ -2,6 +2,7 @@ package pl.rynasiewicz.mutationtesting.toolwindow.explorer
 
 import pl.rynasiewicz.mutationtesting.config.Thresholds
 import pl.rynasiewicz.mutationtesting.controller.CurrentInputs
+import pl.rynasiewicz.mutationtesting.controller.DepsCheck
 import pl.rynasiewicz.mutationtesting.controller.Staleness
 import pl.rynasiewicz.mutationtesting.controller.StaleReason
 import pl.rynasiewicz.mutationtesting.controller.MutantStatus
@@ -61,6 +62,8 @@ data class WorkspaceView(
     val runFingerprint: Map<String, String> = emptyMap(),
     /** The dependency manifests' current content hashes. */
     val manifests: Map<String, String> = emptyMap(),
+    /** The opt-in transitive-import check per target path; null when it is off. */
+    val deps: ((String) -> DepsCheck)? = null,
 ) {
     fun current() = CurrentInputs(fingerprint, runFingerprint, manifests, discovery.allTests, sourceHashes)
 }
@@ -183,7 +186,7 @@ object ExplorerModel {
             label(Metrics.of(statuses), entry, view.thresholds)
         } ?: ScoreLabel(NO_SCORE, null)
         val note = if (view.discovery.select(path).tests.isNotEmpty()) null else FALLBACK_NOTE
-        return ExplorerTarget(path, staleness(full, view.current(), view.running, partial), score, tests, note)
+        return ExplorerTarget(path, staleness(full, view.current(), view.running, partial, view.deps?.invoke(path)), score, tests, note)
     }
 
     /** The newest unscored run of [path] when it is newer than [scored]: the reason it has no score. */

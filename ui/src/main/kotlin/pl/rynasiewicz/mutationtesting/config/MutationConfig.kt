@@ -36,6 +36,7 @@ data class Workspace(
     val prompts: Map<String, String>? = null,
     val tree: TreeOptions? = null,
     val output: OutputOptions? = null,
+    val staleness: StalenessOptions? = null,
 ) {
     fun toJson(): JsonNode = ConfigJson.mapper.valueToTree(this)
 }
@@ -56,6 +57,7 @@ data class Adapter(
     val prepare: List<String>? = null,
     val listTargets: List<String>? = null,
     val describe: List<String>? = null,
+    val listImports: List<String>? = null,
     val run: List<String>? = null,
     val cleanup: List<String>? = null,
     val events: EventChannel? = null,
@@ -72,6 +74,7 @@ data class OsOverride(
     val prepare: List<String>? = null,
     val listTargets: List<String>? = null,
     val describe: List<String>? = null,
+    val listImports: List<String>? = null,
     val run: List<String>? = null,
     val cleanup: List<String>? = null,
     val env: Map<String, String>? = null,
@@ -85,7 +88,10 @@ data class Storage(val reports: String? = null, val reportName: String? = null, 
 
 data class RunDefaults(val sample: Int? = null, val nested: Boolean? = null, val timeout: Int? = null, val jobs: Int? = null)
 
-data class Timeouts(val listTargets: Int? = null, val describe: Int? = null, val run: Int? = null)
+data class Timeouts(val listTargets: Int? = null, val describe: Int? = null, val listImports: Int? = null, val run: Int? = null)
+
+/** [transitiveDepth] turns on the DEPS_MAYBE check, following imports that many levels; absent means off. */
+data class StalenessOptions(val transitiveDepth: Int? = null)
 
 data class Concurrency(val parallelRuns: Int? = null)
 

@@ -40,6 +40,7 @@
         "prepare": { "$ref": "#/$defs/argv" },
         "listTargets": { "$ref": "#/$defs/argv" },
         "describe": { "$ref": "#/$defs/argv" },
+        "listImports": { "$ref": "#/$defs/argv" },
         "run": { "$ref": "#/$defs/argv" },
         "cleanup": { "$ref": "#/$defs/argv" },
         "env": { "$ref": "#/$defs/env" }
@@ -102,6 +103,7 @@
             "prepare": { "$ref": "#/$defs/argv", "description": "Runs once before run." },
             "listTargets": { "$ref": "#/$defs/argv", "description": "Prints the targets and their related tests." },
             "describe": { "$ref": "#/$defs/argv", "description": "Optional. Prints, as JSON, what a run depends on (adapter id and version, tool and SDK version, effective mutators, and the input files whose change makes that stale); feeds the run fingerprint." },
+            "listImports": { "$ref": "#/$defs/argv", "description": "Optional. Prints, as a JSON object, each workspace file's imported workspace paths; feeds the opt-in DEPS_MAYBE check (staleness.transitiveDepth)." },
             "run": { "$ref": "#/$defs/argv", "description": "Runs the mutation tool. The only required command." },
             "cleanup": { "$ref": "#/$defs/argv", "description": "Runs after run, also after a cancel, crash or timeout. Must never discard work it did not create." },
             "events": { "enum": ["stdout", "file"], "description": "Where run writes its newline-delimited JSON events: prefixed stdout lines, or ${eventsFile}." },
@@ -169,6 +171,7 @@
           "properties": {
             "listTargets": { "$ref": "#/$defs/positiveInt", "description": "Seconds listTargets may take before it is killed." },
             "describe": { "$ref": "#/$defs/positiveInt", "description": "Seconds describe may take before it is killed." },
+            "listImports": { "$ref": "#/$defs/positiveInt", "description": "Seconds listImports may take before it is killed." },
             "run": { "$ref": "#/$defs/positiveInt", "description": "Whole run; on expiry the process tree is killed and cleanup runs." }
           }
         },
@@ -180,6 +183,13 @@
           }
         },
         "watch": { "$ref": "#/$defs/globs", "description": "Globs whose changes mark a target's last result stale." },
+        "staleness": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "transitiveDepth": { "$ref": "#/$defs/positiveInt", "description": "Opt-in: mark a target DEPS_MAYBE when a file up to this many imports away (from listImports) changed after its run. Absent means off." }
+          }
+        },
         "prompts": {
           "type": "object",
           "description": "Copy-as-prompt templates by name.",

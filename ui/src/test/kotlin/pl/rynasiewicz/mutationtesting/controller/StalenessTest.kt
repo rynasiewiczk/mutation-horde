@@ -251,4 +251,48 @@ class StalenessTest {
         write("lib/a.dart", "a")
         assertEquals(StaleReason.PARTIAL_ONLY, staleness(null, now(), running = false, lastPartialRun = lastRun().copy(sampled = true)).reason)
     }
+
+    /** lib/a.dart imports lib/b.dart, which imports lib/c.dart; [changed] files count as modified after the run. */
+    private fun deps(depth: Int, vararg changed: String) = DepsCheck(
+        roots = setOf("lib/a.dart"),
+        depth = depth,
+        imports = { mapOf("lib/a.dart" to listOf("lib/b.dart"), "lib/b.dart" to listOf("lib/c.dart", "lib/a.dart"))[it].orEmpty() },
+        modifiedAfter = { path, _ -> path in changed },
+    )
+
+    @Test
+    fun `transitive imports are off by default`() {
+        assertEquals(StaleReason.FRESH, reason(lastRun()))
+    }
+
+    @Test
+    fun `a changed import within the depth is DEPS_MAYBE and names it`() {
+        assertEquals(Staleness(StaleReason.DEPS_MAYBE, listOf("lib/b.dart")), staleness(lastRun(), now(), running = false, deps = deps(1, "lib/b.dart")))
+        assertEquals(Staleness(StaleReason.DEPS_MAYBE, listOf("lib/c.dart")), staleness(lastRun(), now(), running = false, deps = deps(2, "lib/c.dart")))
+    }
+
+    @Test
+    fun `a changed import beyond the depth leaves the target FRESH`() {
+        assertEquals(StaleReason.FRESH, staleness(lastRun(), now(), running = false, deps = deps(1, "lib/c.dart")).reason)
+    }
+
+    @Test
+    fun `the target's own files and an import cycle never count as dependencies`() {
+        assertEquals(StaleReason.FRESH, staleness(lastRun(), now(), running = false, deps = deps(5, "lib/a.dart")).reason)
+    }
+
+    @Test
+    fun `DEPS_MAYBE never outranks a stronger reason`() {
+        val a = write("lib/a.dart", "a")
+        val last = lastRun()
+        a.writeText("b")
+        assertEquals(StaleReason.SOURCE_CHANGED, staleness(last, now(), running = false, deps = deps(1, "lib/b.dart")).reason)
+    }
+
+    @Test
+    fun `listImports output parses to a graph, and bad output to none`() {
+        assertEquals(mapOf("lib/a.dart" to listOf("lib/b.dart")), ImportGraph.parse("""{"lib/a.dart":["lib/b.dart"]}"""))
+        assertEquals(emptyMap<String, List<String>>(), ImportGraph.parse("not json"))
+        assertEquals(emptyMap<String, List<String>>(), ImportGraph.parse("""{"lib/a.dart":"lib/b.dart"}"""))
+    }
 }

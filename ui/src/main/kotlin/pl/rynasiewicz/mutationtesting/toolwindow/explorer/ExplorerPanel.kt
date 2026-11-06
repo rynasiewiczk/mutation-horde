@@ -182,6 +182,7 @@ class ExplorerPanel(private val project: Project) : SimpleToolWindowPanel(true, 
                 AttemptStore(wsRoot.resolve(workspace.storage!!.reports!!), workspace.name!!).load(),
                 Fingerprint.of(workspace, root, described, ProtocolSchema.protocolVersion, Os.current(), wsRoot).keys,
                 Watch.fingerprint(wsRoot, workspace.tests?.manifests.orEmpty()),
+                WorkspaceDiscovery.deps(slots, workspace, wsRoot),
             )
         }
         loaded = Loaded(config, views.associate { it.name to it.discovery }, views.associateBy { it.name })

@@ -123,6 +123,13 @@ class CommandRunner(
         return capture(DESCRIBE, workspace, argv, workspace.timeouts?.describe, context, observer)
     }
 
+    /** The adapter's `listImports` output, or null when it declares no `listImports` command. */
+    fun listImports(configured: Workspace, context: RunContext, observer: RunObserver): CaptureOutcome? {
+        val workspace = configured.onOs()
+        val argv = workspace.adapter!!.listImports ?: return null
+        return capture(LIST_IMPORTS, workspace, argv, workspace.timeouts?.listImports, context, observer)
+    }
+
     /** Runs a command whose whole stdout is its result, killing it after [timeoutSeconds]. */
     private fun capture(name: String, workspace: Workspace, argv: List<String>, timeoutSeconds: Int?, context: RunContext, observer: RunObserver): CaptureOutcome {
         val (expanded, env) = try {
@@ -333,6 +340,7 @@ class CommandRunner(
         const val EVENTS_FILE = "eventsFile"
         const val LIST_TARGETS = "listTargets"
         const val DESCRIBE = "describe"
+        const val LIST_IMPORTS = "listImports"
 
         /** How often a waiting run checks for cancel, the deadline and new lines in the events file. */
         val POLL: Duration = Duration.ofMillis(50)

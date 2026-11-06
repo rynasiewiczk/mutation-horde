@@ -1,5 +1,6 @@
 package pl.rynasiewicz.mutationtesting.controller
 
+import pl.rynasiewicz.mutationtesting.config.ConfigJson
 import pl.rynasiewicz.mutationtesting.history.HistoryEntry
 import java.nio.file.FileSystems
 import java.nio.file.Files
@@ -74,12 +75,61 @@ object Watch {
  * A partial run (sampled, test-restricted or a subset rerun) never clears staleness: when
  * [lastPartialRun] is newer than [lastFullRun] and its own inputs are unchanged, the target is
  * [StaleReason.PARTIAL_ONLY], keeping the full run's changed paths.
+ *
+ * [deps] is the opt-in transitive check: only an otherwise FRESH target can be
+ * [StaleReason.DEPS_MAYBE], so it never hides a stronger reason.
  */
-fun staleness(lastFullRun: HistoryEntry?, current: CurrentInputs, running: Boolean, lastPartialRun: HistoryEntry? = null): Staleness {
+fun staleness(
+    lastFullRun: HistoryEntry?,
+    current: CurrentInputs,
+    running: Boolean,
+    lastPartialRun: HistoryEntry? = null,
+    deps: DepsCheck? = null,
+): Staleness {
     if (running) return if (lastFullRun == null && lastPartialRun == null) Staleness.NO_RUN else Staleness.FRESH
     val full = lastFullRun?.let { changes(it, current) } ?: Staleness.NO_RUN
-    val partial = lastPartialRun?.takeIf { lastFullRun == null || it.finishedAtMillis > lastFullRun.finishedAtMillis } ?: return full
-    return if (full.reason != StaleReason.FRESH && changes(partial, current).reason == StaleReason.FRESH) Staleness(StaleReason.PARTIAL_ONLY, full.changedPaths) else full
+    val partial = lastPartialRun?.takeIf { lastFullRun == null || it.finishedAtMillis > lastFullRun.finishedAtMillis }
+    if (partial != null && full.reason != StaleReason.FRESH && changes(partial, current).reason == StaleReason.FRESH) {
+        return Staleness(StaleReason.PARTIAL_ONLY, full.changedPaths)
+    }
+    if (full.reason != StaleReason.FRESH || deps == null) return full
+    val changed = deps.reachable().filter { deps.modifiedAfter(it, lastFullRun!!.finishedAtMillis) }.sorted()
+    return if (changed.isEmpty()) full else Staleness(StaleReason.DEPS_MAYBE, changed)
+}
+
+/**
+ * The transitive-import check, off unless the workspace sets `staleness.transitiveDepth`. A file up to
+ * [depth] imports away from [roots] (the target's own files, never counted themselves) that was
+ * modified after the run makes the result only maybe current: an import can change behaviour without
+ * a test or the target changing. [modifiedAfter] compares mtimes, which is enough for a "maybe".
+ */
+data class DepsCheck(
+    val roots: Set<String>,
+    val depth: Int,
+    val imports: (String) -> List<String>,
+    val modifiedAfter: (String, Long) -> Boolean,
+) {
+    fun reachable(): Set<String> {
+        val seen = roots.toMutableSet()
+        var frontier = roots
+        repeat(depth) {
+            frontier = frontier.flatMap(imports).filter(seen::add).toSet()
+        }
+        return seen - roots
+    }
+}
+
+/** An adapter's `listImports` output: a JSON object of workspace path to the paths it imports. */
+object ImportGraph {
+    /** The graph, or an empty one when the output is not that shape, so DEPS_MAYBE stays silent rather than wrong. */
+    fun parse(output: String): Map<String, List<String>> = runCatching {
+        val tree = ConfigJson.mapper.readTree(output)
+        require(tree.isObject)
+        tree.fields().asSequence().associate { (file, imports) ->
+            require(imports.isArray && imports.all { it.isTextual })
+            file to imports.map { it.asText() }
+        }
+    }.getOrDefault(emptyMap())
 }
 
 private fun changes(entry: HistoryEntry, current: CurrentInputs): Staleness =
