@@ -445,8 +445,7 @@ class ExplorerPanel(private val project: Project) : SimpleToolWindowPanel(true, 
                     }
                     append(t.name, if (t is ExplorerFolder) SimpleTextAttributes.REGULAR_BOLD_ATTRIBUTES else SimpleTextAttributes.REGULAR_ATTRIBUTES)
                     if (t is ExplorerFolder) append("/", SimpleTextAttributes.GRAYED_ATTRIBUTES)
-                    toolTipText = "<html>" + com.intellij.openapi.util.text.StringUtil.escapeXmlEntities(ExplorerBadges.tooltip(t.staleness, t.score.tooltip)).replace("
-", "<br>") + "</html>"
+                    toolTipText = "<html>" + com.intellij.openapi.util.text.StringUtil.escapeXmlEntities(ExplorerBadges.tooltip(t.staleness, t.score.tooltip)).replace("\n", "<br>") + "</html>"
                     append("  " + t.score.text, t.score.level?.let { SimpleTextAttributes(SimpleTextAttributes.STYLE_PLAIN, colour(it)) } ?: SimpleTextAttributes.GRAYED_ATTRIBUTES)
                     val badge = if (t is ExplorerFolder) ExplorerBadges.rollUp(t) else ExplorerBadges.badge(t.staleness.reason)
                     badge?.let { append("  $it", SimpleTextAttributes.GRAYED_ITALIC_ATTRIBUTES) }
