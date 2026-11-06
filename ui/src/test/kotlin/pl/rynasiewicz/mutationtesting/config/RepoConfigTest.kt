@@ -63,7 +63,7 @@ class RepoConfigTest {
         assertEquals(160, workspace.defaults!!.timeout)
         // dart_mutant declares neither sample nor nested (spec § Out of scope).
         assertNull(workspace.defaults!!.sample)
-        assertEquals(1, workspace.defaults!!.jobs)
+        assertEquals(2, workspace.defaults!!.jobs)
         assertNull(workspace.defaults!!.nested)
         assertNull(workspace.adapter!!.listTargets)
         assertNull(workspace.timeouts?.listTargets)
