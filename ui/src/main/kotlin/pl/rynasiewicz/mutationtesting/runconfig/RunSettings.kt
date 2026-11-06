@@ -102,6 +102,11 @@ data class RunRequest(
     val testsRestricted: Boolean = false,
     /** Each `${tests}` entry with the sources that related it; a test the run configuration names has [FROM_SETTINGS]. */
     val testProvenance: Map<String, List<String>> = emptyMap(),
+    /**
+     * The user narrowed `${tests}` (unticked tests, or named them in the run configuration). Discovery's
+     * related-test selection is how a run is normally made, so it alone leaves this false.
+     */
+    val narrowed: Boolean = false,
 ) {
     companion object {
         const val FROM_SETTINGS = "runConfiguration"
@@ -149,7 +154,8 @@ data class RunRequest(
             } else {
                 selections.orEmpty().flatMap { it.provenance.entries }.groupBy({ it.key }, { it.value }).mapValues { (_, lists) -> lists.flatten().distinct() }
             }
-            return RunRequest(workspace, root, target, tests, sample, values, settings.subset == true, restricted, provenance)
+            val narrowed = settings.testsRestricted ?: (settings.tests != null)
+            return RunRequest(workspace, root, target, tests, sample, values, settings.subset == true, restricted, provenance, narrowed)
         }
 
         private const val TARGET_SEPARATOR = ","

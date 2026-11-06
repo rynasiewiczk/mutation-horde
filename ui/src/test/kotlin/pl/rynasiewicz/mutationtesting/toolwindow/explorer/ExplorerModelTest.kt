@@ -442,8 +442,31 @@ class ExplorerModelTest {
         val folder = folderA(view(discovery = pair, runs = listOf(one)))
         assertEquals(StaleReason.NO_RUN, folder.children.single { it.path == "lib/a/y.dart" }.staleness.reason)
         assertEquals(StaleReason.FRESH, folder.children.single { it.path == "lib/a/x.dart" }.staleness.reason)
-        assertEquals(StaleReason.FRESH, folder.staleness.reason)
+        assertEquals(StaleReason.NO_RUN, folder.staleness.reason)
         assertEquals("2 need a run", ExplorerBadges.rollUp(folder))
+    }
+
+    @Test
+    fun `a Run stale run of discovery-selected tests is a full run, so its target goes FRESH`() {
+        val stale = view(discovery = ticked)
+        val request = request(ExplorerLaunch.staleSettings("app", nodes(stale))!!)
+        assertEquals("lib/a.dart", request.target)
+        val run = entry("1", request.target).copy(testsRestricted = request.testsRestricted, narrowed = request.narrowed)
+        assertFalse(run.partial)
+        val ran = view(discovery = ticked, runs = listOf(run to report("lib/a.dart" to listOf("Killed"))))
+        assertEquals(StaleReason.FRESH, target(ran).staleness.reason)
+    }
+
+    @Test
+    fun `a run with unticked tests is partial`() {
+        val request = request(ExplorerLaunch.settings("app", "lib/a.dart", ticked, unticked = setOf("test/b_test.dart"))!!)
+        val run = entry("1", request.target).copy(testsRestricted = request.testsRestricted, narrowed = request.narrowed)
+        assertTrue(run.partial)
+    }
+
+    @Test
+    fun `an entry written before the narrowed flag keeps a restricted run partial`() {
+        assertTrue(entry("1", "lib/a.dart").copy(testsRestricted = true, narrowed = null).partial)
     }
 
     private fun folderA(view: WorkspaceView) = (nodes(view).single() as ExplorerFolder).children.single() as ExplorerFolder

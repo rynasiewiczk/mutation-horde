@@ -56,13 +56,15 @@ data class HistoryEntry(
     val tests: Map<String, UsedTest>? = null,
     /** The dependency manifests the config names (`tests.manifests`), with a content hash each; null for an older entry. */
     val manifests: Map<String, String>? = null,
+    /** The user narrowed `${tests}`; null for an entry written before it was recorded, which falls back to [testsRestricted]. */
+    val narrowed: Boolean? = null,
 ) {
     @get:JsonIgnore
     val finishedAt: Instant get() = Instant.ofEpochMilli(finishedAtMillis)
 
-    /** Sampled, test-restricted or a subset rerun: it never clears staleness. */
+    /** Sampled, user-narrowed or a subset rerun: it never clears staleness. */
     @get:JsonIgnore
-    val partial: Boolean get() = sampled || testsRestricted || subset
+    val partial: Boolean get() = sampled || (narrowed ?: testsRestricted) || subset
 }
 
 sealed interface RecordResult {
@@ -98,6 +100,7 @@ class HistoryStore(private val dir: Path, private val workspace: String, private
         fingerprint: RunFingerprint? = null,
         tests: Map<String, UsedTest>? = null,
         manifests: Map<String, String>? = null,
+        narrowed: Boolean = testsRestricted,
     ): RecordResult {
         when {
             run.partial -> return RecordResult.Skipped("the run ended without runFinished")
@@ -126,6 +129,7 @@ class HistoryStore(private val dir: Path, private val workspace: String, private
             fingerprint = fingerprint,
             tests = tests,
             manifests = manifests,
+            narrowed = narrowed,
         )
         Files.write(dir.resolve(name + ENTRY_SUFFIX), ConfigJson.mapper.writeValueAsBytes(entry))
         prune()

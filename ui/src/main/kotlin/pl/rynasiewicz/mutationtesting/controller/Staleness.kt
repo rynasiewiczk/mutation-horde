@@ -112,7 +112,7 @@ class HashCache(
  * with the editor highlights that drop on the same edit. An `untracked` fingerprint value is never
  * equal to anything, and an entry missing a recorded field reads as [StaleReason.CONFIG_CHANGED].
  *
- * A partial run (sampled, test-restricted or a subset rerun) never clears staleness: when
+ * A partial run (sampled, user-narrowed or a subset rerun) never clears staleness: when
  * [lastPartialRun] is newer than [lastFullRun] and its own inputs are unchanged, the target is
  * [StaleReason.PARTIAL_ONLY], keeping the full run's changed paths.
  *

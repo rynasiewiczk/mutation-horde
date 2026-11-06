@@ -172,13 +172,13 @@ object ExplorerModel {
         }
     }
 
-    /** The highest-priority stale reason below the folder with every child's paths for it; else FRESH if any child ran. */
+    /** The highest-priority stale reason below the folder with every child's paths for it; FRESH only when every child is. */
     private fun folderStaleness(targets: List<ExplorerTarget>): Staleness {
         val stale = targets.map { it.staleness }.filter { it.reason.stale }
         val top = stale.minByOrNull { it.reason.ordinal }
         return when {
             top != null -> Staleness(top.reason, stale.filter { it.reason == top.reason }.flatMap { it.changedPaths }.distinct().sorted())
-            targets.any { it.staleness.reason == StaleReason.FRESH } -> Staleness.FRESH
+            targets.isNotEmpty() && targets.all { it.staleness.reason == StaleReason.FRESH } -> Staleness.FRESH
             else -> Staleness.NO_RUN
         }
     }
