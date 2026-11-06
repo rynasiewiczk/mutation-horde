@@ -75,7 +75,7 @@ class OpenReportAction : DumbAwareAction() {
         val index = if (names.size == 1) 0 else Messages.showChooseDialog(project, "Workspace the report's paths are relative to", TITLE, null, names, names.first())
         val workspace = workspaces.getOrNull(index) ?: return
         val workspaceRoot = RunRequest.workspaceRoot(projectRoot, workspace)
-        open(project, file, workspace, workspaceRoot) { show(project, file, workspace, workspaceRoot, it) }
+        open(project, file, workspace, workspaceRoot) { show(project, "${file.fileName} (${workspace.name})", it) }
     }
 
     companion object {
@@ -92,9 +92,9 @@ class OpenReportAction : DumbAwareAction() {
         private fun notify(project: Project, message: String) =
             NotificationGroupManager.getInstance().getNotificationGroup(GROUP).createNotification(TITLE, message, NotificationType.ERROR).notify(project)
 
-        private fun show(project: Project, file: Path, workspace: Workspace, workspaceRoot: Path, opened: OpenedReport.Opened) {
+        /** Shows [opened] in a Run window tab titled [name]; nothing is stored or learned. */
+        fun show(project: Project, name: String, opened: OpenedReport.Opened) {
             val executor = DefaultRunExecutor.getRunExecutorInstance()
-            val name = "${file.fileName} (${workspace.name})"
             val properties = OpenedReportConsoleProperties(project, executor, MutantLocator(opened.paths), name, opened.run, opened.paths)
             val handler = MutationProcessHandler { h, _ -> opened.events.flatMap(ServiceMessages::lines).forEach(h::line) }
             val console = SMTestRunnerConnectionUtil.createAndAttachConsole(MutationConsoleProperties.FRAMEWORK, handler, properties)

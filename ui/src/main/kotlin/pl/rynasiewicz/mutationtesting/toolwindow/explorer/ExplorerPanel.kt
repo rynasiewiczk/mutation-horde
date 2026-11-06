@@ -123,6 +123,7 @@ class ExplorerPanel(private val project: Project) : SimpleToolWindowPanel(true, 
             DefaultActionGroup(
                 action("Open Source", AllIcons.Actions.EditSource) { openSource() },
                 eventAction("Open Test", AllIcons.RunConfigurations.Junit, enabled = { canOpenTest() }) { openTestFor(it) },
+                action("Open Last Report", AllIcons.Actions.ListFiles, enabled = { lastReport() != null }) { openLastReport() },
             ),
             PLACE,
         )
@@ -306,6 +307,24 @@ class ExplorerPanel(private val project: Project) : SimpleToolWindowPanel(true, 
     private fun openSource() {
         val selected = selected() ?: return
         ExplorerNavigation.open(project, wsRoot(selected.workspace), selected.target.path)
+    }
+
+    /** The selected target's stored report, from the run its score comes from; null disables the action. */
+    private fun lastReport(): LastReport? {
+        val selected = selected() ?: return null
+        val view = loaded.views[selected.workspace] ?: return null
+        val workspace = workspace(selected.workspace)
+        val reports = wsRoot(selected.workspace).resolve(workspace.storage!!.reports!!)
+        return runCatching { ExplorerLastReport.of(view.history, selected.target.path, view.reportRoot, reports, selected.workspace) }.getOrNull()
+    }
+
+    private fun openLastReport() {
+        val selected = selected() ?: return
+        val last = lastReport() ?: return
+        val workspace = workspace(selected.workspace)
+        pl.rynasiewicz.mutationtesting.console.OpenReportAction.open(project, last.file, workspace, wsRoot(selected.workspace)) {
+            pl.rynasiewicz.mutationtesting.console.OpenReportAction.show(project, last.name, it)
+        }
     }
 
     private fun openTest(path: String): Boolean {
