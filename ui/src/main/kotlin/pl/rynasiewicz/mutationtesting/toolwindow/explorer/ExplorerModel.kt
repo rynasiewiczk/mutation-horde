@@ -75,8 +75,11 @@ data class WorkspaceView(
     fun current() = CurrentInputs(fingerprint, runFingerprint, manifests, discovery.allTests, sourceHashes)
 }
 
-/** A score as shown: [level] picks the colour and is null when there is no score; [tooltip] gives the counts behind it. */
-data class ScoreLabel(val text: String, val level: ScoreLevel?, val tooltip: String? = null)
+/**
+ * A score as shown: [level] picks the colour and is null when there is no score; [tooltip] gives the counts behind it.
+ * [source] is the enclosing run's target when the score is a slice of a folder run, null for a node's own run.
+ */
+data class ScoreLabel(val text: String, val level: ScoreLevel?, val tooltip: String? = null, val source: String? = null)
 
 /** A row of the Explorer tree: a target file or a folder of them, each runnable as `${target}`. */
 sealed interface ExplorerNode {
@@ -193,7 +196,8 @@ object ExplorerModel {
         val partial = RunResolver.resolve(view.history, view.history.entries.filter { it.partial }, path, view.reportRoot)
         val score = attempted(view, path, scored) ?: scored?.let { entry ->
             val statuses = view.history.report(entry).mutants.filter { ReportKeys.encloses(path, ReportKeys.toWorkspace(it.file, view.reportRoot)) }.map { it.mutant.status }
-            label(Metrics.of(statuses), entry, view.thresholds)
+            val from = entry.target.orEmpty().split(',').takeIf { path !in it }?.firstOrNull { ReportKeys.encloses(it, path) }
+            label(Metrics.of(statuses), entry, view.thresholds).copy(source = from)
         } ?: ScoreLabel(NO_SCORE, null)
         val selected = view.discovery.select(path).tests
         val note = if (selected.isNotEmpty()) null else FALLBACK_NOTE

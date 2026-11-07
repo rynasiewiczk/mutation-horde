@@ -20,12 +20,18 @@ object ExplorerBadges {
      * A file's badge: "no tests" when it has no related tests, since it cannot be run and so cannot
      * leave NO_RUN; its reason's badge otherwise.
      */
-    fun badge(file: ExplorerTarget): String? = if (runnable(file)) badge(file.staleness.reason) else NO_TESTS
+    fun badge(file: ExplorerTarget): String? = when {
+        runnable(file) -> badge(file.staleness.reason)
+        file.score.source != null -> "$NO_OWN_TESTS · scored by ${file.score.source}/ run"
+        else -> NO_TESTS
+    }
 
     /** A file's tooltip: one with no related tests says it cannot run instead of naming a reason. */
     fun tooltip(file: ExplorerTarget, scoreTooltip: String?): String =
         if (runnable(file)) tooltip(file.staleness, scoreTooltip)
-        else (listOf(CANNOT_RUN) + listOfNotNull(scoreTooltip)).joinToString("\n")
+        else file.score.source?.let { source ->
+            (listOf("$CANNOT_RUN on its own", "Score is this file's slice of the $source/ run") + listOfNotNull(scoreTooltip)).joinToString("\n")
+        } ?: (listOf(CANNOT_RUN) + listOfNotNull(scoreTooltip)).joinToString("\n")
 
     /**
      * The reason with its changed paths one per line, then [scoreTooltip]. FRESH says only that the inputs
@@ -70,6 +76,7 @@ object ExplorerBadges {
 
     private const val TARGET_SEPARATOR = ","
     private const val NO_TESTS = "no tests"
+    private const val NO_OWN_TESTS = "no tests of its own"
     private const val CANNOT_RUN = "No related tests, cannot run"
 
     private fun runnable(node: ExplorerNode) = node.tests.isNotEmpty()

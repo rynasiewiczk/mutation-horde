@@ -169,6 +169,7 @@ class ExplorerPanel(private val project: Project) : SimpleToolWindowPanel(true, 
                     survivors.selectedValue?.let(::openSurvivor)
                 },
                 eventAction("Open Test", AllIcons.RunConfigurations.Junit, enabled = { survivorTests().isNotEmpty() }) { openSurvivorTest(it) },
+                action("Copy as Prompt", AllIcons.Actions.Copy) { copyPrompt() },
             ),
             SURVIVORS_PLACE,
         )

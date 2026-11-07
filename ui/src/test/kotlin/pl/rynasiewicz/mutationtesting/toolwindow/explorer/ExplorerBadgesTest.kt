@@ -85,6 +85,16 @@ class ExplorerBadgesTest {
     }
 
     @Test
+    fun `a file with no related tests but a folder-run score says where the score came from`() {
+        val scored = untested("lib/nav/a.dart").copy(score = ScoreLabel("0.00%", null, "0 killed", source = "lib/nav"))
+        assertEquals("no tests of its own · scored by lib/nav/ run", ExplorerBadges.badge(scored))
+        assertEquals(
+            "No related tests, cannot run on its own\nScore is this file's slice of the lib/nav/ run\n0 killed",
+            ExplorerBadges.tooltip(scored, "0 killed"),
+        )
+    }
+
+    @Test
     fun `files with no related tests are not counted or kept as needing a run`() {
         val tree = folder("lib", untested("lib/a.dart"), file("lib/b.dart", StaleReason.FRESH))
         assertEquals(emptyMap<StaleReason, Int>(), ExplorerBadges.counts(tree))

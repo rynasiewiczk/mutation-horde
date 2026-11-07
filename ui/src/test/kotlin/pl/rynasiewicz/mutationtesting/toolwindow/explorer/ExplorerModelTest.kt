@@ -233,6 +233,15 @@ class ExplorerModelTest {
     }
 
     @Test
+    fun `a score taken from an enclosing folder run names that run's target, an own run names none`() {
+        val folder = entry("1", "lib")
+        val inherited = target(view(runs = listOf(folder to report("lib/a.dart" to listOf("Survived")))))
+        assertEquals("lib", inherited.score.source)
+        val own = target(view(runs = listOf(entry("1", "lib/a.dart") to report("lib/a.dart" to listOf("Killed")))))
+        assertNull(own.score.source)
+    }
+
+    @Test
     fun `a newer folder run covering the child wins over the child's older own run`() {
         val own = entry("1", "lib/a.dart")
         val folder = entry("2", "lib")
