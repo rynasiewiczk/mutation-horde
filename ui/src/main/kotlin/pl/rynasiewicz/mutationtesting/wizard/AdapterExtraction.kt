@@ -4,7 +4,9 @@ import pl.rynasiewicz.mutationtesting.config.ConfigJson
 import pl.rynasiewicz.mutationtesting.controller.AdapterStamp
 import pl.rynasiewicz.mutationtesting.controller.AdapterTreeHash
 import java.nio.file.Files
+import java.nio.file.LinkOption
 import java.nio.file.Path
+import java.nio.file.StandardCopyOption
 
 sealed interface ExtractionResult {
     val dir: Path
@@ -22,6 +24,7 @@ sealed interface ExtractionResult {
  * Writes a descriptor's bundled adapter files to `.mutation/adapters/<adapter>/` under the workspace
  * root, with an `.adapter-version` stamp holding the bundled version and the hash of what was written.
  * An existing copy is replaced only when it still matches its stamp; otherwise it is never overwritten.
+ * The new copy is staged in a sibling folder and swapped in whole.
  */
 object AdapterExtraction {
     fun extract(
@@ -29,9 +32,12 @@ object AdapterExtraction {
         descriptor: AdapterDescriptor,
         contents: Map<String, ByteArray> = BundledAdapters.contents(descriptor.adapter),
         executables: List<String> = BundledAdapters.bundle(descriptor.adapter).executables,
+        /** A seam for tests: a write that fails part-way. */
+        write: (Path, ByteArray) -> Unit = { file, bytes -> Files.write(file, bytes) },
     ): ExtractionResult {
         val stampFile = AdapterStamp.path(workspaceRoot, descriptor.adapter)
         val dir = stampFile.parent
+        recoverInterruptedSwap(dir)
         val existing = AdapterTreeHash.files(dir)
         when (val read = AdapterStamp.read(workspaceRoot, descriptor.adapter)) {
             AdapterStamp.Read.Absent -> if (existing.isNotEmpty()) return ExtractionResult.ManualMerge(dir, "$dir holds files but no ${AdapterStamp.FILE_NAME}")
@@ -41,27 +47,44 @@ object AdapterExtraction {
             }
         }
         val files = contents.filterKeys(descriptor::extracts)
-        // The copy matches its stamp, so every file in it was extracted and may be replaced or removed.
-        (existing - files.keys).forEach { relative ->
-            Files.delete(dir.resolve(relative))
-            pruneEmpty(dir.resolve(relative).parent, dir)
-        }
-        files.forEach { (relative, bytes) ->
-            val target = dir.resolve(relative)
-            Files.createDirectories(target.parent)
-            Files.write(target, bytes)
-        }
-        ExecutableBits.apply(dir, executables.filter(files::containsKey))
         val stamp = AdapterStamp(BundledAdapters.version(descriptor, contents), AdapterTreeHash.of(files))
-        Files.writeString(stampFile, ConfigJson.mapper.writeValueAsString(mapOf("version" to stamp.version, "hash" to stamp.hash)) + "\n")
+        // The whole copy, stamp included, is built beside the old one and swapped in, so an interrupted
+        // extraction never leaves old and new files under one stamp.
+        val staging = dir.resolveSibling(dir.fileName.toString() + STAGING)
+        deleteTree(staging)
+        try {
+            files.forEach { (relative, bytes) ->
+                val target = staging.resolve(relative)
+                Files.createDirectories(target.parent)
+                write(target, bytes)
+            }
+            ExecutableBits.apply(staging, executables.filter(files::containsKey))
+            write(staging.resolve(AdapterStamp.FILE_NAME), (ConfigJson.mapper.writeValueAsString(mapOf("version" to stamp.version, "hash" to stamp.hash)) + "\n").toByteArray())
+        } catch (e: Exception) {
+            deleteTree(staging)
+            throw e
+        }
+        val previous = dir.resolveSibling(dir.fileName.toString() + PREVIOUS)
+        if (Files.exists(dir)) Files.move(dir, previous, StandardCopyOption.ATOMIC_MOVE)
+        Files.move(staging, dir, StandardCopyOption.ATOMIC_MOVE)
+        deleteTree(previous)
         return ExtractionResult.Extracted(dir, stamp)
     }
 
-    private fun pruneEmpty(from: Path, stop: Path) {
-        var current = from
-        while (current != stop && Files.isDirectory(current) && Files.list(current).use { it.findAny().isEmpty }) {
-            Files.delete(current)
-            current = current.parent
+    private const val STAGING = ".staging"
+    private const val PREVIOUS = ".previous"
+
+    /** A swap cut off between its two moves left the old copy under [PREVIOUS]; it is put back, and leftovers removed. */
+    private fun recoverInterruptedSwap(dir: Path) {
+        val previous = dir.resolveSibling(dir.fileName.toString() + PREVIOUS)
+        if (Files.exists(previous)) {
+            if (Files.exists(dir)) deleteTree(previous) else Files.move(previous, dir, StandardCopyOption.ATOMIC_MOVE)
         }
+        deleteTree(dir.resolveSibling(dir.fileName.toString() + STAGING))
+    }
+
+    private fun deleteTree(path: Path) {
+        if (!Files.exists(path, LinkOption.NOFOLLOW_LINKS)) return
+        Files.walk(path).use { paths -> paths.sorted(Comparator.reverseOrder()).forEach(Files::delete) }
     }
 }

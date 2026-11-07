@@ -3,6 +3,7 @@ package pl.rynasiewicz.mutationtesting.wizard
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertInstanceOf
+import org.junit.jupiter.api.Assertions.assertThrows
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
@@ -115,6 +116,41 @@ class AdapterExtractionTest {
         assertTrue(AdapterStamp.modified(root, "dart_mutant"))
         assertInstanceOf(ExtractionResult.ManualMerge::class.java, extract())
         assertFalse(Files.exists(dir.resolve("lib/src/run.dart")))
+    }
+
+    @Test
+    fun `a failure mid-extraction leaves the previous copy and stamp untouched`() {
+        extract()
+        val before = stamp()
+        val newer = bundle + ("bin/adapter.dart" to "void main() { run(); }\n".toByteArray())
+        var writes = 0
+        val failing = { file: Path, bytes: ByteArray ->
+            if (++writes > 1) throw java.io.IOException("disk full")
+            Files.write(file, bytes)
+            Unit
+        }
+
+        assertThrows(java.io.IOException::class.java) { AdapterExtraction.extract(root, dart, newer, emptyList(), failing) }
+
+        assertEquals(before, stamp())
+        assertEquals("void main() {}\n", dir.resolve("bin/adapter.dart").readText())
+        assertFalse(AdapterStamp.modified(root, "dart_mutant"))
+        assertEquals(listOf("dart_mutant"), Files.list(dir.parent).use { s -> s.map { it.fileName.toString() }.toList() })
+
+        assertInstanceOf(ExtractionResult.Extracted::class.java, extract(newer))
+        assertEquals("void main() { run(); }\n", dir.resolve("bin/adapter.dart").readText())
+        assertEquals(listOf("dart_mutant"), Files.list(dir.parent).use { s -> s.map { it.fileName.toString() }.toList() })
+    }
+
+    @Test
+    fun `a first extraction that fails leaves no adapter folder behind`() {
+        val failing = { _: Path, _: ByteArray -> throw java.io.IOException("disk full") }
+
+        assertThrows(java.io.IOException::class.java) { AdapterExtraction.extract(root, dart, bundle, emptyList(), failing) }
+
+        assertFalse(Files.exists(dir))
+        assertEquals(AdapterStamp.Read.Absent, AdapterStamp.read(root, "dart_mutant"))
+        assertInstanceOf(ExtractionResult.Extracted::class.java, extract())
     }
 
     @Test
