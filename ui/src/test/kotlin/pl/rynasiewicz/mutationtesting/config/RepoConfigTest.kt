@@ -69,7 +69,7 @@ class RepoConfigTest {
         assertNull(workspace.adapter!!.listTargets)
         assertEquals(300, workspace.timeouts?.listTargets) // built-in default; unused without a listTargets argv
         assertEquals(120, workspace.timeouts?.describe) // built-in default; a cold `dart run` of describe can approach 60 s
-        assertEquals(1, workspace.concurrency!!.parallelRuns)
+        assertEquals(1, workspace.concurrency!!.parallelRuns) // built-in default
         assertEquals("mutation-reports/runs", workspace.storage!!.reports)
         assertEquals(listOf("**/*.g.dart", "**/*.freezed.dart", "**/*.mocks.dart", "**/generated/**"), workspace.sources!!.exclude)
         assertEquals(false, workspace.adapter!!.mutatesInPlace)
@@ -99,8 +99,8 @@ class RepoConfigTest {
         "Numbers" to (
             listOf(
                 "/workspaces/0/defaults/timeout",
-                "/workspaces/0/defaults/jobs", "/workspaces/0/concurrency/parallelRuns",
-            ) to null
+                "/workspaces/0/defaults/jobs",
+            ) to "One run at a time is the built-in concurrency.parallelRuns default, so the committed file leaves it out."
             ),
         "Commands" to (
             listOf("/workspaces/0/adapter/run") to

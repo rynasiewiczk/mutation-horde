@@ -85,6 +85,13 @@ class WizardEquivalenceTest {
     }
 
     @Test
+    fun `this repo's committed config holds no built-in default and no machine path`() {
+        val committed = EquivalenceNormalisation.handWritten(read(app.resolve(ConfigFiles.COMMITTED))!!)
+
+        assertEquals(emptyList<String>(), WizardFixtures.absenceViolations(committed))
+    }
+
+    @Test
     fun `two different presets are a difference, not resolved away`() {
         val hand = json("""{"workspaces":[{"tests":{"preset":"dart"}}]}""")
         val gen = json("""{"workspaces":[{"tests":{"preset":"dart-flat"}}]}""")

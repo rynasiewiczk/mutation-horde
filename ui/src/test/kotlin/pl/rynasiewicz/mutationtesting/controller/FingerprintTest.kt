@@ -6,6 +6,7 @@ import org.junit.jupiter.api.Assertions.assertNotEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import pl.rynasiewicz.mutationtesting.config.Adapter
+import pl.rynasiewicz.mutationtesting.config.Concurrency
 import pl.rynasiewicz.mutationtesting.config.Display
 import pl.rynasiewicz.mutationtesting.config.Os
 import pl.rynasiewicz.mutationtesting.config.OsOverride
@@ -50,6 +51,15 @@ class FingerprintTest {
         val root = Path.of("/p")
         assertEquals(of(workspace("/p", jobs = 4), root).keys, of(workspace("/p", jobs = 16), root).keys)
         assertFalse(of(workspace("/p"), root).keys.getValue(Fingerprint.RUN_ARGV).contains("jobs"))
+    }
+
+    @Test
+    fun `a parallelRuns-only change leaves the fingerprint equal`() {
+        val root = Path.of("/p")
+        val one = workspace("/p").copy(concurrency = Concurrency(parallelRuns = 1))
+        val four = workspace("/p").copy(concurrency = Concurrency(parallelRuns = 4))
+        assertEquals(of(one, root).keys, of(four, root).keys)
+        assertEquals(of(workspace("/p"), root).keys, of(four, root).keys)
     }
 
     @Test
