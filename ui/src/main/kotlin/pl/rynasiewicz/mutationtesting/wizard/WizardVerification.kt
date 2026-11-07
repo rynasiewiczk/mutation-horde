@@ -1,0 +1,111 @@
+package pl.rynasiewicz.mutationtesting.wizard
+
+import pl.rynasiewicz.mutationtesting.config.Workspace
+import pl.rynasiewicz.mutationtesting.controller.AdapterEvent
+import pl.rynasiewicz.mutationtesting.controller.CaptureOutcome
+import pl.rynasiewicz.mutationtesting.controller.CommandRunner
+import pl.rynasiewicz.mutationtesting.controller.DescribeRejected
+import pl.rynasiewicz.mutationtesting.controller.AdapterDescription
+import pl.rynasiewicz.mutationtesting.controller.RunContext
+import pl.rynasiewicz.mutationtesting.controller.RunObserver
+import pl.rynasiewicz.mutationtesting.discovery.DefaultDiscovery
+import pl.rynasiewicz.mutationtesting.discovery.Discovery
+import pl.rynasiewicz.mutationtesting.discovery.TargetsRejected
+import java.nio.file.Path
+
+/**
+ * The wizard's last step: in a trusted project only, runs a generated workspace's `describe` and
+ * target listing (each under its own timeout) and samples the naming-based related tests. It never
+ * starts a mutation run. Trust is asked again right before each command, since it can be revoked
+ * while the wizard is open.
+ */
+class WizardVerification(private val runner: CommandRunner, private val isTrusted: () -> Boolean) {
+    sealed interface Result {
+        data class Skipped(val reason: String) : Result
+        data class Checked(val steps: List<Step>) : Result
+    }
+
+    data class Step(val name: String, val ok: Boolean, val message: String)
+
+    fun verify(workspace: Workspace, workspaceRoot: Path): Result {
+        val context = RunContext(workspaceRoot, emptyMap(), System::getenv)
+        val steps = mutableListOf<Step>()
+        if (!isTrusted()) return Result.Skipped(UNTRUSTED)
+        val stderr = Collector()
+        when (val outcome = runner.describe(workspace, context, stderr)) {
+            null -> steps += Step(DESCRIBE, true, "the adapter declares no describe command")
+            else -> steps += describeStep(workspace.adapter?.describe.orEmpty(), outcome, stderr.lines)
+        }
+        if (workspace.adapter?.listTargets != null && !isTrusted()) return Result.Skipped(UNTRUSTED)
+        val (targetStep, discovery) = targetsStep(workspace, workspaceRoot, context)
+        steps += targetStep
+        if (discovery != null) steps += sampleStep(workspace, workspaceRoot)
+        return Result.Checked(steps)
+    }
+
+    private fun describeStep(argv: List<String>, outcome: CaptureOutcome, stderr: List<String>): Step {
+        val command = argv.joinToString(" ")
+        return when (outcome) {
+            is CaptureOutcome.Printed -> try {
+                val d = AdapterDescription.parse(outcome.output)
+                val tool = d.toolName?.let { name -> " (" + listOfNotNull(name, d.toolVersion).joinToString(" ") + ")" }.orEmpty()
+                Step(DESCRIBE, true, "${d.adapterId} ${d.adapterVersion}$tool")
+            } catch (e: DescribeRejected) {
+                Step(DESCRIBE, false, "$command printed output the protocol rejects (${e.errors.joinToString("; ")}):\n${raw(outcome.output)}")
+            }
+            is CaptureOutcome.Failed -> Step(DESCRIBE, false, "$command exited with ${outcome.exitCode}:\n${stderr.joinToString("\n").ifBlank { "(no stderr)" }}")
+            CaptureOutcome.TimedOut -> Step(DESCRIBE, false, "$command timed out")
+            is CaptureOutcome.ConfigProblem -> Step(DESCRIBE, false, outcome.message)
+        }
+    }
+
+    private fun targetsStep(workspace: Workspace, root: Path, context: RunContext): Pair<Step, Discovery?> {
+        val discovery = if (workspace.adapter?.listTargets == null) {
+            DefaultDiscovery.discover(workspace, root)
+        } else {
+            when (val outcome = runner.listTargets(workspace, context, Collector())) {
+                is CaptureOutcome.Printed -> try {
+                    Discovery.fromListTargets(outcome.output)
+                } catch (e: TargetsRejected) {
+                    return Step(TARGETS, false, "${e.message}:\n${raw(outcome.output)}") to null
+                }
+                is CaptureOutcome.Failed -> return Step(TARGETS, false, "listTargets exited with ${outcome.exitCode}") to null
+                CaptureOutcome.TimedOut -> return Step(TARGETS, false, "listTargets timed out after ${workspace.timeouts?.listTargets} s and was stopped") to null
+                is CaptureOutcome.ConfigProblem -> return Step(TARGETS, false, outcome.message) to null
+            }
+        }
+        val count = discovery.targets.size
+        if (count == 0) {
+            val globs = workspace.sources?.include.orEmpty().joinToString(", ").ifEmpty { "(no sources.include)" }
+            return Step(TARGETS, false, "0 targets; check sources.include: $globs") to null
+        }
+        return Step(TARGETS, true, "$count targets") to discovery
+    }
+
+    /** Learned links and the adapter's own listing are left out on purpose: this is what naming alone pairs. */
+    private fun sampleStep(workspace: Workspace, root: Path): Step {
+        val naming = DefaultDiscovery.discover(workspace, root)
+        val sample = naming.targets.firstOrNull { it.tests.isNotEmpty() } ?: naming.targets.firstOrNull()
+            ?: return Step(SAMPLE, true, "no target to sample (naming only)")
+        val n = sample.tests.size
+        return Step(SAMPLE, true, "${sample.path}: $n related test${if (n == 1) "" else "s"} (naming only)")
+    }
+
+    private fun raw(output: String) = output.ifEmpty { "(empty)" }
+
+    private class Collector : RunObserver {
+        val lines = mutableListOf<String>()
+        override fun event(event: AdapterEvent) = Unit
+        override fun output(line: String) {
+            lines += line
+        }
+        override fun warning(message: String) = Unit
+    }
+
+    companion object {
+        const val DESCRIBE = "describe"
+        const val TARGETS = "targets"
+        const val SAMPLE = "related tests"
+        private const val UNTRUSTED = "Verification runs adapter commands; it runs only after you trust this project."
+    }
+}
