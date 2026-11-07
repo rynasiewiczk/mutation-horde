@@ -34,6 +34,8 @@ object AdapterExtraction {
         executables: List<String> = BundledAdapters.bundle(descriptor.adapter).executables,
         /** A seam for tests: a write that fails part-way. */
         write: (Path, ByteArray) -> Unit = { file, bytes -> Files.write(file, bytes) },
+        /** A seam for tests: a rename that fails, as one blocked by an open handle on Windows does. */
+        move: (Path, Path) -> Unit = { from, to -> Files.move(from, to, StandardCopyOption.ATOMIC_MOVE) },
     ): ExtractionResult {
         val stampFile = AdapterStamp.path(workspaceRoot, descriptor.adapter)
         val dir = stampFile.parent
@@ -65,8 +67,21 @@ object AdapterExtraction {
             throw e
         }
         val previous = dir.resolveSibling(dir.fileName.toString() + PREVIOUS)
-        if (Files.exists(dir)) Files.move(dir, previous, StandardCopyOption.ATOMIC_MOVE)
-        Files.move(staging, dir, StandardCopyOption.ATOMIC_MOVE)
+        val hadCopy = Files.exists(dir)
+        try {
+            if (hadCopy) move(dir, previous)
+        } catch (e: Exception) {
+            deleteTree(staging)
+            throw e
+        }
+        try {
+            move(staging, dir)
+        } catch (e: Exception) {
+            // Put the old copy back so the config never points at a missing adapter.
+            if (hadCopy) runCatching { move(previous, dir) }.onFailure(e::addSuppressed)
+            runCatching { deleteTree(staging) }.onFailure(e::addSuppressed)
+            throw e
+        }
         deleteTree(previous)
         return ExtractionResult.Extracted(dir, stamp)
     }

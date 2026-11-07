@@ -162,4 +162,38 @@ class AdapterExtractionTest {
         assertEquals("// hand-copied\n", dir.resolve("bin/adapter.dart").readText())
         assertEquals(AdapterStamp.Read.Absent, AdapterStamp.read(root, "dart_mutant"))
     }
+
+    @Test
+    fun `a failed second move of the swap restores the previous copy and leaves no staging folder`() {
+        extract()
+        val before = stamp()
+        val newer = bundle + ("bin/adapter.dart" to "void main() { run(); }\n".toByteArray())
+        var moves = 0
+        val failing = { from: Path, to: Path ->
+            if (++moves == 2) throw java.nio.file.AccessDeniedException(from.toString())
+            Files.move(from, to, java.nio.file.StandardCopyOption.ATOMIC_MOVE)
+            Unit
+        }
+
+        assertThrows(java.nio.file.AccessDeniedException::class.java) {
+            AdapterExtraction.extract(root, dart, newer, emptyList(), move = failing)
+        }
+
+        assertEquals(before, stamp())
+        assertEquals("void main() {}\n", dir.resolve("bin/adapter.dart").readText())
+        assertEquals(listOf("dart_mutant"), Files.list(dir.parent).use { s -> s.map { it.fileName.toString() }.toList() })
+    }
+
+    @Test
+    fun `a failed first move of the swap leaves no staging folder`() {
+        extract()
+        val failing = { from: Path, _: Path -> throw java.nio.file.AccessDeniedException(from.toString()) }
+
+        assertThrows(java.nio.file.AccessDeniedException::class.java) {
+            AdapterExtraction.extract(root, dart, bundle + ("pubspec.yaml" to "x\n".toByteArray()), emptyList(), move = failing)
+        }
+
+        assertEquals("name: dart_mutant_adapter\n", dir.resolve("pubspec.yaml").readText())
+        assertEquals(listOf("dart_mutant"), Files.list(dir.parent).use { s -> s.map { it.fileName.toString() }.toList() })
+    }
 }
