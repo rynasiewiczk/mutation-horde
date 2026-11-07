@@ -11,8 +11,12 @@ import java.util.zip.ZipOutputStream
  * only when a bundled file does.
  */
 object AdapterBundle {
-    /** Path segments never bundled: build output, tool caches and tests. */
-    private val excludedSegments = setOf("build", "target", ".dart_tool", ".gradle", ".kotlin", ".intellijPlatform", ".idea", "test")
+    /**
+     * Path segments never bundled: build output, tool caches and tests. Written into the plugin
+     * resources as `bundled-adapters/excluded-segments.json`, which AdapterTreeHash reads, so the
+     * bundle and the extracted-adapter hash skip the same directories.
+     */
+    val excludedSegments = setOf("build", "target", ".dart_tool", ".gradle", ".kotlin", ".intellijPlatform", ".idea", "test")
 
     /** Relative forward-slash paths of the bundled files, sorted. */
     fun files(sourceDir: File): List<String> = sourceDir.walkTopDown()

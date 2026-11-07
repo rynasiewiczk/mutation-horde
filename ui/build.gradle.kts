@@ -64,7 +64,7 @@ val bundleAdapters by tasks.registering {
     description = "Copies the reference adapters into the plugin's resources."
     val sources = layout.projectDirectory.dir("../adapters").asFile
     val adapterNames = listOf("dart_mutant", "pit")
-    val cacheDirs = listOf("build", "target", ".dart_tool", ".gradle", ".kotlin", ".intellijPlatform", ".idea").map { "**/$it/**" }
+    val cacheDirs = AdapterBundle.excludedSegments.map { "**/$it/**" }
     inputs.files(adapterNames.map { name -> fileTree(sources.resolve(name)) { exclude(cacheDirs) } })
     outputs.dir(bundledAdaptersDir)
     doLast {
@@ -80,6 +80,7 @@ val bundleAdapters by tasks.registering {
             target.resolve("bundle.json").writeText(groovy.json.JsonOutput.toJson(bundle))
         }
         root.resolve("index.json").writeText(groovy.json.JsonOutput.toJson(adapterNames))
+        root.resolve("excluded-segments.json").writeText(groovy.json.JsonOutput.toJson(AdapterBundle.excludedSegments.sorted()))
     }
 }
 sourceSets.main {

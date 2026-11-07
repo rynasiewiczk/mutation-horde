@@ -83,4 +83,26 @@ class AdapterTreeHashTest {
         write(dir, "pubspec.yaml", "name: edited\n")
         assertTrue(AdapterStamp.modified(root, "dart_mutant"))
     }
+
+    @Test
+    fun `build output and tool caches created after extraction change neither modified nor the hash`(@TempDir root: Path) {
+        val dir = AdapterStamp.path(root, "pit").parent
+        tree(dir)
+        val before = AdapterTreeHash.of(dir)
+        write(dir, AdapterStamp.FILE_NAME, "{\"version\": \"1\", \"hash\": \"$before\"}")
+        write(dir, ".dart_tool/x", "cache")
+        write(dir, "build/x", "out")
+        write(dir, "listener/.gradle/x", "cache")
+        assertEquals(before, AdapterTreeHash.of(dir))
+        assertFalse(AdapterStamp.modified(root, "pit"))
+    }
+
+    @Test
+    fun `the tree hash excludes the same segments the bundle task does`() {
+        val bundled = javaClass.getResource("/bundled-adapters/excluded-segments.json")
+        assertTrue(bundled != null, "bundleAdapters writes excluded-segments.json")
+        val segments = pl.rynasiewicz.mutationtesting.config.ConfigJson.read(bundled!!.readText()).map { it.asText() }.toSet()
+        assertEquals(segments, AdapterTreeHash.excludedSegments)
+        assertTrue(segments.containsAll(setOf("build", ".dart_tool", ".gradle")))
+    }
 }
