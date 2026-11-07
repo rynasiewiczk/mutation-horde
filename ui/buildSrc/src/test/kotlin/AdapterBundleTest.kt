@@ -1,5 +1,4 @@
 import org.junit.jupiter.api.Assertions.assertEquals
-import org.junit.jupiter.api.Assertions.assertNotEquals
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
 import java.nio.file.Files
@@ -50,33 +49,6 @@ class AdapterBundleTest {
             ),
             AdapterBundle.files(dir.toFile()),
         )
-    }
-
-    @Test
-    fun `the version is the same for the same content`() {
-        tree()
-        val first = AdapterBundle.version(dir.toFile())
-        assertEquals(first, AdapterBundle.version(dir.toFile()))
-        write("bin/adapter.dart", "bin/adapter.dart".replace("\n", "\r\n"))
-        assertEquals(first, AdapterBundle.version(dir.toFile()))
-    }
-
-    @Test
-    fun `CRLF and LF give the same version`() {
-        write("a.txt", "x\ny\n")
-        val lf = AdapterBundle.version(dir.toFile())
-        write("a.txt", "x\r\ny\r\n")
-        assertEquals(lf, AdapterBundle.version(dir.toFile()))
-    }
-
-    @Test
-    fun `changing a bundled file changes the version and an excluded one does not`() {
-        tree()
-        val first = AdapterBundle.version(dir.toFile())
-        write("build/out.txt", "changed")
-        assertEquals(first, AdapterBundle.version(dir.toFile()))
-        write("lib/src/a.dart", "changed")
-        assertNotEquals(first, AdapterBundle.version(dir.toFile()))
     }
 
     @Test

@@ -56,8 +56,8 @@ intellijPlatform {
 }
 
 // The reference adapters under ../adapters, bundled as resources for the configuration wizard to
-// extract: bundled-adapters/index.json lists them, <adapter>/bundle.json gives each one's version
-// and files, and <adapter>/files.zip holds them (a zip, because resource processing drops dotfiles
+// extract: bundled-adapters/index.json lists them, <adapter>/bundle.json lists each one's files and
+// executables, and <adapter>/files.zip holds them (a zip, because resource processing drops dotfiles
 // such as .gitignore). Build output, tool caches and tests are left out (AdapterBundle).
 val bundledAdaptersDir = layout.buildDirectory.dir("generated/bundled-adapters")
 val bundleAdapters by tasks.registering {
@@ -76,7 +76,7 @@ val bundleAdapters by tasks.registering {
             val target = root.resolve(name)
             target.mkdirs()
             AdapterBundle.writeZip(source, files, target.resolve("files.zip"))
-            val bundle = mapOf("version" to AdapterBundle.version(source), "files" to files, "executables" to AdapterBundle.executables(source, files))
+            val bundle = mapOf("files" to files, "executables" to AdapterBundle.executables(source, files))
             target.resolve("bundle.json").writeText(groovy.json.JsonOutput.toJson(bundle))
         }
         root.resolve("index.json").writeText(groovy.json.JsonOutput.toJson(adapterNames))

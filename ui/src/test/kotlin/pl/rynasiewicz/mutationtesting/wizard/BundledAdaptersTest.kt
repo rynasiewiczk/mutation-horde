@@ -1,6 +1,7 @@
 package pl.rynasiewicz.mutationtesting.wizard
 
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertNotEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
@@ -46,19 +47,33 @@ class BundledAdaptersTest {
     }
 
     @Test
-    fun `the version is the content hash of the bundled files`(@TempDir dir: Path) {
-        for (name in BundledAdapters.names()) {
-            val bundle = BundledAdapters.bundle(name)
-            val copy = dir.resolve(name)
-            val contents = BundledAdapters.contents(name)
-            assertEquals(bundle.files, contents.keys.sorted(), name)
-            for ((file, bytes) in contents) {
+    fun `a descriptor's version is the tree hash of exactly the files it extracts`(@TempDir dir: Path) {
+        for (descriptor in AdapterDescriptors.bundled()) {
+            val copy = dir.resolve(descriptor.id)
+            for ((file, bytes) in BundledAdapters.contents(descriptor.adapter).filterKeys(descriptor::extracts)) {
                 val target = copy.resolve(file)
                 Files.createDirectories(target.parent)
                 Files.write(target, bytes)
             }
-            assertEquals(AdapterTreeHash.of(copy), bundle.version, name)
+            assertEquals(AdapterTreeHash.of(copy), BundledAdapters.version(descriptor), descriptor.id)
         }
+    }
+
+    @Test
+    fun `a bundled file the descriptor does not extract leaves its version unchanged`() {
+        val pit = AdapterDescriptors.bundled().first { it.id == "pit-gradle" }
+        val contents = BundledAdapters.contents("pit")
+        val base = BundledAdapters.version(pit, contents)
+        val presetEdited = contents + ("presets/gradle/build.gradle.kts" to "changed".toByteArray())
+        assertEquals(base, BundledAdapters.version(pit, presetEdited))
+        val listenerEdited = contents + ("listener/build.gradle.kts" to "changed".toByteArray())
+        assertNotEquals(base, BundledAdapters.version(pit, listenerEdited))
+    }
+
+    @Test
+    fun `descriptors extracting the same files share a version`() {
+        val byId = AdapterDescriptors.bundled().associateBy { it.id }
+        assertEquals(BundledAdapters.version(byId.getValue("pit-gradle")), BundledAdapters.version(byId.getValue("pit-maven")))
     }
 
     @Test

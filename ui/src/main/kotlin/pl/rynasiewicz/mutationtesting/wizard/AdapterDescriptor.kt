@@ -11,6 +11,7 @@ import com.networknt.schema.SpecVersion
 import pl.rynasiewicz.mutationtesting.config.ConfigError
 import pl.rynasiewicz.mutationtesting.config.ConfigJson
 import pl.rynasiewicz.mutationtesting.config.Variables
+import pl.rynasiewicz.mutationtesting.discovery.Glob
 import java.io.IOException
 import java.nio.file.Files
 import java.nio.file.Path
@@ -83,6 +84,10 @@ data class AdapterDescriptor(
     val workspace: ObjectNode,
     val skip: List<SkipRule> = emptyList(),
 ) {
+    /** Whether the bundled file at forward-slash [path] is extracted: matched by an include glob and no exclude glob. */
+    fun extracts(path: String): Boolean =
+        extractInclude.any { Glob.matches(it, path) } && extractExclude.none { Glob.matches(it, path) }
+
     /** A marker in [dir] proposes it unless a [skip] rule matches; an unreadable file matches no rule. */
     fun detect(dir: Path): Detection {
         if (markers.none { Files.isRegularFile(dir.resolve(it)) }) return Detection.NoMarker

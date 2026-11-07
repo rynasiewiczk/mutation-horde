@@ -34,11 +34,17 @@ object AdapterTreeHash {
         }.sorted()
     }
 
-    fun of(dir: Path): String {
+    fun of(dir: Path): String = of(files(dir).associateWith { Files.readAllBytes(dir.resolve(it)) })
+
+    /**
+     * The hash of [contents] keyed by relative forward-slash path, with the same rules as [of] a
+     * directory, so files hashed before extraction equal the extracted tree's hash.
+     */
+    fun of(contents: Map<String, ByteArray>): String {
         val digest = MessageDigest.getInstance("SHA-256")
-        for (relative in files(dir)) {
+        for (relative in contents.keys.sorted()) {
             val path = relative.toByteArray(Charsets.UTF_8)
-            val content = normalise(Files.readAllBytes(dir.resolve(relative)))
+            val content = normalise(contents.getValue(relative))
             digest.update(lengthPrefix(path.size))
             digest.update(path)
             digest.update(lengthPrefix(content.size))

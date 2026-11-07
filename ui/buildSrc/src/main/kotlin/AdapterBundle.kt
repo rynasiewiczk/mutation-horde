@@ -1,14 +1,10 @@
-import java.io.ByteArrayOutputStream
 import java.io.File
-import java.security.MessageDigest
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
 
 /**
- * Which files of a reference adapter's source tree the plugin bundles, and the bundle's version.
- * The version is a content hash with the same rules as the plugin's AdapterTreeHash (sorted
- * forward-slash paths, CRLF folded to LF, length-prefixed), so it is equal on every OS and changes
- * only when a bundled file does.
+ * Which files of a reference adapter's source tree the plugin bundles. Versions are computed by the
+ * plugin per descriptor over the files it extracts (BundledAdapters.version), not here.
  */
 object AdapterBundle {
     /**
@@ -34,19 +30,6 @@ object AdapterBundle {
         sourceDir.resolve(relative).inputStream().use { it.readNBytes(2) }.contentEquals(byteArrayOf('#'.code.toByte(), '!'.code.toByte()))
     }
 
-    fun version(sourceDir: File): String {
-        val digest = MessageDigest.getInstance("SHA-256")
-        for (relative in files(sourceDir)) {
-            val path = relative.toByteArray(Charsets.UTF_8)
-            val content = normalise(sourceDir.resolve(relative).readBytes())
-            digest.update("${path.size}:".toByteArray(Charsets.US_ASCII))
-            digest.update(path)
-            digest.update("${content.size}:".toByteArray(Charsets.US_ASCII))
-            digest.update(content)
-        }
-        return digest.digest().joinToString("") { "%02x".format(it) }
-    }
-
     /** Zips [files] of [sourceDir] into [zip]; a fixed entry time keeps the zip byte-identical between builds. */
     fun writeZip(sourceDir: File, files: List<String>, zip: File) {
         ZipOutputStream(zip.outputStream()).use { out ->
@@ -56,14 +39,5 @@ object AdapterBundle {
                 out.closeEntry()
             }
         }
-    }
-
-    private fun normalise(bytes: ByteArray): ByteArray {
-        val out = ByteArrayOutputStream(bytes.size)
-        for (i in bytes.indices) {
-            if (bytes[i] == '\r'.code.toByte() && bytes.getOrNull(i + 1) == '\n'.code.toByte()) continue
-            out.write(bytes[i].toInt())
-        }
-        return out.toByteArray()
     }
 }
