@@ -25,7 +25,10 @@ class WizardEquivalenceTest {
     @TempDir
     lateinit var scratch: Path
 
-    private val app: Path = Path.of("../../..").toAbsolutePath().normalize()
+    /** `mobile/app`, passed by the Gradle test tasks so the test does not depend on its working directory. */
+    private val app: Path = Path.of(
+        checkNotNull(System.getProperty(APP_DIR_PROPERTY)) { "system property $APP_DIR_PROPERTY not set by the test task" },
+    ).toAbsolutePath().normalize()
 
     /** The hand-written `defaults.jobs`; the wizard prefills it from the core count, so the answer is given. */
     private val cores = 8
@@ -54,6 +57,31 @@ class WizardEquivalenceTest {
 
         assertEquals("dart-flat", generated.committed["workspaces"][0]["tests"]["preset"].asText())
         assertEquals(emptyList<String>(), compare(handWritten, merged(generated.committed, generated.local)))
+    }
+
+    @Test
+    fun `the wizard reads only pubspec yaml - a copy with lib and test generates the same config`() {
+        val bare = Files.createDirectories(scratch.resolve("bare").resolve(app.fileName.toString()))
+        Files.copy(app.resolve("pubspec.yaml"), bare.resolve("pubspec.yaml"))
+        val full = Files.createDirectories(scratch.resolve("full").resolve(app.fileName.toString()))
+        Files.copy(app.resolve("pubspec.yaml"), full.resolve("pubspec.yaml"))
+        copyTree(app.resolve("lib"), full.resolve("lib"))
+        copyTree(app.resolve("test"), full.resolve("test"))
+
+        val fromBare = generate(bare)
+        val fromFull = generate(full)
+
+        assertEquals(fromBare.committed, fromFull.committed)
+        assertEquals(fromBare.local, fromFull.local)
+    }
+
+    private fun copyTree(from: Path, to: Path) {
+        Files.walk(from).use { paths ->
+            paths.forEach { src ->
+                val dst = to.resolve(from.relativize(src).toString())
+                if (Files.isDirectory(src)) Files.createDirectories(dst) else Files.copy(src, dst)
+            }
+        }
     }
 
     @Test
@@ -125,5 +153,9 @@ class WizardEquivalenceTest {
         val model = ConfigJson.mapper.createObjectNode().put("configVersion", 1).put("protocolVersion", 1)
             .also { it.putArray("workspaces").add(full) }
         return ConfigGenerator.generate(model)
+    }
+
+    private companion object {
+        const val APP_DIR_PROPERTY = "mutation.appDir"
     }
 }
