@@ -1,0 +1,63 @@
+{
+  "$schema": "../schema/adapter-descriptor.schema.json",
+  "descriptorVersion": 1,
+  "id": "dart_mutant",
+  "displayName": "Dart / Flutter (dart_mutant)",
+  "adapter": "dart_mutant",
+  "markers": ["pubspec.yaml"],
+  "extract": {
+    "include": ["bin/**", "lib/**", "pubspec.yaml", "pubspec.lock", "analysis_options.yaml", "README.md", ".gitignore"]
+  },
+  "prerequisites": [
+    {
+      "id": "dartMutant", "kind": "tool", "description": "dart_mutant, the mutation tool",
+      "command": ["dart_mutant", "--version"], "windows": { "executable": "dart_mutant.bat" },
+      "versionPattern": "(\\d+\\.\\d+\\.\\d+)",
+      "hint": "dart pub global activate dart_mutant"
+    },
+    {
+      "id": "flutter", "kind": "tool", "description": "The Flutter SDK, which runs the tests",
+      "command": ["flutter", "--version"], "windows": { "executable": "flutter.bat" },
+      "versionPattern": "Flutter (\\d+\\.\\d+\\.\\d+)",
+      "hint": "Install Flutter (https://docs.flutter.dev/get-started/install) and put its bin/ on PATH"
+    },
+    {
+      "id": "adapterPubGet", "kind": "file", "description": "The extracted adapter's dependencies",
+      "path": "${adapterDir}/.dart_tool/package_config.json",
+      "hint": "cd ${adapterDir} && dart pub get"
+    }
+  ],
+  "questions": [
+    {
+      "id": "package", "type": "text", "label": "Dart package name (pubspec.yaml name)",
+      "defaultFrom": { "file": "pubspec.yaml", "pattern": "(?m)^name:\\s*(\\S+)" }
+    }
+  ],
+  "workspace": {
+    "sources": {
+      "include": ["lib/**/*.dart"],
+      "exclude": ["**/*.g.dart", "**/*.freezed.dart", "**/*.mocks.dart", "**/generated/**"]
+    },
+    "tests": {
+      "include": ["test/**/*_test.dart"],
+      "preset": "dart",
+      "manifests": ["pubspec.lock", "analysis_options.yaml"]
+    },
+    "adapter": {
+      "describe": ["dart", "run", "${adapterDir}/bin/describe.dart"],
+      "run": [
+        "dart", "run", "${adapterDir}/bin/adapter.dart",
+        "--lib", "lib", "--test-dir", "test", "--package", "${answer:package}",
+        "--exclude", "**/*.g.dart", "--exclude", "**/*.freezed.dart", "--exclude", "**/*.mocks.dart", "--exclude", "**/generated/**",
+        "--target", "${target}", "--tests", "${tests}", "--timeout", "${timeout}", "--jobs", "${jobs}",
+        "--events", "${eventsFile}", "--report", "${reportPath}"
+      ],
+      "events": "file",
+      "mutatesInPlace": false,
+      "windows": { "executable": "dart.bat" },
+      "capabilities": ["testSelection", "liveEvents", "fileTarget", "mutantTimeout"]
+    },
+    "storage": { "reports": "mutation-reports/runs" },
+    "defaults": { "timeout": 160 }
+  }
+}

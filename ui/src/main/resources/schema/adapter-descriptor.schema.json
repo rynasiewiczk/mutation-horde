@@ -45,7 +45,7 @@
     "workspace": {
       "type": "object",
       "required": ["adapter", "tests", "defaults"],
-      "description": "Workspace config template; name and root are filled by the wizard. Strings may use the run-time config variables, ${adapterDir} and ${answer:<id>}.",
+      "description": "Workspace config template; name and root are filled by the wizard. Strings may use the run-time config variables, ${adapterDir} (the extracted adapter relative to the workspace root, .mutation/adapters/<adapter>) and ${answer:<id>}.",
       "properties": {
         "adapter": {
           "type": "object",

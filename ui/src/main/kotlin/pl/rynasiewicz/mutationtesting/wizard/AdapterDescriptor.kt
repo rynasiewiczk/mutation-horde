@@ -74,6 +74,9 @@ sealed interface DescriptorLoad {
 object AdapterDescriptors {
     const val SCHEMA_RESOURCE = "/schema/adapter-descriptor.schema.json"
 
+    /** Holds `index.json`, the bundled descriptor ids, and one `<id>.json` per descriptor. */
+    const val RESOURCE_ROOT = "/adapters"
+
     /** Expanded by the wizard when it generates a workspace; the run-time config variables pass through. */
     const val ADAPTER_DIR = "adapterDir"
     const val ANSWER_PREFIX = "answer:"
@@ -85,6 +88,17 @@ object AdapterDescriptors {
     }
 
     private val reference = Regex("""(?<!\$)\$\{([^}]*)}""")
+
+    /** The descriptors shipped with the plugin; an invalid one is a build defect, so it throws. */
+    fun bundled(): List<AdapterDescriptor> = ConfigJson.read(resource("$RESOURCE_ROOT/index.json")).map { id ->
+        when (val loaded = parse(resource("$RESOURCE_ROOT/${id.asText()}.json"))) {
+            is DescriptorLoad.Ok -> loaded.descriptor
+            is DescriptorLoad.Invalid -> error("Bundled descriptor ${id.asText()} is invalid: ${loaded.errors}")
+        }
+    }
+
+    private fun resource(path: String): String =
+        (AdapterDescriptors::class.java.getResource(path) ?: error("$path is not bundled")).readText()
 
     fun parse(text: String): DescriptorLoad = try {
         parse(ConfigJson.read(text))
