@@ -116,7 +116,33 @@ class WizardVerificationTest {
         assertTrue("fake 1.0.0" in s.getValue(WizardVerification.DESCRIBE).message)
         assertTrue("2 targets" in s.getValue(WizardVerification.TARGETS).message)
         val sample = s.getValue(WizardVerification.SAMPLE).message
-        assertTrue("lib/a.dart" in sample && "1 related test" in sample && "naming only" in sample, sample)
+        assertTrue("1/1 targets have a related test (naming only)" in sample, sample)
+    }
+
+    private fun files(vararg paths: String) = paths.forEach {
+        Files.createDirectories(root.resolve(it).parent)
+        root.resolve(it).writeText("")
+    }
+
+    @Test
+    fun `the sample reports naming coverage across all targets and lists the unpaired ones`() {
+        files("lib/a.dart", "lib/b.dart", "lib/c.dart", "test/a_test.dart")
+
+        val sample = steps(verify(Launcher(mapOf("describe" to ok(describeJson))), workspace(listTargets = false))).getValue(WizardVerification.SAMPLE)
+
+        assertTrue(sample.ok)
+        assertTrue("1/3 targets have a related test (naming only)" in sample.message, sample.message)
+        assertTrue("lib/b.dart" in sample.message && "lib/c.dart" in sample.message, sample.message)
+    }
+
+    @Test
+    fun `no paired target fails the sample and names the naming preset`() {
+        files("lib/a.dart", "lib/b.dart", "test/other_test.dart")
+
+        val sample = steps(verify(Launcher(mapOf("describe" to ok(describeJson))), workspace(listTargets = false))).getValue(WizardVerification.SAMPLE)
+
+        assertFalse(sample.ok)
+        assertTrue("0/2" in sample.message && "dart-flat" in sample.message, sample.message)
     }
 
     @Test

@@ -85,10 +85,17 @@ class WizardVerification(private val runner: CommandRunner, private val isTruste
     /** Learned links and the adapter's own listing are left out on purpose: this is what naming alone pairs. */
     private fun sampleStep(workspace: Workspace, root: Path): Step {
         val naming = DefaultDiscovery.discover(workspace, root)
-        val sample = naming.targets.firstOrNull { it.tests.isNotEmpty() } ?: naming.targets.firstOrNull()
-            ?: return Step(SAMPLE, true, "no target to sample (naming only)")
-        val n = sample.tests.size
-        return Step(SAMPLE, true, "${sample.path}: $n related test${if (n == 1) "" else "s"} (naming only)")
+        val total = naming.targets.size
+        val unpaired = naming.unmatchedTargets
+        val paired = total - unpaired.size
+        if (total > 0 && paired == 0) {
+            val rule = workspace.tests?.preset?.let { "the '$it' naming preset" } ?: "tests.naming"
+            return Step(SAMPLE, false, "0/$total targets have a related test (naming only); check $rule")
+        }
+        val shown = unpaired.take(UNPAIRED_SHOWN)
+        val more = if (unpaired.size > shown.size) "\n  ... ${unpaired.size - shown.size} more" else ""
+        val list = if (shown.isEmpty()) "" else "; without one:\n" + shown.joinToString("\n") { "  $it" } + more
+        return Step(SAMPLE, true, "$paired/$total targets have a related test (naming only)$list")
     }
 
     private fun raw(output: String) = output.ifEmpty { "(empty)" }
@@ -106,6 +113,7 @@ class WizardVerification(private val runner: CommandRunner, private val isTruste
         const val DESCRIBE = "describe"
         const val TARGETS = "targets"
         const val SAMPLE = "related tests"
+        private const val UNPAIRED_SHOWN = 10
         private const val UNTRUSTED = "Verification runs adapter commands; it runs only after you trust this project."
     }
 }
