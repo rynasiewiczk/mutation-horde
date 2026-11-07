@@ -8,6 +8,7 @@ import org.junit.jupiter.api.Test
 import pl.rynasiewicz.mutationtesting.config.Adapter
 import pl.rynasiewicz.mutationtesting.config.Display
 import pl.rynasiewicz.mutationtesting.config.Os
+import pl.rynasiewicz.mutationtesting.config.OsOverride
 import pl.rynasiewicz.mutationtesting.config.ReportStatus
 import pl.rynasiewicz.mutationtesting.config.Results
 import pl.rynasiewicz.mutationtesting.config.RunDefaults
@@ -63,6 +64,30 @@ class FingerprintTest {
         val linux = of(workspace("/p"), Path.of("/p"), Os.LINUX)
         assertEquals("windows", win.os)
         assertEquals(win.keys, linux.keys)
+    }
+
+    private fun withOverrides(ws: Workspace, override: OsOverride) = ws.copy(adapter = ws.adapter!!.copy(windows = override, unix = override))
+
+    @Test
+    fun `argv is fingerprinted before the per-OS override, so both OSes agree`() {
+        val ws = withOverrides(workspace("/p"), OsOverride(executable = "/p/tool/run.bat", prepare = listOf("own.exe")))
+        val win = of(ws, Path.of("/p"), Os.WINDOWS).keys
+        assertEquals(win, of(ws, Path.of("/p"), Os.LINUX).keys)
+        assertEquals(of(workspace("/p"), Path.of("/p")).keys.getValue(Fingerprint.RUN_ARGV), win.getValue(Fingerprint.RUN_ARGV))
+    }
+
+    @Test
+    fun `changing only the per-OS override leaves the fingerprint unchanged`() {
+        val a = withOverrides(workspace("/p"), OsOverride(executable = "a.bat", run = listOf("x")))
+        val b = withOverrides(workspace("/p"), OsOverride(executable = "b.bat", run = listOf("y")))
+        assertEquals(of(a, Path.of("/p")).keys, of(b, Path.of("/p")).keys)
+    }
+
+    @Test
+    fun `changing the base argv changes the fingerprint`() {
+        val ws = workspace("/p")
+        val changed = ws.copy(adapter = ws.adapter!!.copy(run = ws.adapter!!.run!! + "--extra"))
+        assertNotEquals(of(ws, Path.of("/p")).keys.getValue(Fingerprint.RUN_ARGV), of(changed, Path.of("/p")).keys.getValue(Fingerprint.RUN_ARGV))
     }
 
     @Test

@@ -156,15 +156,12 @@ class RepoConfigTest {
     }
 
     @Test
-    fun `the run argv fingerprint is byte-equal to the per-OS argv it replaces`() {
+    fun `the run argv fingerprint is the Unix argv on both OSes`() {
         val workspace = loadedWorkspace()
+        val unix = workspace.copy(adapter = workspace.adapter!!.copy(run = expectedRun(Os.LINUX), windows = null, unix = null))
+        val expected = Fingerprint.of(unix, appRoot, emptyMap(), 1, Os.LINUX).keys.getValue(Fingerprint.RUN_ARGV)
         for (os in listOf(Os.WINDOWS, Os.LINUX)) {
-            val before = workspace.copy(adapter = workspace.adapter!!.copy(run = expectedRun(os), windows = null, unix = null))
-            assertEquals(
-                Fingerprint.of(before, appRoot, emptyMap(), 1, os).keys.getValue(Fingerprint.RUN_ARGV),
-                Fingerprint.of(workspace, appRoot, emptyMap(), 1, os).keys.getValue(Fingerprint.RUN_ARGV),
-                "$os",
-            )
+            assertEquals(expected, Fingerprint.of(workspace, appRoot, emptyMap(), 1, os).keys.getValue(Fingerprint.RUN_ARGV), "$os")
         }
     }
 

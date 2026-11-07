@@ -16,7 +16,9 @@ data class RunFingerprint(val keys: Map<String, String> = emptyMap(), val os: St
 /**
  * Builds a [RunFingerprint] before a run from the adapter's `describe` keys and the parsed config.
  * Jobs and parallelism are left out (they change speed, not results); statusMap and thresholds are
- * presentation only; secrets in `adapter.env` are kept as hashes.
+ * presentation only; secrets in `adapter.env` are kept as hashes. Argv keys are taken before the
+ * per-OS override (`windows`/`unix`), which only adapts the command to the OS, so history moved
+ * between OSes stays fresh.
  */
 object Fingerprint {
     const val PROTOCOL_VERSION = "adapter.protocolVersion"
@@ -49,8 +51,8 @@ object Fingerprint {
         val roots = mapOf("projectRoot" to root(projectRoot), "configDir" to root(projectRoot), "workspaceRoot" to root(workspaceRoot))
         val keys = described + mapOf(
             PROTOCOL_VERSION to (protocolVersion?.toString() ?: NONE),
-            RUN_ARGV to argv(adapter?.run, projectRoot, roots, os),
-            PREPARE_ARGV to argv(adapter?.prepare, projectRoot, roots, os),
+            RUN_ARGV to argv(workspace.adapter?.run, projectRoot, roots, os),
+            PREPARE_ARGV to argv(workspace.adapter?.prepare, projectRoot, roots, os),
             ADAPTER_ENV to adapter?.env.orEmpty().toSortedMap().entries.joinToString(",") { "${it.key}=${sha256(it.value)}" },
             TIMEOUT to (workspace.defaults?.timeout?.toString() ?: NONE),
             MANIFEST_GLOBS to ConfigJson.mapper.writeValueAsString(workspace.tests?.manifests.orEmpty()),
