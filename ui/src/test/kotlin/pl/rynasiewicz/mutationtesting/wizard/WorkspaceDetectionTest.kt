@@ -121,4 +121,14 @@ class WorkspaceDetectionTest {
         assertEquals(listOf("android"), detected.skipped.map { it.root })
         assertTrue(detected.skipped.single().reason.isNotBlank())
     }
+
+    @Test
+    fun `two descriptors marking one root get names suffixed with their descriptor ids`() {
+        file("svc/build.gradle.kts")
+        file("svc/pom.xml")
+
+        val proposals = detect().proposals.filter { it.root == "svc" }
+
+        assertEquals(setOf("svc-pit-gradle", "svc-pit-maven"), proposals.map { it.name }.toSet())
+    }
 }

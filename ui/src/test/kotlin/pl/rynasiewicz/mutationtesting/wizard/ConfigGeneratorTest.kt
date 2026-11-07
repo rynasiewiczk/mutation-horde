@@ -200,4 +200,12 @@ class ConfigGeneratorTest {
     fun `comments and patterns for other paths do not count`() {
         assertTrue(GitIgnoreEntry.apply("# .mutation-controller.local.json\nsub/.mutation-controller.local.json\n") != null)
     }
+
+    @Test
+    fun `a directory-only pattern for the local file name does not count as ignoring it`() {
+        assertEquals(
+            ".mutation-controller.local.json/\n.mutation-controller.local.json\n",
+            GitIgnoreEntry.apply(".mutation-controller.local.json/\n"),
+        )
+    }
 }
