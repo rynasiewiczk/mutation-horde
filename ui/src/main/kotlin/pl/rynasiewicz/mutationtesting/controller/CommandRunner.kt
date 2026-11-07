@@ -87,8 +87,9 @@ data class RunResult(val outcome: RunOutcome, val events: List<AdapterEvent>, va
 /** The result of a command whose stdout is its whole answer (`listTargets`, `describe`). */
 sealed interface CaptureOutcome {
     data class Printed(val output: String) : CaptureOutcome
-    data class Failed(val exitCode: Int) : CaptureOutcome
-    data object TimedOut : CaptureOutcome
+    /** [argv] is the command as launched, variables expanded. */
+    data class Failed(val exitCode: Int, val argv: List<String> = emptyList()) : CaptureOutcome
+    data class TimedOut(val argv: List<String> = emptyList()) : CaptureOutcome
     data class ConfigProblem(val message: String) : CaptureOutcome
 }
 
@@ -146,12 +147,12 @@ class CommandRunner(
             killTree(process.tree)
             readers.forEach { it.join() }
             observer.warning("$name did not finish within ${timeout!!.seconds} s and was stopped")
-            return CaptureOutcome.TimedOut
+            return CaptureOutcome.TimedOut(expanded)
         }
         readers.forEach { it.join() }
         stderr.finish()
         val code = process.exitCode()
-        return if (code == 0) CaptureOutcome.Printed(out.toString()) else CaptureOutcome.Failed(code)
+        return if (code == 0) CaptureOutcome.Printed(out.toString()) else CaptureOutcome.Failed(code, expanded)
     }
 
     /**

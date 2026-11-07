@@ -108,7 +108,7 @@ data class TargetChoices(val targets: List<String>, val error: String?) {
                     TargetChoices(emptyList(), e.message)
                 }
                 is CaptureOutcome.Failed -> TargetChoices(emptyList(), "listTargets exited with code ${outcome.exitCode}")
-                CaptureOutcome.TimedOut -> TargetChoices(emptyList(), "listTargets timed out")
+                is CaptureOutcome.TimedOut -> TargetChoices(emptyList(), "listTargets timed out")
                 is CaptureOutcome.ConfigProblem -> TargetChoices(emptyList(), outcome.message)
             }
         }

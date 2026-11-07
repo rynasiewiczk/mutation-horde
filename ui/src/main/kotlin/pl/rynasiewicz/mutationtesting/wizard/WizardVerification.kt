@@ -53,8 +53,8 @@ class WizardVerification(private val runner: CommandRunner, private val isTruste
             } catch (e: DescribeRejected) {
                 Step(DESCRIBE, false, "$command printed output the protocol rejects (${e.errors.joinToString("; ")}):\n${raw(outcome.output)}")
             }
-            is CaptureOutcome.Failed -> Step(DESCRIBE, false, exited(command, outcome.exitCode, stderr))
-            CaptureOutcome.TimedOut -> Step(DESCRIBE, false, "$command timed out")
+            is CaptureOutcome.Failed -> Step(DESCRIBE, false, exited(shown(outcome.argv, command), outcome.exitCode, stderr))
+            is CaptureOutcome.TimedOut -> Step(DESCRIBE, false, "${shown(outcome.argv, command)} timed out")
             is CaptureOutcome.ConfigProblem -> Step(DESCRIBE, false, outcome.message)
         }
     }
@@ -71,8 +71,8 @@ class WizardVerification(private val runner: CommandRunner, private val isTruste
                 } catch (e: TargetsRejected) {
                     return Step(TARGETS, false, "${e.message}:\n${raw(outcome.output)}") to null
                 }
-                is CaptureOutcome.Failed -> return Step(TARGETS, false, exited(command, outcome.exitCode, stderr.lines)) to null
-                CaptureOutcome.TimedOut -> return Step(TARGETS, false, "listTargets timed out after ${workspace.timeouts?.listTargets} s and was stopped") to null
+                is CaptureOutcome.Failed -> return Step(TARGETS, false, exited(shown(outcome.argv, command), outcome.exitCode, stderr.lines)) to null
+                is CaptureOutcome.TimedOut -> return Step(TARGETS, false, "${shown(outcome.argv, command)} timed out after ${workspace.timeouts?.listTargets} s and was stopped") to null
                 is CaptureOutcome.ConfigProblem -> return Step(TARGETS, false, outcome.message) to null
             }
         }
@@ -107,6 +107,9 @@ class WizardVerification(private val runner: CommandRunner, private val isTruste
         val cut = if (lines.size > tail.size) "... ${lines.size - tail.size} earlier lines\n" else ""
         return "$command exited with $exitCode:\n" + if (tail.isEmpty()) "(no stderr)" else cut + tail.joinToString("\n")
     }
+
+    /** The launched argv, falling back to the configured [command] when the runner did not report it. */
+    private fun shown(argv: List<String>, command: String) = if (argv.isEmpty()) command else argv.joinToString(" ")
 
     private fun raw(output: String) = output.ifEmpty { "(empty)" }
 

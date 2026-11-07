@@ -1,6 +1,7 @@
 package pl.rynasiewicz.mutationtesting.controller
 
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertInstanceOf
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
@@ -40,7 +41,7 @@ class ProcessTreeRealTest {
     @Test
     fun `a timed-out adapter leaves no live child behind`() {
         val pidFile = root.resolve("child.pid")
-        assertEquals(CaptureOutcome.TimedOut, list(TreeSpawner.argv("spawn", pidFile.toString())))
+        assertInstanceOf(CaptureOutcome.TimedOut::class.java, list(TreeSpawner.argv("spawn", pidFile.toString())))
         val child = pidIn(pidFile)
         assertTrue(ended(child), "child ${child?.pid()} still alive")
     }

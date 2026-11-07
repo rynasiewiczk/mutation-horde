@@ -170,6 +170,17 @@ class WizardVerificationTest {
     }
 
     @Test
+    fun `a describe failure shows the expanded argv`() {
+        val ws = workspace().let { it.copy(adapter = it.adapter!!.copy(describe = listOf("describe", "\${workspaceRoot}/adapter/bin/describe.dart"))) }
+        val launcher = Launcher(mapOf("describe" to Script(exit = 2), "list" to ok(targetsJson)))
+
+        val d = steps(verify(launcher, ws)).getValue(WizardVerification.DESCRIBE)
+
+        assertTrue("$root/adapter/bin/describe.dart" in d.message, d.message)
+        assertFalse("\${" in d.message, d.message)
+    }
+
+    @Test
     fun `empty or garbled describe stdout fails and shows the raw output`() {
         for (raw in listOf("", "not json at all", "{\"adapter\":1}")) {
             val d = steps(verify(Launcher(mapOf("describe" to ok(raw), "list" to ok(targetsJson))))).getValue(WizardVerification.DESCRIBE)

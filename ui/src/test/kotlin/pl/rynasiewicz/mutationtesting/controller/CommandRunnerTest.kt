@@ -1,6 +1,7 @@
 package pl.rynasiewicz.mutationtesting.controller
 
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertInstanceOf
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTimeoutPreemptively
 import org.junit.jupiter.api.Assertions.assertTrue
@@ -229,7 +230,7 @@ class CommandRunnerTest {
         val launcher = FakeLauncher(mapOf("list" to Script(exit = null, tree = tree)))
         val observer = RecordingObserver()
         val outcome = runner(launcher).listTargets(workspace(listTargets = listOf("list"), timeouts = Timeouts(listTargets = 3)), context(), observer)
-        assertEquals(CaptureOutcome.TimedOut, outcome)
+        assertInstanceOf(CaptureOutcome.TimedOut::class.java, outcome)
         assertTrue(tree.all().none { it.alive })
         assertEquals(listOf("list"), launcher.names)
         assertTrue(observer.warnings.single().contains("listTargets"))
@@ -266,7 +267,7 @@ class CommandRunnerTest {
         val launcher = FakeLauncher(mapOf("desc" to Script(exit = null)))
         val observer = RecordingObserver()
         val outcome = runner(launcher).describe(workspace(describe = listOf("desc"), timeouts = Timeouts(describe = 2)), context(), observer)
-        assertEquals(CaptureOutcome.TimedOut, outcome)
+        assertInstanceOf(CaptureOutcome.TimedOut::class.java, outcome)
         assertTrue(observer.warnings.single().contains("describe"))
     }
 
