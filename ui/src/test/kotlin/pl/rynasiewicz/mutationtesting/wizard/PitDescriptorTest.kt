@@ -75,4 +75,14 @@ class PitDescriptorTest {
         assertTrue("<param>CONTROLLER_EVENTS</param>" in listener.hint, listener.hint)
         assertTrue(Regex(listener.pattern).containsMatchIn(listener.hint), "the snippet satisfies its own check")
     }
+
+    @ParameterizedTest
+    @ValueSource(strings = ["pit-gradle", "pit-maven"])
+    fun `the java prerequisite asks for the listener's toolchain version`(id: String) {
+        val build = java.nio.file.Path.of("../adapters/pit/listener/build.gradle.kts").toFile().readText()
+        val toolchain = Regex("""languageVersion\s*=\s*JavaLanguageVersion\.of\((\d+)\)""").find(build)!!.groupValues[1]
+        val java = descriptor(id).prerequisites.filterIsInstance<Prerequisite.Tool>().single { it.id == "java" }
+        assertEquals(toolchain, java.minVersion)
+        assertTrue("JDK $toolchain" in java.hint, java.hint)
+    }
 }

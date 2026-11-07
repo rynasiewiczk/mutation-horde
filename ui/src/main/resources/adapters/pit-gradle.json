@@ -23,8 +23,8 @@
         "-version"
       ],
       "versionPattern": "version \"(\\d+(?:\\.\\d+)*)",
-      "minVersion": "17",
-      "hint": "Install a JDK 17 or newer (e.g. https://adoptium.net) and put it on PATH or set JAVA_HOME"
+      "minVersion": "21",
+      "hint": "Install a JDK 21 or newer (e.g. https://adoptium.net) and put it on PATH or set JAVA_HOME"
     },
     {
       "id": "listener",
