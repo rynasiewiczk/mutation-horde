@@ -13,6 +13,13 @@ object DescriptorWorkspace {
     /** Where an adapter is extracted, relative to its workspace root. */
     fun adapterDir(adapter: String) = ".mutation/adapters/$adapter"
 
+    /**
+     * What `${adapterDir}` becomes in a generated workspace: the extracted adapter under
+     * `${workspaceRoot}`, so the committed file stays relative while the controller runs an absolute
+     * path (an argv[0] relative to the process cwd would not resolve against the workspace root).
+     */
+    fun adapterDirReference(adapter: String) = "\${workspaceRoot}/${adapterDir(adapter)}"
+
     /** Each question's prefill: [Question.defaultFrom] read under [workspaceRoot], else [Question.default]. */
     fun defaultAnswers(descriptor: AdapterDescriptor, workspaceRoot: Path): Map<String, String> =
         descriptor.questions.mapNotNull { question ->
@@ -32,7 +39,7 @@ object DescriptorWorkspace {
      */
     fun generate(descriptor: AdapterDescriptor, name: String, root: String, answers: Map<String, String>): ObjectNode {
         val values = answers.mapKeys { (id, _) -> AdapterDescriptors.ANSWER_PREFIX + id } +
-            (AdapterDescriptors.ADAPTER_DIR to adapterDir(descriptor.adapter))
+            (AdapterDescriptors.ADAPTER_DIR to adapterDirReference(descriptor.adapter))
         val workspace = descriptor.workspace.deepCopy()
         val entry = workspace.objectNode().put("name", name).put("root", root)
         entry.setAll<JsonNode>(expand(workspace, values) as ObjectNode)

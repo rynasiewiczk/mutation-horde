@@ -12,6 +12,7 @@ import org.junit.jupiter.params.provider.MethodSource
 import pl.rynasiewicz.mutationtesting.config.AbsolutePaths
 import pl.rynasiewicz.mutationtesting.config.ConfigError
 import pl.rynasiewicz.mutationtesting.config.ConfigSchema
+import pl.rynasiewicz.mutationtesting.config.Variables
 import java.nio.file.Files
 import java.nio.file.Path
 
@@ -44,6 +45,27 @@ class DescriptorWorkspaceTest {
         assertTrue(strings(workspace).none { "\${adapterDir}" in it || "\${answer:" in it }, workspace.toString())
         assertTrue(strings(workspace["adapter"]["run"]).any { ".mutation/adapters/${descriptor.adapter}/" in it } ||
             strings(workspace["adapter"]["prepare"] ?: JsonNodeFactory.instance.arrayNode()).any { ".mutation/adapters/${descriptor.adapter}/" in it })
+    }
+
+    @ParameterizedTest
+    @MethodSource("descriptors")
+    fun `adapter commands are absolute after run-time substitution`(id: String) {
+        val descriptor = AdapterDescriptors.bundled().single { it.id == id }
+        project(descriptor)
+        val workspace = DescriptorWorkspace.generate(descriptor, "main", ".", DescriptorWorkspace.defaultAnswers(descriptor, root))
+        assertEquals(emptyList<ConfigError>(), AbsolutePaths.find(config(workspace)), "the committed file has no absolute path")
+        val variables = Variables(Variables.KNOWN.associateWith { "x" } + ("workspaceRoot" to root.toString())) { "x" }
+        val adapter = workspace["adapter"]
+        val commands = listOf("prepare", "describe", "run").flatMap { key -> listOfNotNull(adapter[key], adapter["windows"]?.get(key)) }
+        assertTrue(commands.isNotEmpty())
+        for (command in commands) {
+            val argv = variables.expandArgv(command.map { it.asText() })
+            val program = argv.first()
+            assertTrue(Path.of(program).isAbsolute || ('/' !in program && '\\' !in program), "argv[0] $program in $argv")
+            for (arg in argv.filter { ".mutation/adapters" in it }) {
+                assertTrue(arg.substringAfter('=').startsWith(root.toString()), "$arg is not under the workspace root")
+            }
+        }
     }
 
     @Test
