@@ -123,6 +123,25 @@ class AdapterBundleTest {
     }
 
     @Test
+    fun `an adapter with no tracked file fails, naming it and git add`() {
+        write("bin/adapter.dart")
+        git("init", "-q")
+        val error = org.junit.jupiter.api.assertThrows<IllegalStateException> { AdapterBundle.files(dir.toFile()) }
+        assertTrue(dir.fileName.toString() in error.message!! && "git add" in error.message!!, error.message)
+    }
+
+    @Test
+    fun `without git every file is bundled and a warning says so`() {
+        write("bin/adapter.dart")
+        write("scratch.txt")
+        val warnings = mutableListOf<String>()
+        val files = AdapterBundle.files(dir.toFile(), git = "no-such-git-executable", warn = warnings::add)
+        assertEquals(listOf("bin/adapter.dart", "scratch.txt"), files)
+        assertEquals(1, warnings.size)
+        assertTrue("untracked" in warnings.single(), warnings.single())
+    }
+
+    @Test
     fun `files starting with a shebang are listed as executable`() {
         write("listener/gradlew", "#!/bin/sh\nexec java\n")
         write("listener/gradlew.bat", "@echo off\n")

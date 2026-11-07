@@ -71,7 +71,7 @@ val bundleAdapters by tasks.registering {
         root.deleteRecursively()
         for (name in adapterNames) {
             val source = sources.resolve(name)
-            val files = AdapterBundle.files(source)
+            val files = AdapterBundle.files(source, warn = logger::warn)
             val target = root.resolve(name)
             target.mkdirs()
             AdapterBundle.writeZip(source, files, target.resolve("files.zip"))
