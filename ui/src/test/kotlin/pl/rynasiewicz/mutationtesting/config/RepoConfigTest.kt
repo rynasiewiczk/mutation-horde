@@ -67,7 +67,7 @@ class RepoConfigTest {
         assertEquals(2, workspace.defaults!!.jobs)
         assertNull(workspace.defaults!!.nested)
         assertNull(workspace.adapter!!.listTargets)
-        assertNull(workspace.timeouts?.listTargets)
+        assertEquals(300, workspace.timeouts?.listTargets) // built-in default; unused without a listTargets argv
         assertEquals(1, workspace.concurrency!!.parallelRuns)
         assertEquals("mutation-reports/runs", workspace.storage!!.reports)
         assertEquals(listOf("**/*.g.dart", "**/*.freezed.dart", "**/*.mocks.dart", "**/generated/**"), workspace.sources!!.exclude)

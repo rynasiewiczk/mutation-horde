@@ -78,7 +78,7 @@ class WizardVerification(private val runner: CommandRunner, private val isTruste
                     return Step(TARGETS, false, "${e.message}:\n${raw(outcome.output)}") to null
                 }
                 is CaptureOutcome.Failed -> return Step(TARGETS, false, exited(shown(outcome.argv, command), outcome.exitCode, stderr.lines)) to null
-                is CaptureOutcome.TimedOut -> return Step(TARGETS, false, "${shown(outcome.argv, command)} timed out after ${workspace.timeouts?.listTargets} s and was stopped") to null
+                is CaptureOutcome.TimedOut -> return Step(TARGETS, false, "${shown(outcome.argv, command)} timed out${workspace.timeouts?.listTargets?.let { " after $it s" }.orEmpty()} and was stopped") to null
                 is CaptureOutcome.ConfigProblem -> return Step(TARGETS, false, outcome.message) to null
             }
         }

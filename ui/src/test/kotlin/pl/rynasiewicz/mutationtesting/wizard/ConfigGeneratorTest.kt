@@ -79,6 +79,15 @@ class ConfigGeneratorTest {
     }
 
     @Test
+    fun `a generated workspace always has listTargets and describe timeouts once merged`() {
+        val generated = ConfigGenerator.generate(model())
+
+        val timeouts = ConfigMerge.merge(BuiltInDefaults.tree, listOf(generated.committed, generated.local))["workspaces"][0]["timeouts"]
+        assertTrue(timeouts["listTargets"].asInt() > 0, timeouts.toString())
+        assertTrue(timeouts["describe"].asInt() > 0, timeouts.toString())
+    }
+
+    @Test
     fun `an absolute path inside an argv is refused, naming the command and the element`() {
         for (element in listOf("/usr/local/bin/prep", "C:\\tools\\prep.exe", "--sdk=/opt/dart", "-Dhome=C:\\jdk", "~/bin/prep", "--x=~/y")) {
             val e = assertThrows(AbsolutePathInArgv::class.java) {

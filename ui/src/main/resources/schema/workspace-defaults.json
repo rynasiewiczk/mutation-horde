@@ -12,5 +12,6 @@
     "thresholds": { "high": 80, "low": 60 }
   },
   "storage": { "reportName": "{runId}.json" },
-  "tests": { "learn": true }
+  "tests": { "learn": true },
+  "timeouts": { "listTargets": 300, "describe": 60 }
 }
