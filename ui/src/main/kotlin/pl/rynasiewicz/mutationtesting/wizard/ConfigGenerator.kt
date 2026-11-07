@@ -88,6 +88,17 @@ object ConfigGenerator {
         }
     }
 
+    /** Each adapter argv element in [workspace] that [generate] would refuse, as `adapter.<cmd>` to the element. */
+    internal fun argvMachinePaths(workspace: JsonNode, at: List<String> = emptyList()): List<Pair<String, String>> =
+        workspace.properties().flatMap { (key, value) ->
+            when {
+                value.isObject -> argvMachinePaths(value, at + key)
+                value is ArrayNode && isArgv(at, key) ->
+                    value.filter { it.isTextual && isPathElement(it.asText()) }.map { (at + key).joinToString(".") to it.asText() }
+                else -> emptyList()
+            }
+        }
+
     private fun isArgv(at: List<String>, key: String): Boolean =
         key in argvKeys && (at == listOf(ADAPTER) || osKeys.any { at == listOf(ADAPTER, it) })
 

@@ -134,6 +134,29 @@ class WizardFixturesTest {
     }
 
     @Test
+    fun `absence check flags a default nested two levels down`() {
+        val committed = ConfigJson.read(
+            """{"configVersion":1,"protocolVersion":1,"workspaces":[{"name":"a","root":".",
+               "concurrency":{"parallelRuns":2},"timeouts":{"describe":120}}]}""",
+        )
+
+        assertEquals(listOf("/workspaces/0/timeouts/describe: equals the built-in default 120"), WizardFixtures.absenceViolations(committed))
+    }
+
+    @Test
+    fun `absence check flags a machine path embedded in an adapter argv element`() {
+        val committed = ConfigJson.read(
+            """{"configVersion":1,"protocolVersion":1,"workspaces":[{"name":"a","root":".",
+               "adapter":{"run":["dart","--x=C:\\y"]}}]}""",
+        )
+
+        val violations = WizardFixtures.absenceViolations(committed)
+
+        assertEquals(1, violations.size, violations.toString())
+        assertTrue("/workspaces/0/adapter/run" in violations.single(), violations.toString())
+    }
+
+    @Test
     fun `a generated committed file has no absence violations`() {
         val f = WizardFixtures.discover(root.also { fixture("dart_mutant", "plain", """{"committed":{}}""") }).single()
 

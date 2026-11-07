@@ -148,11 +148,26 @@ object WizardFixtures {
 
     private fun shown(node: JsonNode?) = node?.toString() ?: "(absent)"
 
-    /** A committed workspace value equal to its built-in default, or a machine path anywhere in the committed file. */
+    /**
+     * A committed workspace value equal to its built-in default (`workspace-defaults.json`, at any
+     * depth), or a machine path: one the loader rejects ([AbsolutePaths]) or one embedded in an
+     * adapter argv element that the generator refuses (`--x=C:\y`, `~/bin`).
+     *
+     * Scope: built-in defaults only. A value equal to a descriptor template default is not flagged,
+     * since the committed file must carry it to stay complete without the plugin. Negative cases:
+     * WizardFixturesTest "absence check flags a default nested two levels down" and "absence check
+     * flags a machine path embedded in an adapter argv element".
+     */
     fun absenceViolations(committed: JsonNode): List<String> {
         val defaults = committed.path("workspaces").flatMapIndexed { i, w -> defaultsIn(w, BuiltInDefaults.tree, "/workspaces/$i") }
-        val paths = AbsolutePaths.find(committed).map { "${it.pointer}: ${it.message}" }
-        return defaults + paths
+        val argv = committed.path("workspaces").flatMapIndexed { i, w ->
+            ConfigGenerator.argvMachinePaths(w).map { (key, element) -> "/workspaces/$i/${key.replace('.', '/')}" to element }
+        }
+        val argvPointers = argv.map { it.first }.toSet()
+        val paths = AbsolutePaths.find(committed)
+            .filter { error -> argvPointers.none { error.pointer.startsWith("$it/") } }
+            .map { "${it.pointer}: ${it.message}" }
+        return defaults + paths + argv.map { (pointer, element) -> "$pointer: machine path \"$element\" in an adapter argv" }
     }
 
     private fun defaultsIn(node: JsonNode, defaults: JsonNode, at: String): List<String> =
