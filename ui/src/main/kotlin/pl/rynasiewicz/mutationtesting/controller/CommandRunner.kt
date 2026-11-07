@@ -144,7 +144,7 @@ class CommandRunner(
         val process = try {
             launcher.start(expanded, env, context.workspaceRoot)
         } catch (e: IOException) {
-            return CaptureOutcome.ConfigProblem("could not start ${expanded.joinToString(" ")}: ${e.message}")
+            return CaptureOutcome.ConfigProblem(startFailure(expanded, e))
         }
         val out = StringBuilder()
         val stderr = LineSplitter(observer::output)
@@ -202,7 +202,11 @@ class CommandRunner(
         try {
             var outcome: RunOutcome? = null
             try {
-                outcome = steps(workspace, context, recording, cancel, guard, deadline)
+                outcome = try {
+                    steps(workspace, context, recording, cancel, guard, deadline)
+                } catch (e: Unstartable) {
+                    RunOutcome.ConfigProblem(e.message!!)
+                }
             } finally {
                 guard?.restore()?.let { if (it is Recovery.Corrupt) observer.warning("Could not restore from ${it.journal}: ${it.reason}") }
                 // A failure here must not skip cleanup.
@@ -211,8 +215,12 @@ class CommandRunner(
                         .onFailure { observer.warning("Could not process the run's result: ${it.message}") }
                 }
                 adapter.cleanup?.let { argv ->
-                    val code = execute(workspace, context, argv, recording, CancelToken(), null)
-                    if (code != 0) observer.warning("cleanup exited with code $code")
+                    try {
+                        val code = execute(workspace, context, argv, recording, CancelToken(), null)
+                        if (code != 0) observer.warning("cleanup exited with code $code")
+                    } catch (e: Unstartable) {
+                        observer.warning(e.message!!)
+                    }
                 }
             }
             return RunResult(outcome!!, synchronized(events) { events.toList() }, guard?.invalid == true)
@@ -267,6 +275,11 @@ class CommandRunner(
         }
     }
 
+    private fun startFailure(argv: List<String>, e: IOException) = "could not start ${argv.joinToString(" ")}: ${e.message}"
+
+    /** A command the launcher could not start: a config problem for prepare/run, a warning for cleanup. */
+    private class Unstartable(message: String) : Exception(message)
+
     @Volatile
     private var activeGuard: InPlaceGuard? = null
 
@@ -288,7 +301,11 @@ class CommandRunner(
         fileReader: FileEventReader? = null,
     ): Int? {
         val (expanded, env) = expand(workspace, context, argv)
-        val process = launcher.start(expanded, env, context.workspaceRoot)
+        val process = try {
+            launcher.start(expanded, env, context.workspaceRoot)
+        } catch (e: IOException) {
+            throw Unstartable(startFailure(expanded, e))
+        }
         val stderr = LineSplitter(observer::output)
         val readers = listOf(pump(process.stdout, stdout::feed), pump(process.stderr, stderr::feed))
         val exited = waitUntil(process, deadline?.let { Duration.ofNanos(it - clock()) }, cancel) { fileReader?.poll() }

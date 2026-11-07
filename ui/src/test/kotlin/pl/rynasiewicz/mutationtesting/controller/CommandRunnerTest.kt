@@ -216,6 +216,41 @@ class CommandRunnerTest {
     }
 
     @Test
+    fun `a run command that cannot start is a config problem, and the result, restore and cleanup still happen`() {
+        val file = target()
+        var seen: RunResult? = null
+        val launcher = FakeLauncher(
+            mapOf(
+                "prepare" to Script(),
+                "run" to Script(onStart = { throw java.io.IOException("no such file") }),
+                "cleanup" to Script(),
+            ),
+        )
+        val result = runner(launcher).run(workspace(prepare = listOf("prepare"), inPlace = true), context(), RecordingObserver(), beforeCleanup = { seen = it })
+        val problem = result.outcome as RunOutcome.ConfigProblem
+        assertTrue(problem.message.startsWith("could not start run"), problem.message)
+        assertEquals(result.outcome, seen?.outcome)
+        assertEquals(listOf("prepare", "run", "cleanup"), launcher.names)
+        assertEquals("original", file.readText())
+        assertFalse(Files.exists(context().journal!!))
+        assertTrue(editor.locked.isEmpty())
+    }
+
+    @Test
+    fun `a cleanup that cannot start is a warning and leaves the outcome unchanged`() {
+        val launcher = FakeLauncher(
+            mapOf(
+                "run" to Script(onStart = { throw java.io.IOException("no such file") }),
+                "cleanup" to Script(onStart = { throw java.io.IOException("gone") }),
+            ),
+        )
+        val observer = RecordingObserver()
+        val result = runner(launcher).run(workspace(), context(), observer)
+        assertTrue(result.outcome is RunOutcome.ConfigProblem, result.outcome.toString())
+        assertTrue(observer.warnings.any { "cleanup" in it && "gone" in it }, observer.warnings.toString())
+    }
+
+    @Test
     fun `cancel while prepare runs skips run and still runs cleanup`() {
         val cancel = CancelToken()
         val launcher = FakeLauncher(mapOf("prepare" to Script(exit = null, onStart = cancel::cancel), "run" to ok(), "cleanup" to Script()))
