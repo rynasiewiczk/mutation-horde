@@ -127,7 +127,8 @@
             "command": { "$ref": "#/$defs/argv", "description": "Prints the tool's version." },
             "windows": { "type": "object", "additionalProperties": false, "properties": { "executable": { "type": "string", "minLength": 1 } } },
             "versionPattern": { "type": "string", "minLength": 1, "description": "Regular expression whose first group is the version." },
-            "minVersion": { "type": "string", "pattern": "^\\d+(\\.\\d+)*$" }
+            "minVersion": { "type": "string", "pattern": "^\\d+(\\.\\d+)*$" },
+            "timeoutSeconds": { "type": "integer", "minimum": 1, "description": "How long the version command may take; a cold `flutter --version` can take a minute." }
           },
           "required": ["command", "versionPattern"],
           "additionalProperties": false

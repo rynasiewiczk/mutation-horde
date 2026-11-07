@@ -21,7 +21,8 @@ fun interface VersionProbe {
     fun run(argv: List<String>, timeout: Duration): Output
 
     companion object {
-        private val READER_GRACE: Duration = Duration.ofSeconds(2)
+        /** How long readers may run on after exit; a leftover child (`flutter.bat`'s) can hold the pipe. */
+        private val READER_GRACE: Duration = Duration.ofSeconds(5)
 
         /** A real process with stdin closed; on timeout its whole tree is killed. */
         fun process(): VersionProbe = VersionProbe { argv, timeout ->
@@ -34,7 +35,19 @@ fun interface VersionProbe {
             val stdout = StringBuffer()
             val stderr = StringBuffer()
             val readers = listOf(process.inputStream to stdout, process.errorStream to stderr).map { (stream, sink) ->
-                thread(isDaemon = true) { runCatching { sink.append(stream.bufferedReader().readText()) } }
+                // Appended as it arrives, so what was printed is kept even when the pipe never closes.
+                thread(isDaemon = true) {
+                    runCatching {
+                        stream.reader().use { r ->
+                            val buffer = CharArray(BUFFER)
+                            while (true) {
+                                val n = r.read(buffer)
+                                if (n < 0) break
+                                sink.append(buffer, 0, n)
+                            }
+                        }
+                    }
+                }
             }
             if (!process.waitFor(timeout.toMillis(), TimeUnit.MILLISECONDS)) {
                 killTree(JavaProcNode(process.toHandle()))
@@ -43,6 +56,8 @@ fun interface VersionProbe {
             readers.forEach { it.join(READER_GRACE.toMillis()) }
             Output.Exited(process.exitValue(), stdout.toString(), stderr.toString())
         }
+
+        private const val BUFFER = 4096
     }
 }
 
@@ -74,7 +89,7 @@ object PrerequisiteCheck {
         return descriptor.prerequisites.map { p ->
             val hint = expand(p.hint)
             when (p) {
-                is Prerequisite.Tool -> tool(p, hint, os, probe, timeout)
+                is Prerequisite.Tool -> tool(p, hint, os, probe, p.timeout ?: timeout)
                 is Prerequisite.File -> {
                     val ok = Files.exists(Path.of(expand(p.path)))
                     Result(p, if (ok) Status.OK else Status.MISSING, hint)

@@ -147,4 +147,30 @@ class PrerequisiteCheckTest {
     fun `the process probe reports an unknown executable as not started`() {
         assertEquals(VersionProbe.Output.NotStarted, VersionProbe.process().run(listOf("no-such-tool-xyz-123"), Duration.ofSeconds(5)))
     }
+
+    @Test
+    fun `a tool's own timeout overrides the default, and flutter gets a longer one for a cold start`() {
+        val timeouts = mutableMapOf<String, java.time.Duration>()
+        val recording = VersionProbe { argv, timeout -> timeouts[argv.first()] = timeout; dartTools.toMap().getValue(argv.first()) }
+
+        PrerequisiteCheck.check(dart, root, Os.LINUX, recording)
+
+        assertEquals(PrerequisiteCheck.DEFAULT_TIMEOUT, timeouts["dart_mutant"])
+        assertTrue(timeouts.getValue("flutter") > PrerequisiteCheck.DEFAULT_TIMEOUT, timeouts.toString())
+    }
+
+    @Test
+    fun `output printed before a leftover child keeps the pipe open is still read`() {
+        // The shell prints the version and exits; its background child holds stdout open past the grace.
+        val argv = if (Os.current() == Os.WINDOWS) {
+            listOf("cmd", "/c", "echo Flutter 3.38.1& start /b ping -n 8 127.0.0.1 >nul")
+        } else {
+            listOf("sh", "-c", "echo Flutter 3.38.1; sleep 8 &")
+        }
+
+        val out = VersionProbe.process().run(argv, java.time.Duration.ofSeconds(5))
+
+        val exited = out as VersionProbe.Output.Exited
+        assertTrue("Flutter 3.38.1" in exited.stdout, exited.stdout)
+    }
 }

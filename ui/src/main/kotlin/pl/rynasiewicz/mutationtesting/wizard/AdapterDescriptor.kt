@@ -31,6 +31,8 @@ sealed interface Prerequisite {
         val windowsExecutable: String?,
         val versionPattern: String,
         val minVersion: String?,
+        /** How long the version command may take; null uses [PrerequisiteCheck.DEFAULT_TIMEOUT]. */
+        val timeout: java.time.Duration? = null,
     ) : Prerequisite
 
     data class File(override val id: String, override val description: String, override val hint: String, val path: String) : Prerequisite
@@ -176,6 +178,8 @@ object AdapterDescriptors {
         val variableErrors = unknownVariables(tree["workspace"], "/workspace", questions.map { it.id }.toSet()) +
             tree["prerequisites"].flatMapIndexed { i, p -> unknownVariables(p, "/prerequisites/$i", questions.map { it.id }.toSet()) }
         if (variableErrors.isNotEmpty()) return DescriptorLoad.Invalid(variableErrors)
+        val patternErrors = tree["prerequisites"].flatMapIndexed { i, p -> p["versionPattern"]?.let { versionPatternError(it.asText(), "/prerequisites/$i/versionPattern") }.let(::listOfNotNull) }
+        if (patternErrors.isNotEmpty()) return DescriptorLoad.Invalid(patternErrors)
         return DescriptorLoad.Ok(
             AdapterDescriptor(
                 id = tree["id"].asText(),
@@ -219,10 +223,18 @@ object AdapterDescriptors {
                 windowsExecutable = node["windows"]?.get("executable")?.asText(),
                 versionPattern = node["versionPattern"].asText(),
                 minVersion = node["minVersion"]?.asText(),
+                timeout = node["timeoutSeconds"]?.let { java.time.Duration.ofSeconds(it.asLong()) },
             )
             "file" -> Prerequisite.File(id, description, hint, node["path"].asText())
             else -> Prerequisite.BuildFileContains(id, description, hint, node["files"].map { it.asText() }, node["pattern"].asText())
         }
+    }
+
+    /** The version is the pattern's first group, so a pattern without one could never find it. */
+    private fun versionPatternError(pattern: String, pointer: String): ConfigError? = try {
+        if (Regex(pattern).toPattern().matcher("").groupCount() >= 1) null else ConfigError(pointer, "versionPattern needs a capture group around the version")
+    } catch (e: java.util.regex.PatternSyntaxException) {
+        ConfigError(pointer, "versionPattern is not a regular expression: ${e.description}")
     }
 
     private fun unknownVariables(node: JsonNode, pointer: String, answers: Set<String>): List<ConfigError> = when {

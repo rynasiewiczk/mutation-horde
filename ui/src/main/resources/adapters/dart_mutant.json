@@ -18,7 +18,7 @@
     {
       "id": "flutter", "kind": "tool", "description": "The Flutter SDK, which runs the tests",
       "command": ["flutter", "--version"], "windows": { "executable": "flutter.bat" },
-      "versionPattern": "Flutter (\\d+\\.\\d+\\.\\d+)",
+      "versionPattern": "Flutter (\\d+\\.\\d+\\.\\d+)", "timeoutSeconds": 90,
       "hint": "Install Flutter (https://docs.flutter.dev/get-started/install) and put its bin/ on PATH"
     },
     {

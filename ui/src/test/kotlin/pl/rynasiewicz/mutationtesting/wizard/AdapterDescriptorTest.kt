@@ -185,4 +185,30 @@ class AdapterDescriptorTest {
         }
         assertTrue(errors(tree).any { "reason" in it.message }, errors(tree).toString())
     }
+
+    @Test
+    fun `a versionPattern without a capture group is rejected naming it`() {
+        val tree = valid().apply { (this["prerequisites"][0] as ObjectNode).put("versionPattern", """\d+\.\d+""") }
+        assertTrue(errors(tree).any { it.pointer == "/prerequisites/0/versionPattern" && "group" in it.message }, errors(tree).toString())
+    }
+
+    @Test
+    fun `a versionPattern that is not a regular expression is rejected naming it`() {
+        val tree = valid().apply { (this["prerequisites"][0] as ObjectNode).put("versionPattern", """(\d+""") }
+        assertTrue(errors(tree).any { it.pointer == "/prerequisites/0/versionPattern" }, errors(tree).toString())
+    }
+
+    @Test
+    fun `every bundled tool prerequisite has a versionPattern with a capture group`() {
+        for (d in AdapterDescriptors.bundled()) for (p in d.prerequisites.filterIsInstance<Prerequisite.Tool>()) {
+            assertTrue(Regex(p.versionPattern).toPattern().matcher("").groupCount() >= 1, "${d.id}/${p.id}")
+        }
+    }
+
+    @Test
+    fun `a tool prerequisite may carry its own timeout`() {
+        val tree = valid().apply { (this["prerequisites"][0] as ObjectNode).put("timeoutSeconds", 90) }
+        val tool = (AdapterDescriptors.parse(tree) as DescriptorLoad.Ok).descriptor.prerequisites[0] as Prerequisite.Tool
+        assertEquals(java.time.Duration.ofSeconds(90), tool.timeout)
+    }
 }
