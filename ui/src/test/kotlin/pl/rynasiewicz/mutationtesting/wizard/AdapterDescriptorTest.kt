@@ -107,4 +107,26 @@ class AdapterDescriptorTest {
         val loaded = AdapterDescriptors.parse("{ nope")
         assertTrue(loaded is DescriptorLoad.Invalid)
     }
+
+    @Test
+    fun `a skip rule loads`() {
+        val tree = valid()
+        tree.putArray("skip").addObject().apply {
+            putArray("files").add("build.sample")
+            put("pattern", "android")
+            put("reason", "Android projects are not supported")
+        }
+        val descriptor = (AdapterDescriptors.parse(tree) as DescriptorLoad.Ok).descriptor
+        assertEquals(listOf(SkipRule(listOf("build.sample"), "android", "Android projects are not supported")), descriptor.skip)
+    }
+
+    @Test
+    fun `a skip rule without a reason is rejected`() {
+        val tree = valid()
+        tree.putArray("skip").addObject().apply {
+            putArray("files").add("build.sample")
+            put("pattern", "android")
+        }
+        assertTrue(errors(tree).any { "reason" in it.message }, errors(tree).toString())
+    }
 }

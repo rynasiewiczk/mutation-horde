@@ -85,4 +85,31 @@ class PitDescriptorTest {
         assertEquals(toolchain, java.minVersion)
         assertTrue("JDK $toolchain" in java.hint, java.hint)
     }
+
+    @org.junit.jupiter.api.Test
+    fun `an Android Gradle project is not a pit-gradle root`(@org.junit.jupiter.api.io.TempDir dir: java.nio.file.Path) {
+        java.nio.file.Files.writeString(dir.resolve("build.gradle.kts"), "plugins {\n    id(\"com.android.application\")\n}\n")
+        val result = descriptor("pit-gradle").detect(dir)
+        assertTrue(result is Detection.Skipped, result.toString())
+        assertTrue("Android" in (result as Detection.Skipped).reason, result.reason)
+    }
+
+    @org.junit.jupiter.api.Test
+    fun `a multi-module Gradle build is not a pit-gradle root`(@org.junit.jupiter.api.io.TempDir dir: java.nio.file.Path) {
+        java.nio.file.Files.writeString(dir.resolve("build.gradle.kts"), "plugins { kotlin(\"jvm\") }\n")
+        java.nio.file.Files.writeString(dir.resolve("settings.gradle.kts"), "rootProject.name = \"x\"\ninclude(\":app\", \":lib\")\n")
+        assertTrue(descriptor("pit-gradle").detect(dir) is Detection.Skipped)
+    }
+
+    @org.junit.jupiter.api.Test
+    fun `a plain Gradle Kotlin project still matches`(@org.junit.jupiter.api.io.TempDir dir: java.nio.file.Path) {
+        java.nio.file.Files.writeString(dir.resolve("build.gradle.kts"), "plugins { kotlin(\"jvm\") version \"2.1.0\" }\n")
+        java.nio.file.Files.writeString(dir.resolve("settings.gradle.kts"), "rootProject.name = \"x\"\n")
+        assertEquals(Detection.Match, descriptor("pit-gradle").detect(dir))
+    }
+
+    @org.junit.jupiter.api.Test
+    fun `a directory without a marker is no match`(@org.junit.jupiter.api.io.TempDir dir: java.nio.file.Path) {
+        assertEquals(Detection.NoMarker, descriptor("pit-gradle").detect(dir))
+    }
 }

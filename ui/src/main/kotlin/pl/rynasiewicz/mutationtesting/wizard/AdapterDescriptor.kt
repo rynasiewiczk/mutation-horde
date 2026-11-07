@@ -11,6 +11,9 @@ import com.networknt.schema.SpecVersion
 import pl.rynasiewicz.mutationtesting.config.ConfigError
 import pl.rynasiewicz.mutationtesting.config.ConfigJson
 import pl.rynasiewicz.mutationtesting.config.Variables
+import java.io.IOException
+import java.nio.file.Files
+import java.nio.file.Path
 
 /** A check the wizard reports with [hint] when it fails; it never fixes it. */
 sealed interface Prerequisite {
@@ -52,6 +55,16 @@ data class Question(
     val choices: List<String>,
 )
 
+/** Withdraws a marker match when [pattern] is found in one of [files] in the marker directory. */
+data class SkipRule(val files: List<String>, val pattern: String, val reason: String)
+
+/** Whether a directory is a root for a descriptor. */
+sealed interface Detection {
+    data object Match : Detection
+    data object NoMarker : Detection
+    data class Skipped(val reason: String) : Detection
+}
+
 /** One bundled adapter as data; see `schema/adapter-descriptor.schema.json`. */
 data class AdapterDescriptor(
     val id: String,
@@ -65,7 +78,24 @@ data class AdapterDescriptor(
     val questions: List<Question>,
     /** The workspace config template, before generation-time variables are expanded. */
     val workspace: ObjectNode,
-)
+    val skip: List<SkipRule> = emptyList(),
+) {
+    /** A marker in [dir] proposes it unless a [skip] rule matches; an unreadable file matches no rule. */
+    fun detect(dir: Path): Detection {
+        if (markers.none { Files.isRegularFile(dir.resolve(it)) }) return Detection.NoMarker
+        val hit = skip.firstOrNull { rule ->
+            val regex = Regex(rule.pattern)
+            rule.files.any { name -> read(dir.resolve(name))?.let(regex::containsMatchIn) == true }
+        }
+        return hit?.let { Detection.Skipped(it.reason) } ?: Detection.Match
+    }
+
+    private fun read(file: Path): String? = try {
+        if (Files.isRegularFile(file)) Files.readString(file) else null
+    } catch (_: IOException) {
+        null
+    }
+}
 
 sealed interface DescriptorLoad {
     data class Ok(val descriptor: AdapterDescriptor) : DescriptorLoad
@@ -125,6 +155,9 @@ object AdapterDescriptors {
                 prerequisites = tree["prerequisites"].map(::prerequisite),
                 questions = questions,
                 workspace = tree["workspace"].deepCopy(),
+                skip = tree.path("skip").map { rule ->
+                    SkipRule(rule["files"].map { it.asText() }, rule["pattern"].asText(), rule["reason"].asText())
+                },
             ),
         )
     }

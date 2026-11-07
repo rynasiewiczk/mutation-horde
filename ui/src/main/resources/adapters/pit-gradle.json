@@ -8,6 +8,18 @@
     "build.gradle.kts",
     "build.gradle"
   ],
+  "skip": [
+    {
+      "files": ["build.gradle.kts", "build.gradle"],
+      "pattern": "com\\.android\\.(application|library|test|dynamic-feature)|id\\s*\\(?\\s*['\"]android['\"]",
+      "reason": "Android Gradle projects are not supported: the pit-gradle preset runs JVM unit tests only"
+    },
+    {
+      "files": ["settings.gradle.kts", "settings.gradle"],
+      "pattern": "(?m)^\\s*include\\b",
+      "reason": "Multi-module Gradle builds are not supported: add one workspace per module by hand"
+    }
+  ],
   "extract": {
     "include": [
       "listener/**"
