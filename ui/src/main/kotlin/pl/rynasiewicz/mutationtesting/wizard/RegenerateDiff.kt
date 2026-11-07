@@ -72,8 +72,13 @@ object RegenerateDiff {
             val now = after[name]
             when {
                 now != null && now != root -> warnings += "Workspace '$name' root changes from '$root' to '$now'; its mutation history no longer applies."
-                now == null -> after.entries.firstOrNull { it.value == root && it.key !in before }?.let {
-                    warnings += "Workspace '$name' is renamed to '${it.key}'; its mutation history no longer applies."
+                now == null -> {
+                    val renamed = after.entries.firstOrNull { it.value == root && it.key !in before }
+                    warnings += if (renamed != null) {
+                        "Workspace '$name' is renamed to '${renamed.key}'; its mutation history no longer applies."
+                    } else {
+                        "Workspace '$name' is removed; its mutation history is no longer used."
+                    }
                 }
             }
         }

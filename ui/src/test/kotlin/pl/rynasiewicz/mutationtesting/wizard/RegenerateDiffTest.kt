@@ -82,6 +82,15 @@ class RegenerateDiffTest {
     }
 
     @Test
+    fun `a removed workspace is warned about`() {
+        write(config(name = "app", wsRoot = "."))
+
+        val p = preview(config(name = "other", wsRoot = "sub"))
+
+        assertTrue(p.warnings.any { "'app'" in it && "removed" in it }, p.warnings.toString())
+    }
+
+    @Test
     fun `a newer configVersion is refused`() {
         root.resolve(ConfigFiles.COMMITTED).writeText("""{"configVersion": 99}""")
 
