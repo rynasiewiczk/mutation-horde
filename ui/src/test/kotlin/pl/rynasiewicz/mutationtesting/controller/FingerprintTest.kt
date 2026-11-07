@@ -216,6 +216,20 @@ class FingerprintTest {
     }
 
     @Test
+    fun `a malformed stamp is CONFIG_CHANGED against a valid one in either direction`(@TempDir dir: Path) {
+        val stampFile = dir.resolve(".mutation/adapters/dart_mutant/${AdapterStamp.FILE_NAME}")
+        for (malformed in listOf("not json", "{\"version\": \"1.0.0\", \"hash\": \"\"}")) {
+            stamp(dir, "1.0.0", "h1")
+            val valid = stamped(dir)
+            Files.writeString(stampFile, malformed)
+            val broken = stamped(dir)
+            assertEquals(AdapterDescription.UNTRACKED, broken[Fingerprint.ADAPTER_FILES], malformed)
+            assertEquals(StaleReason.CONFIG_CHANGED, configStaleness(valid, broken)?.reason, "valid -> $malformed")
+            assertEquals(StaleReason.CONFIG_CHANGED, configStaleness(broken, valid)?.reason, "$malformed -> valid")
+        }
+    }
+
+    @Test
     fun `a malformed stamp is untracked`(@TempDir dir: Path) {
         Files.createDirectories(dir.resolve(".mutation/adapters/dart_mutant"))
         Files.writeString(dir.resolve(".mutation/adapters/dart_mutant/${AdapterStamp.FILE_NAME}"), "not json")
