@@ -40,7 +40,7 @@
     },
     "tests": {
       "include": ["test/**/*_test.dart"],
-      "preset": "dart",
+      "preset": "dart-flat",
       "manifests": ["pubspec.lock", "analysis_options.yaml"]
     },
     "adapter": {

@@ -93,7 +93,7 @@
                 ]
               }
             },
-            "preset": { "type": "string", "pattern": "^[a-z]+$", "description": "A shipped naming preset (dart, kotlin, java, js, ts) used when naming is not set." },
+            "preset": { "type": "string", "pattern": "^[a-z]+(-[a-z]+)*$", "description": "A shipped naming preset (dart, dart-flat, kotlin, java, js, ts) used when naming is not set." },
             "learn": { "type": "boolean", "description": "Learn related tests from reports' coveredBy, killedBy and testFiles." },
             "always": { "$ref": "#/$defs/globs", "description": "Tests added to every target's related tests, for tests naming cannot see (integration, widget, architecture)." },
             "manifests": { "$ref": "#/$defs/globs", "description": "Dependency manifests (e.g. the lockfile, analysis options) hashed with every run; a change marks the workspace's runs stale for tests." }

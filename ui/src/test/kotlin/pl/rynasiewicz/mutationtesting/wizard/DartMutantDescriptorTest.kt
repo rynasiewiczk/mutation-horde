@@ -55,4 +55,17 @@ class DartMutantDescriptorTest {
     }
 
     private fun glob(pattern: String) = FileSystems.getDefault().getPathMatcher("glob:$pattern")
+
+    @Test
+    fun `the generated tests pair files the same way as mobile_app's hand-written config`() {
+        val handWritten = pl.rynasiewicz.mutationtesting.config.ConfigJson.read(Path.of("../../../.mutation-controller.json").toFile().readText())
+        val generated = DescriptorWorkspace.generate(descriptor, "main", ".", mapOf("package" to "photomatch_fieldtest"))
+        fun tests(node: com.fasterxml.jackson.databind.JsonNode) =
+            pl.rynasiewicz.mutationtesting.config.ConfigJson.mapper.treeToValue(node, pl.rynasiewicz.mutationtesting.config.TestFiles::class.java)
+        val expected = tests(handWritten["workspaces"][0]["tests"])
+        val actual = tests(generated["tests"])
+        assertEquals(expected.include, actual.include)
+        assertEquals(expected.manifests, actual.manifests)
+        assertEquals(pl.rynasiewicz.mutationtesting.config.NamingPresets.naming(expected), pl.rynasiewicz.mutationtesting.config.NamingPresets.naming(actual))
+    }
 }
