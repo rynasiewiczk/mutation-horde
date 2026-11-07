@@ -98,12 +98,12 @@ class WizardVerification(private val runner: CommandRunner, private val isTruste
         val paired = total - unpaired.size
         if (total > 0 && paired == 0) {
             val rule = workspace.tests?.preset?.let { "the '$it' naming preset" } ?: "tests.naming"
-            return Step(SAMPLE, false, "0/$total source files matched by sources.include have a related test (naming only); check $rule")
+            return Step(SAMPLE, false, "0/$total source files in scope have a related test (naming only); check $rule")
         }
         val shown = unpaired.take(UNPAIRED_SHOWN)
         val more = if (unpaired.size > shown.size) "\n  ... ${unpaired.size - shown.size} more" else ""
         val list = if (shown.isEmpty()) "" else "; without one:\n" + shown.joinToString("\n") { "  $it" } + more
-        return Step(SAMPLE, true, "$paired/$total source files matched by sources.include have a related test (naming only)$list")
+        return Step(SAMPLE, true, "$paired/$total source files in scope have a related test (naming only)$list")
     }
 
     /** The command, its exit code and the last [STDERR_SHOWN] stderr lines. */

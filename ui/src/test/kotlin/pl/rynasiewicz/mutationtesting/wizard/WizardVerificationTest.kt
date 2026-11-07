@@ -116,7 +116,7 @@ class WizardVerificationTest {
         assertTrue("fake 1.0.0" in s.getValue(WizardVerification.DESCRIBE).message)
         assertTrue("2 targets" in s.getValue(WizardVerification.TARGETS).message)
         val sample = s.getValue(WizardVerification.SAMPLE).message
-        assertTrue("1/1 source files matched by sources.include have a related test (naming only)" in sample, sample)
+        assertTrue("1/1 source files in scope have a related test (naming only)" in sample, sample)
     }
 
     private fun files(vararg paths: String) = paths.forEach {
@@ -131,8 +131,18 @@ class WizardVerificationTest {
         val sample = steps(verify(Launcher(mapOf("describe" to ok(describeJson))), workspace(listTargets = false))).getValue(WizardVerification.SAMPLE)
 
         assertTrue(sample.ok)
-        assertTrue("1/3 source files matched by sources.include have a related test (naming only)" in sample.message, sample.message)
+        assertTrue("1/3 source files in scope have a related test (naming only)" in sample.message, sample.message)
         assertTrue("lib/b.dart" in sample.message && "lib/c.dart" in sample.message, sample.message)
+    }
+
+    @Test
+    fun `an excluded source file is not counted in the sample denominator`() {
+        files("lib/a.dart", "lib/a.g.dart", "test/a_test.dart")
+        val excluding = workspace(listTargets = false).let { it.copy(sources = it.sources!!.copy(exclude = listOf("**/*.g.dart"))) }
+
+        val sample = steps(verify(Launcher(mapOf("describe" to ok(describeJson))), excluding)).getValue(WizardVerification.SAMPLE)
+
+        assertTrue("1/1 source files in scope have a related test (naming only)" in sample.message, sample.message)
     }
 
     @Test
