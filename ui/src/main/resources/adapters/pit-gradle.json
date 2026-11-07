@@ -79,6 +79,7 @@
       "events": "file",
       "mutatesInPlace": false,
       "capabilities": [
+        "testSelection",
         "liveEvents",
         "stableIds",
         "fileTarget"

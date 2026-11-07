@@ -36,6 +36,15 @@ class PitDescriptorTest {
 
     @ParameterizedTest
     @ValueSource(strings = ["pit-gradle", "pit-maven"])
+    fun `testSelection is claimed and the listener snippet forwards tests`(id: String) {
+        val descriptor = descriptor(id)
+        assertTrue(descriptor.workspace["adapter"]["capabilities"].any { it.asText() == "testSelection" })
+        val listener = descriptor.prerequisites.filterIsInstance<Prerequisite.BuildFileContains>().single()
+        assertTrue("\"tests\"" in listener.hint || "<tests>" in listener.hint, listener.hint)
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = ["pit-gradle", "pit-maven"])
     fun `it does not mutate in place and extracts only the listener`(id: String) {
         val descriptor = descriptor(id)
         assertEquals(false, descriptor.workspace["adapter"]["mutatesInPlace"].asBoolean())

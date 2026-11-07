@@ -16,6 +16,7 @@ import java.util.Optional;
 import java.util.Properties;
 import java.util.stream.Collectors;
 import org.pitest.classpath.ClassPath;
+import org.pitest.coverage.TestInfo;
 import org.pitest.mutationtest.MutationResult;
 import org.pitest.mutationtest.config.ReportOptions;
 import org.pitest.mutationtest.engine.MutationDetails;
@@ -23,8 +24,9 @@ import org.pitest.mutationtest.engine.MutationDetails;
 /**
  * The run's settings and shared state in PIT's main process, from PIT's free-form plugin
  * properties: `eventsFile`, `reportPath`, `workspaceRoot`, `target` (comma-separated
- * workspace-relative files or directories; empty means everything) and `excludeDescriptions`
- * (a regex over mutant descriptions).
+ * workspace-relative files or directories; empty means everything), `tests` (comma-separated
+ * workspace-relative test files; empty means every test) and `excludeDescriptions` (a regex over
+ * mutant descriptions).
  */
 final class ControllerRun {
   private static ControllerRun current;
@@ -33,6 +35,7 @@ final class ControllerRun {
   final Path reportPath;
   final Path workspaceRoot;
   private final List<String> targets;
+  private final List<String> tests;
   private final String excludeDescriptions;
   private final Collection<Path> sourceDirs;
   private final ClassPath classPath;
@@ -43,13 +46,26 @@ final class ControllerRun {
     this.eventsFile = Path.of(required(props, "eventsFile"));
     this.reportPath = Path.of(required(props, "reportPath"));
     this.workspaceRoot = Path.of(required(props, "workspaceRoot")).toAbsolutePath().normalize();
-    this.targets = Arrays.stream(props.getProperty("target", "").split(","))
-        .map(String::trim).filter(t -> !t.isEmpty()).map(t -> t.replaceAll("/+$", ""))
+    this.targets = list(props.getProperty("target", "")).stream()
+        .map(t -> t.replaceAll("/+$", "")).collect(Collectors.toList());
+    this.tests = list(props.getProperty("tests", "")).stream()
+        .map(t -> t.replace('\\', '/').replaceAll("\\.[^./]+$", ""))
         .collect(Collectors.toList());
     String exclude = props.getProperty("excludeDescriptions", "");
     this.excludeDescriptions = exclude.isEmpty() ? null : exclude;
     this.sourceDirs = sourceDirs;
     this.classPath = classPath;
+  }
+
+  /** The comma-separated entries of [value], trimmed, empty ones dropped. */
+  private static List<String> list(String value) {
+    return Arrays.stream(value.split(",")).map(String::trim).filter(t -> !t.isEmpty())
+        .collect(Collectors.toList());
+  }
+
+  /** The run opened in this process, or null before the plan interceptor opens it. */
+  static synchronized ControllerRun current() {
+    return current;
   }
 
   private static String required(Properties props, String key) {
@@ -90,6 +106,18 @@ final class ControllerRun {
     if (targets.isEmpty()) return true;
     String path = path(d);
     return targets.stream().anyMatch(t -> path.equals(t) || path.startsWith(t + "/"));
+  }
+
+  /**
+   * Whether [test] belongs to one of the `tests` files: its top-level class, as a path, ends one
+   * of them at a directory boundary (`a.b.CTest$Nested` matches `src/test/kotlin/a/b/CTest.kt`).
+   */
+  boolean runsTest(TestInfo test) {
+    if (tests.isEmpty()) return true;
+    String name = TestInfo.toDefiningClassName().apply(test).asJavaName();
+    int nested = name.indexOf('$');
+    String path = (nested < 0 ? name : name.substring(0, nested)).replace('.', '/');
+    return tests.stream().anyMatch(t -> t.equals(path) || t.endsWith("/" + path));
   }
 
   /** Workspace-relative `/` source path, found under one of PIT's source directories. */

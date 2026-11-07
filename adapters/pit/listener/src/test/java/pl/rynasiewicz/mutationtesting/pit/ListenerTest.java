@@ -19,6 +19,8 @@ import org.junit.jupiter.api.io.TempDir;
 import org.objectweb.asm.ClassWriter;
 import org.objectweb.asm.Opcodes;
 import org.pitest.classinfo.ClassName;
+import org.pitest.coverage.TestInfo;
+import org.pitest.mutationtest.build.TestFilter;
 import org.pitest.mutationtest.DetectionStatus;
 import org.pitest.mutationtest.MutationResult;
 import org.pitest.mutationtest.MutationStatusTestPair;
@@ -151,6 +153,48 @@ class ListenerTest {
     assertTrue(dirs.keeps(details("a.d.E", 1, 1, "x")));
     assertTrue(dirs.keeps(details("a.b.C", 1, 1, "x")));
     assertFalse(run("src/main/kotlin/a/b/C", null).keeps(details("a.b.C", 1, 1, "x")));
+  }
+
+  private ControllerRun runWithTests(String tests) {
+    Properties props = new Properties();
+    props.setProperty("eventsFile", root.resolve("events").toString());
+    props.setProperty("reportPath", root.resolve("report.json").toString());
+    props.setProperty("workspaceRoot", root.toString());
+    if (tests != null) props.setProperty("tests", tests);
+    return new ControllerRun(props, List.of(), null);
+  }
+
+  private static TestInfo test(String definingClass) {
+    return new TestInfo(definingClass, definingClass + ".works()", 1, Optional.empty(), 1);
+  }
+
+  @Test
+  void testsNarrowsEachMutantToTheNamedTestFiles() {
+    ControllerRun run = runWithTests(",src/test/kotlin/a/b/CTest.kt, src/test/java/a/d/ETest.java");
+    TestFilter filter = TestSelectionFactory.filter(() -> run);
+    MutationDetails mutant = details("a.b.C", 1, 1, "x");
+    assertTrue(filter.include(test("a.b.CTest"), mutant));
+    assertTrue(filter.include(test("a.b.CTest$Nested"), mutant));
+    assertTrue(filter.include(test("a.d.ETest"), mutant));
+    assertFalse(filter.include(test("a.b.OtherTest"), mutant));
+    assertFalse(filter.include(test("x.b.CTest"), mutant));
+    assertFalse(filter.include(test("a.bb.CTest"), mutant));
+  }
+
+  @Test
+  void emptyTestsKeepsEveryTest() {
+    MutationDetails mutant = details("a.b.C", 1, 1, "x");
+    assertTrue(runWithTests(null).runsTest(test("a.b.AnyTest")));
+    assertTrue(runWithTests(",").runsTest(test("a.b.AnyTest")));
+    assertTrue(TestSelectionFactory.filter(() -> null).include(test("a.b.AnyTest"), mutant));
+  }
+
+  @Test
+  void theTestFilterIsRegisteredAndOnByDefault() throws Exception {
+    String services = new String(getClass().getResourceAsStream(
+        "/META-INF/services/org.pitest.mutationtest.build.TestFilterFactory").readAllBytes());
+    assertTrue(services.contains(TestSelectionFactory.class.getName()), services);
+    assertTrue(new TestSelectionFactory().provides().isOnByDefault());
   }
 
   @Test
