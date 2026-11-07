@@ -223,4 +223,32 @@ class WizardVerificationTest {
         assertFalse(t.ok)
         assertTrue("lib/**/*.dart" in t.message, t.message)
     }
+
+    @Test
+    fun `an adapter that cannot be started is reported with its argv, not thrown`() {
+        val launcher = object : ProcessLauncher {
+            override fun start(argv: List<String>, env: Map<String, String>, workingDir: Path): AdapterProcess =
+                throw java.io.IOException("Cannot run program \"${argv.first()}\": error=2, No such file or directory")
+        }
+
+        val s = (WizardVerification(CommandRunner(launcher, RunSlots(), noLock, Os.LINUX) { now }, { true }).verify(workspace(), root)
+            as WizardVerification.Result.Checked).steps.associateBy { it.name }
+
+        val d = s.getValue(WizardVerification.DESCRIBE)
+        assertFalse(d.ok)
+        assertTrue("could not start describe" in d.message && "No such file" in d.message, d.message)
+        assertTrue("not run" in s.getValue(WizardVerification.TARGETS).message)
+    }
+
+    @Test
+    fun `an empty describe argv is refused before anything is launched`() {
+        val ws = workspace().let { it.copy(adapter = it.adapter!!.copy(describe = emptyList())) }
+        val launcher = Launcher(emptyMap())
+
+        val d = steps(verify(launcher, ws)).getValue(WizardVerification.DESCRIBE)
+
+        assertFalse(d.ok)
+        assertTrue("fill" in d.message && "describe" in d.message, d.message)
+        assertEquals(emptyList<String>(), launcher.started)
+    }
 }

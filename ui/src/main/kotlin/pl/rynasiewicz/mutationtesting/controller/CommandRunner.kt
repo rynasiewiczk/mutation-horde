@@ -8,6 +8,7 @@ import pl.rynasiewicz.mutationtesting.config.EventChannel
 import pl.rynasiewicz.mutationtesting.config.VariableException
 import pl.rynasiewicz.mutationtesting.config.Variables
 import pl.rynasiewicz.mutationtesting.config.Workspace
+import java.io.IOException
 import java.io.InputStream
 import java.nio.charset.StandardCharsets
 import java.nio.file.Path
@@ -133,12 +134,18 @@ class CommandRunner(
 
     /** Runs a command whose whole stdout is its result, killing it after [timeoutSeconds]. */
     private fun capture(name: String, workspace: Workspace, argv: List<String>, timeoutSeconds: Int?, context: RunContext, observer: RunObserver): CaptureOutcome {
+        if (argv.isEmpty()) return CaptureOutcome.ConfigProblem(emptyArgv(name))
         val (expanded, env) = try {
             expand(workspace, context, argv)
         } catch (e: VariableException) {
             return CaptureOutcome.ConfigProblem(e.message!!)
         }
-        val process = launcher.start(expanded, env, context.workspaceRoot)
+        // A missing executable (not on PATH, wrong name) is the usual first-run failure: report it, don't throw.
+        val process = try {
+            launcher.start(expanded, env, context.workspaceRoot)
+        } catch (e: IOException) {
+            return CaptureOutcome.ConfigProblem("could not start ${expanded.joinToString(" ")}: ${e.message}")
+        }
         val out = StringBuilder()
         val stderr = LineSplitter(observer::output)
         val readers = listOf(pump(process.stdout) { out.append(it) }, pump(process.stderr, stderr::feed))
@@ -179,6 +186,9 @@ class CommandRunner(
             override fun warning(message: String) = observer.warning(message)
         }
         // Every argv is expanded up front, so a config problem stops the run before anything starts.
+        listOf(PREPARE to adapter.prepare, RUN to adapter.run, CLEANUP to adapter.cleanup)
+            .firstOrNull { it.second?.isEmpty() == true }
+            ?.let { return RunResult(RunOutcome.ConfigProblem(emptyArgv(it.first)), emptyList(), invalid = false) }
         try {
             listOfNotNull(adapter.prepare, adapter.run, adapter.cleanup).forEach { expand(workspace, context, it) }
         } catch (e: VariableException) {
@@ -313,6 +323,8 @@ class CommandRunner(
         }
     }
 
+    private fun emptyArgv(name: String) = "adapter.$name is empty; fill describe/run first"
+
     private fun expand(workspace: Workspace, context: RunContext, argv: List<String>): Pair<List<String>, Map<String, String>> {
         val adapter = workspace.adapter!!
         val perMutant = Capability.MUTANT_TIMEOUT in adapter.capabilities.orEmpty()
@@ -342,6 +354,9 @@ class CommandRunner(
         const val LIST_TARGETS = "listTargets"
         const val DESCRIBE = "describe"
         const val LIST_IMPORTS = "listImports"
+        const val PREPARE = "prepare"
+        const val RUN = "run"
+        const val CLEANUP = "cleanup"
 
         /** How often a waiting run checks for cancel, the deadline and new lines in the events file. */
         val POLL: Duration = Duration.ofMillis(50)

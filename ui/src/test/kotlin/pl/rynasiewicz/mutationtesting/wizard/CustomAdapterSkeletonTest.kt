@@ -87,6 +87,20 @@ class CustomAdapterSkeletonTest {
         assertFalse(Files.exists(journal))
     }
 
+    @Test
+    fun `a run with the unfilled skeleton is a config problem and launches nothing`() {
+        val merged = ConfigMerge.merge(BuiltInDefaults.tree, listOf(config(CustomAdapterSkeleton.create("custom", ".").workspace)))
+        val configured = MutationConfig.fromJson(merged).workspaces!!.single()
+        var launched = false
+        val launcher = ProcessLauncher { _, _, _ -> launched = true; exited(0) }
+
+        val result = CommandRunner(launcher, RunSlots(), NoEditorLock).run(configured, RunContext(root, emptyMap(), { null }), RecordingObserver())
+
+        assertFalse(launched)
+        val problem = result.outcome as pl.rynasiewicz.mutationtesting.controller.RunOutcome.ConfigProblem
+        assertTrue("adapter.run is empty" in problem.message, problem.message)
+    }
+
     private fun exited(code: Int) = object : AdapterProcess {
         override val stdout: InputStream = ByteArrayInputStream(ByteArray(0))
         override val stderr: InputStream = ByteArrayInputStream(ByteArray(0))
