@@ -1,0 +1,145 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/rynasiewiecz/mutation-test-runner/schema/adapter-descriptor.schema.json",
+  "title": "Adapter descriptor",
+  "description": "How the configuration wizard detects, checks, extracts and configures one bundled adapter. The wizard has no per-adapter code; everything adapter-specific is here.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["descriptorVersion", "id", "displayName", "adapter", "markers", "extract", "prerequisites", "questions", "workspace"],
+  "properties": {
+    "$schema": { "type": "string" },
+    "descriptorVersion": { "const": 1, "description": "Version of this descriptor format." },
+    "id": { "type": "string", "pattern": "^[a-z][a-z0-9_-]*$", "description": "Identifies the descriptor, e.g. pit-gradle." },
+    "displayName": { "type": "string", "minLength": 1, "description": "Shown in the wizard." },
+    "adapter": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9_]*$",
+      "description": "The bundled adapter source tree, equal to the id its describe reports; files are extracted to .mutation/adapters/<adapter>/ under the workspace root."
+    },
+    "markers": {
+      "type": "array",
+      "minItems": 1,
+      "items": { "type": "string", "pattern": "^[^/\\\\*]+$" },
+      "description": "File names whose presence in a directory proposes it as a workspace root."
+    },
+    "extract": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["include"],
+      "description": "Globs, relative to the adapter source tree, of the files copied into the project. Build output is never extracted.",
+      "properties": {
+        "include": { "$ref": "#/$defs/extractGlobs" },
+        "exclude": { "$ref": "#/$defs/extractGlobs" }
+      }
+    },
+    "prerequisites": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/prerequisite" },
+      "description": "What must be present before a run; flagged with a hint, never installed."
+    },
+    "questions": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/question" },
+      "description": "Extra answers the template needs, referenced as ${answer:<id>}."
+    },
+    "workspace": {
+      "type": "object",
+      "required": ["adapter", "tests", "defaults"],
+      "description": "Workspace config template; name and root are filled by the wizard. Strings may use the run-time config variables, ${adapterDir} and ${answer:<id>}.",
+      "properties": {
+        "adapter": {
+          "type": "object",
+          "required": ["run", "mutatesInPlace", "capabilities"],
+          "properties": {
+            "run": { "type": "array", "minItems": 1, "items": { "type": "string" } },
+            "mutatesInPlace": { "type": "boolean" },
+            "capabilities": { "type": "array", "items": { "type": "string" } }
+          }
+        },
+        "tests": {
+          "type": "object",
+          "required": ["preset"],
+          "properties": { "preset": { "type": "string" } }
+        },
+        "defaults": {
+          "type": "object",
+          "required": ["timeout"],
+          "properties": { "timeout": { "type": "integer", "minimum": 1 } }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "extractGlobs": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1,
+        "not": { "pattern": "(^|/)(build|\\.dart_tool|\\.gradle|target)(/|$)" }
+      }
+    },
+    "argv": { "type": "array", "minItems": 1, "items": { "type": "string" } },
+    "prerequisite": {
+      "type": "object",
+      "required": ["id", "kind", "description", "hint"],
+      "properties": {
+        "id": { "type": "string", "pattern": "^[a-z][a-zA-Z0-9_-]*$" },
+        "kind": { "enum": ["tool", "file", "buildFileContains"] },
+        "description": { "type": "string", "minLength": 1 },
+        "hint": { "type": "string", "minLength": 1, "description": "The exact command or build-file snippet that satisfies it." }
+      },
+      "oneOf": [
+        {
+          "properties": {
+            "id": true, "description": true, "hint": true,
+            "kind": { "const": "tool" },
+            "command": { "$ref": "#/$defs/argv", "description": "Prints the tool's version." },
+            "windows": { "type": "object", "additionalProperties": false, "properties": { "executable": { "type": "string", "minLength": 1 } } },
+            "versionPattern": { "type": "string", "minLength": 1, "description": "Regular expression whose first group is the version." },
+            "minVersion": { "type": "string", "pattern": "^\\d+(\\.\\d+)*$" }
+          },
+          "required": ["command", "versionPattern"],
+          "additionalProperties": false
+        },
+        {
+          "properties": {
+            "id": true, "description": true, "hint": true,
+            "kind": { "const": "file" },
+            "path": { "type": "string", "minLength": 1, "description": "Must exist, relative to the workspace root after variables are expanded." }
+          },
+          "required": ["path"],
+          "additionalProperties": false
+        },
+        {
+          "properties": {
+            "id": true, "description": true, "hint": true,
+            "kind": { "const": "buildFileContains" },
+            "file": { "type": "string", "minLength": 1, "description": "Build file, relative to the workspace root." },
+            "pattern": { "type": "string", "minLength": 1, "description": "Regular expression the build file must contain." }
+          },
+          "required": ["file", "pattern"],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "question": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "type", "label"],
+      "properties": {
+        "id": { "type": "string", "pattern": "^[a-z][a-zA-Z0-9]*$" },
+        "type": { "enum": ["text", "choice"] },
+        "label": { "type": "string", "minLength": 1 },
+        "default": { "type": "string" },
+        "defaultFrom": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["file", "pattern"],
+          "description": "Prefills the answer from the first group of pattern in file, relative to the workspace root.",
+          "properties": { "file": { "type": "string" }, "pattern": { "type": "string" } }
+        },
+        "choices": { "type": "array", "minItems": 1, "items": { "type": "string" } }
+      }
+    }
+  }
+}

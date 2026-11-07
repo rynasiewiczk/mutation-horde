@@ -1,0 +1,156 @@
+package pl.rynasiewicz.mutationtesting.wizard
+
+import com.fasterxml.jackson.core.JsonProcessingException
+import com.fasterxml.jackson.databind.JsonNode
+import com.fasterxml.jackson.databind.node.ObjectNode
+import com.networknt.schema.JsonSchema
+import com.networknt.schema.JsonSchemaFactory
+import com.networknt.schema.PathType
+import com.networknt.schema.SchemaValidatorsConfig
+import com.networknt.schema.SpecVersion
+import pl.rynasiewicz.mutationtesting.config.ConfigError
+import pl.rynasiewicz.mutationtesting.config.ConfigJson
+import pl.rynasiewicz.mutationtesting.config.Variables
+
+/** A check the wizard reports with [hint] when it fails; it never fixes it. */
+sealed interface Prerequisite {
+    val id: String
+    val description: String
+    val hint: String
+
+    /** [command] prints a version; the first group of [versionPattern] is it. */
+    data class Tool(
+        override val id: String,
+        override val description: String,
+        override val hint: String,
+        val command: List<String>,
+        val windowsExecutable: String?,
+        val versionPattern: String,
+        val minVersion: String?,
+    ) : Prerequisite
+
+    data class File(override val id: String, override val description: String, override val hint: String, val path: String) : Prerequisite
+
+    data class BuildFileContains(
+        override val id: String,
+        override val description: String,
+        override val hint: String,
+        val file: String,
+        val pattern: String,
+    ) : Prerequisite
+}
+
+data class DefaultFrom(val file: String, val pattern: String)
+
+data class Question(
+    val id: String,
+    val type: String,
+    val label: String,
+    val default: String?,
+    val defaultFrom: DefaultFrom?,
+    val choices: List<String>,
+)
+
+/** One bundled adapter as data; see `schema/adapter-descriptor.schema.json`. */
+data class AdapterDescriptor(
+    val id: String,
+    val displayName: String,
+    /** The adapter source tree and describe id; extracted to `.mutation/adapters/<adapter>/`. */
+    val adapter: String,
+    val markers: List<String>,
+    val extractInclude: List<String>,
+    val extractExclude: List<String>,
+    val prerequisites: List<Prerequisite>,
+    val questions: List<Question>,
+    /** The workspace config template, before generation-time variables are expanded. */
+    val workspace: ObjectNode,
+)
+
+sealed interface DescriptorLoad {
+    data class Ok(val descriptor: AdapterDescriptor) : DescriptorLoad
+    data class Invalid(val errors: List<ConfigError>) : DescriptorLoad
+}
+
+object AdapterDescriptors {
+    const val SCHEMA_RESOURCE = "/schema/adapter-descriptor.schema.json"
+
+    /** Expanded by the wizard when it generates a workspace; the run-time config variables pass through. */
+    const val ADAPTER_DIR = "adapterDir"
+    const val ANSWER_PREFIX = "answer:"
+
+    private val schema: JsonSchema by lazy {
+        val config = SchemaValidatorsConfig.builder().pathType(PathType.JSON_POINTER).build()
+        JsonSchemaFactory.getInstance(SpecVersion.VersionFlag.V202012)
+            .getSchema(AdapterDescriptors::class.java.getResource(SCHEMA_RESOURCE)!!.readText(), config)
+    }
+
+    private val reference = Regex("""(?<!\$)\$\{([^}]*)}""")
+
+    fun parse(text: String): DescriptorLoad = try {
+        parse(ConfigJson.read(text))
+    } catch (e: JsonProcessingException) {
+        DescriptorLoad.Invalid(listOf(ConfigError("", "Not valid JSON: ${e.originalMessage}")))
+    }
+
+    fun parse(tree: JsonNode): DescriptorLoad {
+        val schemaErrors = schema.validate(tree).map { ConfigError(it.instanceLocation.toString(), it.message) }
+        if (schemaErrors.isNotEmpty()) return DescriptorLoad.Invalid(schemaErrors)
+        val questions = tree["questions"].map(::question)
+        val variableErrors = unknownVariables(tree["workspace"], "/workspace", questions.map { it.id }.toSet()) +
+            tree["prerequisites"].flatMapIndexed { i, p -> unknownVariables(p, "/prerequisites/$i", questions.map { it.id }.toSet()) }
+        if (variableErrors.isNotEmpty()) return DescriptorLoad.Invalid(variableErrors)
+        return DescriptorLoad.Ok(
+            AdapterDescriptor(
+                id = tree["id"].asText(),
+                displayName = tree["displayName"].asText(),
+                adapter = tree["adapter"].asText(),
+                markers = tree["markers"].map { it.asText() },
+                extractInclude = tree["extract"]["include"].map { it.asText() },
+                extractExclude = tree["extract"].path("exclude").map { it.asText() },
+                prerequisites = tree["prerequisites"].map(::prerequisite),
+                questions = questions,
+                workspace = tree["workspace"].deepCopy(),
+            ),
+        )
+    }
+
+    private fun question(node: JsonNode) = Question(
+        id = node["id"].asText(),
+        type = node["type"].asText(),
+        label = node["label"].asText(),
+        default = node["default"]?.asText(),
+        defaultFrom = node["defaultFrom"]?.let { DefaultFrom(it["file"].asText(), it["pattern"].asText()) },
+        choices = node.path("choices").map { it.asText() },
+    )
+
+    private fun prerequisite(node: JsonNode): Prerequisite {
+        val id = node["id"].asText()
+        val description = node["description"].asText()
+        val hint = node["hint"].asText()
+        return when (node["kind"].asText()) {
+            "tool" -> Prerequisite.Tool(
+                id, description, hint,
+                command = node["command"].map { it.asText() },
+                windowsExecutable = node["windows"]?.get("executable")?.asText(),
+                versionPattern = node["versionPattern"].asText(),
+                minVersion = node["minVersion"]?.asText(),
+            )
+            "file" -> Prerequisite.File(id, description, hint, node["path"].asText())
+            else -> Prerequisite.BuildFileContains(id, description, hint, node["file"].asText(), node["pattern"].asText())
+        }
+    }
+
+    private fun unknownVariables(node: JsonNode, pointer: String, answers: Set<String>): List<ConfigError> = when {
+        node.isTextual -> reference.findAll(node.asText()).map { it.groupValues[1] }
+            .filterNot { known(it, answers) }
+            .map { ConfigError(pointer, "Unknown variable \${$it}") }
+            .toList()
+        node.isObject -> node.properties().flatMap { (key, value) -> unknownVariables(value, "$pointer/$key", answers) }
+        node.isArray -> node.flatMapIndexed { i, value -> unknownVariables(value, "$pointer/$i", answers) }
+        else -> emptyList()
+    }
+
+    private fun known(name: String, answers: Set<String>): Boolean =
+        name in Variables.KNOWN || name == ADAPTER_DIR || name.startsWith("env:") ||
+            (name.startsWith(ANSWER_PREFIX) && name.removePrefix(ANSWER_PREFIX) in answers)
+}

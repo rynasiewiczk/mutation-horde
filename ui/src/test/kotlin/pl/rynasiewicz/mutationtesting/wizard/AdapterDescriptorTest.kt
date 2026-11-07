@@ -1,0 +1,110 @@
+package pl.rynasiewicz.mutationtesting.wizard
+
+import com.fasterxml.jackson.databind.node.ArrayNode
+import com.fasterxml.jackson.databind.node.ObjectNode
+import com.fasterxml.jackson.databind.node.TextNode
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.Test
+import pl.rynasiewicz.mutationtesting.config.ConfigJson
+
+class AdapterDescriptorTest {
+    private fun valid(): ObjectNode = ConfigJson.read(
+        """
+        {
+          "descriptorVersion": 1,
+          "id": "sample",
+          "displayName": "Sample tool",
+          "adapter": "sample",
+          "markers": ["build.sample"],
+          "extract": { "include": ["bin/**"], "exclude": ["bin/tmp/**"] },
+          "prerequisites": [
+            { "id": "tool", "kind": "tool", "description": "The sample tool", "command": ["sample", "--version"],
+              "versionPattern": "(\\d+\\.\\d+)", "minVersion": "1.2", "hint": "install sample" },
+            { "id": "deps", "kind": "file", "description": "Adapter dependencies", "path": "${'$'}{adapterDir}/deps.lock",
+              "hint": "cd ${'$'}{adapterDir} && sample fetch" },
+            { "id": "plugin", "kind": "buildFileContains", "description": "Listener in the build", "file": "build.sample",
+              "pattern": "listener", "hint": "add: listener" }
+          ],
+          "questions": [
+            { "id": "module", "type": "text", "label": "Module name", "default": "main" },
+            { "id": "flavour", "type": "choice", "label": "Flavour", "choices": ["a", "b"], "default": "a" }
+          ],
+          "workspace": {
+            "sources": { "include": ["src/**/*.s"] },
+            "tests": { "include": ["test/**/*_test.s"], "preset": "dart" },
+            "adapter": {
+              "run": ["sample", "${'$'}{adapterDir}/bin/run", "--module", "${'$'}{answer:module}", "--target", "${'$'}{target}", "--home", "${'$'}{env:HOME}"],
+              "events": "file",
+              "mutatesInPlace": false,
+              "capabilities": ["fileTarget"]
+            },
+            "defaults": { "timeout": 60 }
+          }
+        }
+        """,
+    ) as ObjectNode
+
+    private fun errors(tree: ObjectNode) = (AdapterDescriptors.parse(tree) as DescriptorLoad.Invalid).errors
+
+    @Test
+    fun `a valid descriptor loads`() {
+        val loaded = AdapterDescriptors.parse(valid())
+        assertTrue(loaded is DescriptorLoad.Ok, loaded.toString())
+        val descriptor = (loaded as DescriptorLoad.Ok).descriptor
+        assertEquals("sample", descriptor.id)
+        assertEquals("sample", descriptor.adapter)
+        assertEquals(listOf("build.sample"), descriptor.markers)
+        assertEquals(listOf("tool", "deps", "plugin"), descriptor.prerequisites.map { it.id })
+        assertEquals(listOf("module", "flavour"), descriptor.questions.map { it.id })
+        assertEquals(false, descriptor.workspace["adapter"]["mutatesInPlace"].asBoolean())
+    }
+
+    @Test
+    fun `a missing required field is an error naming it`() {
+        val tree = valid().apply { remove("markers") }
+        assertTrue(errors(tree).any { "markers" in it.message }, errors(tree).toString())
+    }
+
+    @Test
+    fun `a missing required template field is an error naming it`() {
+        val tree = valid()
+        (tree["workspace"]["adapter"] as ObjectNode).remove("mutatesInPlace")
+        assertTrue(errors(tree).any { "mutatesInPlace" in it.message }, errors(tree).toString())
+    }
+
+    @Test
+    fun `an unknown question type is rejected`() {
+        val tree = valid()
+        ((tree["questions"] as ArrayNode)[0] as ObjectNode).put("type", "slider")
+        assertTrue(errors(tree).any { it.pointer == "/questions/0/type" }, errors(tree).toString())
+    }
+
+    @Test
+    fun `a template argv with an unknown variable is rejected`() {
+        val tree = valid()
+        (tree["workspace"]["adapter"]["run"] as ArrayNode).add("${'$'}{nope}")
+        val found = errors(tree)
+        assertTrue(found.any { it.pointer == "/workspace/adapter/run/8" && "nope" in it.message }, found.toString())
+    }
+
+    @Test
+    fun `an answer variable must name a declared question`() {
+        val tree = valid()
+        (tree["workspace"]["adapter"]["run"] as ArrayNode).set(3, TextNode("${'$'}{answer:missing}"))
+        assertTrue(errors(tree).any { "answer:missing" in it.message }, errors(tree).toString())
+    }
+
+    @Test
+    fun `an extract pattern reaching into build output is rejected`() {
+        val tree = valid()
+        (tree["extract"]["include"] as ArrayNode).add("build/**")
+        assertTrue(errors(tree).any { it.pointer.startsWith("/extract/include") }, errors(tree).toString())
+    }
+
+    @Test
+    fun `malformed JSON text is an error, not an exception`() {
+        val loaded = AdapterDescriptors.parse("{ nope")
+        assertTrue(loaded is DescriptorLoad.Invalid)
+    }
+}
