@@ -11,13 +11,14 @@
   "skip": [
     {
       "files": ["build.gradle.kts", "build.gradle"],
-      "pattern": "com\\.android\\.(application|library|test|dynamic-feature)|id\\s*\\(?\\s*['\"]android['\"]",
+      "pattern": "com\\.android\\.(application|library|test|dynamic-feature)|id\\s*\\(?\\s*['\"]android['\"]|plugins\\.android\\.(application|library|test|dynamic\\.feature)|(?m)^\\s*android\\s*\\{",
       "reason": "Android Gradle projects are not supported: the pit-gradle preset runs JVM unit tests only"
     },
     {
       "files": ["settings.gradle.kts", "settings.gradle"],
       "pattern": "(?m)^\\s*include\\b",
-      "reason": "Multi-module Gradle builds are not supported: add one workspace per module by hand"
+      "reason": "Multi-module Gradle builds are not supported: add one workspace per module by hand",
+      "ancestors": true
     }
   ],
   "extract": {
@@ -37,6 +38,13 @@
       "versionPattern": "version \"(\\d+(?:\\.\\d+)*)",
       "minVersion": "21",
       "hint": "Install a JDK 21 or newer (e.g. https://adoptium.net) and put it on PATH or set JAVA_HOME"
+    },
+    {
+      "id": "wrapper",
+      "kind": "file",
+      "description": "The Gradle wrapper, which runs the build",
+      "path": "${workspaceRoot}/gradlew",
+      "hint": "Generate the wrapper in the project root (gradle wrapper); the workspace runs ${workspaceRoot}/gradlew"
     },
     {
       "id": "listener",

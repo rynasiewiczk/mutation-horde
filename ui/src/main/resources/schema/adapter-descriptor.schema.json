@@ -37,7 +37,8 @@
             "description": "File names in the marker directory whose contents are searched."
           },
           "pattern": { "type": "string", "minLength": 1, "description": "A regular expression searched for in each file." },
-          "reason": { "type": "string", "minLength": 1, "description": "Shown when the directory is not proposed." }
+          "reason": { "type": "string", "minLength": 1, "description": "Shown when the directory is not proposed." },
+          "ancestors": { "type": "boolean", "default": false, "description": "Also search the files in every directory above the marker directory, so modules below a skipped root are skipped too." }
         }
       }
     },

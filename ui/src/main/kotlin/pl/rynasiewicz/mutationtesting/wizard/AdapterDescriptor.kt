@@ -55,8 +55,11 @@ data class Question(
     val choices: List<String>,
 )
 
-/** Withdraws a marker match when [pattern] is found in one of [files] in the marker directory. */
-data class SkipRule(val files: List<String>, val pattern: String, val reason: String)
+/**
+ * Withdraws a marker match when [pattern] is found in one of [files] in the marker directory, or,
+ * with [ancestors], in that directory or any directory above it (a module below a multi-module root).
+ */
+data class SkipRule(val files: List<String>, val pattern: String, val reason: String, val ancestors: Boolean = false)
 
 /** Whether a directory is a root for a descriptor. */
 sealed interface Detection {
@@ -85,7 +88,8 @@ data class AdapterDescriptor(
         if (markers.none { Files.isRegularFile(dir.resolve(it)) }) return Detection.NoMarker
         val hit = skip.firstOrNull { rule ->
             val regex = Regex(rule.pattern)
-            rule.files.any { name -> read(dir.resolve(name))?.let(regex::containsMatchIn) == true }
+            val dirs = if (rule.ancestors) generateSequence(dir.toAbsolutePath()) { it.parent } else sequenceOf(dir)
+            dirs.any { d -> rule.files.any { name -> read(d.resolve(name))?.let(regex::containsMatchIn) == true } }
         }
         return hit?.let { Detection.Skipped(it.reason) } ?: Detection.Match
     }
@@ -156,7 +160,12 @@ object AdapterDescriptors {
                 questions = questions,
                 workspace = tree["workspace"].deepCopy(),
                 skip = tree.path("skip").map { rule ->
-                    SkipRule(rule["files"].map { it.asText() }, rule["pattern"].asText(), rule["reason"].asText())
+                    SkipRule(
+                        rule["files"].map { it.asText() },
+                        rule["pattern"].asText(),
+                        rule["reason"].asText(),
+                        ancestors = rule.path("ancestors").asBoolean(false),
+                    )
                 },
             ),
         )

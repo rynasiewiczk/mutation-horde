@@ -116,6 +116,58 @@ class PitDescriptorTest {
     }
 
     @org.junit.jupiter.api.Test
+    fun `an Android module using a version-catalog plugin alias is not a pit-gradle root`(@org.junit.jupiter.api.io.TempDir dir: java.nio.file.Path) {
+        java.nio.file.Files.writeString(dir.resolve("build.gradle.kts"), "plugins {\n    alias(libs.plugins.android.application)\n}\n")
+        val result = descriptor("pit-gradle").detect(dir)
+        assertTrue(result is Detection.Skipped && "Android" in result.reason, result.toString())
+    }
+
+    @org.junit.jupiter.api.Test
+    fun `a module with an android block is not a pit-gradle root`(@org.junit.jupiter.api.io.TempDir dir: java.nio.file.Path) {
+        java.nio.file.Files.writeString(dir.resolve("build.gradle"), "plugins { id 'x' }\nandroid {\n    namespace 'a.b'\n}\n")
+        assertTrue(descriptor("pit-gradle").detect(dir) is Detection.Skipped)
+    }
+
+    @org.junit.jupiter.api.Test
+    fun `a module below a multi-module Gradle root is not a pit-gradle root`(@org.junit.jupiter.api.io.TempDir dir: java.nio.file.Path) {
+        java.nio.file.Files.writeString(dir.resolve("settings.gradle.kts"), "include(\":app\")\n")
+        val app = java.nio.file.Files.createDirectories(dir.resolve("app"))
+        java.nio.file.Files.writeString(app.resolve("build.gradle.kts"), "plugins { kotlin(\"jvm\") }\n")
+        val result = descriptor("pit-gradle").detect(app)
+        assertTrue(result is Detection.Skipped && "Multi-module" in result.reason, result.toString())
+    }
+
+    @org.junit.jupiter.api.Test
+    fun `a Maven aggregator and its modules are not pit-maven roots`(@org.junit.jupiter.api.io.TempDir dir: java.nio.file.Path) {
+        java.nio.file.Files.writeString(dir.resolve("pom.xml"), "<project><modules><module>core</module></modules></project>")
+        val core = java.nio.file.Files.createDirectories(dir.resolve("core"))
+        java.nio.file.Files.writeString(core.resolve("pom.xml"), "<project><artifactId>core</artifactId></project>")
+        assertTrue(descriptor("pit-maven").detect(dir) is Detection.Skipped)
+        assertTrue(descriptor("pit-maven").detect(core) is Detection.Skipped)
+    }
+
+    @org.junit.jupiter.api.Test
+    fun `a single-module Maven project still matches`(@org.junit.jupiter.api.io.TempDir dir: java.nio.file.Path) {
+        java.nio.file.Files.writeString(dir.resolve("pom.xml"), "<project><artifactId>x</artifactId></project>")
+        assertEquals(Detection.Match, descriptor("pit-maven").detect(dir))
+    }
+
+    @org.junit.jupiter.api.Test
+    fun `the Maven snippet sets targetClasses to every class, matching Gradle`() {
+        val listener = descriptor("pit-maven").prerequisites.filterIsInstance<Prerequisite.BuildFileContains>().single()
+        assertTrue(Regex("""<targetClasses>\s*<param>\*</param>\s*</targetClasses>""").containsMatchIn(listener.hint), listener.hint)
+    }
+
+    @ParameterizedTest
+    @org.junit.jupiter.params.provider.CsvSource("pit-gradle,gradlew", "pit-maven,mvnw")
+    fun `the build wrapper the run argv calls is a file prerequisite`(id: String, wrapper: String) {
+        val descriptor = descriptor(id)
+        val file = descriptor.prerequisites.filterIsInstance<Prerequisite.File>().single()
+        assertEquals("\${workspaceRoot}/$wrapper", file.path)
+        assertEquals(file.path, descriptor.workspace["adapter"]["run"][0].asText())
+    }
+
+    @org.junit.jupiter.api.Test
     fun `a directory without a marker is no match`(@org.junit.jupiter.api.io.TempDir dir: java.nio.file.Path) {
         assertEquals(Detection.NoMarker, descriptor("pit-gradle").detect(dir))
     }
