@@ -10,15 +10,13 @@ import java.io.File
 import java.nio.file.Files
 import java.nio.file.Path
 import java.nio.file.StandardCopyOption
-import java.time.Duration
-import java.util.concurrent.TimeUnit
 import kotlin.io.path.isDirectory
 import kotlin.io.path.name
 
 /**
  * One fresh-project fixture: `wizard-fixtures/<descriptorId>/<case>/` holding `project/` (the minimal
  * project the wizard is run on) and `expected.json`:
- * `{"prerequisites": [executables on PATH], "copy": {...}, "setup": [...], "committed": {...}, "local": {...}, "targets": N}`.
+ * `{"prerequisites": [executables on PATH], "copy": {...}, "committed": {...}, "local": {...}, "targets": N}`.
  * `local` and `targets` are optional; `committed` is compared whole.
  */
 data class WizardFixture(val descriptorId: String, val case: String, val dir: Path, val expected: JsonNode) {
@@ -83,26 +81,6 @@ object WizardFixtures {
             }
         }
     }
-
-    /**
-     * The fixture's `setup` commands, the steps a prerequisite hint tells the user to run
-     * (`{"dir": "${adapterDir}", "command": "...", "windows": "..."}`), run in a shell under [root].
-     */
-    fun setup(fixture: WizardFixture, root: Path, timeout: Duration = Duration.ofMinutes(10)) {
-        val windows = System.getProperty("os.name").startsWith("Windows")
-        for (step in fixture.expected.path("setup")) {
-            val dir = Path.of(step["dir"].asText().replace("\${adapterDir}", root.resolve(DescriptorWorkspace.adapterDir(adapter(fixture))).toString()))
-            val command = if (windows) step["windows"]?.asText() ?: step["command"].asText() else step["command"].asText()
-            val argv = if (windows) listOf("cmd", "/c", command) else listOf("sh", "-c", command)
-            val log = Files.createTempFile("wizard-fixture-setup", ".log")
-            val process = ProcessBuilder(argv).directory(dir.toFile()).redirectErrorStream(true).redirectOutput(log.toFile()).start()
-            process.outputStream.close()
-            check(process.waitFor(timeout.toMillis(), TimeUnit.MILLISECONDS)) { "$fixture: setup '$command' timed out" }
-            check(process.exitValue() == 0) { "$fixture: setup '$command' in $dir exited with ${process.exitValue()}:\n${Files.readString(log)}" }
-        }
-    }
-
-    private fun adapter(fixture: WizardFixture) = AdapterDescriptors.bundled().single { it.id == fixture.descriptorId }.adapter
 
     /**
      * The wizard with every prefill accepted: detection on [projectDir], its checked proposal for the

@@ -19,7 +19,8 @@ import java.nio.file.Path
 
 /**
  * Each fixture through the whole wizard for real: generate with default answers, write both files,
- * extract the bundled adapter, run the setup its prerequisite hints name, then verification. Slow and
+ * extract the bundled adapter, then verification, which runs the
+ * descriptor's setup and the adapter's `prepare` itself. Slow and
  * tool-dependent, so it runs as `./gradlew adapterContractTest`; a fixture whose tools are not on PATH
  * is skipped.
  */
@@ -44,13 +45,13 @@ class WizardFixtureVerificationTest {
         Files.writeString(project.resolve(ConfigFiles.LOCAL), ConfigJson.mapper.writeValueAsString(generated.local))
         val descriptor = AdapterDescriptors.bundled().single { it.id == fixture.descriptorId }
         assertInstanceOf(ExtractionResult.Extracted::class.java, AdapterExtraction.extract(project, descriptor))
-        WizardFixtures.setup(fixture, project)
         val loaded = ConfigLoader.load(project, emptyList())
         assertEquals(emptyList<Any>(), loaded.errors)
         val workspace = loaded.config!!.workspaces!!.single()
 
-        val result = WizardVerification(CommandRunner(JavaProcessLauncher(), RunSlots(), noLock)) { true }
-            .verify(workspace, project.resolve(workspace.root!!))
+        val root = project.resolve(workspace.root!!)
+        val result = WizardVerification(CommandRunner(JavaProcessLauncher(), RunSlots(), noLock), { true })
+            .verify(workspace, root, descriptor.verifySetup(root))
 
         val steps = assertInstanceOf(WizardVerification.Result.Checked::class.java, result).steps
         assertEquals(emptyList<WizardVerification.Step>(), steps.filterNot { it.ok }, steps.toString())

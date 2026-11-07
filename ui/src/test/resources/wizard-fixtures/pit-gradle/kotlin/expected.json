@@ -5,7 +5,6 @@
     "gradlew.bat": "../adapters/pit/presets/gradle/gradlew.bat",
     "gradle/wrapper": "../adapters/pit/presets/gradle/gradle/wrapper"
   },
-  "setup": [{ "dir": "${adapterDir}/listener", "command": "./gradlew -q publishToMavenLocal", "windows": ".\\gradlew.bat -q publishToMavenLocal" }],
   "targets": 2,
   "committed": {
     "configVersion": 1,

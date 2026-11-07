@@ -14,12 +14,18 @@ import pl.rynasiewicz.mutationtesting.discovery.TargetsRejected
 import java.nio.file.Path
 
 /**
- * The wizard's last step: in a trusted project only, runs a generated workspace's `describe` and
+ * The wizard's last step: in a trusted project only, runs the descriptor's setup commands and the
+ * adapter's `prepare` (each under [setupTimeoutSeconds]), then a generated workspace's `describe` and
  * target listing (each under its own timeout) and samples the naming-based related tests. It never
  * starts a mutation run. Trust is asked again right before each command, since it can be revoked
  * while the wizard is open.
  */
-class WizardVerification(private val runner: CommandRunner, private val isTrusted: () -> Boolean) {
+class WizardVerification(
+    private val runner: CommandRunner,
+    private val isTrusted: () -> Boolean,
+    /** Setup and `prepare` may build and publish (Gradle, `dart pub get`), so this is generous. */
+    private val setupTimeoutSeconds: Int = SETUP_TIMEOUT_SECONDS,
+) {
     sealed interface Result {
         data class Skipped(val reason: String) : Result
         data class Checked(val steps: List<Step>) : Result
@@ -27,21 +33,34 @@ class WizardVerification(private val runner: CommandRunner, private val isTruste
 
     data class Step(val name: String, val ok: Boolean, val message: String)
 
-    fun verify(workspace: Workspace, workspaceRoot: Path): Result {
+    /** [setup] holds argv already expanded for this OS, e.g. [AdapterDescriptor.verifySetup]. */
+    fun verify(workspace: Workspace, workspaceRoot: Path, setup: List<List<String>> = emptyList()): Result {
         val context = RunContext(workspaceRoot, emptyMap(), System::getenv)
         val steps = mutableListOf<Step>()
         if (!isTrusted()) return Result.Skipped(UNTRUSTED)
+        for ((i, argv) in setup.withIndex()) {
+            if (i > 0 && !isTrusted()) return Result.Skipped(UNTRUSTED)
+            val stderr = Collector()
+            val step = commandStep(SETUP, argv, runner.command(SETUP, workspace, argv, setupTimeoutSeconds, context, stderr), stderr.lines)
+            if (!step.ok) return Result.Checked(stopped(steps + step, SETUP, PREPARE, DESCRIBE, TARGETS, SAMPLE))
+        }
+        if (setup.isNotEmpty()) steps += Step(SETUP, true, setup.joinToString("; ") { it.joinToString(" ") })
+        if (workspace.adapter?.prepare != null) {
+            if (setup.isNotEmpty() && !isTrusted()) return Result.Skipped(UNTRUSTED)
+            val stderr = Collector()
+            val outcome = runner.prepare(workspace, context, stderr, setupTimeoutSeconds)!!
+            val step = commandStep(PREPARE, workspace.adapter.prepare, outcome, stderr.lines)
+            steps += step
+            if (!step.ok) return Result.Checked(stopped(steps, PREPARE, DESCRIBE, TARGETS, SAMPLE))
+        }
+        if (steps.isNotEmpty() && !isTrusted()) return Result.Skipped(UNTRUSTED)
         val stderr = Collector()
         when (val outcome = runner.describe(workspace, context, stderr)) {
             null -> steps += Step(DESCRIBE, true, "the adapter declares no describe command")
             else -> steps += describeStep(workspace.adapter?.describe.orEmpty(), outcome, stderr.lines)
         }
         // listTargets runs the same adapter, so it would only repeat describe's failure.
-        if (!steps.last().ok) {
-            steps += Step(TARGETS, false, NOT_RUN)
-            steps += Step(SAMPLE, false, NOT_RUN)
-            return Result.Checked(steps)
-        }
+        if (!steps.last().ok) return Result.Checked(stopped(steps, DESCRIBE, TARGETS, SAMPLE))
         if (workspace.adapter?.listTargets != null && !isTrusted()) return Result.Skipped(UNTRUSTED)
         val (targetStep, discovery) = targetsStep(workspace, workspaceRoot, context)
         steps += targetStep
@@ -64,6 +83,21 @@ class WizardVerification(private val runner: CommandRunner, private val isTruste
             is CaptureOutcome.ConfigProblem -> Step(DESCRIBE, false, outcome.message)
         }
     }
+
+    /** A setup or prepare command: its stdout is noise, only its exit matters. */
+    private fun commandStep(name: String, argv: List<String>, outcome: CaptureOutcome, stderr: List<String>): Step {
+        val command = argv.joinToString(" ")
+        return when (outcome) {
+            is CaptureOutcome.Printed -> Step(name, true, command)
+            is CaptureOutcome.Failed -> Step(name, false, exited(shown(outcome.argv, command), outcome.exitCode, stderr))
+            is CaptureOutcome.TimedOut -> Step(name, false, "${shown(outcome.argv, command)} timed out after $setupTimeoutSeconds s and was stopped")
+            is CaptureOutcome.ConfigProblem -> Step(name, false, outcome.message)
+        }
+    }
+
+    /** [steps] ending in [failed]'s step, then every later step in [order] marked not run. */
+    private fun stopped(steps: List<Step>, failed: String, vararg order: String): List<Step> =
+        steps + order.toList().filter { it != failed }.map { Step(it, false, "not run: $failed failed") }
 
     private fun targetsStep(workspace: Workspace, root: Path, context: RunContext): Pair<Step, Discovery?> {
         val discovery = if (workspace.adapter?.listTargets == null) {
@@ -129,12 +163,14 @@ class WizardVerification(private val runner: CommandRunner, private val isTruste
     }
 
     companion object {
+        const val SETUP = "setup"
+        const val PREPARE = "prepare"
         const val DESCRIBE = "describe"
         const val TARGETS = "targets"
         const val SAMPLE = "related tests"
         private const val UNPAIRED_SHOWN = 10
         private const val STDERR_SHOWN = 20
-        private const val NOT_RUN = "not run: describe failed"
+        const val SETUP_TIMEOUT_SECONDS = 600
         private const val UNTRUSTED = "Verification runs adapter commands; it runs only after you trust this project."
     }
 }

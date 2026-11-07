@@ -10,6 +10,7 @@ import com.networknt.schema.SchemaValidatorsConfig
 import com.networknt.schema.SpecVersion
 import pl.rynasiewicz.mutationtesting.config.ConfigError
 import pl.rynasiewicz.mutationtesting.config.ConfigJson
+import pl.rynasiewicz.mutationtesting.config.Os
 import pl.rynasiewicz.mutationtesting.config.Variables
 import pl.rynasiewicz.mutationtesting.discovery.Glob
 import java.io.IOException
@@ -64,6 +65,9 @@ data class Question(
  */
 data class SkipRule(val files: List<String>, val pattern: String, val reason: String, val ancestors: Boolean = false)
 
+/** A command verification runs before the adapter's own `prepare`, in the workspace root. */
+data class SetupCommand(val command: List<String>, val windowsExecutable: String?)
+
 /** Whether a directory is a root for a descriptor. */
 sealed interface Detection {
     data object Match : Detection
@@ -85,7 +89,20 @@ data class AdapterDescriptor(
     /** The workspace config template, before generation-time variables are expanded. */
     val workspace: ObjectNode,
     val skip: List<SkipRule> = emptyList(),
+    val setup: List<SetupCommand> = emptyList(),
 ) {
+    /** [setup] for [os], with `${adapterDir}` and `${workspaceRoot}` expanded for [workspaceRoot]. */
+    fun verifySetup(workspaceRoot: Path, os: Os = Os.current()): List<List<String>> {
+        val values = mapOf(
+            "\${workspaceRoot}" to workspaceRoot.toString(),
+            "\${${AdapterDescriptors.ADAPTER_DIR}}" to workspaceRoot.resolve(DescriptorWorkspace.adapterDir(adapter)).toString(),
+        )
+        return setup.map { c ->
+            val argv = if (os == Os.WINDOWS && c.windowsExecutable != null) listOf(c.windowsExecutable) + c.command.drop(1) else c.command
+            argv.map { arg -> values.entries.fold(arg) { acc, (name, value) -> acc.replace(name, value) } }
+        }
+    }
+
     /** Whether the bundled file at forward-slash [path] is extracted: matched by an include glob and no exclude glob. */
     fun extracts(path: String): Boolean =
         extractInclude.any { Glob.matches(it, path) } && extractExclude.none { Glob.matches(it, path) }
@@ -176,7 +193,8 @@ object AdapterDescriptors {
         if (schemaErrors.isNotEmpty()) return DescriptorLoad.Invalid(schemaErrors)
         val questions = tree["questions"].map(::question)
         val variableErrors = unknownVariables(tree["workspace"], "/workspace", questions.map { it.id }.toSet()) +
-            tree["prerequisites"].flatMapIndexed { i, p -> unknownVariables(p, "/prerequisites/$i", questions.map { it.id }.toSet()) }
+            tree["prerequisites"].flatMapIndexed { i, p -> unknownVariables(p, "/prerequisites/$i", questions.map { it.id }.toSet()) } +
+            unknownVariables(tree.path("verifySetup"), "/verifySetup", emptySet())
         if (variableErrors.isNotEmpty()) return DescriptorLoad.Invalid(variableErrors)
         val patternErrors = tree["prerequisites"].flatMapIndexed { i, p -> p["versionPattern"]?.let { versionPatternError(it.asText(), "/prerequisites/$i/versionPattern") }.let(::listOfNotNull) }
         if (patternErrors.isNotEmpty()) return DescriptorLoad.Invalid(patternErrors)
@@ -198,6 +216,9 @@ object AdapterDescriptors {
                         rule["reason"].asText(),
                         ancestors = rule.path("ancestors").asBoolean(false),
                     )
+                },
+                setup = tree.path("verifySetup").map { c ->
+                    SetupCommand(c["command"].map { it.asText() }, c["windows"]?.get("executable")?.asText())
                 },
             ),
         )

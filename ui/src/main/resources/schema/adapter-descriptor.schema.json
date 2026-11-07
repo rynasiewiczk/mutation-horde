@@ -42,6 +42,25 @@
         }
       }
     },
+    "verifySetup": {
+      "type": "array",
+      "description": "Commands the wizard's verification runs, in the workspace root and in a trusted project only, before the adapter's prepare and describe; e.g. fetching the extracted adapter's dependencies. Never part of the written config.",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["command"],
+        "properties": {
+          "command": { "type": "array", "minItems": 1, "items": { "type": "string" }, "description": "The argv; may use ${adapterDir} and ${workspaceRoot}." },
+          "windows": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["executable"],
+            "properties": { "executable": { "type": "string", "minLength": 1 } },
+            "description": "Replaces argv[0] on Windows."
+          }
+        }
+      }
+    },
     "extract": {
       "type": "object",
       "additionalProperties": false,

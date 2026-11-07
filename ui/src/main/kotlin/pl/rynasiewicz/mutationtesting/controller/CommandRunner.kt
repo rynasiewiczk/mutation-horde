@@ -125,6 +125,17 @@ class CommandRunner(
         return capture(DESCRIBE, workspace, argv, workspace.timeouts?.describe, context, observer)
     }
 
+    /** The adapter's `prepare` run on its own under [timeoutSeconds], or null when it declares none. */
+    fun prepare(configured: Workspace, context: RunContext, observer: RunObserver, timeoutSeconds: Int): CaptureOutcome? {
+        val workspace = configured.onOs()
+        val argv = workspace.adapter!!.prepare ?: return null
+        return capture(PREPARE, workspace, argv, timeoutSeconds, context, observer)
+    }
+
+    /** Any [argv] run like a capture command in `${workspaceRoot}`, its stdout discarded by most callers. */
+    fun command(name: String, configured: Workspace, argv: List<String>, timeoutSeconds: Int, context: RunContext, observer: RunObserver): CaptureOutcome =
+        capture(name, configured, argv, timeoutSeconds, context, observer)
+
     /** The adapter's `listImports` output, or null when it declares no `listImports` command. */
     fun listImports(configured: Workspace, context: RunContext, observer: RunObserver): CaptureOutcome? {
         val workspace = configured.onOs()

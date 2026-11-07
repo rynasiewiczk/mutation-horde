@@ -7,7 +7,6 @@
     "mvnw.cmd": "../adapters/pit/presets/maven/mvnw.cmd",
     ".mvn": "../adapters/pit/presets/maven/.mvn"
   },
-  "setup": [{ "dir": "${adapterDir}/listener", "command": "./gradlew -q publishToMavenLocal", "windows": ".\\gradlew.bat -q publishToMavenLocal" }],
   "targets": 1,
   "committed": {
     "configVersion": 1,

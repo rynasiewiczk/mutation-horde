@@ -27,6 +27,9 @@
       "hint": "cd ${adapterDir} && dart pub get"
     }
   ],
+  "verifySetup": [
+    { "command": ["dart", "pub", "get", "--directory", "${adapterDir}"], "windows": { "executable": "dart.bat" } }
+  ],
   "questions": [
     {
       "id": "package", "type": "text", "label": "Dart package name (pubspec.yaml name)",

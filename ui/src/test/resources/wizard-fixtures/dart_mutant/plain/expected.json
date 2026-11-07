@@ -1,6 +1,5 @@
 {
   "prerequisites": ["dart", "dart_mutant", "flutter"],
-  "setup": [{ "dir": "${adapterDir}", "command": "dart pub get" }],
   "targets": 2,
   "committed": {
     "configVersion": 1,

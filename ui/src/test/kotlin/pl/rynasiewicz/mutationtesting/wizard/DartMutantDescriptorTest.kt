@@ -68,4 +68,13 @@ class DartMutantDescriptorTest {
         assertEquals(expected.manifests, actual.manifests)
         assertEquals(pl.rynasiewicz.mutationtesting.config.NamingPresets.naming(expected), pl.rynasiewicz.mutationtesting.config.NamingPresets.naming(actual))
     }
+
+    @Test
+    fun `verification runs dart pub get in the extracted adapter, dart_bat on Windows`() {
+        val root = Path.of("proj").toAbsolutePath()
+        val adapterDir = root.resolve(DescriptorWorkspace.adapterDir("dart_mutant")).toString()
+
+        assertEquals(listOf(listOf("dart", "pub", "get", "--directory", adapterDir)), descriptor.verifySetup(root, pl.rynasiewicz.mutationtesting.config.Os.LINUX))
+        assertEquals("dart.bat", descriptor.verifySetup(root, pl.rynasiewicz.mutationtesting.config.Os.WINDOWS).single().first())
+    }
 }

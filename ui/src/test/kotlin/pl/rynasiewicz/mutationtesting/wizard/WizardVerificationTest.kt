@@ -76,8 +76,15 @@ class WizardVerificationTest {
         timeouts = Timeouts(listTargets = 7),
     )
 
-    private fun verify(launcher: Launcher, workspace: Workspace = workspace(), trusted: () -> Boolean = { true }) =
-        WizardVerification(CommandRunner(launcher, RunSlots(), noLock, Os.LINUX) { now }, trusted).verify(workspace, root)
+    private fun verify(
+        launcher: Launcher,
+        workspace: Workspace = workspace(),
+        setup: List<List<String>> = emptyList(),
+        trusted: () -> Boolean = { true },
+    ) = WizardVerification(CommandRunner(launcher, RunSlots(), noLock, Os.LINUX) { now }, trusted, setupTimeoutSeconds = 9)
+        .verify(workspace, root, setup)
+
+    private fun preparing() = workspace().let { it.copy(adapter = it.adapter!!.copy(prepare = listOf("prepare", "\${workspaceRoot}"))) }
 
     private fun steps(r: WizardVerification.Result) = assertInstanceOf(WizardVerification.Result.Checked::class.java, r).steps.associateBy { it.name }
 
@@ -259,6 +266,62 @@ class WizardVerificationTest {
 
         assertFalse(d.ok)
         assertTrue("fill" in d.message && "describe" in d.message, d.message)
+        assertEquals(emptyList<String>(), launcher.started)
+    }
+
+    @Test
+    fun `setup and prepare run before describe, each reported as a step`() {
+        val launcher = Launcher(mapOf("pubget" to ok(""), "prepare" to ok("noise"), "describe" to ok(describeJson), "list" to ok(targetsJson)))
+
+        val s = steps(verify(launcher, preparing(), setup = listOf(listOf("pubget", "x"))))
+
+        assertEquals(listOf("pubget", "prepare", "describe", "list"), launcher.started)
+        assertTrue(s.getValue(WizardVerification.SETUP).ok)
+        assertTrue(s.getValue(WizardVerification.PREPARE).ok)
+    }
+
+    @Test
+    fun `a failed prepare is a named outcome and stops before describe`() {
+        val launcher = Launcher(mapOf("prepare" to Script(stderr = "listener not published", exit = 1), "describe" to ok(describeJson)))
+
+        val s = steps(verify(launcher, preparing()))
+
+        assertEquals(listOf("prepare"), launcher.started)
+        val p = s.getValue(WizardVerification.PREPARE)
+        assertFalse(p.ok)
+        assertTrue("exited with 1" in p.message && "listener not published" in p.message, p.message)
+        assertEquals("not run: prepare failed", s.getValue(WizardVerification.DESCRIBE).message)
+        assertEquals("not run: prepare failed", s.getValue(WizardVerification.TARGETS).message)
+    }
+
+    @Test
+    fun `a failed setup command stops before prepare`() {
+        val launcher = Launcher(mapOf("pubget" to Script(exit = 69), "prepare" to ok("")))
+
+        val s = steps(verify(launcher, preparing(), setup = listOf(listOf("pubget"))))
+
+        assertEquals(listOf("pubget"), launcher.started)
+        assertTrue("pubget exited with 69" in s.getValue(WizardVerification.SETUP).message)
+        assertEquals("not run: setup failed", s.getValue(WizardVerification.PREPARE).message)
+    }
+
+    @Test
+    fun `a hanging prepare is stopped after the setup timeout`() {
+        val tree = FakeNode("prepare")
+        val launcher = Launcher(mapOf("prepare" to Script(exit = null, tree = tree)))
+
+        val p = steps(verify(launcher, preparing())).getValue(WizardVerification.PREPARE)
+
+        assertFalse(p.ok)
+        assertTrue("timed out after 9 s" in p.message, p.message)
+        assertFalse(tree.alive)
+    }
+
+    @Test
+    fun `an untrusted project runs neither setup nor prepare`() {
+        val launcher = Launcher(emptyMap())
+
+        assertInstanceOf(WizardVerification.Result.Skipped::class.java, verify(launcher, preparing(), listOf(listOf("pubget"))) { false })
         assertEquals(emptyList<String>(), launcher.started)
     }
 }
