@@ -1,4 +1,5 @@
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
 import java.nio.file.Files
@@ -110,6 +111,15 @@ class AdapterBundleTest {
             ),
             AdapterBundle.files(dir.toFile()),
         )
+    }
+
+    @Test
+    fun `the task inputs exclude no file the bundle ships`() {
+        assertEquals(
+            AdapterBundle.excludedSegments.map { "**/$it/**" }.toSet() + "test/**",
+            AdapterBundle.inputExcludes.toSet(),
+        )
+        assertTrue(AdapterBundle.inputExcludes.none { "src/test" in it })
     }
 
     @Test

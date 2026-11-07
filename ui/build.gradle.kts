@@ -64,9 +64,7 @@ val bundleAdapters by tasks.registering {
     description = "Copies the reference adapters into the plugin's resources."
     val sources = layout.projectDirectory.dir("../adapters").asFile
     val adapterNames = listOf("dart_mutant", "pit")
-    // Test folders never ship (AdapterBundle.isTestDir); a superset is fine for up-to-date checks.
-    val cacheDirs = AdapterBundle.excludedSegments.map { "**/$it/**" } + listOf("test/**", "**/src/test/**")
-    inputs.files(adapterNames.map { name -> fileTree(sources.resolve(name)) { exclude(cacheDirs) } })
+    inputs.files(adapterNames.map { name -> fileTree(sources.resolve(name)) { exclude(AdapterBundle.inputExcludes) } })
     outputs.dir(bundledAdaptersDir)
     doLast {
         val root = bundledAdaptersDir.get().asFile.resolve("bundled-adapters")
