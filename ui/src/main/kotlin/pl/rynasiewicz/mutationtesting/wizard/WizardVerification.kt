@@ -36,6 +36,12 @@ class WizardVerification(private val runner: CommandRunner, private val isTruste
             null -> steps += Step(DESCRIBE, true, "the adapter declares no describe command")
             else -> steps += describeStep(workspace.adapter?.describe.orEmpty(), outcome, stderr.lines)
         }
+        // listTargets runs the same adapter, so it would only repeat describe's failure.
+        if (!steps.last().ok) {
+            steps += Step(TARGETS, false, NOT_RUN)
+            steps += Step(SAMPLE, false, NOT_RUN)
+            return Result.Checked(steps)
+        }
         if (workspace.adapter?.listTargets != null && !isTrusted()) return Result.Skipped(UNTRUSTED)
         val (targetStep, discovery) = targetsStep(workspace, workspaceRoot, context)
         steps += targetStep
@@ -128,6 +134,7 @@ class WizardVerification(private val runner: CommandRunner, private val isTruste
         const val SAMPLE = "related tests"
         private const val UNPAIRED_SHOWN = 10
         private const val STDERR_SHOWN = 20
+        private const val NOT_RUN = "not run: describe failed"
         private const val UNTRUSTED = "Verification runs adapter commands; it runs only after you trust this project."
     }
 }

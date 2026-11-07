@@ -170,6 +170,18 @@ class WizardVerificationTest {
     }
 
     @Test
+    fun `a failed describe stops verification and marks later steps not run`() {
+        val launcher = Launcher(mapOf("describe" to Script(exit = 1), "list" to ok(targetsJson)))
+
+        val s = steps(verify(launcher))
+
+        assertEquals(listOf("describe"), launcher.started)
+        assertFalse(s.getValue(WizardVerification.TARGETS).ok)
+        assertTrue("not run" in s.getValue(WizardVerification.TARGETS).message)
+        assertTrue("not run" in s.getValue(WizardVerification.SAMPLE).message)
+    }
+
+    @Test
     fun `a describe failure shows the expanded argv`() {
         val ws = workspace().let { it.copy(adapter = it.adapter!!.copy(describe = listOf("describe", "\${workspaceRoot}/adapter/bin/describe.dart"))) }
         val launcher = Launcher(mapOf("describe" to Script(exit = 2), "list" to ok(targetsJson)))
