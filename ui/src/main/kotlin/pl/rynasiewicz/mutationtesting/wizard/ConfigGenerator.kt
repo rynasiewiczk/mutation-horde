@@ -28,6 +28,17 @@ object ConfigGenerator {
     /** Also a path after `=`, as in `--sdk=/opt/dart` or `-Dhome=C:\jdk`. */
     private val embeddedPath = Regex("""(^|=)([A-Za-z]:[\\/]|[\\/]|~[\\/])""")
 
+    /** A shell switch such as `cmd /c`: a slash and letters, no further path segment. */
+    private val shellSwitch = Regex("""^/[A-Za-z?]+$""")
+
+    private const val ADAPTER = "adapter"
+
+    /** The adapter keys holding an argv; other arrays (sources, tests, noise patterns) are not commands. */
+    private val argvKeys = setOf("prepare", "run", "cleanup", "describe", "listTargets", "listImports")
+
+    /** Per-OS overrides that hold the same argv keys. */
+    private val osKeys = setOf("windows", "unix")
+
     /** `timeout` is asked only when the adapter enforces it; PIT applies its own baseline-relative timeout. */
     fun asksTimeout(descriptor: AdapterDescriptor): Boolean = claimsMutantTimeout(descriptor.workspace)
 
@@ -60,7 +71,7 @@ object ConfigGenerator {
         workspace.path("adapter").path("capabilities").any { it.asText() == MUTANT_TIMEOUT }
 
     /**
-     * Key paths whose scalar value is an absolute path; `${...}` references are not paths. An argv
+     * Key paths whose scalar value is an absolute path; `${...}` references are not paths. An adapter argv
      * holding one is refused: moving the whole argv to the local file would leave the committed file
      * without a required command on every other clone.
      */
@@ -68,14 +79,20 @@ object ConfigGenerator {
         when {
             value.isObject -> absolutePaths(value, at + key)
             value.isTextual && absolutePath.containsMatchIn(value.asText()) -> listOf(at + key)
-            value is ArrayNode -> {
-                value.firstOrNull { it.isTextual && embeddedPath.containsMatchIn(it.asText()) }
+            value is ArrayNode && isArgv(at, key) -> {
+                value.firstOrNull { it.isTextual && isPathElement(it.asText()) }
                     ?.let { throw AbsolutePathInArgv((at + key).joinToString("."), it.asText()) }
                 emptyList()
             }
             else -> emptyList()
         }
     }
+
+    private fun isArgv(at: List<String>, key: String): Boolean =
+        key in argvKeys && (at == listOf(ADAPTER) || osKeys.any { at == listOf(ADAPTER, it) })
+
+    private fun isPathElement(element: String): Boolean =
+        !shellSwitch.matches(element) && embeddedPath.containsMatchIn(element)
 
     private fun move(from: ObjectNode, to: ObjectNode, path: List<String>) {
         val parent = path.dropLast(1).fold<String, JsonNode?>(from) { node, key -> node?.get(key) } as? ObjectNode ?: return

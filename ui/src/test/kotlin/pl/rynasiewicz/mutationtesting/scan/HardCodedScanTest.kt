@@ -46,6 +46,7 @@ class HardCodedScanTest {
         ("wizard/BundledAdapters.kt" to "\"\$ROOT/\$adapter/files.zip\"") to "bundled adapter archive the build writes",
         ("wizard/ConfigGenerator.kt" to "\"\"\"^([A-Za-z]:[\\\\/]|[\\\\/]|~[\\\\/])\"\"\"") to "what an absolute path looks like on Windows and POSIX; syntax, not configuration",
         ("wizard/ConfigGenerator.kt" to "\"\"\"(^|=)([A-Za-z]:[\\\\/]|[\\\\/]|~[\\\\/])\"\"\"") to "the same, also after `=` in an argv option; syntax, not configuration",
+        ("wizard/ConfigGenerator.kt" to "\"\"\"^/[A-Za-z?]+$\"\"\"") to "a shell switch such as cmd /c, not a path; syntax, not configuration",
         ("wizard/ConfigGenerator.kt" to "4") to "the jobs prefill divisor, a wizard suggestion the user edits",
         ("wizard/CustomAdapterSkeleton.kt" to "\"https://github.com/rynasiewiecz/mutation-test-runner/blob/main/docs/adapter-authoring.md\"") to "the authoring-guide link, one constant by the 2026-11-07 clarification",
         ("wizard/PrerequisiteCheck.kt" to "5") to "seconds the version probe waits for its output readers after exit; a leftover child can hold the pipe",

@@ -98,6 +98,35 @@ class ConfigGeneratorTest {
     }
 
     @Test
+    fun `cmd switches in an argv are not paths`() {
+        val generated = ConfigGenerator.generate(model { it.with("adapter").putArray("prepare").add("cmd").add("/c").add("x") })
+
+        assertEquals(3, generated.committed.workspace()["adapter"]["prepare"].size())
+    }
+
+    @Test
+    fun `an absolute path in a per-OS adapter argv is refused`() {
+        val e = assertThrows(AbsolutePathInArgv::class.java) {
+            ConfigGenerator.generate(model { it.with("adapter").with("windows").putArray("run").add("C:\\tools\\run.exe") })
+        }
+        assertTrue("adapter.windows.run" in e.message!!, e.message)
+    }
+
+    @Test
+    fun `arrays outside adapter commands are not argvs and stay in the committed file`() {
+        val generated = ConfigGenerator.generate(
+            model {
+                it.with("sources").putArray("include").add("/build/**")
+                it.with("output").putArray("noisePatterns").add("\\[INFO\\]")
+            },
+        )
+
+        val workspace = generated.committed.workspace()
+        assertEquals("/build/**", workspace["sources"]["include"][0].asText())
+        assertEquals("\\[INFO\\]", workspace["output"]["noisePatterns"][0].asText())
+    }
+
+    @Test
     fun `relative paths and references in an argv stay in the committed file, which keeps every argv`() {
         val generated = ConfigGenerator.generate(
             model { it.with("adapter").putArray("prepare").add("tool/prep").add("--sdk=\${env:DART_HOME}").add("\${workspaceRoot}/x").add("a=b") },
