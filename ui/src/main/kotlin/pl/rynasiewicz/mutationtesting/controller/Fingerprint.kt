@@ -27,6 +27,9 @@ object Fingerprint {
     const val EXCLUDES = "excludes"
     const val MANIFEST_GLOBS = "tests.manifests"
 
+    /** The extracted adapter's `.adapter-version` hash; absent for an adapter run from a source tree. */
+    const val ADAPTER_FILES = "adapter.files"
+
     /**
      * Variables left as placeholders in a fingerprinted argv: their values change per run or per OS
      * without changing what is mutated (`os` stays so the OS is recorded, never compared;
@@ -50,7 +53,16 @@ object Fingerprint {
             MANIFEST_GLOBS to ConfigJson.mapper.writeValueAsString(workspace.tests?.manifests.orEmpty()),
             EXCLUDES to sha256(ConfigJson.mapper.writeValueAsString(listOf(workspace.sources?.exclude.orEmpty(), workspace.tests?.exclude.orEmpty()))),
         )
-        return RunFingerprint(keys.toSortedMap(), os.variableValue)
+        return RunFingerprint((keys + adapterFiles(workspaceRoot, described[AdapterDescription.ADAPTER_ID])).toSortedMap(), os.variableValue)
+    }
+
+    private fun adapterFiles(workspaceRoot: Path, adapterId: String?): Map<String, String> {
+        if (adapterId == null || adapterId == AdapterDescription.UNTRACKED) return emptyMap()
+        return when (val read = AdapterStamp.read(workspaceRoot, adapterId)) {
+            AdapterStamp.Read.Absent -> emptyMap()
+            AdapterStamp.Read.Malformed -> mapOf(ADAPTER_FILES to AdapterDescription.UNTRACKED)
+            is AdapterStamp.Read.Found -> mapOf(ADAPTER_FILES to read.stamp.hash)
+        }
     }
 
     /**

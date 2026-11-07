@@ -262,6 +262,19 @@ class LearnedMappingTest {
         assertEquals(listOf("test/a_test.dart"), learn(store).links.map { it.test })
     }
 
+    /** An adapter-files change (CONFIG_CHANGED) leaves link removal to the next unrestricted run. */
+    @Test
+    fun `after an adapter change a restricted run removes no link and the next unrestricted run does`() {
+        write("lib/a.dart", "test/a_test.dart", "test/b_test.dart")
+        val tests = mapOf("test/a_test.dart" to listOf("t1"), "test/b_test.dart" to listOf("t2"))
+        val store = store()
+        record(store, report(listOf(M("lib/a.dart", coveredBy = listOf("t1", "t2"))), tests))
+        record(store, report(listOf(M("lib/a.dart", coveredBy = listOf("t1"))), tests), testsRestricted = true)
+        assertEquals(listOf("test/a_test.dart", "test/b_test.dart"), learn(store).links.map { it.test })
+        record(store, report(listOf(M("lib/a.dart", coveredBy = listOf("t1"))), tests))
+        assertEquals(listOf("test/a_test.dart"), learn(store).links.map { it.test })
+    }
+
     @Test
     fun `history records whether tests were restricted and whether the run was a subset`() {
         write("lib/a.dart", "test/a_test.dart")

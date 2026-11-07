@@ -15,6 +15,9 @@ import pl.rynasiewicz.mutationtesting.config.SourceFiles
 import pl.rynasiewicz.mutationtesting.config.TestFiles
 import pl.rynasiewicz.mutationtesting.config.Variables
 import pl.rynasiewicz.mutationtesting.config.Workspace
+import org.junit.jupiter.api.Assertions.assertNull
+import org.junit.jupiter.api.io.TempDir
+import java.nio.file.Files
 import java.nio.file.Path
 
 class FingerprintTest {
@@ -126,6 +129,59 @@ class FingerprintTest {
     fun `an escaped placeholder is not expanded`() {
         val ws = workspace("/p").copy(adapter = Adapter(run = listOf("\$\${projectRoot}")))
         assertEquals("[\"\$\${projectRoot}\"]", of(ws, Path.of("/p")).keys.getValue(Fingerprint.RUN_ARGV))
+    }
+
+    private fun stamp(workspaceRoot: Path, version: String, hash: String) {
+        val dir = Files.createDirectories(workspaceRoot.resolve(".mutation/adapters/dart_mutant"))
+        Files.writeString(dir.resolve(AdapterStamp.FILE_NAME), "{\"version\": \"$version\", \"hash\": \"$hash\"}")
+    }
+
+    private fun stamped(workspaceRoot: Path) =
+        Fingerprint.of(workspace("/p"), workspaceRoot, described, 1, Os.LINUX, workspaceRoot = workspaceRoot).keys
+
+    @Test
+    fun `the extracted adapter's stamp hash is a fingerprint key`(@TempDir dir: Path) {
+        stamp(dir, "1.0.0", "h1")
+        val before = stamped(dir)
+        assertEquals("h1", before[Fingerprint.ADAPTER_FILES])
+        stamp(dir, "1.0.0", "h2")
+        assertEquals(StaleReason.CONFIG_CHANGED, configStaleness(before, stamped(dir))?.reason)
+    }
+
+    @Test
+    fun `no stamp leaves the key absent, not untracked`(@TempDir dir: Path) {
+        val keys = stamped(dir)
+        assertFalse(keys.containsKey(Fingerprint.ADAPTER_FILES))
+        assertNull(configStaleness(keys, keys))
+    }
+
+    @Test
+    fun `equal stamps at two absolute paths give equal fingerprints`(@TempDir a: Path, @TempDir b: Path) {
+        stamp(a, "1.0.0", "h1")
+        stamp(b, "1.0.0", "h1")
+        assertEquals(stamped(a), stamped(b))
+    }
+
+    @Test
+    fun `a history entry without the key against a stamped current one is CONFIG_CHANGED`(@TempDir dir: Path) {
+        val before = stamped(dir)
+        stamp(dir, "1.0.0", "h1")
+        assertEquals(StaleReason.CONFIG_CHANGED, configStaleness(before, stamped(dir))?.reason)
+    }
+
+    @Test
+    fun `a changed stamp version with an equal hash stays fresh`(@TempDir dir: Path) {
+        stamp(dir, "1.0.0", "h1")
+        val before = stamped(dir)
+        stamp(dir, "1.1.0", "h1")
+        assertNull(configStaleness(before, stamped(dir)))
+    }
+
+    @Test
+    fun `a malformed stamp is untracked`(@TempDir dir: Path) {
+        Files.createDirectories(dir.resolve(".mutation/adapters/dart_mutant"))
+        Files.writeString(dir.resolve(".mutation/adapters/dart_mutant/${AdapterStamp.FILE_NAME}"), "not json")
+        assertEquals(AdapterDescription.UNTRACKED, stamped(dir)[Fingerprint.ADAPTER_FILES])
     }
 
     /** Guards the fingerprint against a placeholder whose value differs per run or per machine. */

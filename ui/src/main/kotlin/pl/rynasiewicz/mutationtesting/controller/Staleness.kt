@@ -222,8 +222,14 @@ private fun configChange(last: HistoryEntry, current: CurrentInputs): Staleness?
         "manifests".takeIf { last.manifests == null },
     )
     if (missing.isNotEmpty()) return Staleness(StaleReason.CONFIG_CHANGED, missing.map { "$it: not recorded" })
-    val old = last.fingerprint!!.keys
-    val now = current.fingerprint
+    return configStaleness(last.fingerprint!!.keys, current.fingerprint)
+}
+
+/**
+ * [StaleReason.CONFIG_CHANGED] naming each key whose value differs, appeared, or is untracked on
+ * either side; a key the current fingerprint lacks is not compared.
+ */
+internal fun configStaleness(old: Map<String, String>, now: Map<String, String>): Staleness? {
     val changed = (old.keys + now.keys).sorted().filter { key ->
         val before = old[key]
         val after = now[key]
