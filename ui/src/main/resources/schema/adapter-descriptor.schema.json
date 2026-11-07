@@ -93,6 +93,10 @@
         "required": ["defaults"],
         "properties": { "defaults": { "required": ["timeout"] } },
         "description": "A default per-mutant timeout is written only for an adapter that enforces one."
+      },
+      "else": {
+        "properties": { "defaults": { "not": { "required": ["timeout"] } } },
+        "description": "An adapter without mutantTimeout never receives ${timeout}, so a default timeout would be dead config."
       }
     }
   },

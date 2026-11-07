@@ -38,8 +38,7 @@ class AdapterDescriptorTest {
               "events": "file",
               "mutatesInPlace": false,
               "capabilities": ["fileTarget"]
-            },
-            "defaults": { "timeout": 60 }
+            }
           }
         }
         """,
@@ -71,6 +70,12 @@ class AdapterDescriptorTest {
         val tree = valid()
         (tree["workspace"]["adapter"] as ObjectNode).remove("mutatesInPlace")
         assertTrue(errors(tree).any { "mutatesInPlace" in it.message }, errors(tree).toString())
+    }
+
+    @Test
+    fun `a default timeout without a mutantTimeout claim is rejected, since no adapter would enforce it`() {
+        val tree = valid().apply { (this["workspace"] as ObjectNode).putObject("defaults").put("timeout", 60) }
+        assertTrue(errors(tree).any { "timeout" in it.message }, errors(tree).toString())
     }
 
     @Test
