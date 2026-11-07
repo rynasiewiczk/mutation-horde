@@ -20,7 +20,7 @@
       "capabilities": ["sample", "nested", "testSelection", "liveEvents", "fileTarget", "mutantTarget", "mutantTimeout", "stableIds"],
       "env": { "JAVA_HOME": "${env:JAVA_HOME}" },
       "windows": { "prepare": ["gradlew.bat", "classes"], "listTargets": ["gradlew.bat", "listTargets"], "describe": ["gradlew.bat", "describe"], "run": ["gradlew.bat", "pitest"], "cleanup": ["gradlew.bat", "clean"], "env": { "A": "1" } },
-      "unix": { "run": ["./gradlew", "pitest"], "env": { "B": "2" } }
+      "unix": { "executable": "./gradlew", "run": ["./gradlew", "pitest"], "env": { "B": "2" } }
     },
     "results": {
       "statusMap": { "Killed": "passed", "Survived": "failed", "NoCoverage": "failed", "Timeout": "passed", "CompileError": "ignored", "RuntimeError": "ignored", "Ignored": "ignored" },

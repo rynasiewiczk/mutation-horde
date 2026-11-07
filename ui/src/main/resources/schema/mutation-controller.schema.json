@@ -37,6 +37,11 @@
       "additionalProperties": false,
       "description": "Applied on top of the adapter on this OS only; each key given replaces the adapter's.",
       "properties": {
+        "executable": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Replaces the first argv element of every command this override does not give in full, e.g. dart.bat on Windows. Variables are expanded."
+        },
         "prepare": { "$ref": "#/$defs/argv" },
         "listTargets": { "$ref": "#/$defs/argv" },
         "describe": { "$ref": "#/$defs/argv" },

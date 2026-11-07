@@ -51,7 +51,7 @@ class ConfigSchemaTest {
             "/\$defs/workspace/properties/timeouts/properties/listTargets", "/\$defs/workspace/properties/timeouts/properties/run",
             "/\$defs/workspace/properties/tree/properties/grouping", "/\$defs/workspace/properties/tree/properties/defaultFilter",
             "/\$defs/workspace/properties/output/properties/noisePatterns",
-            "/\$defs/osOverride", "/\$defs/workspace/properties/adapter/properties/windows",
+            "/\$defs/osOverride", "/\$defs/osOverride/properties/executable", "/\$defs/workspace/properties/adapter/properties/windows",
             "/\$defs/workspace/properties/adapter/properties/unix",
         ],
     )
@@ -73,6 +73,12 @@ class ConfigSchemaTest {
     fun `an empty argv is rejected`() {
         val tree = example().apply { adapter().putArray("run") }
         assertEquals(listOf("/workspaces/0/adapter/run"), pointers(tree))
+    }
+
+    @Test
+    fun `an empty executable override is rejected`() {
+        val tree = example().apply { adapter().putObject("windows").put("executable", "") }
+        assertEquals(listOf("/workspaces/0/adapter/windows/executable"), pointers(tree))
     }
 
     @Test

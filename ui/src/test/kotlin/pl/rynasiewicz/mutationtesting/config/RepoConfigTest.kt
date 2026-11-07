@@ -7,6 +7,7 @@ import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
+import pl.rynasiewicz.mutationtesting.controller.Fingerprint
 import pl.rynasiewicz.mutationtesting.discovery.DefaultDiscovery
 import pl.rynasiewicz.mutationtesting.discovery.RelatedTests
 import pl.rynasiewicz.mutationtesting.discovery.TestSelection
@@ -128,6 +129,48 @@ class RepoConfigTest {
             assertTrue(pointers.isNotEmpty() || !reason.isNullOrBlank(), "$area has neither a value nor a reason")
             for (pointer in pointers) assertFalse(tree.at(pointer).isMissingNode, "$area: $pointer missing")
         }
+    }
+
+    private val runTail = listOf(
+        "run", "tool/mutation/adapters/dart_mutant/bin/adapter.dart",
+        "--lib", "lib", "--test-dir", "test", "--package", "photomatch_fieldtest",
+        "--exclude", "**/*.g.dart", "--exclude", "**/*.freezed.dart", "--exclude", "**/*.mocks.dart", "--exclude", "**/generated/**",
+        "--target", "\${target}", "--tests", "\${tests}", "--timeout", "\${timeout}", "--jobs", "\${jobs}",
+        "--events", "\${eventsFile}", "--report", "\${reportPath}", "--history", "tool/mutation/HISTORY.md",
+    )
+
+    /** The run argv as it was written out per OS before the `executable` override existed. */
+    private fun expectedRun(os: Os) = listOf(dart(os)) + runTail
+
+    private fun dart(os: Os) = if (os == Os.WINDOWS) "dart.bat" else "dart"
+
+    private fun loadedWorkspace() = ConfigLoader.load(copyOf(committed), emptyList()).config!!.workspaces!!.single()
+
+    @Test
+    fun `the merged run and describe argv are unchanged on Windows and Unix`() {
+        val adapter = loadedWorkspace().adapter!!
+        for (os in listOf(Os.WINDOWS, Os.LINUX)) {
+            assertEquals(expectedRun(os), adapter.forOs(os).run, "$os")
+            assertEquals(listOf(dart(os), "run", "tool/mutation/adapters/dart_mutant/bin/describe.dart"), adapter.forOs(os).describe, "$os")
+        }
+    }
+
+    @Test
+    fun `the run argv fingerprint is byte-equal to the per-OS argv it replaces`() {
+        val workspace = loadedWorkspace()
+        for (os in listOf(Os.WINDOWS, Os.LINUX)) {
+            val before = workspace.copy(adapter = workspace.adapter!!.copy(run = expectedRun(os), windows = null, unix = null))
+            assertEquals(
+                Fingerprint.of(before, appRoot, emptyMap(), 1, os).keys.getValue(Fingerprint.RUN_ARGV),
+                Fingerprint.of(workspace, appRoot, emptyMap(), 1, os).keys.getValue(Fingerprint.RUN_ARGV),
+                "$os",
+            )
+        }
+    }
+
+    @Test
+    fun `the committed windows override holds only the executable`() {
+        assertEquals(listOf("executable"), tree().at("/workspaces/0/adapter/windows").fieldNames().asSequence().toList())
     }
 
     private fun copyOf(file: Path): Path {

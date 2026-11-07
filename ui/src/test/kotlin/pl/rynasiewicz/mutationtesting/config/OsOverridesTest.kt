@@ -45,6 +45,37 @@ class OsOverridesTest {
     }
 
     @Test
+    fun `executable replaces only the first element of every command it does not override`() {
+        val base = Adapter(describe = listOf("dart", "run", "d.dart"), run = listOf("dart", "run", "a.dart", "--x"))
+        val resolved = base.copy(windows = OsOverride(executable = "dart.bat")).forOs(Os.WINDOWS)
+        assertEquals(listOf("dart.bat", "run", "d.dart"), resolved.describe)
+        assertEquals(listOf("dart.bat", "run", "a.dart", "--x"), resolved.run)
+        assertNull(resolved.cleanup)
+    }
+
+    @Test
+    fun `a full command override wins over executable`() {
+        val base = Adapter(run = listOf("dart", "run", "a.dart"), describe = listOf("dart", "d.dart"))
+        val resolved = base.copy(windows = OsOverride(executable = "dart.bat", run = listOf("own.exe", "go"))).forOs(Os.WINDOWS)
+        assertEquals(listOf("own.exe", "go"), resolved.run)
+        assertEquals(listOf("dart.bat", "d.dart"), resolved.describe)
+    }
+
+    @Test
+    fun `absent executable leaves argv unchanged`() {
+        val base = Adapter(run = listOf("dart", "run"), windows = OsOverride(env = mapOf("A" to "1")))
+        assertEquals(listOf("dart", "run"), base.forOs(Os.WINDOWS).run)
+        assertEquals(listOf("dart", "run"), base.copy(windows = OsOverride(executable = "dart.bat")).forOs(Os.LINUX).run)
+    }
+
+    @Test
+    fun `variables in executable are resolved like any argv element`() {
+        val resolved = Adapter(run = listOf("dart", "run"), unix = OsOverride(executable = "\${env:DART_HOME}/bin/dart")).forOs(Os.LINUX)
+        val expanded = Variables(emptyMap()) { if (it == "DART_HOME") "/opt/dart" else null }.expandArgv(resolved.run!!)
+        assertEquals(listOf("/opt/dart/bin/dart", "run"), expanded)
+    }
+
+    @Test
     fun `os is detected from the os name`() {
         assertEquals(Os.WINDOWS, Os.fromName("Windows 11"))
         assertEquals(Os.MAC, Os.fromName("Mac OS X"))

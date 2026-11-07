@@ -71,6 +71,8 @@ data class Adapter(
 )
 
 data class OsOverride(
+    /** Replaces the first element of every command this override does not give in full. */
+    val executable: String? = null,
     val prepare: List<String>? = null,
     val listTargets: List<String>? = null,
     val describe: List<String>? = null,
