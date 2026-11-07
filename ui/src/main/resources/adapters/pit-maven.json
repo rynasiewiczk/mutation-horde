@@ -2,12 +2,17 @@
   "$schema": "../schema/adapter-descriptor.schema.json",
   "descriptorVersion": 1,
   "id": "pit-maven",
-  "displayName": "JVM with Maven (PIT)",
+  "displayName": "Java with Maven (PIT)",
   "adapter": "pit",
   "markers": [
     "pom.xml"
   ],
   "skip": [
+    {
+      "files": ["pom.xml"],
+      "pattern": "kotlin-maven-plugin",
+      "reason": "Kotlin Maven projects are not supported: the pit-maven preset covers Java sources only and has no Kotlin mutator exclusions"
+    },
     {
       "files": ["pom.xml"],
       "pattern": "<modules>",

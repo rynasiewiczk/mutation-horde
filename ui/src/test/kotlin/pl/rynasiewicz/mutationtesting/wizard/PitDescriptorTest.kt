@@ -162,6 +162,18 @@ class PitDescriptorTest {
     }
 
     @org.junit.jupiter.api.Test
+    fun `a Kotlin Maven project is not a pit-maven root, the preset being Java-only`(@org.junit.jupiter.api.io.TempDir dir: java.nio.file.Path) {
+        java.nio.file.Files.writeString(
+            dir.resolve("pom.xml"),
+            "<project><build><plugins><plugin><artifactId>kotlin-maven-plugin</artifactId></plugin></plugins></build></project>",
+        )
+        val result = descriptor("pit-maven").detect(dir)
+        assertTrue(result is Detection.Skipped && "Kotlin" in result.reason, result.toString())
+        assertTrue("Java" in descriptor("pit-maven").displayName)
+        assertTrue(strings(descriptor("pit-maven").workspace["sources"]).none { ".kt" in it })
+    }
+
+    @org.junit.jupiter.api.Test
     fun `the Maven snippet sets targetClasses to every class, matching Gradle`() {
         val listener = descriptor("pit-maven").prerequisites.filterIsInstance<Prerequisite.BuildFileContains>().single()
         assertTrue(Regex("""<targetClasses>\s*<param>\*</param>\s*</targetClasses>""").containsMatchIn(listener.hint), listener.hint)
