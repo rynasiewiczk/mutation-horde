@@ -1,26 +1,25 @@
 package pl.rynasiewicz.mutationtesting.wizard
 
 import com.fasterxml.jackson.databind.JsonNode
-import com.fasterxml.jackson.databind.node.ArrayNode
 import com.fasterxml.jackson.databind.node.ObjectNode
-import com.fasterxml.jackson.databind.node.TextNode
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
 import pl.rynasiewicz.mutationtesting.config.BuiltInDefaults
 import pl.rynasiewicz.mutationtesting.config.ConfigFiles
 import pl.rynasiewicz.mutationtesting.config.ConfigJson
 import pl.rynasiewicz.mutationtesting.config.ConfigMerge
-import pl.rynasiewicz.mutationtesting.config.NamingPresets
-import pl.rynasiewicz.mutationtesting.config.TestFiles
+import pl.rynasiewicz.mutationtesting.wizard.EquivalenceNormalisation.EXTRACTED
+import pl.rynasiewicz.mutationtesting.wizard.EquivalenceNormalisation.SOURCE_TREE
 import java.nio.file.Files
 import java.nio.file.Path
 
 /**
  * The wizard, run with default answers on a copy of `mobile/app`, writes a config equal to the
- * hand-written one. This repo keeps pointing at its source-tree adapter, so the extracted adapter
- * path is normalised; `prompts`, `output.noisePatterns` and the `--history` pair are hand additions
- * the wizard does not ask for. Test naming is compared resolved, preset against explicit `naming`.
+ * hand-written one, lined up by [EquivalenceNormalisation]: this repo keeps pointing at its
+ * source-tree adapter, and `prompts`, `output.noisePatterns` and the `--history` pair are hand
+ * additions the wizard does not ask for.
  */
 class WizardEquivalenceTest {
     @TempDir
@@ -36,16 +35,83 @@ class WizardEquivalenceTest {
 
     private fun read(file: Path): JsonNode? = file.takeIf(Files::isRegularFile)?.let { ConfigJson.read(Files.readString(it)) }
 
+    private fun json(text: String) = ConfigJson.read(text) as ObjectNode
+
+    /** Both sides normalised and naming reconciled, then diffed. */
+    private fun compare(handWritten: JsonNode, generated: JsonNode): List<String> {
+        val expected = EquivalenceNormalisation.handWritten(handWritten)
+        val actual = EquivalenceNormalisation.generated(generated)
+        EquivalenceNormalisation.reconcileNaming(expected, actual)
+        return WizardFixtures.diff(expected, actual)
+    }
+
     @Test
     fun `the wizard reproduces this repo's config`() {
         val copy = Files.createDirectories(scratch.resolve(app.fileName.toString()))
         Files.copy(app.resolve("pubspec.yaml"), copy.resolve("pubspec.yaml"))
         val generated = generate(copy)
+        val handWritten = merged(read(app.resolve(ConfigFiles.COMMITTED))!!, read(app.resolve(ConfigFiles.LOCAL)))
 
-        val expected = normalise(merged(read(app.resolve(ConfigFiles.COMMITTED))!!, read(app.resolve(ConfigFiles.LOCAL))))
-        val actual = normalise(merged(generated.committed, generated.local))
+        assertEquals("dart-flat", generated.committed["workspaces"][0]["tests"]["preset"].asText())
+        assertEquals(emptyList<String>(), compare(handWritten, merged(generated.committed, generated.local)))
+    }
 
-        assertEquals(emptyList<String>(), WizardFixtures.diff(expected, actual))
+    @Test
+    fun `two different presets are a difference, not resolved away`() {
+        val hand = json("""{"workspaces":[{"tests":{"preset":"dart"}}]}""")
+        val gen = json("""{"workspaces":[{"tests":{"preset":"dart-flat"}}]}""")
+
+        assertEquals(listOf("/workspaces/0/tests/preset: expected \"dart\", got \"dart-flat\""), compare(hand, gen))
+    }
+
+    @Test
+    fun `a preset resolving to different naming is a difference`() {
+        val hand = json("""{"workspaces":[{"tests":{"naming":["{name}_spec.{ext}"]}}]}""")
+        val gen = json("""{"workspaces":[{"tests":{"preset":"dart-flat"}}]}""")
+
+        val diff = compare(hand, gen)
+
+        assertTrue(diff.single().startsWith("/workspaces/0/tests/naming/0"), diff.toString())
+    }
+
+    @Test
+    fun `history is dropped only with the hand-written value`() {
+        val gen = json("""{"workspaces":[{"adapter":{"run":["a"]}}]}""")
+
+        assertEquals(emptyList<String>(), compare(json("""{"workspaces":[{"adapter":{"run":["a","--history","tool/mutation/HISTORY.md"]}}]}"""), gen))
+        assertEquals(2, compare(json("""{"workspaces":[{"adapter":{"run":["a","--history","elsewhere.md"]}}]}"""), gen).size)
+    }
+
+    @Test
+    fun `history in the generated config is a difference`() {
+        val hand = json("""{"workspaces":[{"adapter":{"run":["a"]}}]}""")
+        val gen = json("""{"workspaces":[{"adapter":{"run":["a","--history","tool/mutation/HISTORY.md"]}}]}""")
+
+        assertEquals(2, compare(hand, gen).size)
+    }
+
+    @Test
+    fun `the adapter path is mapped in windows and unix argv overrides too`() {
+        val hand = json("""{"workspaces":[{"adapter":{"windows":{"run":["dart.bat","$SOURCE_TREE/bin/adapter.dart"]},"unix":{"describe":["$SOURCE_TREE/d"]}}}]}""")
+        val gen = json("""{"workspaces":[{"adapter":{"windows":{"run":["dart.bat","$EXTRACTED/bin/adapter.dart"]},"unix":{"describe":["$EXTRACTED/d"]}}}]}""")
+
+        assertEquals(emptyList<String>(), compare(hand, gen))
+    }
+
+    @Test
+    fun `the adapter path is mapped only inside adapter argvs`() {
+        val hand = json("""{"workspaces":[{"storage":{"reports":"$SOURCE_TREE/r"},"adapter":{"events":"$SOURCE_TREE"}}]}""")
+        val gen = json("""{"workspaces":[{"storage":{"reports":"$EXTRACTED/r"},"adapter":{"events":"$EXTRACTED"}}]}""")
+
+        assertEquals(2, compare(hand, gen).size)
+    }
+
+    @Test
+    fun `hand additions in the generated config are not dropped`() {
+        val hand = json("""{"workspaces":[{}]}""")
+        val gen = json("""{"workspaces":[{"prompts":{"survivors":"x"},"output":{"noisePatterns":["y"]}}]}""")
+
+        assertEquals(2, compare(hand, gen).size)
     }
 
     private fun generate(project: Path): GeneratedConfig {
@@ -59,40 +125,5 @@ class WizardEquivalenceTest {
         val model = ConfigJson.mapper.createObjectNode().put("configVersion", 1).put("protocolVersion", 1)
             .also { it.putArray("workspaces").add(full) }
         return ConfigGenerator.generate(model)
-    }
-
-    /** Drops the documented exclusions, maps the extracted adapter to the source tree, resolves naming. */
-    private fun normalise(config: ObjectNode): ObjectNode {
-        val out = replaceText(config) { it.replace(EXTRACTED, SOURCE_TREE) } as ObjectNode
-        for (workspace in out["workspaces"]) {
-            workspace as ObjectNode
-            workspace.remove("prompts")
-            (workspace["output"] as? ObjectNode)?.let { output ->
-                output.remove("noisePatterns")
-                if (output.isEmpty) workspace.remove("output")
-            }
-            (workspace["adapter"]?.get("run") as? ArrayNode)?.let { run ->
-                val i = run.indexOfFirst { it.asText() == "--history" }
-                if (i >= 0) repeat(2) { run.remove(i) }
-            }
-            (workspace["tests"] as? ObjectNode)?.let { tests ->
-                val resolved = NamingPresets.naming(ConfigJson.mapper.treeToValue(tests, TestFiles::class.java))
-                tests.remove("preset")
-                tests.set<JsonNode>("naming", ConfigJson.mapper.valueToTree(resolved))
-            }
-        }
-        return out
-    }
-
-    private fun replaceText(node: JsonNode, f: (String) -> String): JsonNode = when (node) {
-        is TextNode -> TextNode(f(node.asText()))
-        is ObjectNode -> node.objectNode().also { out -> node.properties().forEach { (k, v) -> out.set<JsonNode>(k, replaceText(v, f)) } }
-        is ArrayNode -> node.arrayNode().also { out -> node.forEach { out.add(replaceText(it, f)) } }
-        else -> node
-    }
-
-    private companion object {
-        const val EXTRACTED = "\${workspaceRoot}/.mutation/adapters/dart_mutant"
-        const val SOURCE_TREE = "tool/mutation/adapters/dart_mutant"
     }
 }
