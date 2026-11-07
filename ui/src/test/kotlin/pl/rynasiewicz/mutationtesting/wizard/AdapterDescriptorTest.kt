@@ -74,6 +74,23 @@ class AdapterDescriptorTest {
     }
 
     @Test
+    fun `defaults may be absent when the adapter enforces no per-mutant timeout`() {
+        val tree = valid().apply { (this["workspace"] as ObjectNode).remove("defaults") }
+        assertTrue(AdapterDescriptors.parse(tree) is DescriptorLoad.Ok)
+    }
+
+    @Test
+    fun `an adapter claiming mutantTimeout must carry a default timeout`() {
+        val tree = valid()
+        val workspace = tree["workspace"] as ObjectNode
+        (workspace["adapter"]["capabilities"] as ArrayNode).add("mutantTimeout")
+        workspace.remove("defaults")
+        assertTrue(errors(tree).any { "defaults" in it.message }, errors(tree).toString())
+        workspace.putObject("defaults")
+        assertTrue(errors(tree).any { "timeout" in it.message }, errors(tree).toString())
+    }
+
+    @Test
     fun `an unknown question type is rejected`() {
         val tree = valid()
         ((tree["questions"] as ArrayNode)[0] as ObjectNode).put("type", "slider")

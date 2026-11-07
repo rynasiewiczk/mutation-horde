@@ -52,6 +52,15 @@ class PitDescriptorTest {
         assertTrue(strings(descriptor.workspace).none { it.contains("pl.rynasiewicz") || it.contains("sample.") })
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = ["pit-gradle", "pit-maven"])
+    fun `no per-mutant timeout is written, since PIT never receives one`(id: String) {
+        val workspace = descriptor(id).workspace
+        assertTrue(workspace["adapter"]["capabilities"].none { it.asText() == "mutantTimeout" })
+        assertTrue(workspace.path("defaults").path("timeout").isMissingNode, workspace.toString())
+        assertTrue(strings(workspace["adapter"]).none { "\${timeout}" in it })
+    }
+
     @org.junit.jupiter.api.Test
     fun `each build tool has its own marker`() {
         assertEquals(listOf("build.gradle.kts", "build.gradle"), descriptor("pit-gradle").markers)

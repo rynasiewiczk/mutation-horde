@@ -64,7 +64,7 @@
     },
     "workspace": {
       "type": "object",
-      "required": ["adapter", "tests", "defaults"],
+      "required": ["adapter", "tests"],
       "description": "Workspace config template; name and root are filled by the wizard. Strings may use the run-time config variables, ${adapterDir} (the extracted adapter, written as ${workspaceRoot}/.mutation/adapters/<adapter>) and ${answer:<id>}.",
       "properties": {
         "adapter": {
@@ -83,9 +83,16 @@
         },
         "defaults": {
           "type": "object",
-          "required": ["timeout"],
           "properties": { "timeout": { "type": "integer", "minimum": 1 } }
         }
+      },
+      "if": {
+        "properties": { "adapter": { "properties": { "capabilities": { "contains": { "const": "mutantTimeout" } } } } }
+      },
+      "then": {
+        "required": ["defaults"],
+        "properties": { "defaults": { "required": ["timeout"] } },
+        "description": "A default per-mutant timeout is written only for an adapter that enforces one."
       }
     }
   },

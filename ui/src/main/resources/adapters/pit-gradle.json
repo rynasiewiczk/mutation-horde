@@ -131,9 +131,6 @@
     },
     "storage": {
       "reports": "build/mutation-reports"
-    },
-    "defaults": {
-      "timeout": 60
     }
   }
 }
