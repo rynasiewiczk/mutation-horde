@@ -1,0 +1,174 @@
+package pl.rynasiewicz.mutationtesting.wizard
+
+import com.fasterxml.jackson.databind.JsonNode
+import com.fasterxml.jackson.databind.node.ObjectNode
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertNull
+import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.Test
+import pl.rynasiewicz.mutationtesting.config.BuiltInDefaults
+import pl.rynasiewicz.mutationtesting.config.ConfigJson
+import pl.rynasiewicz.mutationtesting.config.ConfigMerge
+import pl.rynasiewicz.mutationtesting.config.ConfigSchema
+import pl.rynasiewicz.mutationtesting.config.ConfigVersionGuard
+import java.nio.file.Path
+
+class ConfigGeneratorTest {
+    private val dart = AdapterDescriptors.bundled().single { it.id == "dart_mutant" }
+    private val pit = AdapterDescriptors.bundled().single { it.id == "pit-gradle" }
+
+    /** A wizard model as the user confirmed it: a descriptor's workspace plus the asked values. */
+    private fun model(
+        descriptor: AdapterDescriptor = dart,
+        jobs: Int = 3,
+        timeout: Int? = 120,
+        edit: (ObjectNode) -> Unit = {},
+    ): ObjectNode {
+        val answers = descriptor.questions.associate { it.id to "x" } + DescriptorWorkspace.defaultAnswers(descriptor, Path.of("."))
+        val generated = DescriptorWorkspace.generate(descriptor, "app", ".", answers)
+        // The wizard's model carries every built-in default; the generator trims them.
+        val wrapper = ConfigJson.mapper.createObjectNode().also { it.putArray("workspaces").add(generated) }
+        val workspace = ConfigMerge.merge(BuiltInDefaults.tree, listOf(wrapper))["workspaces"][0] as ObjectNode
+        val defaults = workspace.with("defaults").put("jobs", jobs)
+        if (timeout != null) defaults.put("timeout", timeout)
+        edit(workspace)
+        return ConfigJson.mapper.createObjectNode().put("configVersion", 1).put("protocolVersion", 1)
+            .also { it.putArray("workspaces").add(workspace) }
+    }
+
+    private fun ObjectNode.workspace(): JsonNode = this["workspaces"][0]
+
+    @Test
+    fun `values equal to the built-in defaults are absent`() {
+        val committed = ConfigGenerator.generate(model()).committed.workspace()
+
+        assertNull(committed["results"], committed.toString())
+        assertNull(committed["storage"]?.get("reportName"), committed.toString())
+        assertNull(committed["tests"]?.get("learn"), committed.toString())
+    }
+
+    @Test
+    fun `a non-default value inside a defaulted object is kept alone`() {
+        val generated = ConfigGenerator.generate(model { it.with("results").with("thresholds").put("high", 90) })
+
+        assertEquals("""{"thresholds":{"high":90}}""", generated.committed.workspace()["results"].toString())
+    }
+
+    @Test
+    fun `jobs goes only to the local file`() {
+        val generated = ConfigGenerator.generate(model(jobs = 7))
+
+        assertNull(generated.committed.workspace()["defaults"]?.get("jobs"))
+        assertEquals(7, generated.local.workspace()["defaults"]["jobs"].asInt())
+        assertEquals("app", generated.local.workspace()["name"].asText())
+    }
+
+    @Test
+    fun `no absolute path is written to the committed file`() {
+        val generated = ConfigGenerator.generate(
+            model {
+                it.with("adapter").with("windows").put("executable", "C:\\tools\\dart\\bin\\dart.bat")
+                it.with("adapter").putArray("prepare").add("/usr/local/bin/prep").add("--quiet")
+            },
+        )
+
+        val committedText = generated.committed.toString()
+        assertFalse(committedText.contains("C:\\\\tools") || committedText.contains("/usr/local"), committedText)
+        assertEquals("C:\\tools\\dart\\bin\\dart.bat", generated.local.workspace()["adapter"]["windows"]["executable"].asText())
+        assertEquals("/usr/local/bin/prep", generated.local.workspace()["adapter"]["prepare"][0].asText())
+    }
+
+    @Test
+    fun `env references stay as references in the committed file`() {
+        val generated = ConfigGenerator.generate(model { it.with("adapter").with("env").put("TOKEN", "\${env:TOKEN}") })
+
+        assertEquals("\${env:TOKEN}", generated.committed.workspace()["adapter"]["env"]["TOKEN"].asText())
+    }
+
+    @Test
+    fun `both files carry configVersion and protocolVersion and are schema-valid`() {
+        val generated = ConfigGenerator.generate(model())
+
+        for (file in listOf(generated.committed, generated.local)) {
+            assertEquals(ConfigVersionGuard.CURRENT, file["configVersion"].asInt())
+            assertEquals(1, file["protocolVersion"].asInt())
+        }
+        assertEquals(emptyList<Any>(), ConfigSchema.validate(generated.committed))
+        assertEquals(emptyList<Any>(), ConfigSchema.validateLayer(generated.local))
+    }
+
+    @Test
+    fun `committed and local merged equal the input model`() {
+        val input = model { it.with("adapter").with("windows").put("executable", "D:/sdk/dart.bat") }
+
+        val generated = ConfigGenerator.generate(input)
+
+        assertEquals(
+            ConfigMerge.merge(BuiltInDefaults.tree, listOf(input)),
+            ConfigMerge.merge(BuiltInDefaults.tree, listOf(generated.committed, generated.local)),
+        )
+    }
+
+    @Test
+    fun `a non-default value is written exactly once`() {
+        val generated = ConfigGenerator.generate(model(jobs = 5, timeout = 99))
+        val both = generated.committed.toString() + generated.local.toString()
+
+        assertEquals(1, Regex("\"timeout\":99").findAll(both).count(), both)
+        assertEquals(1, Regex("\"jobs\":5").findAll(both).count(), both)
+    }
+
+    @Test
+    fun `an adapter without mutantTimeout gets no timeout question and no timeout written`() {
+        assertFalse(ConfigGenerator.asksTimeout(pit))
+        assertTrue(ConfigGenerator.asksTimeout(dart))
+
+        val generated = ConfigGenerator.generate(model(descriptor = pit, timeout = 60))
+
+        assertNull(generated.committed.workspace()["defaults"]?.get("timeout"))
+        assertNull(generated.local.workspace()["defaults"]?.get("timeout"))
+    }
+
+    @Test
+    fun `jobs is prefilled with a quarter of the cores, at least one`() {
+        assertEquals(4, ConfigGenerator.defaultJobs(16))
+        assertEquals(1, ConfigGenerator.defaultJobs(3))
+        assertEquals(1, ConfigGenerator.defaultJobs(0))
+    }
+
+    @Test
+    fun `the local file is added to gitignore`() {
+        assertEquals("build/\n.mutation-controller.local.json\n", GitIgnoreEntry.apply("build/\n"))
+        assertEquals(".mutation-controller.local.json\n", GitIgnoreEntry.apply(null))
+        assertEquals("build/\r\n.mutation-controller.local.json\r\n", GitIgnoreEntry.apply("build/\r\n"))
+        assertEquals("build/\n.mutation-controller.local.json\n", GitIgnoreEntry.apply("build/"))
+    }
+
+    @Test
+    fun `adding the gitignore entry is idempotent`() {
+        val once = GitIgnoreEntry.apply("build/\n")!!
+
+        assertNull(GitIgnoreEntry.apply(once))
+    }
+
+    @Test
+    fun `no entry is added when an equivalent pattern already ignores the file`() {
+        for (existing in listOf("/.mutation-controller.local.json", "*.local.json", ".mutation-controller.*", "**/.mutation-controller.local.json")) {
+            assertNull(GitIgnoreEntry.apply("$existing\n"), existing)
+        }
+    }
+
+    @Test
+    fun `a negated pattern after a match means the file is not ignored`() {
+        assertEquals(
+            "*.json\n!.mutation-controller.local.json\n.mutation-controller.local.json\n",
+            GitIgnoreEntry.apply("*.json\n!.mutation-controller.local.json\n"),
+        )
+    }
+
+    @Test
+    fun `comments and patterns for other paths do not count`() {
+        assertTrue(GitIgnoreEntry.apply("# .mutation-controller.local.json\nsub/.mutation-controller.local.json\n") != null)
+    }
+}
