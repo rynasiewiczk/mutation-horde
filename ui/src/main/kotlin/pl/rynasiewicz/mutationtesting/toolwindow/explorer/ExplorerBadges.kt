@@ -44,8 +44,9 @@ object ExplorerBadges {
     fun counts(node: ExplorerNode): Map<StaleReason, Int> =
         files(node).filter(::runnable).map { it.staleness.reason }.filter { it != StaleReason.FRESH }.groupingBy { it }.eachCount().toSortedMap()
 
-    /** A folder's "N need a run", or null when every file below it is FRESH. */
-    fun rollUp(folder: ExplorerFolder): String? = counts(folder).values.sum().takeIf { it > 0 }?.let { "$it need a run" }
+    /** A folder's "N/M need a run" (M = its runnable files), or null when every file below it is FRESH. */
+    fun rollUp(folder: ExplorerFolder): String? =
+        counts(folder).values.sum().takeIf { it > 0 }?.let { "$it/${files(folder).count(::runnable)} need a run" }
 
     /** Every file target that needs a run below [node], in tree order. */
     fun files(node: ExplorerNode): List<ExplorerTarget> = when (node) {

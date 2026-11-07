@@ -31,6 +31,11 @@ class MutationConsoleProperties(
 
     override fun getTestLocator(): SMTestLocator = locator
 
+    override fun appendAdditionalActions(actionGroup: com.intellij.openapi.actionSystem.DefaultActionGroup, parent: javax.swing.JComponent, target: com.intellij.execution.testframework.TestConsoleProperties) {
+        super.appendAdditionalActions(actionGroup, parent, target)
+        com.intellij.openapi.actionSystem.ActionManager.getInstance().getAction(CopyRunPromptAction.ID)?.let(actionGroup::add)
+    }
+
     override fun createRerunFailedTestsAction(consoleView: ConsoleView): AbstractRerunFailedTestsAction =
         MutationRerunFailedAction(consoleView, this).also { it.init(this) }
 

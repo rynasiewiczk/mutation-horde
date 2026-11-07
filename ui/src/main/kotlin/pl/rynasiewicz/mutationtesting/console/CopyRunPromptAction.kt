@@ -41,7 +41,7 @@ object RunPrompt {
  * "Copy as Prompt" in a mutation run's tree: the Explorer's prompt for the selected node's file or
  * folder, with discovery's related tests for it.
  */
-class CopyRunPromptAction : DumbAwareAction() {
+class CopyRunPromptAction : DumbAwareAction("Copy as Prompt", "Copies the workspace's prompt for the selected file or folder", com.intellij.icons.AllIcons.Actions.Copy) {
     override fun getActionUpdateThread() = ActionUpdateThread.BGT
 
     override fun update(e: AnActionEvent) {
@@ -76,7 +76,8 @@ class CopyRunPromptAction : DumbAwareAction() {
         return RunPrompt.target(location, properties.settings.target, properties.paths.reportRoot)
     }
 
-    private companion object {
-        const val TITLE = "Copy as Prompt"
+    companion object {
+        const val ID = "pl.rynasiewicz.mutationtesting.CopyRunPrompt"
+        private const val TITLE = "Copy as Prompt"
     }
 }

@@ -49,7 +49,7 @@ class ExplorerBadgesTest {
             folder("lib/x", file("lib/x/c.dart", StaleReason.SOURCE_CHANGED), file("lib/x/d.dart", StaleReason.NO_RUN)),
         )
         assertEquals(mapOf(StaleReason.NO_RUN to 1, StaleReason.SOURCE_CHANGED to 2), ExplorerBadges.counts(tree))
-        assertEquals("3 need a run", ExplorerBadges.rollUp(tree))
+        assertEquals("3/4 need a run", ExplorerBadges.rollUp(tree))
         assertNull(ExplorerBadges.rollUp(folder("lib", file("lib/b.dart", StaleReason.FRESH))))
     }
 

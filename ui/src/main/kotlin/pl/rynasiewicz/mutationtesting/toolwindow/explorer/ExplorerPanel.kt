@@ -143,6 +143,7 @@ class ExplorerPanel(private val project: Project) : SimpleToolWindowPanel(true, 
             tree,
             DefaultActionGroup(
                 action("Open Source", AllIcons.Actions.EditSource) { openSource() },
+                action("Copy as Prompt", AllIcons.Actions.Copy, enabled = { selected() != null }) { copyPrompt() },
                 eventAction("Open Test", AllIcons.RunConfigurations.Junit, enabled = { canOpenTest() }) { openTestFor(it) },
                 action("Open Last Report", AllIcons.Actions.ListFiles, enabled = { lastReport() != null }) { openLastReport() },
             ),
