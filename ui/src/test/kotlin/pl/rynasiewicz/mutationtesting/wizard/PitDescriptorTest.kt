@@ -87,6 +87,13 @@ class PitDescriptorTest {
     }
 
     @org.junit.jupiter.api.Test
+    fun `the Gradle snippet sets targetClasses, which the plugin otherwise derives from project group`() {
+        val listener = descriptor("pit-gradle").prerequisites.filterIsInstance<Prerequisite.BuildFileContains>().single()
+        assertTrue(Regex("""targetClasses\s*=\s*listOf\("\*"\)""").containsMatchIn(listener.hint), listener.hint)
+        assertTrue(Regex(listener.pattern).containsMatchIn(listener.hint), "the snippet satisfies its own check")
+    }
+
+    @org.junit.jupiter.api.Test
     fun `an Android Gradle project is not a pit-gradle root`(@org.junit.jupiter.api.io.TempDir dir: java.nio.file.Path) {
         java.nio.file.Files.writeString(dir.resolve("build.gradle.kts"), "plugins {\n    id(\"com.android.application\")\n}\n")
         val result = descriptor("pit-gradle").detect(dir)
