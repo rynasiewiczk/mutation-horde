@@ -1,0 +1,120 @@
+package pl.rynasiewicz.mutationtesting.wizard
+
+import pl.rynasiewicz.mutationtesting.config.Os
+import pl.rynasiewicz.mutationtesting.controller.JavaProcNode
+import pl.rynasiewicz.mutationtesting.controller.killTree
+import java.io.IOException
+import java.nio.file.Files
+import java.nio.file.Path
+import java.time.Duration
+import java.util.concurrent.TimeUnit
+import kotlin.concurrent.thread
+
+/** Runs a tool's version command; the only process a prerequisite check starts. */
+fun interface VersionProbe {
+    sealed interface Output {
+        data class Exited(val exitCode: Int, val stdout: String, val stderr: String) : Output
+        data object TimedOut : Output
+        data object NotStarted : Output
+    }
+
+    fun run(argv: List<String>, timeout: Duration): Output
+
+    companion object {
+        private val READER_GRACE: Duration = Duration.ofSeconds(2)
+
+        /** A real process with stdin closed; on timeout its whole tree is killed. */
+        fun process(): VersionProbe = VersionProbe { argv, timeout ->
+            val process = try {
+                ProcessBuilder(argv).start()
+            } catch (_: IOException) {
+                return@VersionProbe Output.NotStarted
+            }
+            process.outputStream.close()
+            val stdout = StringBuffer()
+            val stderr = StringBuffer()
+            val readers = listOf(process.inputStream to stdout, process.errorStream to stderr).map { (stream, sink) ->
+                thread(isDaemon = true) { runCatching { sink.append(stream.bufferedReader().readText()) } }
+            }
+            if (!process.waitFor(timeout.toMillis(), TimeUnit.MILLISECONDS)) {
+                killTree(JavaProcNode(process.toHandle()))
+                return@VersionProbe Output.TimedOut
+            }
+            readers.forEach { it.join(READER_GRACE.toMillis()) }
+            Output.Exited(process.exitValue(), stdout.toString(), stderr.toString())
+        }
+    }
+}
+
+/**
+ * Checks a descriptor's prerequisites for one workspace and reports each with its hint. It only reads
+ * files and runs the descriptor's version commands; it never installs or fixes anything.
+ */
+object PrerequisiteCheck {
+    enum class Status { OK, MISSING, TOO_OLD }
+
+    /** [found] is the detected version; [detail] says why a check failed; [hint] has its variables expanded. */
+    data class Result(val prerequisite: Prerequisite, val status: Status, val hint: String, val found: String? = null, val detail: String? = null)
+
+    val DEFAULT_TIMEOUT: Duration = Duration.ofSeconds(15)
+
+    fun check(
+        descriptor: AdapterDescriptor,
+        workspaceRoot: Path,
+        os: Os = Os.current(),
+        probe: VersionProbe = VersionProbe.process(),
+        timeout: Duration = DEFAULT_TIMEOUT,
+    ): List<Result> {
+        // Generation-time names, not run-time Variables: `adapterDir` is never in a written config.
+        val values = mapOf(
+            "\${workspaceRoot}" to workspaceRoot.toString(),
+            "\${adapterDir}" to workspaceRoot.resolve(DescriptorWorkspace.adapterDir(descriptor.adapter)).toString(),
+        )
+        fun expand(text: String) = values.entries.fold(text) { acc, (name, value) -> acc.replace(name, value) }
+        return descriptor.prerequisites.map { p ->
+            val hint = expand(p.hint)
+            when (p) {
+                is Prerequisite.Tool -> tool(p, hint, os, probe, timeout)
+                is Prerequisite.File -> {
+                    val ok = Files.exists(Path.of(expand(p.path)))
+                    Result(p, if (ok) Status.OK else Status.MISSING, hint)
+                }
+                is Prerequisite.BuildFileContains -> {
+                    val file = p.files.map(workspaceRoot::resolve).firstOrNull(Files::isRegularFile)
+                    val text = file?.let { runCatching { Files.readString(it) }.getOrNull() }
+                    val ok = text != null && Regex(p.pattern).containsMatchIn(text)
+                    Result(p, if (ok) Status.OK else Status.MISSING, hint, detail = if (file == null) "none of ${p.files} exists" else null)
+                }
+            }
+        }
+    }
+
+    private fun tool(p: Prerequisite.Tool, hint: String, os: Os, probe: VersionProbe, timeout: Duration): Result {
+        val argv = if (os == Os.WINDOWS && p.windowsExecutable != null) listOf(p.windowsExecutable) + p.command.drop(1) else p.command
+        val shown = argv.joinToString(" ")
+        val output = when (val out = probe.run(argv, timeout)) {
+            VersionProbe.Output.NotStarted -> return Result(p, Status.MISSING, hint, detail = "$shown could not be started")
+            VersionProbe.Output.TimedOut -> return Result(p, Status.MISSING, hint, detail = "$shown timed out after ${timeout.toMillis()} ms")
+            is VersionProbe.Output.Exited -> out
+        }
+        if (output.exitCode != 0) return Result(p, Status.MISSING, hint, detail = "$shown exited with ${output.exitCode}")
+        // `java -version` prints to stderr.
+        val pattern = Regex(p.versionPattern)
+        val version = listOf(output.stdout, output.stderr).firstNotNullOfOrNull { pattern.find(it)?.groupValues?.getOrNull(1) }
+            ?: return Result(p, Status.MISSING, hint, detail = "$shown printed no version")
+        val tooOld = p.minVersion != null && compare(version, p.minVersion) < 0
+        return Result(p, if (tooOld) Status.TOO_OLD else Status.OK, hint, found = version, detail = if (tooOld) "$version is below ${p.minVersion}" else null)
+    }
+
+    /** Dotted numeric versions, a missing segment as 0; a segment ends at its first non-digit. */
+    private fun compare(a: String, b: String): Int {
+        fun parts(v: String) = v.split('.').map { s -> s.takeWhile(Char::isDigit).toIntOrNull() ?: 0 }
+        val x = parts(a)
+        val y = parts(b)
+        for (i in 0 until maxOf(x.size, y.size)) {
+            val c = x.getOrElse(i) { 0 }.compareTo(y.getOrElse(i) { 0 })
+            if (c != 0) return c
+        }
+        return 0
+    }
+}
