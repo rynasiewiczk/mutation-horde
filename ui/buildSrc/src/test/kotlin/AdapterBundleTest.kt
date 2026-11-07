@@ -51,6 +51,46 @@ class AdapterBundleTest {
         )
     }
 
+    private fun git(vararg args: String) {
+        val process = ProcessBuilder("git", *args).directory(dir.toFile()).redirectErrorStream(true).start()
+        val output = process.inputStream.bufferedReader().readText()
+        check(process.waitFor() == 0) { "git ${args.joinToString(" ")}: $output" }
+    }
+
+    @Test
+    fun `in a Git work tree only tracked files are bundled`() {
+        tree()
+        write("notes.local.md")
+        write("bin/scratch.dart")
+        git("init", "-q")
+        git("add", "bin/adapter.dart", "lib/src/a.dart", "pubspec.yaml", "listener/src/main/java/A.java")
+        assertEquals(
+            listOf("bin/adapter.dart", "lib/src/a.dart", "listener/src/main/java/A.java", "pubspec.yaml"),
+            AdapterBundle.files(dir.toFile()),
+        )
+    }
+
+    @Test
+    fun `a tracked file deleted from the working tree is not bundled`() {
+        write("bin/adapter.dart")
+        write("bin/gone.dart")
+        git("init", "-q")
+        git("add", ".")
+        Files.delete(dir.resolve("bin/gone.dart"))
+        assertEquals(listOf("bin/adapter.dart"), AdapterBundle.files(dir.toFile()))
+    }
+
+    @Test
+    fun `tracked files in excluded folders stay out`() {
+        tree()
+        git("init", "-q")
+        git("add", "-f", ".")
+        assertEquals(
+            listOf("bin/adapter.dart", "lib/src/a.dart", "listener/src/main/java/A.java", "pubspec.yaml"),
+            AdapterBundle.files(dir.toFile()),
+        )
+    }
+
     @Test
     fun `files starting with a shebang are listed as executable`() {
         write("listener/gradlew", "#!/bin/sh\nexec java\n")
