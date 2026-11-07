@@ -1,6 +1,5 @@
 {
   "missingInBuild": ["listener"],
-  "prerequisites": ["java"],
   "copy": {
     "src": "../adapters/pit/presets/maven/src",
     "mvnw": "../adapters/pit/presets/maven/mvnw",

@@ -6,7 +6,6 @@ import pl.rynasiewicz.mutationtesting.config.AbsolutePaths
 import pl.rynasiewicz.mutationtesting.config.BuiltInDefaults
 import pl.rynasiewicz.mutationtesting.config.ConfigJson
 import pl.rynasiewicz.mutationtesting.config.ConfigMerge
-import java.io.File
 import java.nio.file.Files
 import java.nio.file.Path
 import java.nio.file.StandardCopyOption
@@ -16,13 +15,11 @@ import kotlin.io.path.name
 /**
  * One fresh-project fixture: `wizard-fixtures/<descriptorId>/<case>/` holding `project/` (the minimal
  * project the wizard is run on) and `expected.json`:
- * `{"prerequisites": [executables on PATH], "missingInBuild": [ids], "copy": {...}, "committed": {...}, "local": {...}, "targets": N}`.
+ * `{"missingInBuild": [ids], "copy": {...}, "committed": {...}, "local": {...}, "targets": N}`.
  * `local` and `targets` are optional; `committed` is compared whole.
  */
 data class WizardFixture(val descriptorId: String, val case: String, val dir: Path, val expected: JsonNode) {
     val project: Path get() = dir.resolve("project")
-    val prerequisites: List<String> get() = expected.path("prerequisites").map { it.asText() }
-
     /** Build-file prerequisites the project lacks: a vanilla project before the user adds the snippet. */
     val missingInBuild: List<String> get() = expected.path("missingInBuild").map { it.asText() }
     override fun toString() = "$descriptorId/$case"
@@ -50,15 +47,27 @@ object WizardFixtures {
         return descriptors.map { it.id }.filter { it !in covered } + (covered - known).sorted().map { "$it (no such descriptor)" }
     }
 
-    fun missingPrerequisites(fixture: WizardFixture, onPath: (String) -> Boolean = ::onPath): List<String> =
-        fixture.prerequisites.filterNot(onPath)
+    /** Whether a fixture's tools allow it to run; only the descriptor's tool prerequisites are probed. */
+    sealed interface ToolGate {
+        data object Ready : ToolGate
 
-    /** An executable found in a PATH folder, with any of `PATHEXT`'s extensions on Windows. */
-    fun onPath(executable: String): Boolean {
-        val extensions = listOf("") + System.getenv("PATHEXT").orEmpty().split(File.pathSeparatorChar).filter { it.isNotEmpty() }
-        return System.getenv("PATH").orEmpty().split(File.pathSeparatorChar).filter { it.isNotEmpty() }.any { folder ->
-            extensions.any { ext -> Files.isRegularFile(Path.of(folder, executable + ext)) }
-        }
+        /** A tool is not installed: the fixture is skipped. */
+        data class Skip(val reason: String) : ToolGate
+
+        /** A tool is installed but older than the descriptor allows: the fixture fails, it does not hide. */
+        data class TooOld(val reason: String) : ToolGate
+    }
+
+    fun toolGate(fixture: WizardFixture, probe: VersionProbe = VersionProbe.process()): ToolGate {
+        val descriptor = AdapterDescriptors.bundled().single { it.id == fixture.descriptorId }
+        val tools = PrerequisiteCheck.check(descriptor, fixture.project.toAbsolutePath(), probe = probe)
+            .filter { it.prerequisite is Prerequisite.Tool }
+        fun shown(results: List<PrerequisiteCheck.Result>) =
+            results.joinToString("; ") { "${(it.prerequisite as Prerequisite.Tool).command.first()}: ${it.detail}" }
+        val old = tools.filter { it.status == PrerequisiteCheck.Status.TOO_OLD }
+        if (old.isNotEmpty()) return ToolGate.TooOld("$fixture: ${shown(old)}")
+        val missing = tools.filter { it.status == PrerequisiteCheck.Status.MISSING }
+        return if (missing.isEmpty()) ToolGate.Ready else ToolGate.Skip("$fixture skipped, not installed: ${shown(missing)}")
     }
 
     /** The descriptor's build-file prerequisites that fail on [project]; no tool is probed. */

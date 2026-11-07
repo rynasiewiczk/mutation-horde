@@ -2,6 +2,7 @@ package pl.rynasiewicz.mutationtesting.wizard
 
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertInstanceOf
+import org.junit.jupiter.api.Assertions.fail
 import org.junit.jupiter.api.Assumptions.assumeTrue
 import org.junit.jupiter.api.Tag
 import org.junit.jupiter.api.io.TempDir
@@ -21,8 +22,10 @@ import java.nio.file.Path
  * Each fixture through the whole wizard for real: generate with default answers, write both files,
  * extract the bundled adapter, then verification, which runs the
  * descriptor's setup and the adapter's `prepare` itself. Slow and
- * tool-dependent, so it runs as `./gradlew adapterContractTest`; a fixture whose tools are not on PATH
- * is skipped.
+ * tool-dependent, so it runs as `./gradlew adapterContractTest`. The descriptor's own tool checks
+ * decide: a tool that is not installed skips the fixture, one older than the descriptor allows fails
+ * it. Needs network access on a cold cache: `dart pub get`, the Gradle and Maven wrappers and the
+ * PIT, JUnit and Kotlin artifacts are downloaded on first use.
  */
 @Tag("adapter")
 class WizardFixtureVerificationTest {
@@ -37,8 +40,11 @@ class WizardFixtureVerificationTest {
     @ParameterizedTest(name = "{0}")
     @MethodSource("fixtures")
     fun `default answers reach a passing verification with the expected target count`(fixture: WizardFixture) {
-        val missing = WizardFixtures.missingPrerequisites(fixture)
-        assumeTrue(missing.isEmpty()) { "$fixture skipped: not on PATH: $missing" }
+        when (val gate = WizardFixtures.toolGate(fixture)) {
+            is WizardFixtures.ToolGate.Skip -> assumeTrue(false, gate.reason)
+            is WizardFixtures.ToolGate.TooOld -> fail(gate.reason)
+            WizardFixtures.ToolGate.Ready -> Unit
+        }
         val project = WizardFixtures.materialize(fixture, scratch.resolve(fixture.case))
         val generated = WizardFixtures.generate(fixture, project)
         Files.writeString(project.resolve(ConfigFiles.COMMITTED), ConfigJson.mapper.writeValueAsString(generated.committed))

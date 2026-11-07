@@ -1,6 +1,7 @@
 package pl.rynasiewicz.mutationtesting.wizard
 
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertInstanceOf
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
@@ -51,13 +52,40 @@ class WizardFixturesTest {
         assertEquals(listOf("dart_mutant", "nope (no such descriptor)"), missing)
     }
 
-    @Test
-    fun `missing prerequisites are listed so the fixture is skipped`() {
-        fixture("dart_mutant", "plain", """{"prerequisites":["here","gone"],"committed":{}}""")
-        val f = WizardFixtures.discover(root).single()
+    private val pitGradle = WizardFixture("pit-gradle", "plain", Path.of("."), ConfigJson.read("{}"))
 
-        assertEquals(listOf("gone"), WizardFixtures.missingPrerequisites(f) { it == "here" })
-        assertEquals(emptyList<String>(), WizardFixtures.missingPrerequisites(f) { true })
+    private fun javaPrinting(output: VersionProbe.Output) = VersionProbe { argv, _ ->
+        if (argv.first() == "java") output else VersionProbe.Output.NotStarted
+    }
+
+    @Test
+    fun `a tool the descriptor needs that is missing skips the fixture, naming it`() {
+        val gate = WizardFixtures.toolGate(pitGradle, javaPrinting(VersionProbe.Output.NotStarted))
+
+        val skip = assertInstanceOf(WizardFixtures.ToolGate.Skip::class.java, gate)
+        assertTrue("java" in skip.reason, skip.reason)
+    }
+
+    @Test
+    fun `a tool below the descriptor's minimum version fails the fixture instead of skipping it`() {
+        val gate = WizardFixtures.toolGate(pitGradle, javaPrinting(VersionProbe.Output.Exited(0, "", "openjdk version \"17.0.2\"")))
+
+        val tooOld = assertInstanceOf(WizardFixtures.ToolGate.TooOld::class.java, gate)
+        assertTrue("17.0.2 is below 21" in tooOld.reason, tooOld.reason)
+    }
+
+    @Test
+    fun `tools at or above the minimum let the fixture run`() {
+        val gate = WizardFixtures.toolGate(pitGradle, javaPrinting(VersionProbe.Output.Exited(0, "", "openjdk version \"21.0.4\"")))
+
+        assertEquals(WizardFixtures.ToolGate.Ready, gate)
+    }
+
+    @Test
+    fun `no fixture keeps its own prerequisite list`() {
+        val listed = WizardFixtures.discover().filter { it.expected.has("prerequisites") }
+
+        assertEquals(emptyList<WizardFixture>(), listed)
     }
 
     @Test

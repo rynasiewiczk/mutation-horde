@@ -100,6 +100,8 @@ tasks.test {
 }
 
 // The reference adapters under ../adapters, run for real against the contract suite: minutes, not seconds.
+// Also the wizard fixtures. Needs network access on a cold cache (Gradle/Maven wrappers, PIT, JUnit,
+// Kotlin artifacts, `dart pub get`); a fixture whose tool is not installed is skipped, a too-old one fails.
 val adapterContractTest by tasks.registering(Test::class) {
     description = "Runs the reference adapters through the protocol contract suite."
     group = "verification"

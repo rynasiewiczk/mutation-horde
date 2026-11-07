@@ -1,5 +1,4 @@
 {
-  "prerequisites": ["java"],
   "copy": {
     "pom.xml": "../adapters/pit/presets/maven/pom.xml",
     "src": "../adapters/pit/presets/maven/src",

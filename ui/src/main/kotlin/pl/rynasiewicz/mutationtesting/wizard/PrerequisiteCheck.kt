@@ -121,7 +121,11 @@ object PrerequisiteCheck {
     private fun tool(p: Prerequisite.Tool, hint: String, os: Os, probe: VersionProbe, timeout: Duration): Result {
         val argv = if (os == Os.WINDOWS && p.windowsExecutable != null) listOf(p.windowsExecutable) + p.command.drop(1) else p.command
         val shown = argv.joinToString(" ")
-        val output = when (val out = probe.run(argv, timeout)) {
+        // A `windows.executable` names a pub-global `.bat` shim; the same tool may be installed as an
+        // `.exe` (scoop, a standalone build) that only the base name finds.
+        val first = probe.run(argv, timeout)
+        val started = if (first == VersionProbe.Output.NotStarted && argv != p.command) probe.run(p.command, timeout) else first
+        val output = when (val out = started) {
             VersionProbe.Output.NotStarted -> return Result(p, Status.MISSING, hint, detail = "$shown could not be started")
             VersionProbe.Output.TimedOut -> return Result(p, Status.MISSING, hint, detail = "$shown timed out after ${timeout.toMillis()} ms")
             is VersionProbe.Output.Exited -> out
