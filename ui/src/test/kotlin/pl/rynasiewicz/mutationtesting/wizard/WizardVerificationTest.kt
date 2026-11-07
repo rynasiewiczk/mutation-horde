@@ -116,7 +116,7 @@ class WizardVerificationTest {
         assertTrue("fake 1.0.0" in s.getValue(WizardVerification.DESCRIBE).message)
         assertTrue("2 targets" in s.getValue(WizardVerification.TARGETS).message)
         val sample = s.getValue(WizardVerification.SAMPLE).message
-        assertTrue("1/1 targets have a related test (naming only)" in sample, sample)
+        assertTrue("1/1 source files matched by sources.include have a related test (naming only)" in sample, sample)
     }
 
     private fun files(vararg paths: String) = paths.forEach {
@@ -131,7 +131,7 @@ class WizardVerificationTest {
         val sample = steps(verify(Launcher(mapOf("describe" to ok(describeJson))), workspace(listTargets = false))).getValue(WizardVerification.SAMPLE)
 
         assertTrue(sample.ok)
-        assertTrue("1/3 targets have a related test (naming only)" in sample.message, sample.message)
+        assertTrue("1/3 source files matched by sources.include have a related test (naming only)" in sample.message, sample.message)
         assertTrue("lib/b.dart" in sample.message && "lib/c.dart" in sample.message, sample.message)
     }
 
