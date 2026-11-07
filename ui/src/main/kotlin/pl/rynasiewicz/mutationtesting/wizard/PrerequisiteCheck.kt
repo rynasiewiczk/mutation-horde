@@ -80,12 +80,8 @@ object PrerequisiteCheck {
         probe: VersionProbe = VersionProbe.process(),
         timeout: Duration = DEFAULT_TIMEOUT,
     ): List<Result> {
-        // Generation-time names, not run-time Variables: `adapterDir` is never in a written config.
-        val values = mapOf(
-            "\${workspaceRoot}" to workspaceRoot.toString(),
-            "\${adapterDir}" to workspaceRoot.resolve(DescriptorWorkspace.adapterDir(descriptor.adapter)).toString(),
-        )
-        fun expand(text: String) = values.entries.fold(text) { acc, (name, value) -> acc.replace(name, value) }
+        val values = generationValues(descriptor, workspaceRoot)
+        fun expand(text: String) = expand(text, values)
         return descriptor.prerequisites.map { p ->
             val hint = expand(p.hint)
             when (p) {
@@ -102,6 +98,24 @@ object PrerequisiteCheck {
                 }
             }
         }
+    }
+
+    /** Generation-time names, not run-time Variables: `adapterDir` is never in a written config. */
+    fun generationValues(descriptor: AdapterDescriptor, workspaceRoot: Path): Map<String, String> = mapOf(
+        "workspaceRoot" to workspaceRoot.toString(),
+        AdapterDescriptors.ADAPTER_DIR to workspaceRoot.resolve(DescriptorWorkspace.adapterDir(descriptor.adapter)).toString(),
+    )
+
+    private const val ESC = "\$\$"
+    private const val ESC_OUT = "\${"
+    private val reference = Regex("""\$\$\{|\$\{([^}]*)}""")
+
+    /**
+     * One pass over [text]: `${name}` from [values] expands, `$${` stays a literal `${` (a snippet
+     * the user pastes into a build file), and any other reference is left as written.
+     */
+    fun expand(text: String, values: Map<String, String>): String = reference.replace(text) { m ->
+        if (m.groupValues[1].isEmpty() && m.value.startsWith(ESC)) ESC_OUT else values[m.groupValues[1]] ?: m.value
     }
 
     private fun tool(p: Prerequisite.Tool, hint: String, os: Os, probe: VersionProbe, timeout: Duration): Result {

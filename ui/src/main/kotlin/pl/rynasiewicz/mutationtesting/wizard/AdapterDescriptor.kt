@@ -93,13 +93,10 @@ data class AdapterDescriptor(
 ) {
     /** [setup] for [os], with `${adapterDir}` and `${workspaceRoot}` expanded for [workspaceRoot]. */
     fun verifySetup(workspaceRoot: Path, os: Os = Os.current()): List<List<String>> {
-        val values = mapOf(
-            "\${workspaceRoot}" to workspaceRoot.toString(),
-            "\${${AdapterDescriptors.ADAPTER_DIR}}" to workspaceRoot.resolve(DescriptorWorkspace.adapterDir(adapter)).toString(),
-        )
+        val values = PrerequisiteCheck.generationValues(this, workspaceRoot)
         return setup.map { c ->
             val argv = if (os == Os.WINDOWS && c.windowsExecutable != null) listOf(c.windowsExecutable) + c.command.drop(1) else c.command
-            argv.map { arg -> values.entries.fold(arg) { acc, (name, value) -> acc.replace(name, value) } }
+            argv.map { PrerequisiteCheck.expand(it, values) }
         }
     }
 

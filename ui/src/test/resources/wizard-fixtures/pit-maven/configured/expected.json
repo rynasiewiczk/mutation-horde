@@ -12,7 +12,7 @@
     "configVersion": 1,
     "protocolVersion": 1,
     "workspaces": [{
-      "name": "java",
+      "name": "configured",
       "root": ".",
       "sources": { "include": ["src/main/java/**/*.java"] },
       "tests": { "include": ["src/test/java/**/*Test.java"], "preset": "java" },
@@ -35,6 +35,6 @@
   "local": {
     "configVersion": 1,
     "protocolVersion": 1,
-    "workspaces": [{ "name": "java", "defaults": { "jobs": 1 } }]
+    "workspaces": [{ "name": "configured", "defaults": { "jobs": 1 } }]
   }
 }

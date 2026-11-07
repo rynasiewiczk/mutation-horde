@@ -1,6 +1,7 @@
 package pl.rynasiewicz.mutationtesting.wizard
 
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
 import org.junit.jupiter.params.ParameterizedTest
@@ -27,6 +28,18 @@ class WizardFixtureGenerationTest {
         assertEquals(emptyList<String>(), problems) {
             "$fixture differs from expected.json\ncommitted: ${generated.committed.toPrettyString()}\nlocal: ${generated.local.toPrettyString()}"
         }
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("fixtures")
+    fun `build-file prerequisites fail exactly as expected, each with its snippet hint`(fixture: WizardFixture) {
+        val project = WizardFixtures.materialize(fixture, scratch.resolve(fixture.case))
+
+        val failing = WizardFixtures.failingBuildPrerequisites(fixture, project)
+
+        assertEquals(fixture.missingInBuild, failing.map { it.prerequisite.id })
+        failing.forEach { assertTrue(project.toString() !in it.hint, it.hint) }
+        if (fixture.descriptorId.startsWith("pit-")) failing.forEach { assertTrue("pit-listener" in it.hint, it.hint) }
     }
 
     companion object {

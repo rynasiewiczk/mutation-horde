@@ -173,4 +173,15 @@ class PrerequisiteCheckTest {
         val exited = out as VersionProbe.Output.Exited
         assertTrue("Flutter 3.38.1" in exited.stdout, exited.stdout)
     }
+
+    @Test
+    fun `an escaped reference in a hint stays a literal snippet, an unescaped one expands`() {
+        val pom = AdapterDescriptors.bundled().single { it.id == "pit-maven" }
+
+        val hint = check(pom, probe()).getValue("listener").hint
+
+        assertTrue("<workspaceRoot>\${workspaceRoot}</workspaceRoot>" in hint, hint)
+        assertTrue(root.toString() !in hint, hint)
+        assertEquals("a ${'$'}{x} " + root, PrerequisiteCheck.expand("a ${'$'}${'$'}{x} \${workspaceRoot}", mapOf("workspaceRoot" to root.toString())))
+    }
 }

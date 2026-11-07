@@ -61,6 +61,7 @@ class WizardFixtureVerificationTest {
 
     companion object {
         @JvmStatic
-        fun fixtures() = WizardFixtures.discover()
+        /** Vanilla cases stop at the listener prerequisite; the generation test asserts that. */
+        fun fixtures() = WizardFixtures.discover().filter { it.missingInBuild.isEmpty() }
     }
 }

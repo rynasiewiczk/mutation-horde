@@ -1,16 +1,16 @@
 {
+  "missingInBuild": ["listener"],
   "prerequisites": ["java"],
   "copy": {
     "gradlew": "../adapters/pit/presets/gradle/gradlew",
     "gradlew.bat": "../adapters/pit/presets/gradle/gradlew.bat",
     "gradle/wrapper": "../adapters/pit/presets/gradle/gradle/wrapper"
   },
-  "targets": 2,
   "committed": {
     "configVersion": 1,
     "protocolVersion": 1,
     "workspaces": [{
-      "name": "kotlin",
+      "name": "vanilla",
       "root": ".",
       "sources": { "include": ["src/main/kotlin/**/*.kt", "src/main/java/**/*.java"] },
       "tests": { "include": ["src/test/kotlin/**/*.kt", "src/test/java/**/*.java"], "preset": "kotlin" },
@@ -33,6 +33,6 @@
   "local": {
     "configVersion": 1,
     "protocolVersion": 1,
-    "workspaces": [{ "name": "kotlin", "defaults": { "jobs": 1 } }]
+    "workspaces": [{ "name": "vanilla", "defaults": { "jobs": 1 } }]
   }
 }

@@ -16,12 +16,15 @@ import kotlin.io.path.name
 /**
  * One fresh-project fixture: `wizard-fixtures/<descriptorId>/<case>/` holding `project/` (the minimal
  * project the wizard is run on) and `expected.json`:
- * `{"prerequisites": [executables on PATH], "copy": {...}, "committed": {...}, "local": {...}, "targets": N}`.
+ * `{"prerequisites": [executables on PATH], "missingInBuild": [ids], "copy": {...}, "committed": {...}, "local": {...}, "targets": N}`.
  * `local` and `targets` are optional; `committed` is compared whole.
  */
 data class WizardFixture(val descriptorId: String, val case: String, val dir: Path, val expected: JsonNode) {
     val project: Path get() = dir.resolve("project")
     val prerequisites: List<String> get() = expected.path("prerequisites").map { it.asText() }
+
+    /** Build-file prerequisites the project lacks: a vanilla project before the user adds the snippet. */
+    val missingInBuild: List<String> get() = expected.path("missingInBuild").map { it.asText() }
     override fun toString() = "$descriptorId/$case"
 }
 
@@ -56,6 +59,14 @@ object WizardFixtures {
         return System.getenv("PATH").orEmpty().split(File.pathSeparatorChar).filter { it.isNotEmpty() }.any { folder ->
             extensions.any { ext -> Files.isRegularFile(Path.of(folder, executable + ext)) }
         }
+    }
+
+    /** The descriptor's build-file prerequisites that fail on [project]; no tool is probed. */
+    fun failingBuildPrerequisites(fixture: WizardFixture, project: Path): List<PrerequisiteCheck.Result> {
+        val descriptor = AdapterDescriptors.bundled().single { it.id == fixture.descriptorId }
+        val noTools = VersionProbe { _, _ -> VersionProbe.Output.NotStarted }
+        return PrerequisiteCheck.check(descriptor, project, probe = noTools)
+            .filter { it.prerequisite is Prerequisite.BuildFileContains && it.status != PrerequisiteCheck.Status.OK }
     }
 
     /**
