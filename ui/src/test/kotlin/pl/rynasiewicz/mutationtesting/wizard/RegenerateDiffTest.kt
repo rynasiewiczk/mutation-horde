@@ -120,6 +120,21 @@ class RegenerateDiffTest {
     }
 
     @Test
+    fun `a binary adapter file is listed by size, not decoded`() {
+        write(config())
+        val jar = byteArrayOf(0x50, 0x4B, 0x03, 0x04, 0xFF.toByte(), 0xFE.toByte(), 0x00, 0xC3.toByte())
+        val newer = bundle + ("bin/wrapper.jar" to jar)
+        val d = dart.copy(extractInclude = dart.extractInclude + "bin/*.jar")
+
+        val p = assertInstanceOf(RegenerateDiff.Result.Preview::class.java, RegenerateDiff.plan(root, config(), listOf(AdapterTarget(root, d, newer))))
+
+        val change = p.changes.single()
+        assertTrue(change.binary)
+        assertEquals(null, change.before)
+        assertEquals("binary, 8 bytes", change.after)
+    }
+
+    @Test
     fun `a modified extracted adapter becomes a manual merge with no overwrite`() {
         write(config())
         val edited = root.resolve(".mutation/adapters/dart_mutant/pubspec.yaml")

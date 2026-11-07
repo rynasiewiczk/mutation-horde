@@ -6,11 +6,17 @@ import pl.rynasiewicz.mutationtesting.config.ConfigJson
 import pl.rynasiewicz.mutationtesting.config.ConfigVersionGuard
 import pl.rynasiewicz.mutationtesting.controller.AdapterStamp
 import pl.rynasiewicz.mutationtesting.controller.AdapterTreeHash
+import java.nio.ByteBuffer
+import java.nio.charset.CharacterCodingException
+import java.nio.charset.CodingErrorAction
 import java.nio.file.Files
 import java.nio.file.Path
 
-/** One file the wizard would write; [before] is null for a new file, [after] null for a removed one. */
-data class FileChange(val path: Path, val before: String?, val after: String?)
+/**
+ * One file the wizard would write; [before] is null for a new file, [after] null for a removed one.
+ * A [binary] file's sides read "binary, N bytes" instead of its content.
+ */
+data class FileChange(val path: Path, val before: String?, val after: String?, val binary: Boolean = false)
 
 /** An adapter the wizard extracts into [workspaceRoot], with the bundled [contents] it would write. */
 data class AdapterTarget(
@@ -85,6 +91,22 @@ object RegenerateDiff {
         return warnings
     }
 
+    private fun change(file: Path, before: ByteArray?, after: ByteArray?): FileChange {
+        val texts = listOfNotNull(before, after).map(::utf8)
+        if (texts.any { it == null }) return FileChange(file, before?.let(::size), after?.let(::size), binary = true)
+        return FileChange(file, before?.let(::utf8), after?.let(::utf8))
+    }
+
+    private fun size(bytes: ByteArray) = "binary, ${bytes.size} bytes"
+
+    /** Strict UTF-8 without NUL; null when the bytes are not text. */
+    private fun utf8(bytes: ByteArray): String? = try {
+        Charsets.UTF_8.newDecoder().onMalformedInput(CodingErrorAction.REPORT).onUnmappableCharacter(CodingErrorAction.REPORT)
+            .decode(ByteBuffer.wrap(bytes)).toString().takeUnless { '\u0000' in it }
+    } catch (_: CharacterCodingException) {
+        null
+    }
+
     private fun manualMerge(target: AdapterTarget): ManualMerge? {
         val adapter = target.descriptor.adapter
         val dir = AdapterStamp.path(target.workspaceRoot, adapter).parent
@@ -103,9 +125,9 @@ object RegenerateDiff {
         val updated = wanted.mapNotNull { (relative, bytes) ->
             val file = dir.resolve(relative)
             val before = if (relative in existing) Files.readAllBytes(file) else null
-            if (before != null && before.contentEquals(bytes)) null else FileChange(file, before?.decodeToString(), bytes.decodeToString())
+            if (before != null && before.contentEquals(bytes)) null else change(file, before, bytes)
         }
-        val removed = (existing - wanted.keys).map { FileChange(dir.resolve(it), Files.readString(dir.resolve(it)), null) }
+        val removed = (existing - wanted.keys).map { change(dir.resolve(it), Files.readAllBytes(dir.resolve(it)), null) }
         return (updated + removed).sortedBy { it.path }
     }
 }
