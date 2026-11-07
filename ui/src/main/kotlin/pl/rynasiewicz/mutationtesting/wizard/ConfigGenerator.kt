@@ -22,7 +22,11 @@ object ConfigGenerator {
     private const val TIMEOUT = "timeout"
     private const val NAME = "name"
 
-    private val absolutePath = Regex("""^([A-Za-z]:[\\/]|[\\/])""")
+    /** A whole value that is an absolute path: `C:\`, `/`, `\`, `~/`. */
+    private val absolutePath = Regex("""^([A-Za-z]:[\\/]|[\\/]|~[\\/])""")
+
+    /** Also a path after `=`, as in `--sdk=/opt/dart` or `-Dhome=C:\jdk`. */
+    private val embeddedPath = Regex("""(^|=)([A-Za-z]:[\\/]|[\\/]|~[\\/])""")
 
     /** `timeout` is asked only when the adapter enforces it; PIT applies its own baseline-relative timeout. */
     fun asksTimeout(descriptor: AdapterDescriptor): Boolean = claimsMutantTimeout(descriptor.workspace)
@@ -55,12 +59,20 @@ object ConfigGenerator {
     private fun claimsMutantTimeout(workspace: JsonNode): Boolean =
         workspace.path("adapter").path("capabilities").any { it.asText() == MUTANT_TIMEOUT }
 
-    /** Key paths whose value is an absolute path, or an argv holding one; `${...}` references are not paths. */
+    /**
+     * Key paths whose scalar value is an absolute path; `${...}` references are not paths. An argv
+     * holding one is refused: moving the whole argv to the local file would leave the committed file
+     * without a required command on every other clone.
+     */
     private fun absolutePaths(node: JsonNode, at: List<String>): List<List<String>> = node.properties().flatMap { (key, value) ->
         when {
             value.isObject -> absolutePaths(value, at + key)
             value.isTextual && absolutePath.containsMatchIn(value.asText()) -> listOf(at + key)
-            value is ArrayNode && value.any { it.isTextual && absolutePath.containsMatchIn(it.asText()) } -> listOf(at + key)
+            value is ArrayNode -> {
+                value.firstOrNull { it.isTextual && embeddedPath.containsMatchIn(it.asText()) }
+                    ?.let { throw AbsolutePathInArgv((at + key).joinToString("."), it.asText()) }
+                emptyList()
+            }
             else -> emptyList()
         }
     }
@@ -91,3 +103,7 @@ object ConfigGenerator {
         }
     }
 }
+
+/** An argv element holds a machine path; the wizard asks for `${env:...}`, `${workspaceRoot}` or a relative path instead. */
+class AbsolutePathInArgv(val key: String, val element: String) :
+    IllegalArgumentException("$key holds the absolute path $element; use \${env:NAME}, \${workspaceRoot} or a path relative to the workspace")

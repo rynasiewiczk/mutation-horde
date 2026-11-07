@@ -5,6 +5,7 @@ import com.fasterxml.jackson.databind.node.ObjectNode
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNull
+import org.junit.jupiter.api.Assertions.assertThrows
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import pl.rynasiewicz.mutationtesting.config.BuiltInDefaults
@@ -69,14 +70,33 @@ class ConfigGeneratorTest {
         val generated = ConfigGenerator.generate(
             model {
                 it.with("adapter").with("windows").put("executable", "C:\\tools\\dart\\bin\\dart.bat")
-                it.with("adapter").putArray("prepare").add("/usr/local/bin/prep").add("--quiet")
             },
         )
 
         val committedText = generated.committed.toString()
-        assertFalse(committedText.contains("C:\\\\tools") || committedText.contains("/usr/local"), committedText)
+        assertFalse(committedText.contains("C:\\\\tools"), committedText)
         assertEquals("C:\\tools\\dart\\bin\\dart.bat", generated.local.workspace()["adapter"]["windows"]["executable"].asText())
-        assertEquals("/usr/local/bin/prep", generated.local.workspace()["adapter"]["prepare"][0].asText())
+    }
+
+    @Test
+    fun `an absolute path inside an argv is refused, naming the command and the element`() {
+        for (element in listOf("/usr/local/bin/prep", "C:\\tools\\prep.exe", "--sdk=/opt/dart", "-Dhome=C:\\jdk", "~/bin/prep", "--x=~/y")) {
+            val e = assertThrows(AbsolutePathInArgv::class.java) {
+                ConfigGenerator.generate(model { it.with("adapter").putArray("prepare").add(element).add("--quiet") })
+            }
+            assertTrue("adapter.prepare" in e.message!! && element in e.message!!, e.message)
+        }
+    }
+
+    @Test
+    fun `relative paths and references in an argv stay in the committed file, which keeps every argv`() {
+        val generated = ConfigGenerator.generate(
+            model { it.with("adapter").putArray("prepare").add("tool/prep").add("--sdk=\${env:DART_HOME}").add("\${workspaceRoot}/x").add("a=b") },
+        )
+
+        val adapter = generated.committed.workspace()["adapter"]
+        assertEquals(4, adapter["prepare"].size())
+        for (argv in listOf("run", "describe")) assertTrue(adapter.has(argv), "committed file alone lacks adapter.$argv")
     }
 
     @Test
