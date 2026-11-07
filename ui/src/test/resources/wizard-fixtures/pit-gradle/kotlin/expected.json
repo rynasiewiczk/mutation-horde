@@ -1,0 +1,39 @@
+{
+  "prerequisites": ["java"],
+  "copy": {
+    "gradlew": "../adapters/pit/presets/gradle/gradlew",
+    "gradlew.bat": "../adapters/pit/presets/gradle/gradlew.bat",
+    "gradle/wrapper": "../adapters/pit/presets/gradle/gradle/wrapper"
+  },
+  "setup": [{ "dir": "${adapterDir}/listener", "command": "./gradlew -q publishToMavenLocal", "windows": ".\\gradlew.bat -q publishToMavenLocal" }],
+  "targets": 2,
+  "committed": {
+    "configVersion": 1,
+    "protocolVersion": 1,
+    "workspaces": [{
+      "name": "kotlin",
+      "root": ".",
+      "sources": { "include": ["src/main/kotlin/**/*.kt", "src/main/java/**/*.java"] },
+      "tests": { "include": ["src/test/kotlin/**/*.kt", "src/test/java/**/*.java"], "preset": "kotlin" },
+      "adapter": {
+        "prepare": ["${workspaceRoot}/.mutation/adapters/pit/listener/gradlew", "-q", "-p", "${workspaceRoot}/.mutation/adapters/pit/listener", "publishToMavenLocal"],
+        "describe": ["${workspaceRoot}/gradlew", "-q", "describe"],
+        "run": ["${workspaceRoot}/gradlew", "-q", "pitest", "-PeventsFile=${eventsFile}", "-PreportPath=${reportPath}", "-PworkspaceRoot=${workspaceRoot}", "-Ptarget=${target}", "-Ptests=${tests}"],
+        "events": "file",
+        "mutatesInPlace": false,
+        "capabilities": ["testSelection", "liveEvents", "stableIds", "fileTarget"],
+        "windows": {
+          "prepare": ["${workspaceRoot}/.mutation/adapters/pit/listener/gradlew.bat", "-q", "-p", "${workspaceRoot}/.mutation/adapters/pit/listener", "publishToMavenLocal"],
+          "describe": ["${workspaceRoot}/gradlew.bat", "-q", "describe"],
+          "run": ["${workspaceRoot}/gradlew.bat", "-q", "pitest", "-PeventsFile=${eventsFile}", "-PreportPath=${reportPath}", "-PworkspaceRoot=${workspaceRoot}", "-Ptarget=${target}", "-Ptests=${tests}"]
+        }
+      },
+      "storage": { "reports": "build/mutation-reports" }
+    }]
+  },
+  "local": {
+    "configVersion": 1,
+    "protocolVersion": 1,
+    "workspaces": [{ "name": "kotlin", "defaults": { "jobs": 1 } }]
+  }
+}

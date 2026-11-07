@@ -1,0 +1,65 @@
+package pl.rynasiewicz.mutationtesting.wizard
+
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertInstanceOf
+import org.junit.jupiter.api.Assumptions.assumeTrue
+import org.junit.jupiter.api.Tag
+import org.junit.jupiter.api.io.TempDir
+import org.junit.jupiter.params.ParameterizedTest
+import org.junit.jupiter.params.provider.MethodSource
+import pl.rynasiewicz.mutationtesting.config.ConfigFiles
+import pl.rynasiewicz.mutationtesting.config.ConfigJson
+import pl.rynasiewicz.mutationtesting.config.ConfigLoader
+import pl.rynasiewicz.mutationtesting.controller.CommandRunner
+import pl.rynasiewicz.mutationtesting.controller.EditorLock
+import pl.rynasiewicz.mutationtesting.controller.JavaProcessLauncher
+import pl.rynasiewicz.mutationtesting.controller.RunSlots
+import java.nio.file.Files
+import java.nio.file.Path
+
+/**
+ * Each fixture through the whole wizard for real: generate with default answers, write both files,
+ * extract the bundled adapter, run the setup its prerequisite hints name, then verification. Slow and
+ * tool-dependent, so it runs as `./gradlew adapterContractTest`; a fixture whose tools are not on PATH
+ * is skipped.
+ */
+@Tag("adapter")
+class WizardFixtureVerificationTest {
+    @TempDir
+    lateinit var scratch: Path
+
+    private val noLock = object : EditorLock {
+        override fun lock(files: List<Path>) = Unit
+        override fun unlock(files: List<Path>) = Unit
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("fixtures")
+    fun `default answers reach a passing verification with the expected target count`(fixture: WizardFixture) {
+        val missing = WizardFixtures.missingPrerequisites(fixture)
+        assumeTrue(missing.isEmpty()) { "$fixture skipped: not on PATH: $missing" }
+        val project = WizardFixtures.materialize(fixture, scratch.resolve(fixture.case))
+        val generated = WizardFixtures.generate(fixture, project)
+        Files.writeString(project.resolve(ConfigFiles.COMMITTED), ConfigJson.mapper.writeValueAsString(generated.committed))
+        Files.writeString(project.resolve(ConfigFiles.LOCAL), ConfigJson.mapper.writeValueAsString(generated.local))
+        val descriptor = AdapterDescriptors.bundled().single { it.id == fixture.descriptorId }
+        assertInstanceOf(ExtractionResult.Extracted::class.java, AdapterExtraction.extract(project, descriptor))
+        WizardFixtures.setup(fixture, project)
+        val loaded = ConfigLoader.load(project, emptyList())
+        assertEquals(emptyList<Any>(), loaded.errors)
+        val workspace = loaded.config!!.workspaces!!.single()
+
+        val result = WizardVerification(CommandRunner(JavaProcessLauncher(), RunSlots(), noLock)) { true }
+            .verify(workspace, project.resolve(workspace.root!!))
+
+        val steps = assertInstanceOf(WizardVerification.Result.Checked::class.java, result).steps
+        assertEquals(emptyList<WizardVerification.Step>(), steps.filterNot { it.ok }, steps.toString())
+        val targets = steps.single { it.name == WizardVerification.TARGETS }.message
+        assertEquals("${fixture.expected["targets"].asInt()} targets", targets)
+    }
+
+    companion object {
+        @JvmStatic
+        fun fixtures() = WizardFixtures.discover()
+    }
+}

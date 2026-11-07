@@ -9,13 +9,16 @@ import pl.rynasiewicz.mutationtesting.config.ConfigMerge
 import java.io.File
 import java.nio.file.Files
 import java.nio.file.Path
+import java.nio.file.StandardCopyOption
+import java.time.Duration
+import java.util.concurrent.TimeUnit
 import kotlin.io.path.isDirectory
 import kotlin.io.path.name
 
 /**
  * One fresh-project fixture: `wizard-fixtures/<descriptorId>/<case>/` holding `project/` (the minimal
  * project the wizard is run on) and `expected.json`:
- * `{"prerequisites": [executables on PATH], "committed": {...}, "local": {...}, "targets": N}`.
+ * `{"prerequisites": [executables on PATH], "copy": {...}, "setup": [...], "committed": {...}, "local": {...}, "targets": N}`.
  * `local` and `targets` are optional; `committed` is compared whole.
  */
 data class WizardFixture(val descriptorId: String, val case: String, val dir: Path, val expected: JsonNode) {
@@ -58,11 +61,59 @@ object WizardFixtures {
     }
 
     /**
-     * The wizard with every prefill accepted: detection on the fixture's project, its checked proposal
-     * for the fixture's descriptor, default answers, `jobs` from [CORES], then the committed/local split.
+     * Copies the fixture's `project/` into [into], then each `copy` entry (`{"<dest>": "<source>"}`,
+     * the source a file or folder relative to the plugin project, so wrappers are not duplicated).
      */
-    fun generate(fixture: WizardFixture, descriptors: List<AdapterDescriptor> = AdapterDescriptors.bundled()): GeneratedConfig {
-        val project = fixture.project.toAbsolutePath().normalize()
+    fun materialize(fixture: WizardFixture, into: Path): Path {
+        if (Files.isDirectory(fixture.project)) copyTree(fixture.project, into)
+        fixture.expected.path("copy").properties().forEach { (dest, source) -> copyTree(Path.of(source.asText()), into.resolve(dest)) }
+        return into
+    }
+
+    private fun copyTree(from: Path, to: Path) {
+        Files.walk(from).use { paths ->
+            paths.forEach { source ->
+                val target = to.resolve(from.relativize(source).toString())
+                if (Files.isDirectory(source)) {
+                    Files.createDirectories(target)
+                } else {
+                    Files.createDirectories(target.parent)
+                    Files.copy(source, target, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.COPY_ATTRIBUTES)
+                }
+            }
+        }
+    }
+
+    /**
+     * The fixture's `setup` commands, the steps a prerequisite hint tells the user to run
+     * (`{"dir": "${adapterDir}", "command": "...", "windows": "..."}`), run in a shell under [root].
+     */
+    fun setup(fixture: WizardFixture, root: Path, timeout: Duration = Duration.ofMinutes(10)) {
+        val windows = System.getProperty("os.name").startsWith("Windows")
+        for (step in fixture.expected.path("setup")) {
+            val dir = Path.of(step["dir"].asText().replace("\${adapterDir}", root.resolve(DescriptorWorkspace.adapterDir(adapter(fixture))).toString()))
+            val command = if (windows) step["windows"]?.asText() ?: step["command"].asText() else step["command"].asText()
+            val argv = if (windows) listOf("cmd", "/c", command) else listOf("sh", "-c", command)
+            val log = Files.createTempFile("wizard-fixture-setup", ".log")
+            val process = ProcessBuilder(argv).directory(dir.toFile()).redirectErrorStream(true).redirectOutput(log.toFile()).start()
+            process.outputStream.close()
+            check(process.waitFor(timeout.toMillis(), TimeUnit.MILLISECONDS)) { "$fixture: setup '$command' timed out" }
+            check(process.exitValue() == 0) { "$fixture: setup '$command' in $dir exited with ${process.exitValue()}:\n${Files.readString(log)}" }
+        }
+    }
+
+    private fun adapter(fixture: WizardFixture) = AdapterDescriptors.bundled().single { it.id == fixture.descriptorId }.adapter
+
+    /**
+     * The wizard with every prefill accepted: detection on [projectDir], its checked proposal for the
+     * fixture's descriptor, default answers, `jobs` from [CORES], then the committed/local split.
+     */
+    fun generate(
+        fixture: WizardFixture,
+        projectDir: Path = fixture.project,
+        descriptors: List<AdapterDescriptor> = AdapterDescriptors.bundled(),
+    ): GeneratedConfig {
+        val project = projectDir.toAbsolutePath().normalize()
         val detected = WorkspaceDetection.detect(project, descriptors, project)
         val proposal = detected.proposals.singleOrNull { it.checked && it.descriptor.id == fixture.descriptorId }
             ?: error("$fixture: no checked ${fixture.descriptorId} proposal in ${detected.proposals}, skipped ${detected.skipped}")
