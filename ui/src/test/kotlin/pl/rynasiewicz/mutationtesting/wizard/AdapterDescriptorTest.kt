@@ -211,4 +211,17 @@ class AdapterDescriptorTest {
         val tool = (AdapterDescriptors.parse(tree) as DescriptorLoad.Ok).descriptor.prerequisites[0] as Prerequisite.Tool
         assertEquals(java.time.Duration.ofSeconds(90), tool.timeout)
     }
+
+    @Test
+    fun `the bundled flutter probe allows a cold flutter --version 90 s`() {
+        val flutter = AdapterDescriptors.bundled().single { it.id == "dart_mutant" }
+            .prerequisites.single { it.id == "flutter" } as Prerequisite.Tool
+        assertEquals(java.time.Duration.ofSeconds(90), flutter.timeout)
+    }
+
+    @Test
+    fun `a zero timeoutSeconds is rejected naming it`() {
+        val tree = valid().apply { (this["prerequisites"][0] as ObjectNode).put("timeoutSeconds", 0) }
+        assertTrue(errors(tree).any { it.pointer == "/prerequisites/0/timeoutSeconds" }, errors(tree).toString())
+    }
 }
