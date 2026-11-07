@@ -129,13 +129,36 @@ object AdapterDescriptors {
 
     private val reference = Regex("""(?<!\$)\$\{([^}]*)}""")
 
-    /** The descriptors shipped with the plugin; an invalid one is a build defect, so it throws. */
-    fun bundled(): List<AdapterDescriptor> = ConfigJson.read(resource("$RESOURCE_ROOT/index.json")).map { id ->
-        when (val loaded = parse(resource("$RESOURCE_ROOT/${id.asText()}.json"))) {
-            is DescriptorLoad.Ok -> loaded.descriptor
-            is DescriptorLoad.Invalid -> error("Bundled descriptor ${id.asText()} is invalid: ${loaded.errors}")
+    /**
+     * The descriptors shipped with the plugin; an invalid one, or two sharing an adapter with
+     * different extract sets ([extractConflicts]), is a build defect, so it throws.
+     */
+    fun bundled(): List<AdapterDescriptor> {
+        val descriptors = ConfigJson.read(resource("$RESOURCE_ROOT/index.json")).map { id ->
+            when (val loaded = parse(resource("$RESOURCE_ROOT/${id.asText()}.json"))) {
+                is DescriptorLoad.Ok -> loaded.descriptor
+                is DescriptorLoad.Invalid -> error("Bundled descriptor ${id.asText()} is invalid: ${loaded.errors}")
+            }
         }
+        extractConflicts(descriptors).firstOrNull()?.let(::error)
+        return descriptors
     }
+
+    /**
+     * Descriptors of one adapter extract into the same `.mutation/adapters/<adapter>/` folder and
+     * stamp it with their own version, so their include/exclude sets must be equal; otherwise the
+     * folder holds the union and its hash matches neither version. One message per adapter that
+     * breaks this, naming its descriptors.
+     */
+    fun extractConflicts(descriptors: List<AdapterDescriptor>): List<String> =
+        descriptors.groupBy { it.adapter }.mapNotNull { (adapter, group) ->
+            val sets = group.map { it.extractInclude.toSet() to it.extractExclude.toSet() }
+            if (sets.distinct().size <= 1) {
+                null
+            } else {
+                "Descriptors ${group.joinToString { it.id }} share adapter $adapter but extract different files"
+            }
+        }
 
     private fun resource(path: String): String =
         (AdapterDescriptors::class.java.getResource(path) ?: error("$path is not bundled")).readText()

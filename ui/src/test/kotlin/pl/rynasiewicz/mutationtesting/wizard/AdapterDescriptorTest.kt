@@ -59,6 +59,40 @@ class AdapterDescriptorTest {
         assertEquals(false, descriptor.workspace["adapter"]["mutatesInPlace"].asBoolean())
     }
 
+    private fun descriptor(id: String, adapter: String, include: List<String>, exclude: List<String> = emptyList()) =
+        (AdapterDescriptors.parse(valid()) as DescriptorLoad.Ok).descriptor
+            .copy(id = id, adapter = adapter, extractInclude = include, extractExclude = exclude)
+
+    @Test
+    fun `descriptors sharing an adapter with different extract sets conflict, naming both`() {
+        val conflicts = AdapterDescriptors.extractConflicts(
+            listOf(descriptor("tool-a", "tool", listOf("listener/**")), descriptor("tool-b", "tool", listOf("listener/**", "presets/**"))),
+        )
+        assertEquals(1, conflicts.size, conflicts.toString())
+        assertTrue("tool-a" in conflicts.single() && "tool-b" in conflicts.single(), conflicts.single())
+    }
+
+    @Test
+    fun `equal extract sets in any order, or different adapters, do not conflict`() {
+        val conflicts = AdapterDescriptors.extractConflicts(
+            listOf(
+                descriptor("tool-a", "tool", listOf("a/**", "b/**")),
+                descriptor("tool-b", "tool", listOf("b/**", "a/**")),
+                descriptor("other", "other", listOf("c/**")),
+            ),
+        )
+        assertEquals(emptyList<String>(), conflicts)
+        val excludeDiffers = AdapterDescriptors.extractConflicts(
+            listOf(descriptor("tool-a", "tool", listOf("a/**")), descriptor("tool-b", "tool", listOf("a/**"), listOf("a/x/**"))),
+        )
+        assertEquals(1, excludeDiffers.size)
+    }
+
+    @Test
+    fun `the bundled descriptors have one extract set per adapter`() {
+        assertEquals(emptyList<String>(), AdapterDescriptors.extractConflicts(AdapterDescriptors.bundled()))
+    }
+
     @Test
     fun `a missing required field is an error naming it`() {
         val tree = valid().apply { remove("markers") }
