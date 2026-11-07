@@ -1,6 +1,7 @@
 package pl.rynasiewicz.mutationtesting.config
 
 import com.fasterxml.jackson.core.JsonProcessingException
+import java.io.IOException
 import java.nio.file.Files
 import java.nio.file.Path
 
@@ -14,28 +15,36 @@ object ConfigVersionGuard {
     const val CURRENT = 1
 
     sealed interface Decision {
-        /** The writer may write; [version] is the `configVersion` it must write. */
-        data class Allowed(val version: Int) : Decision
+        /**
+         * The writer may write; [version] is the `configVersion` it must write. [migratedFrom] is the
+         * older version the file had, for the diff preview to warn about; null when it was current or absent.
+         */
+        data class Allowed(val version: Int, val migratedFrom: Int? = null) : Decision
         data class Refused(val message: String) : Decision
     }
 
-    fun check(file: Path): Decision {
-        if (!Files.exists(file)) return Decision.Allowed(CURRENT)
+    /** [current] and [read] are seams for tests: no older valid version exists yet, and a locked file is hard to fake. */
+    fun check(file: Path, current: Int = CURRENT, read: (Path) -> String = Files::readString): Decision {
+        if (!Files.exists(file)) return Decision.Allowed(current)
+        val text = try {
+            read(file)
+        } catch (e: IOException) {
+            return Decision.Refused("$file cannot be read (${e.message ?: e.javaClass.simpleName}); fix or remove it before regenerating.")
+        }
         val tree = try {
-            ConfigJson.read(Files.readString(file))
+            ConfigJson.read(text)
         } catch (e: JsonProcessingException) {
             return Decision.Refused("$file is not valid JSON (${e.originalMessage}); fix or remove it before regenerating.")
         }
         val node = tree?.get("configVersion")
-        if (node == null || !node.isInt) {
-            return Decision.Refused("$file has no integer configVersion; fix or remove it before regenerating.")
+        if (node == null || !node.isInt || node.asInt() < 1) {
+            return Decision.Refused("$file has no positive integer configVersion; fix or remove it before regenerating.")
         }
         val found = node.asInt()
-        if (found > CURRENT) {
-            return Decision.Refused(
-                "$file has configVersion $found, newer than the $CURRENT this plugin writes; update the plugin.",
-            )
+        return when {
+            found > current -> Decision.Refused("$file has configVersion $found, newer than the $current this plugin writes; update the plugin.")
+            found < current -> Decision.Allowed(current, migratedFrom = found)
+            else -> Decision.Allowed(current)
         }
-        return Decision.Allowed(CURRENT)
     }
 }

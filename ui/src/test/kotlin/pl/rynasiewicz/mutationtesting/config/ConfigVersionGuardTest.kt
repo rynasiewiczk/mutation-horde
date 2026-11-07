@@ -25,9 +25,42 @@ class ConfigVersionGuardTest {
     }
 
     @Test
-    fun `older version is allowed and rewritten as current`() {
-        Files.writeString(file, """{"configVersion": 0}""")
-        assertEquals(ConfigVersionGuard.Decision.Allowed(ConfigVersionGuard.CURRENT), ConfigVersionGuard.check(file))
+    fun `older version is allowed and flagged as migrated`() {
+        Files.writeString(file, """{"configVersion": 1}""")
+        assertEquals(ConfigVersionGuard.Decision.Allowed(2, migratedFrom = 1), ConfigVersionGuard.check(file, current = 2))
+    }
+
+    @Test
+    fun `current version is not flagged as migrated`() {
+        Files.writeString(file, """{"configVersion": ${ConfigVersionGuard.CURRENT}}""")
+        assertEquals(null, (ConfigVersionGuard.check(file) as ConfigVersionGuard.Decision.Allowed).migratedFrom)
+    }
+
+    @Test
+    fun `zero or negative configVersion is refused`() {
+        for (v in listOf(0, -1)) {
+            Files.writeString(file, """{"configVersion": $v}""")
+            assertTrue(ConfigVersionGuard.check(file) is ConfigVersionGuard.Decision.Refused, "$v")
+        }
+    }
+
+    @Test
+    fun `a directory at the config path is refused, not thrown`() {
+        Files.createDirectory(file)
+        assertTrue(ConfigVersionGuard.check(file) is ConfigVersionGuard.Decision.Refused)
+    }
+
+    @Test
+    fun `invalid UTF-8 is refused, not thrown`() {
+        Files.write(file, byteArrayOf('{'.code.toByte(), 0xC3.toByte(), 0x28, '}'.code.toByte()))
+        assertTrue(ConfigVersionGuard.check(file) is ConfigVersionGuard.Decision.Refused)
+    }
+
+    @Test
+    fun `a read failure is refused, not thrown`() {
+        Files.writeString(file, """{"configVersion": 1}""")
+        val decision = ConfigVersionGuard.check(file, read = { throw java.io.IOException("locked") })
+        assertTrue(decision is ConfigVersionGuard.Decision.Refused && decision.message.contains("locked"), "$decision")
     }
 
     @Test
