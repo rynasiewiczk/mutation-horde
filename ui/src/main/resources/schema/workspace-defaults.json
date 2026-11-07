@@ -13,5 +13,5 @@
   },
   "storage": { "reportName": "{runId}.json" },
   "tests": { "learn": true },
-  "timeouts": { "listTargets": 300, "describe": 60 }
+  "timeouts": { "listTargets": 300, "describe": 120 }
 }
