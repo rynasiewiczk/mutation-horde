@@ -140,11 +140,16 @@ class FingerprintTest {
         Fingerprint.of(workspace("/p"), workspaceRoot, described, 1, Os.LINUX, workspaceRoot = workspaceRoot).keys
 
     @Test
-    fun `the extracted adapter's stamp hash is a fingerprint key`(@TempDir dir: Path) {
+    fun `the extracted files' recomputed hash is a fingerprint key`(@TempDir dir: Path) {
+        val adapterDir = AdapterStamp.path(dir, "dart_mutant").parent
+        Files.createDirectories(adapterDir)
+        Files.writeString(adapterDir.resolve("run.dart"), "a")
         stamp(dir, "1.0.0", "h1")
         val before = stamped(dir)
-        assertEquals("h1", before[Fingerprint.ADAPTER_FILES])
+        assertEquals(AdapterTreeHash.of(adapterDir), before[Fingerprint.ADAPTER_FILES])
         stamp(dir, "1.0.0", "h2")
+        assertNull(configStaleness(before, stamped(dir)), "the stamp's own hash is not trusted")
+        Files.writeString(adapterDir.resolve("run.dart"), "b")
         assertEquals(StaleReason.CONFIG_CHANGED, configStaleness(before, stamped(dir))?.reason)
     }
 

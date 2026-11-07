@@ -27,7 +27,10 @@ object Fingerprint {
     const val EXCLUDES = "excludes"
     const val MANIFEST_GLOBS = "tests.manifests"
 
-    /** The extracted adapter's `.adapter-version` hash; absent for an adapter run from a source tree. */
+    /**
+     * [AdapterTreeHash] of the extracted adapter, recomputed rather than read from its stamp so a
+     * hand edit is seen; absent when there is no stamp (an adapter run from a source tree).
+     */
     const val ADAPTER_FILES = "adapter.files"
 
     /**
@@ -61,7 +64,7 @@ object Fingerprint {
         return when (val read = AdapterStamp.read(workspaceRoot, adapterId)) {
             AdapterStamp.Read.Absent -> emptyMap()
             AdapterStamp.Read.Malformed -> mapOf(ADAPTER_FILES to AdapterDescription.UNTRACKED)
-            is AdapterStamp.Read.Found -> mapOf(ADAPTER_FILES to read.stamp.hash)
+            is AdapterStamp.Read.Found -> mapOf(ADAPTER_FILES to AdapterTreeHash.of(AdapterStamp.path(workspaceRoot, adapterId).parent))
         }
     }
 

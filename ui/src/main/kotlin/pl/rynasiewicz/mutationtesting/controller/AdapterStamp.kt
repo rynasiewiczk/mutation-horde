@@ -6,7 +6,8 @@ import java.nio.file.Path
 
 /**
  * The `.adapter-version` stamp the configuration wizard writes next to an adapter it extracted: the
- * bundled adapter [version] and a [hash] over every extracted file. Only [hash] is fingerprinted, so a
+ * bundled adapter [version] and the [AdapterTreeHash] of the files as extracted. The fingerprint recomputes
+ * that hash from the files rather than trusting [hash], and never keys on [version], so a
  * version bump that changes no file leaves results fresh.
  */
 data class AdapterStamp(val version: String, val hash: String) {
@@ -23,6 +24,15 @@ data class AdapterStamp(val version: String, val hash: String) {
         /** `<workspaceRoot>/.mutation/adapters/<adapterId>/.adapter-version`. */
         fun path(workspaceRoot: Path, adapterId: String): Path =
             workspaceRoot.resolve(".mutation").resolve("adapters").resolve(adapterId).resolve(FILE_NAME)
+
+        /**
+         * True when the extracted files no longer match the stamp's hash (hand-edited, merged, or
+         * partly deleted). Reported apart from the fingerprint, which keys on the recomputed hash.
+         */
+        fun modified(workspaceRoot: Path, adapterId: String): Boolean {
+            val read = read(workspaceRoot, adapterId) as? Read.Found ?: return false
+            return read.stamp.hash != AdapterTreeHash.of(path(workspaceRoot, adapterId).parent)
+        }
 
         fun read(workspaceRoot: Path, adapterId: String): Read {
             val file = path(workspaceRoot, adapterId)
