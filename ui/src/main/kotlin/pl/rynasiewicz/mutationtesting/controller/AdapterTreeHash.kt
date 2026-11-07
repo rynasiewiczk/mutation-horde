@@ -53,7 +53,8 @@ object AdapterTreeHash {
         return digest.digest().joinToString("") { "%02x".format(it) }
     }
 
-    private fun normalise(bytes: ByteArray): ByteArray {
+    /** CRLF folded to LF, so a checkout with `core.autocrlf` compares equal to the bundled files. */
+    fun normalise(bytes: ByteArray): ByteArray {
         val out = java.io.ByteArrayOutputStream(bytes.size)
         for (i in bytes.indices) {
             if (bytes[i] == CR && bytes.getOrNull(i + 1) == LF) continue

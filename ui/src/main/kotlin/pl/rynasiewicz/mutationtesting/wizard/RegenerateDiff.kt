@@ -125,7 +125,7 @@ object RegenerateDiff {
         val updated = wanted.mapNotNull { (relative, bytes) ->
             val file = dir.resolve(relative)
             val before = if (relative in existing) Files.readAllBytes(file) else null
-            if (before != null && before.contentEquals(bytes)) null else change(file, before, bytes)
+            if (before != null && AdapterTreeHash.normalise(before).contentEquals(AdapterTreeHash.normalise(bytes))) null else change(file, before, bytes)
         }
         val removed = (existing - wanted.keys).map { change(dir.resolve(it), Files.readAllBytes(dir.resolve(it)), null) }
         return (updated + removed).sortedBy { it.path }

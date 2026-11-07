@@ -147,4 +147,16 @@ class RegenerateDiffTest {
         assertTrue(p.changes.none { it.path.startsWith(root.resolve(".mutation")) })
         assertEquals("name: mine\n", edited.readText())
     }
+
+    @Test
+    fun `a CRLF copy of the bundled adapter files gives an empty adapter diff`() {
+        write(config())
+        val dir = root.resolve(".mutation/adapters/dart_mutant")
+        for (f in listOf("bin/adapter.dart", "pubspec.yaml")) dir.resolve(f).writeText(dir.resolve(f).readText().replace("\n", "\r\n"))
+
+        val p = preview()
+
+        assertEquals(emptyList<FileChange>(), p.changes)
+        assertEquals(emptyList<ManualMerge>(), p.manualMerges)
+    }
 }
