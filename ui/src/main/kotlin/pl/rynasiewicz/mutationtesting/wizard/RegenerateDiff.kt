@@ -1,0 +1,106 @@
+package pl.rynasiewicz.mutationtesting.wizard
+
+import com.fasterxml.jackson.databind.JsonNode
+import pl.rynasiewicz.mutationtesting.config.ConfigFiles
+import pl.rynasiewicz.mutationtesting.config.ConfigJson
+import pl.rynasiewicz.mutationtesting.config.ConfigVersionGuard
+import pl.rynasiewicz.mutationtesting.controller.AdapterStamp
+import pl.rynasiewicz.mutationtesting.controller.AdapterTreeHash
+import java.nio.file.Files
+import java.nio.file.Path
+
+/** One file the wizard would write; [before] is null for a new file, [after] null for a removed one. */
+data class FileChange(val path: Path, val before: String?, val after: String?)
+
+/** An adapter the wizard extracts into [workspaceRoot], with the bundled [contents] it would write. */
+data class AdapterTarget(
+    val workspaceRoot: Path,
+    val descriptor: AdapterDescriptor,
+    val contents: Map<String, ByteArray> = BundledAdapters.contents(descriptor.adapter),
+)
+
+/** An extracted adapter that no longer matches its stamp; the bundled version is merged by hand, never written. */
+data class ManualMerge(val adapter: String, val dir: Path, val reason: String)
+
+/**
+ * What a re-run would change, computed before anything is written: the config files and extracted
+ * adapter files that differ, warnings for a renamed workspace or a moved root, and adapters left to a
+ * manual merge. Refused when an existing config file is newer than this plugin or unreadable.
+ */
+object RegenerateDiff {
+    sealed interface Result {
+        data class Refused(val message: String) : Result
+        data class Preview(val changes: List<FileChange>, val warnings: List<String>, val manualMerges: List<ManualMerge>) : Result
+    }
+
+    fun render(config: JsonNode): String = ConfigJson.mapper.writerWithDefaultPrettyPrinter().writeValueAsString(config) + "\n"
+
+    fun plan(configDir: Path, generated: GeneratedConfig, adapters: List<AdapterTarget>): Result {
+        val committed = configDir.resolve(ConfigFiles.COMMITTED)
+        val local = configDir.resolve(ConfigFiles.LOCAL)
+        for (file in listOf(committed, local)) {
+            val decision = ConfigVersionGuard.check(file)
+            if (decision is ConfigVersionGuard.Decision.Refused) return Result.Refused(decision.message)
+        }
+        val changes = mutableListOf<FileChange>()
+        configChange(committed, generated.committed)?.let(changes::add)
+        configChange(local, generated.local)?.let(changes::add)
+        val warnings = readTree(committed)?.let { workspaceWarnings(it, generated.committed) }.orEmpty()
+        val merges = mutableListOf<ManualMerge>()
+        for (target in adapters.distinctBy { it.workspaceRoot to it.descriptor.adapter }) {
+            val merge = manualMerge(target)
+            if (merge != null) merges += merge else changes += adapterChanges(target)
+        }
+        return Result.Preview(changes, warnings, merges)
+    }
+
+    private fun readTree(file: Path): JsonNode? = if (Files.isRegularFile(file)) ConfigJson.read(Files.readString(file)) else null
+
+    /** Compared as JSON so formatting alone is not a change. */
+    private fun configChange(file: Path, generated: JsonNode): FileChange? {
+        val existing = readTree(file)
+        if (existing == generated) return null
+        return FileChange(file, existing?.let { Files.readString(file) }, render(generated))
+    }
+
+    private fun workspaceWarnings(existing: JsonNode, generated: JsonNode): List<String> {
+        fun roots(config: JsonNode) = config.path("workspaces").associate { it.path("name").asText() to it.path("root").asText() }
+        val before = roots(existing)
+        val after = roots(generated)
+        val warnings = mutableListOf<String>()
+        for ((name, root) in before) {
+            val now = after[name]
+            when {
+                now != null && now != root -> warnings += "Workspace '$name' root changes from '$root' to '$now'; its mutation history no longer applies."
+                now == null -> after.entries.firstOrNull { it.value == root && it.key !in before }?.let {
+                    warnings += "Workspace '$name' is renamed to '${it.key}'; its mutation history no longer applies."
+                }
+            }
+        }
+        return warnings
+    }
+
+    private fun manualMerge(target: AdapterTarget): ManualMerge? {
+        val adapter = target.descriptor.adapter
+        val dir = AdapterStamp.path(target.workspaceRoot, adapter).parent
+        val reason = when (val read = AdapterStamp.read(target.workspaceRoot, adapter)) {
+            AdapterStamp.Read.Absent -> if (AdapterTreeHash.files(dir).isNotEmpty()) "$dir holds files but no ${AdapterStamp.FILE_NAME}" else null
+            AdapterStamp.Read.Malformed -> "${AdapterStamp.path(target.workspaceRoot, adapter)} cannot be read"
+            is AdapterStamp.Read.Found -> if (read.stamp.hash != AdapterTreeHash.of(dir)) "$dir was changed since it was extracted" else null
+        }
+        return reason?.let { ManualMerge(adapter, dir, it) }
+    }
+
+    private fun adapterChanges(target: AdapterTarget): List<FileChange> {
+        val dir = AdapterStamp.path(target.workspaceRoot, target.descriptor.adapter).parent
+        val wanted = target.contents.filterKeys(target.descriptor::extracts)
+        val existing = AdapterTreeHash.files(dir).toSet()
+        val updated = wanted.mapNotNull { (relative, bytes) ->
+            val file = dir.resolve(relative)
+            val before = if (relative in existing) Files.readAllBytes(file) else null
+            if (before != null && before.contentEquals(bytes)) null else FileChange(file, before?.decodeToString(), bytes.decodeToString())
+        }
+        val removed = (existing - wanted.keys).map { FileChange(dir.resolve(it), Files.readString(dir.resolve(it)), null) }
+        return (updated + removed).sortedBy { it.path }
+    }
+}
