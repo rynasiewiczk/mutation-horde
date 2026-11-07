@@ -170,6 +170,14 @@ class FingerprintTest {
     }
 
     @Test
+    fun `a stamp recorded in history and gone now is CONFIG_CHANGED`(@TempDir dir: Path) {
+        stamp(dir, "1.0.0", "h1")
+        val before = stamped(dir)
+        Files.delete(dir.resolve(".mutation/adapters/dart_mutant/${AdapterStamp.FILE_NAME}"))
+        assertEquals(StaleReason.CONFIG_CHANGED, configStaleness(before, stamped(dir))?.reason)
+    }
+
+    @Test
     fun `a changed stamp version with an equal hash stays fresh`(@TempDir dir: Path) {
         stamp(dir, "1.0.0", "h1")
         val before = stamped(dir)

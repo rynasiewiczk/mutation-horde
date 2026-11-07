@@ -227,13 +227,15 @@ private fun configChange(last: HistoryEntry, current: CurrentInputs): Staleness?
 
 /**
  * [StaleReason.CONFIG_CHANGED] naming each key whose value differs, appeared, or is untracked on
- * either side; a key the current fingerprint lacks is not compared.
+ * either side; a key the current fingerprint lacks is not compared, except [Fingerprint.ADAPTER_FILES]:
+ * a stamp that disappeared means the adapter's files changed under the recorded results.
  */
 internal fun configStaleness(old: Map<String, String>, now: Map<String, String>): Staleness? {
     val changed = (old.keys + now.keys).sorted().filter { key ->
         val before = old[key]
         val after = now[key]
-        before == AdapterDescription.UNTRACKED || (after != null && (after == AdapterDescription.UNTRACKED || after != before))
+        val removedStamp = key == Fingerprint.ADAPTER_FILES && before != null && after == null
+        removedStamp || before == AdapterDescription.UNTRACKED || (after != null && (after == AdapterDescription.UNTRACKED || after != before))
     }
     return changed.takeIf { it.isNotEmpty() }?.let { keys -> Staleness(StaleReason.CONFIG_CHANGED, keys.map { "$it: ${old[it] ?: NONE} -> ${now[it] ?: NONE}" }) }
 }
