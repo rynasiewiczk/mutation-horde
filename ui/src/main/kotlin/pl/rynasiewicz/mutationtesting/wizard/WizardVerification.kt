@@ -53,7 +53,7 @@ class WizardVerification(private val runner: CommandRunner, private val isTruste
             } catch (e: DescribeRejected) {
                 Step(DESCRIBE, false, "$command printed output the protocol rejects (${e.errors.joinToString("; ")}):\n${raw(outcome.output)}")
             }
-            is CaptureOutcome.Failed -> Step(DESCRIBE, false, "$command exited with ${outcome.exitCode}:\n${stderr.joinToString("\n").ifBlank { "(no stderr)" }}")
+            is CaptureOutcome.Failed -> Step(DESCRIBE, false, exited(command, outcome.exitCode, stderr))
             CaptureOutcome.TimedOut -> Step(DESCRIBE, false, "$command timed out")
             is CaptureOutcome.ConfigProblem -> Step(DESCRIBE, false, outcome.message)
         }
@@ -63,13 +63,15 @@ class WizardVerification(private val runner: CommandRunner, private val isTruste
         val discovery = if (workspace.adapter?.listTargets == null) {
             DefaultDiscovery.discover(workspace, root)
         } else {
-            when (val outcome = runner.listTargets(workspace, context, Collector())) {
+            val stderr = Collector()
+            val command = workspace.adapter.listTargets.joinToString(" ")
+            when (val outcome = runner.listTargets(workspace, context, stderr)) {
                 is CaptureOutcome.Printed -> try {
                     Discovery.fromListTargets(outcome.output)
                 } catch (e: TargetsRejected) {
                     return Step(TARGETS, false, "${e.message}:\n${raw(outcome.output)}") to null
                 }
-                is CaptureOutcome.Failed -> return Step(TARGETS, false, "listTargets exited with ${outcome.exitCode}") to null
+                is CaptureOutcome.Failed -> return Step(TARGETS, false, exited(command, outcome.exitCode, stderr.lines)) to null
                 CaptureOutcome.TimedOut -> return Step(TARGETS, false, "listTargets timed out after ${workspace.timeouts?.listTargets} s and was stopped") to null
                 is CaptureOutcome.ConfigProblem -> return Step(TARGETS, false, outcome.message) to null
             }
@@ -98,6 +100,14 @@ class WizardVerification(private val runner: CommandRunner, private val isTruste
         return Step(SAMPLE, true, "$paired/$total targets have a related test (naming only)$list")
     }
 
+    /** The command, its exit code and the last [STDERR_SHOWN] stderr lines. */
+    private fun exited(command: String, exitCode: Int, stderr: List<String>): String {
+        val lines = stderr.filter { it.isNotBlank() }
+        val tail = lines.takeLast(STDERR_SHOWN)
+        val cut = if (lines.size > tail.size) "... ${lines.size - tail.size} earlier lines\n" else ""
+        return "$command exited with $exitCode:\n" + if (tail.isEmpty()) "(no stderr)" else cut + tail.joinToString("\n")
+    }
+
     private fun raw(output: String) = output.ifEmpty { "(empty)" }
 
     private class Collector : RunObserver {
@@ -114,6 +124,7 @@ class WizardVerification(private val runner: CommandRunner, private val isTruste
         const val TARGETS = "targets"
         const val SAMPLE = "related tests"
         private const val UNPAIRED_SHOWN = 10
+        private const val STDERR_SHOWN = 20
         private const val UNTRUSTED = "Verification runs adapter commands; it runs only after you trust this project."
     }
 }

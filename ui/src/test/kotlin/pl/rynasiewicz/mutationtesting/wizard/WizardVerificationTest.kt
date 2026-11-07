@@ -156,6 +156,20 @@ class WizardVerificationTest {
     }
 
     @Test
+    fun `a listTargets failure reports argv, exit code and the last stderr lines`() {
+        val noise = (1..30).joinToString("\n") { "line $it" }
+        val launcher = Launcher(mapOf("describe" to ok(describeJson), "list" to Script(stderr = "$noise\nfatal: no pubspec\n", exit = 4)))
+
+        val t = steps(verify(launcher)).getValue(WizardVerification.TARGETS)
+
+        assertFalse(t.ok)
+        assertTrue("list exited with 4" in t.message, t.message)
+        assertTrue("fatal: no pubspec" in t.message && "line 30" in t.message, t.message)
+        assertFalse("line 1\n" in t.message, t.message)
+        assertTrue("earlier lines" in t.message, t.message)
+    }
+
+    @Test
     fun `empty or garbled describe stdout fails and shows the raw output`() {
         for (raw in listOf("", "not json at all", "{\"adapter\":1}")) {
             val d = steps(verify(Launcher(mapOf("describe" to ok(raw), "list" to ok(targetsJson))))).getValue(WizardVerification.DESCRIBE)
