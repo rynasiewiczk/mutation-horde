@@ -35,7 +35,8 @@ sealed interface Prerequisite {
         override val id: String,
         override val description: String,
         override val hint: String,
-        val file: String,
+        /** Candidates; the first that exists is checked. */
+        val files: List<String>,
         val pattern: String,
     ) : Prerequisite
 }
@@ -150,7 +151,7 @@ object AdapterDescriptors {
                 minVersion = node["minVersion"]?.asText(),
             )
             "file" -> Prerequisite.File(id, description, hint, node["path"].asText())
-            else -> Prerequisite.BuildFileContains(id, description, hint, node["file"].asText(), node["pattern"].asText())
+            else -> Prerequisite.BuildFileContains(id, description, hint, node["files"].map { it.asText() }, node["pattern"].asText())
         }
     }
 

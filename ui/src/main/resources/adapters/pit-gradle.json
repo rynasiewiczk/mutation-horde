@@ -1,0 +1,118 @@
+{
+  "$schema": "../schema/adapter-descriptor.schema.json",
+  "descriptorVersion": 1,
+  "id": "pit-gradle",
+  "displayName": "JVM with Gradle (PIT)",
+  "adapter": "pit",
+  "markers": [
+    "build.gradle.kts",
+    "build.gradle"
+  ],
+  "extract": {
+    "include": [
+      "listener/**"
+    ]
+  },
+  "prerequisites": [
+    {
+      "id": "java",
+      "kind": "tool",
+      "description": "A JDK, which runs the build and PIT",
+      "command": [
+        "java",
+        "-version"
+      ],
+      "versionPattern": "version \"(\\d+(?:\\.\\d+)*)",
+      "minVersion": "17",
+      "hint": "Install a JDK 17 or newer (e.g. https://adoptium.net) and put it on PATH or set JAVA_HOME"
+    },
+    {
+      "id": "listener",
+      "kind": "buildFileContains",
+      "description": "The PIT plugin with the controller listener in the build",
+      "files": [
+        "build.gradle.kts",
+        "build.gradle"
+      ],
+      "pattern": "pl\\.rynasiewicz\\.mutationtesting:pit-listener",
+      "hint": "Add to build.gradle.kts (Groovy DSL: the same blocks in Groovy syntax):\n\nplugins {\n    id(\"info.solidsoft.pitest\") version \"1.19.0\"\n}\ndependencies {\n    pitest(\"pl.rynasiewicz.mutationtesting:pit-listener:1.0.0\")\n}\npitest {\n    pitestVersion = \"1.30.1\"\n    junit5PluginVersion = \"1.2.3\"\n    outputFormats = listOf(\"CONTROLLER_EVENTS\")\n    timestampedReports = false\n    pluginConfiguration.putAll(provider {\n        listOf(\"eventsFile\", \"reportPath\", \"workspaceRoot\", \"target\", \"tests\")\n            .associateWith { providers.gradleProperty(it).getOrElse(\"\") } +\n            // Kotlin's parameter null checks are equivalent mutants.\n            mapOf(\"excludeDescriptions\" to \"removed call to kotlin/jvm/internal/Intrinsics::.*\")\n    })\n}\nval describe by tasks.registering(JavaExec::class) {\n    classpath = configurations[\"pitest\"]\n    mainClass = \"pl.rynasiewicz.mutationtesting.pit.Describe\"\n    args(\"--mutators\", pitest.mutators.getOrElse(emptySet()).joinToString(\",\"), \"--input\", buildFile.absolutePath)\n}"
+    }
+  ],
+  "questions": [],
+  "workspace": {
+    "sources": {
+      "include": [
+        "src/main/kotlin/**/*.kt",
+        "src/main/java/**/*.java"
+      ]
+    },
+    "tests": {
+      "include": [
+        "src/test/kotlin/**/*.kt",
+        "src/test/java/**/*.java"
+      ],
+      "preset": "kotlin"
+    },
+    "adapter": {
+      "prepare": [
+        "${adapterDir}/listener/gradlew",
+        "-q",
+        "-p",
+        "${adapterDir}/listener",
+        "publishToMavenLocal"
+      ],
+      "describe": [
+        "${workspaceRoot}/gradlew",
+        "-q",
+        "describe"
+      ],
+      "run": [
+        "${workspaceRoot}/gradlew",
+        "-q",
+        "pitest",
+        "-PeventsFile=${eventsFile}",
+        "-PreportPath=${reportPath}",
+        "-PworkspaceRoot=${workspaceRoot}",
+        "-Ptarget=${target}",
+        "-Ptests=${tests}"
+      ],
+      "events": "file",
+      "mutatesInPlace": false,
+      "capabilities": [
+        "liveEvents",
+        "stableIds",
+        "fileTarget"
+      ],
+      "windows": {
+        "prepare": [
+          "${adapterDir}/listener/gradlew.bat",
+          "-q",
+          "-p",
+          "${adapterDir}/listener",
+          "publishToMavenLocal"
+        ],
+        "describe": [
+          "${workspaceRoot}/gradlew.bat",
+          "-q",
+          "describe"
+        ],
+        "run": [
+          "${workspaceRoot}/gradlew.bat",
+          "-q",
+          "pitest",
+          "-PeventsFile=${eventsFile}",
+          "-PreportPath=${reportPath}",
+          "-PworkspaceRoot=${workspaceRoot}",
+          "-Ptarget=${target}",
+          "-Ptests=${tests}"
+        ]
+      }
+    },
+    "storage": {
+      "reports": "build/mutation-reports"
+    },
+    "defaults": {
+      "timeout": 60
+    }
+  }
+}

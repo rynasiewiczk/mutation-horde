@@ -114,10 +114,10 @@
           "properties": {
             "id": true, "description": true, "hint": true,
             "kind": { "const": "buildFileContains" },
-            "file": { "type": "string", "minLength": 1, "description": "Build file, relative to the workspace root." },
+            "files": { "type": "array", "minItems": 1, "items": { "type": "string", "minLength": 1 }, "description": "Candidate build files, relative to the workspace root; the first that exists is checked." },
             "pattern": { "type": "string", "minLength": 1, "description": "Regular expression the build file must contain." }
           },
-          "required": ["file", "pattern"],
+          "required": ["files", "pattern"],
           "additionalProperties": false
         }
       ]

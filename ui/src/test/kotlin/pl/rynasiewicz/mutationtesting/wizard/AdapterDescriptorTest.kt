@@ -23,7 +23,7 @@ class AdapterDescriptorTest {
               "versionPattern": "(\\d+\\.\\d+)", "minVersion": "1.2", "hint": "install sample" },
             { "id": "deps", "kind": "file", "description": "Adapter dependencies", "path": "${'$'}{adapterDir}/deps.lock",
               "hint": "cd ${'$'}{adapterDir} && sample fetch" },
-            { "id": "plugin", "kind": "buildFileContains", "description": "Listener in the build", "file": "build.sample",
+            { "id": "plugin", "kind": "buildFileContains", "description": "Listener in the build", "files": ["build.sample"],
               "pattern": "listener", "hint": "add: listener" }
           ],
           "questions": [
