@@ -78,4 +78,15 @@ class AdapterBundleTest {
         write("lib/src/a.dart", "changed")
         assertNotEquals(first, AdapterBundle.version(dir.toFile()))
     }
+
+    @Test
+    fun `files starting with a shebang are listed as executable`() {
+        write("listener/gradlew", "#!/bin/sh\nexec java\n")
+        write("listener/gradlew.bat", "@echo off\n")
+        write("bin/run.sh", "#!/usr/bin/env bash\n")
+        write("README.md", "# not a shebang\n")
+        write("empty.txt", "")
+        val files = AdapterBundle.files(dir.toFile())
+        assertEquals(listOf("bin/run.sh", "listener/gradlew"), AdapterBundle.executables(dir.toFile(), files))
+    }
 }

@@ -26,6 +26,14 @@ object AdapterBundle {
         .sorted()
         .toList()
 
+    /**
+     * The [files] that start with a `#!` shebang, which extraction marks executable on POSIX. Read
+     * from content rather than the file mode, which a Windows checkout does not carry.
+     */
+    fun executables(sourceDir: File, files: List<String>): List<String> = files.filter { relative ->
+        sourceDir.resolve(relative).inputStream().use { it.readNBytes(2) }.contentEquals(byteArrayOf('#'.code.toByte(), '!'.code.toByte()))
+    }
+
     fun version(sourceDir: File): String {
         val digest = MessageDigest.getInstance("SHA-256")
         for (relative in files(sourceDir)) {

@@ -60,4 +60,24 @@ class BundledAdaptersTest {
             assertEquals(AdapterTreeHash.of(copy), bundle.version, name)
         }
     }
+
+    @Test
+    fun `bundle json lists the wrapper scripts as executable`() {
+        val pit = BundledAdapters.bundle("pit")
+        assertTrue(pit.executables.containsAll(listOf("listener/gradlew", "presets/gradle/gradlew", "presets/maven/mvnw")), pit.executables.toString())
+        assertTrue(pit.executables.none { it.endsWith(".bat") || it.endsWith(".cmd") }, pit.executables.toString())
+        assertTrue(pit.files.containsAll(pit.executables))
+    }
+
+    @Test
+    fun `extraction marks the listed files executable on POSIX and is a no-op elsewhere`(@TempDir dir: Path) {
+        Files.writeString(dir.resolve("gradlew"), "#!/bin/sh\n")
+        Files.writeString(dir.resolve("gradlew.bat"), "@echo off\n")
+        val posix = Files.getFileAttributeView(dir.resolve("gradlew"), java.nio.file.attribute.PosixFileAttributeView::class.java) != null
+        assertEquals(posix, ExecutableBits.apply(dir, listOf("gradlew")))
+        org.junit.jupiter.api.Assumptions.assumeTrue(posix, "POSIX file permissions are not supported here")
+        val owner = java.nio.file.attribute.PosixFilePermission.OWNER_EXECUTE
+        assertTrue(owner in Files.getPosixFilePermissions(dir.resolve("gradlew")))
+        assertTrue(owner !in Files.getPosixFilePermissions(dir.resolve("gradlew.bat")))
+    }
 }

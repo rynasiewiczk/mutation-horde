@@ -76,7 +76,7 @@ val bundleAdapters by tasks.registering {
             val target = root.resolve(name)
             target.mkdirs()
             AdapterBundle.writeZip(source, files, target.resolve("files.zip"))
-            val bundle = mapOf("version" to AdapterBundle.version(source), "files" to files)
+            val bundle = mapOf("version" to AdapterBundle.version(source), "files" to files, "executables" to AdapterBundle.executables(source, files))
             target.resolve("bundle.json").writeText(groovy.json.JsonOutput.toJson(bundle))
         }
         root.resolve("index.json").writeText(groovy.json.JsonOutput.toJson(adapterNames))

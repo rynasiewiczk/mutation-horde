@@ -3,8 +3,11 @@ package pl.rynasiewicz.mutationtesting.wizard
 import pl.rynasiewicz.mutationtesting.config.ConfigJson
 import java.util.zip.ZipInputStream
 
-/** One reference adapter bundled into the plugin by the build's `bundleAdapters` task. */
-data class AdapterBundle(val adapter: String, val version: String, val files: List<String>)
+/**
+ * One reference adapter bundled into the plugin by the build's `bundleAdapters` task. [executables]
+ * are the [files] to mark executable on extraction ([ExecutableBits]).
+ */
+data class AdapterBundle(val adapter: String, val version: String, val files: List<String>, val executables: List<String>)
 
 /** Reads the bundled reference adapters from the plugin's resources. */
 object BundledAdapters {
@@ -14,7 +17,12 @@ object BundledAdapters {
 
     fun bundle(adapter: String): AdapterBundle {
         val tree = ConfigJson.read(text("$ROOT/$adapter/bundle.json"))
-        return AdapterBundle(adapter, tree["version"].asText(), tree["files"].map { it.asText() })
+        return AdapterBundle(
+            adapter,
+            tree["version"].asText(),
+            tree["files"].map { it.asText() },
+            tree["executables"]?.map { it.asText() }.orEmpty(),
+        )
     }
 
     /** Every bundled file of [adapter], by its relative forward-slash path. */
