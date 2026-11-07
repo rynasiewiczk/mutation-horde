@@ -55,6 +55,37 @@ intellijPlatform {
     instrumentCode = false
 }
 
+// The reference adapters under ../adapters, bundled as resources for the configuration wizard to
+// extract: bundled-adapters/index.json lists them, <adapter>/bundle.json gives each one's version
+// and files, and <adapter>/files.zip holds them (a zip, because resource processing drops dotfiles
+// such as .gitignore). Build output, tool caches and tests are left out (AdapterBundle).
+val bundledAdaptersDir = layout.buildDirectory.dir("generated/bundled-adapters")
+val bundleAdapters by tasks.registering {
+    description = "Copies the reference adapters into the plugin's resources."
+    val sources = layout.projectDirectory.dir("../adapters").asFile
+    val adapterNames = listOf("dart_mutant", "pit")
+    val cacheDirs = listOf("build", "target", ".dart_tool", ".gradle", ".kotlin", ".intellijPlatform", ".idea").map { "**/$it/**" }
+    inputs.files(adapterNames.map { name -> fileTree(sources.resolve(name)) { exclude(cacheDirs) } })
+    outputs.dir(bundledAdaptersDir)
+    doLast {
+        val root = bundledAdaptersDir.get().asFile.resolve("bundled-adapters")
+        root.deleteRecursively()
+        for (name in adapterNames) {
+            val source = sources.resolve(name)
+            val files = AdapterBundle.files(source)
+            val target = root.resolve(name)
+            target.mkdirs()
+            AdapterBundle.writeZip(source, files, target.resolve("files.zip"))
+            val bundle = mapOf("version" to AdapterBundle.version(source), "files" to files)
+            target.resolve("bundle.json").writeText(groovy.json.JsonOutput.toJson(bundle))
+        }
+        root.resolve("index.json").writeText(groovy.json.JsonOutput.toJson(adapterNames))
+    }
+}
+sourceSets.main {
+    resources.srcDir(files(bundledAdaptersDir).builtBy(bundleAdapters))
+}
+
 // Opening an editor in a platform test makes the LSP service ask every LSP provider about the file,
 // on a pooled thread. The bundled Vue provider fails to initialise headless, and the test logger
 // fails whichever test is running at that moment. The plugin under test needs no Vue support.
