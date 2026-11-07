@@ -404,6 +404,12 @@ class ExplorerModelTest {
     }
 
     @Test
+    fun `before the first load the tree says it is building, whatever the query`() {
+        assertEquals(ExplorerModel.LOADING_TEXT, ExplorerModel.emptyText("", loading = true))
+        assertEquals(ExplorerModel.LOADING_TEXT, ExplorerModel.emptyText("zzz", loading = true))
+    }
+
+    @Test
     fun `the filter applies to roots rebuilt after a run finishes`() {
         val before = filtered("y.dart")
         val runs = listOf(entry("1", "lib/a/y.dart") to report("lib/a/y.dart" to listOf("Killed")))

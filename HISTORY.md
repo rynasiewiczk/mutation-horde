@@ -30,3 +30,6 @@ Appended by `tool/mutation/run.sh`, one row per folder run. Score = (killed + ti
 | 2026-11-01 16:12 | `lib/navigation/external_maps_uris.dart` | yes | e1e38b1 | 1 | 0 | 0 | 0 | 0 | 0 | - | - | failed:no report |
 | 2026-11-04 21:29 | `lib/account/account_screen.dart` | yes | 362203c | 1 | 74 | 65 | 3 | 0 | 6 | 95% | - | ok | 1 | 1346 |
 | 2026-11-04 22:07 | `lib/navigation/external_maps_uris.dart` | yes | 362203c | 1 | 0 | 0 | 0 | 0 | 0 | - | - | ok | 1 | 65 |
+| 2026-11-06 21:53 | `lib/authoring/capture_reference_screen.dart` | yes | 97f71e6 | 1 | 11 | 1 | 10 | 0 | 0 | 9% | - | ok | 2 | 331 |
+| 2026-11-06 22:23 | `lib/authoring/capture_reference_screen.dart` | yes | fdce1bd | 1 | 11 | 11 | 0 | 0 | 0 | 100% | - | ok | 2 | 387 |
+| 2026-11-06 22:40 | `lib/authoring/city_id.dart` | yes | fdce1bd | 1 | 11 | 10 | 1 | 0 | 0 | 90% | - | ok | 2 | 173 |

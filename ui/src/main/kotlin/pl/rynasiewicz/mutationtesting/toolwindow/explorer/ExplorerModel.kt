@@ -162,8 +162,11 @@ object ExplorerModel {
         }
     }
 
-    /** The message shown when [query] matches nothing; null when there is no query. */
-    fun emptyText(query: String): String? = query.trim().takeIf { it.isNotEmpty() }?.let { "No targets match '$it'" }
+    const val LOADING_TEXT = "Building target tree…"
+
+    /** The message shown for an empty tree: [LOADING_TEXT] until the first load lands, then the no-match text for [query]; null when neither applies. */
+    fun emptyText(query: String, loading: Boolean = false): String? =
+        if (loading) LOADING_TEXT else query.trim().takeIf { it.isNotEmpty() }?.let { "No targets match '$it'" }
 
     private fun filterNodes(nodes: List<ExplorerNode>, q: String): List<ExplorerNode> = nodes.mapNotNull { node ->
         when {

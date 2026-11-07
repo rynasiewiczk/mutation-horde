@@ -87,6 +87,7 @@ class ExplorerPanel(private val project: Project) : SimpleToolWindowPanel(true, 
     private val search = SearchTextField(false)
     private var all: List<ExplorerRoot> = emptyList()
     private var staleOnly = false
+    private var loading = true
     private val survivors = com.intellij.ui.components.JBList<SurvivorRow>()
     private val survivorsHeader = header("Survivors", AllIcons.RunConfigurations.TestFailed)
     private var survivorList = SurvivorList(null, null, ExplorerSurvivors.NO_RUN, emptyList())
@@ -96,6 +97,8 @@ class ExplorerPanel(private val project: Project) : SimpleToolWindowPanel(true, 
 
     init {
         tree.isRootVisible = false
+        tree.emptyText.text = ExplorerModel.LOADING_TEXT
+        tree.setPaintBusy(true)
         tree.cellRenderer = Renderer()
         javax.swing.ToolTipManager.sharedInstance().registerComponent(tree)
         tree.addTreeSelectionListener { showTests() }
@@ -132,6 +135,9 @@ class ExplorerPanel(private val project: Project) : SimpleToolWindowPanel(true, 
                 }
             },
             action("Refresh", AllIcons.Actions.Refresh) { reload() },
+            action("Settings", AllIcons.General.Settings) {
+                com.intellij.openapi.options.ShowSettingsUtil.getInstance().showSettingsDialog(project, pl.rynasiewicz.mutationtesting.config.ConfigOverviewConfigurable::class.java)
+            },
         )
         PopupHandler.installPopupMenu(
             tree,
@@ -208,6 +214,7 @@ class ExplorerPanel(private val project: Project) : SimpleToolWindowPanel(true, 
 
     private fun show(roots: List<ExplorerRoot>) {
         all = roots
+        if (loading) { loading = false; tree.setPaintBusy(false) }
         val query = search.text
         val shown = ExplorerModel.filter(if (staleOnly) ExplorerBadges.staleOnly(roots) else roots, query)
         tree.emptyText.text = ExplorerModel.emptyText(query) ?: com.intellij.util.ui.StatusText.getDefaultEmptyText()
