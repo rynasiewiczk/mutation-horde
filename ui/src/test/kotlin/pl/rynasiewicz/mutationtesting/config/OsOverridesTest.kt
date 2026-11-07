@@ -54,6 +54,23 @@ class OsOverridesTest {
     }
 
     @Test
+    fun `executable leaves a command that runs a different tool unchanged`() {
+        val base = Adapter(run = listOf("dart", "run", "a.dart"), cleanup = listOf("git", "checkout", "--", "."))
+        val resolved = base.copy(windows = OsOverride(executable = "dart.bat")).forOs(Os.WINDOWS)
+        assertEquals(listOf("dart.bat", "run", "a.dart"), resolved.run)
+        assertEquals(listOf("git", "checkout", "--", "."), resolved.cleanup)
+    }
+
+    @Test
+    fun `executable matches the base tool by file name without directory or extension`() {
+        val base = Adapter(run = listOf("/usr/bin/dart", "run"), describe = listOf("""C:\sdk\dart.exe""", "d"), prepare = listOf("dartfmt"))
+        val resolved = base.copy(windows = OsOverride(executable = "dart.bat")).forOs(Os.WINDOWS)
+        assertEquals(listOf("dart.bat", "run"), resolved.run)
+        assertEquals(listOf("dart.bat", "d"), resolved.describe)
+        assertEquals(listOf("dartfmt"), resolved.prepare)
+    }
+
+    @Test
     fun `a full command override wins over executable`() {
         val base = Adapter(run = listOf("dart", "run", "a.dart"), describe = listOf("dart", "d.dart"))
         val resolved = base.copy(windows = OsOverride(executable = "dart.bat", run = listOf("own.exe", "go"))).forOs(Os.WINDOWS)
