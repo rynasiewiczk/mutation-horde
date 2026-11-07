@@ -21,6 +21,7 @@ class AdapterBundleTest {
         write("build/out.txt")
         write(".dart_tool/package_config.json")
         write("test/a_test.dart")
+        write("listener/build.gradle.kts")
         write("listener/src/main/java/A.java")
         write("listener/src/test/java/ATest.java")
         write("listener/build/libs/a.jar")
@@ -32,7 +33,7 @@ class AdapterBundleTest {
     fun `build output, tool caches and test folders are left out`() {
         tree()
         assertEquals(
-            listOf("bin/adapter.dart", "lib/src/a.dart", "listener/src/main/java/A.java", "pubspec.yaml"),
+            listOf("bin/adapter.dart", "lib/src/a.dart", "listener/build.gradle.kts", "listener/src/main/java/A.java", "pubspec.yaml"),
             AdapterBundle.files(dir.toFile()),
         )
     }
@@ -44,7 +45,7 @@ class AdapterBundleTest {
         write("presets/gradle/gradlew")
         assertEquals(
             listOf(
-                "README.md", "bin/adapter.dart", "lib/src/a.dart", "listener/src/main/java/A.java",
+                "README.md", "bin/adapter.dart", "lib/src/a.dart", "listener/build.gradle.kts", "listener/src/main/java/A.java",
                 "presets/gradle/gradlew", "pubspec.yaml",
             ),
             AdapterBundle.files(dir.toFile()),
@@ -63,9 +64,9 @@ class AdapterBundleTest {
         write("notes.local.md")
         write("bin/scratch.dart")
         git("init", "-q")
-        git("add", "bin/adapter.dart", "lib/src/a.dart", "pubspec.yaml", "listener/src/main/java/A.java")
+        git("add", "bin/adapter.dart", "lib/src/a.dart", "pubspec.yaml", "listener/build.gradle.kts", "listener/src/main/java/A.java")
         assertEquals(
-            listOf("bin/adapter.dart", "lib/src/a.dart", "listener/src/main/java/A.java", "pubspec.yaml"),
+            listOf("bin/adapter.dart", "lib/src/a.dart", "listener/build.gradle.kts", "listener/src/main/java/A.java", "pubspec.yaml"),
             AdapterBundle.files(dir.toFile()),
         )
     }
@@ -86,7 +87,27 @@ class AdapterBundleTest {
         git("init", "-q")
         git("add", "-f", ".")
         assertEquals(
-            listOf("bin/adapter.dart", "lib/src/a.dart", "listener/src/main/java/A.java", "pubspec.yaml"),
+            listOf("bin/adapter.dart", "lib/src/a.dart", "listener/build.gradle.kts", "listener/src/main/java/A.java", "pubspec.yaml"),
+            AdapterBundle.files(dir.toFile()),
+        )
+    }
+
+    @Test
+    fun `only test folders of a project root are left out, not every folder named test`() {
+        write("pubspec.yaml")
+        write("test/a_test.dart")
+        write("lib/src/test/helper.dart")
+        write("listener/build.gradle.kts")
+        write("listener/src/test/java/ATest.java")
+        write("listener/src/main/java/a/test/Fixture.java")
+        write("presets/maven/pom.xml")
+        write("presets/maven/src/test/java/BTest.java")
+        write("docs/test/notes.md")
+        assertEquals(
+            listOf(
+                "docs/test/notes.md", "lib/src/test/helper.dart", "listener/build.gradle.kts",
+                "listener/src/main/java/a/test/Fixture.java", "presets/maven/pom.xml", "pubspec.yaml",
+            ),
             AdapterBundle.files(dir.toFile()),
         )
     }

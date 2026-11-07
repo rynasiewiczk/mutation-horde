@@ -10,7 +10,7 @@ import java.nio.file.Files
 import java.nio.file.Path
 
 class BundledAdaptersTest {
-    private val excluded = Regex("""(^|/)(build|target|\.dart_tool|\.gradle|test)/""")
+    private val excluded = Regex("""(^|/)(build|target|\.dart_tool|\.gradle)/|^test/|(^|/)src/test/""")
 
     @Test
     fun `both reference adapters are bundled`() {

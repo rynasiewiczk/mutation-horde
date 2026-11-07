@@ -58,13 +58,14 @@ intellijPlatform {
 // The reference adapters under ../adapters, bundled as resources for the configuration wizard to
 // extract: bundled-adapters/index.json lists them, <adapter>/bundle.json lists each one's files and
 // executables, and <adapter>/files.zip holds them (a zip, because resource processing drops dotfiles
-// such as .gitignore). Build output, tool caches and tests are left out (AdapterBundle).
+// such as .gitignore). Build output, tool caches, project test folders and untracked files are left out (AdapterBundle).
 val bundledAdaptersDir = layout.buildDirectory.dir("generated/bundled-adapters")
 val bundleAdapters by tasks.registering {
     description = "Copies the reference adapters into the plugin's resources."
     val sources = layout.projectDirectory.dir("../adapters").asFile
     val adapterNames = listOf("dart_mutant", "pit")
-    val cacheDirs = AdapterBundle.excludedSegments.map { "**/$it/**" }
+    // Test folders never ship (AdapterBundle.isTestDir); a superset is fine for up-to-date checks.
+    val cacheDirs = AdapterBundle.excludedSegments.map { "**/$it/**" } + listOf("test/**", "**/src/test/**")
     inputs.files(adapterNames.map { name -> fileTree(sources.resolve(name)) { exclude(cacheDirs) } })
     outputs.dir(bundledAdaptersDir)
     doLast {
