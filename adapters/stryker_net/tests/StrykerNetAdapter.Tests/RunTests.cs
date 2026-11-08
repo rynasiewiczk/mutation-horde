@@ -4,13 +4,14 @@ using Xunit;
 namespace StrykerNetAdapter.Tests;
 
 /// <summary>A `dotnet stryker` stand-in: records the call and writes a canned report into `--output`.</summary>
-internal sealed class FakeStryker(Func<JsonObject?> report, string log = "[INF] Version: 5.0.0\n", int exitCode = 0) : IProcessRunner
+internal sealed class FakeStryker(Func<JsonObject?> report, string log = "[INF] Version: 5.0.0\n", int exitCode = 0, ProcessResult? build = null) : IProcessRunner
 {
     public List<(string File, IReadOnlyList<string> Args, string Cwd, IReadOnlyDictionary<string, string>? Env)> Calls { get; } = [];
 
     public ProcessResult Run(string file, IReadOnlyList<string> args, string workingDirectory, IReadOnlyDictionary<string, string>? environment = null)
     {
         Calls.Add((file, args, workingDirectory, environment));
+        if (args.Count == 0 || args[0] != "stryker") return build ?? new ProcessResult(0, "Build succeeded.", "");
         var output = args[args.ToList().IndexOf("--output") + 1];
         if (report() is { } json)
         {
@@ -20,7 +21,13 @@ internal sealed class FakeStryker(Func<JsonObject?> report, string log = "[INF] 
         return new ProcessResult(exitCode, log, "");
     }
 
-    public IReadOnlyList<string> Args => Calls.Single().Args;
+    public (string File, IReadOnlyList<string> Args, string Cwd, IReadOnlyDictionary<string, string>? Env) StrykerCall =>
+        Calls.Single(c => c.Args.Count > 0 && c.Args[0] == "stryker");
+
+    public IReadOnlyList<string> Args => StrykerCall.Args;
+
+    public List<(string File, IReadOnlyList<string> Args, string Cwd, IReadOnlyDictionary<string, string>? Env)> Builds =>
+        Calls.Where(c => c.Args.Count > 0 && c.Args[0] == "build").ToList();
 }
 
 public class RunTests
@@ -129,8 +136,8 @@ public class RunTests
         var o = Execute(s, new FakeStryker(() => Report()), jobs: "5");
         var args = o.Stryker.Args.ToList();
         Assert.Equal("5", args[args.IndexOf("--concurrency") + 1]);
-        Assert.Equal("1", o.Stryker.Calls.Single().Env!["MSBUILDDISABLENODEREUSE"]);
-        Assert.Equal("dotnet", o.Stryker.Calls.Single().File);
+        Assert.Equal("1", o.Stryker.StrykerCall.Env!["MSBUILDDISABLENODEREUSE"]);
+        Assert.Equal("dotnet", o.Stryker.StrykerCall.File);
         Assert.Equal("stryker", args[0]);
     }
 
@@ -377,5 +384,80 @@ public class RunTests
         Assert.False(reportDuringRun);
         Assert.Equal("", eventsDuringRun);
         Assert.Equal(0, o.Code);
+    }
+
+    [Fact]
+    public void After_every_run_cleanup_rebuilds_the_solution_without_node_reuse()
+    {
+        using var s = Solution();
+        var o = Execute(s, new FakeStryker(() => Report((Abs(s, "src/Core/Calculator.cs"), [Mutant("0", "Killed")]))));
+        var build = o.Stryker.Builds.Single();
+        Assert.Equal(["build", Abs(s, "Fixture.sln"), "-nodeReuse:false"], build.Args);
+        Assert.Equal("1", build.Env!["MSBUILDDISABLENODEREUSE"]);
+        Assert.True(o.Stryker.Calls.IndexOf(o.Stryker.StrykerCall) < o.Stryker.Calls.IndexOf(build));
+    }
+
+    [Fact]
+    public void A_failed_stryker_run_is_still_cleaned_up()
+    {
+        using var s = Solution();
+        var o = Execute(s, new FakeStryker(() => null, "[ERR] Project build failed\n", exitCode: 1));
+        Assert.Single(o.Stryker.Builds);
+    }
+
+    [Fact]
+    public void A_run_that_never_started_stryker_needs_no_cleanup()
+    {
+        using var s = Solution();
+        var o = Execute(s, new FakeStryker(() => Report()), target: "src/Multi/Greeter.cs");
+        Assert.Empty(o.Stryker.Calls);
+    }
+
+    [Fact]
+    public void A_failing_cleanup_warns_distinctly_and_keeps_the_run_result()
+    {
+        using var s = Solution();
+        var o = Execute(s, new FakeStryker(() => Report((Abs(s, "src/Core/Calculator.cs"), [Mutant("0", "Killed")])),
+            build: new ProcessResult(1, "error MSB3027: file is locked", "")));
+        Assert.Equal(0, o.Code);
+        Assert.Null(o.Events.Last()["error"]);
+        Assert.Single(Mutants(o.Report!, "src/Core/Calculator.cs"));
+        var warning = o.Events.Last()["warnings"]!.AsArray().Select(w => (string)w!).Single(w => w.Contains(Cleanup.FailedWarning));
+        Assert.Contains(Cleanup.FailedWarning, warning);
+        Assert.Contains("MSB3027", warning);
+    }
+
+    [Fact]
+    public void A_failing_cleanup_does_not_replace_the_run_error()
+    {
+        using var s = Solution();
+        var o = Execute(s, new FakeStryker(() => null, "[ERR] Initial test run failed\n", exitCode: 1, build: new ProcessResult(1, "", "")));
+        Assert.StartsWith("baseline tests fail", (string)o.Events.Last()["error"]!);
+        Assert.Contains(o.Events.Last()["warnings"]!.AsArray(), w => ((string)w!).Contains(Cleanup.FailedWarning));
+    }
+
+    [Fact]
+    public void The_cleanup_command_rebuilds_and_a_failure_is_a_warning_not_an_error_exit()
+    {
+        using var s = Solution();
+        var ok = new FakeStryker(() => null);
+        Assert.Equal(0, Program.Run(["cleanup", "--workspace", s.Root], ok, new StringWriter(), new StringWriter()));
+        Assert.Equal(["build", Abs(s, "Fixture.sln"), "-nodeReuse:false"], ok.Builds.Single().Args);
+
+        var stderr = new StringWriter();
+        var failing = new FakeStryker(() => null, build: new ProcessResult(1, "", ""));
+        Assert.Equal(0, Program.Run(["cleanup", "--workspace", s.Root], failing, new StringWriter(), stderr));
+        Assert.Contains(Cleanup.FailedWarning, stderr.ToString());
+    }
+
+    [Fact]
+    public void A_solution_less_workspace_rebuilds_each_test_project()
+    {
+        using var s = new TempSolution()
+            .Project("src/Lib/Lib.csproj").File("src/Lib/Thing.cs", "class Thing {}")
+            .Project("tests/A.Tests/A.Tests.csproj", references: "../../src/Lib/Lib.csproj", packages: "Microsoft.NET.Test.Sdk,xunit")
+            .Project("tests/B.Tests/B.Tests.csproj", references: "../../src/Lib/Lib.csproj", packages: "xunit.v3");
+        var o = Execute(s, new FakeStryker(() => Report((Abs(s, "src/Lib/Thing.cs"), [Mutant("0", "Killed")]))), target: "src/Lib/Thing.cs");
+        Assert.Equal([Abs(s, "tests/A.Tests/A.Tests.csproj"), Abs(s, "tests/B.Tests/B.Tests.csproj")], o.Stryker.Builds.Select(b => b.Args[1]));
     }
 }

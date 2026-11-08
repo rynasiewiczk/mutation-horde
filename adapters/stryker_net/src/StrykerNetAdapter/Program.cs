@@ -3,7 +3,7 @@ using System.Text.Json.Nodes;
 
 namespace StrykerNetAdapter;
 
-/// <summary>Entry point: `describe --workspace DIR [--target-framework TFM]`, `listTargets --workspace DIR`.</summary>
+/// <summary>Entry point: `describe --workspace DIR [--target-framework TFM]`, `listTargets --workspace DIR`, `run ...` (see RunOptions), `cleanup --workspace DIR`.</summary>
 public static class Program
 {
     public static int Main(string[] args)
@@ -41,8 +41,11 @@ public static class Program
                         NullIfEmpty(options.GetValueOrDefault("--target-framework")),
                         options.GetValueOrDefault("--events") ?? throw new AdapterException("run needs --events"),
                         options.GetValueOrDefault("--report") ?? throw new AdapterException("run needs --report")), runner, stderr);
+                case "cleanup":
+                    if (Cleanup.Rebuild(Path.GetFullPath(workspace), runner) is { } warning) stderr.WriteLine($"stryker-net adapter: warning: {warning}");
+                    return 0;
                 default:
-                    throw new AdapterException($"unknown command '{command}': expected describe, listTargets or run");
+                    throw new AdapterException($"unknown command '{command}': expected describe, listTargets, run or cleanup");
             }
         }
         catch (AdapterException e)

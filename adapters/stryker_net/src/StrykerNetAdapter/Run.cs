@@ -31,6 +31,7 @@ public static class Run
         // An earlier run's report or events must not read as this run's result while Stryker runs, or after a kill.
         foreach (var stale in new[] { options.ReportPath, options.EventsFile })
             if (File.Exists(stale)) File.Delete(stale);
+        var warnings = new List<string>();
         try
         {
             var model = SolutionModel.Load(root);
@@ -38,7 +39,6 @@ public static class Run
             if (resolved.Select(r => r.Source.Path).Distinct().Count() > 1)
                 throw new AdapterException($"the targets span several projects ({string.Join(", ", resolved.Select(r => r.Source.Path).Distinct())}); run one project at a time");
             var target = resolved[0];
-            var warnings = new List<string>();
             if (target.SkippedMtp.Count > 0)
                 warnings.Add($"not run: Stryker.NET does not run Microsoft.Testing.Platform test projects {string.Join(", ", target.SkippedMtp.Select(p => p.Path))}");
 
@@ -49,10 +49,14 @@ public static class Run
             foreach (var t in targets) args.AddRange(["-m", MutateGlob(target.Source, t)]);
             if (options.Jobs is { Length: > 0 } jobs) args.AddRange(["--concurrency", jobs]);
 
-            var result = runner.Run("dotnet", args, Resolution.WorkingDirectory(target, root),
-                new Dictionary<string, string> { ["MSBUILDDISABLENODEREUSE"] = "1" });
+            var result = runner.Run("dotnet", args, Resolution.WorkingDirectory(target, root), Cleanup.Environment);
             log.Write(result.Stdout);
             log.Write(result.Stderr);
+            if (Cleanup.Rebuild(root, runner) is { } cleanupWarning)
+            {
+                warnings.Add(cleanupWarning);
+                log.WriteLine($"stryker-net adapter: warning: {cleanupWarning}");
+            }
             StrykerVersion.RequireSupportedBanner(result.Stdout);
             Resolution.RequirePickedFramework(result.Stdout, target.TargetFramework);
 
@@ -63,7 +67,8 @@ public static class Run
                 : throw new AdapterException($"Stryker.NET wrote no report to {reportFile} (exit code {result.ExitCode})");
             var report = Mapping.Map(stryker, root, targets, filtered: target.TestCaseFilter is not null, warn: warnings.Add,
                 droppedTestFolders: target.SkippedMtp.Select(p => p.Path[..Math.Max(0, p.Path.LastIndexOf('/'))]).ToList());
-            foreach (var w in warnings) log.WriteLine($"stryker-net adapter: warning: {w}");
+            foreach (var w in warnings.Where(w => !w.StartsWith(Cleanup.FailedWarning, StringComparison.Ordinal)))
+                log.WriteLine($"stryker-net adapter: warning: {w}");
 
             WriteReport(options.ReportPath, report);
             events.Plan(report);
@@ -75,7 +80,7 @@ public static class Run
         {
             log.WriteLine($"stryker-net adapter: {e.Message}");
             WriteReport(options.ReportPath, FailedReport(targets, e.Message));
-            events.Finished(options.ReportPath, error: e.Message);
+            events.Finished(options.ReportPath, error: e.Message, warnings);
             return 1;
         }
     }
