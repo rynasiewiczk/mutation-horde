@@ -103,6 +103,10 @@ class ExplorerPanel(private val project: Project) : SimpleToolWindowPanel(true, 
     @Volatile private var loadErrors: List<pl.rynasiewicz.mutationtesting.config.LocatedError> = emptyList()
     private var survivorList = SurvivorList(null, null, ExplorerSurvivors.NO_RUN, emptyList())
     private val actionState = ExplorerActionStateCache()
+    /** Every wizard entry point of this panel opens the wizard through this one launcher. */
+    private val wizard = ExplorerRerun.Launcher(
+        confirm = { Messages.showYesNoDialog(project, it.message, it.title, Messages.getQuestionIcon()) == Messages.YES },
+    ) { pl.rynasiewicz.mutationtesting.wizard.ui.WizardDialog.show(project) }
 
     /** The config and discovery the current roots were built from. */
     private data class Loaded(val config: MutationConfig?, val discoveries: Map<String, Discovery>, val views: Map<String, WorkspaceView>)
@@ -281,8 +285,7 @@ class ExplorerPanel(private val project: Project) : SimpleToolWindowPanel(true, 
                         ExplorerSetup.configTarget(root, loadErrors).navigatable(project)?.navigate(true)
                     }
                     ExplorerSetup.Link.WIZARD -> tree.emptyText.appendSecondaryText(ExplorerSetup.LINK_TEXT, SimpleTextAttributes.LINK_PLAIN_ATTRIBUTES) {
-                        pl.rynasiewicz.mutationtesting.wizard.ui.WizardDialog.show(project)
-                        reload()
+                        if (wizard.setUp(java.nio.file.Files.isRegularFile(root.resolve(pl.rynasiewicz.mutationtesting.config.ConfigFiles.COMMITTED)))) reload()
                     }
                     ExplorerSetup.Link.TRUST -> tree.emptyText.appendSecondaryText(ExplorerSetup.TRUST_LINK_TEXT, SimpleTextAttributes.LINK_PLAIN_ATTRIBUTES) {
                         ExplorerSetup.grantTrust(project)
@@ -507,11 +510,7 @@ class ExplorerPanel(private val project: Project) : SimpleToolWindowPanel(true, 
 
     /** Asks first: the wizard rewrites the mutation config files. */
     private fun rerunWizard(forUpdate: Boolean) {
-        val ran = ExplorerRerun.confirmAndRun(
-            forUpdate,
-            confirm = { Messages.showYesNoDialog(project, it.message, it.title, Messages.getQuestionIcon()) == Messages.YES },
-        ) { pl.rynasiewicz.mutationtesting.wizard.ui.WizardDialog.show(project) }
-        if (ran) reload()
+        if (wizard.rerun(forUpdate)) reload()
     }
 
     private fun toolbarAction(text: String, icon: javax.swing.Icon, enabled: () -> Boolean = { true }, perform: () -> Unit) =

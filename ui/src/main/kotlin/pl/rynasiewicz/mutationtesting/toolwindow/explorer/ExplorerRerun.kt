@@ -28,4 +28,19 @@ object ExplorerRerun {
         openWizard()
         return true
     }
+
+    /**
+     * The wizard entry points of one Explorer, all sharing [openWizard]: the Re-run button and the
+     * update link always confirm; the empty-state link confirms only when a config file exists,
+     * because only then does finishing the wizard overwrite something.
+     */
+    class Launcher(private val confirm: (Prompt) -> Boolean, private val openWizard: () -> Unit) {
+        fun rerun(forUpdate: Boolean): Boolean = confirmAndRun(forUpdate, confirm, openWizard)
+
+        fun setUp(configExists: Boolean): Boolean {
+            if (configExists) return rerun(forUpdate = false)
+            openWizard()
+            return true
+        }
+    }
 }

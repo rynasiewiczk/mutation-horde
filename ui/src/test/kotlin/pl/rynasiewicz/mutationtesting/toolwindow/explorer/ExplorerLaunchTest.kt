@@ -8,7 +8,7 @@ import org.junit.jupiter.api.Test
 class ExplorerLaunchTest {
     @Test
     fun `every toolbar action has a non-blank description`() {
-        val names = listOf("Run", "Run Stale", "Copy as Prompt", "Stale Only", "Refresh", "Settings", "Re-run Setup Wizard")
+        val names = listOf("Run", "Run Stale", "Copy as Prompt", "Stale Only", "Refresh", "Settings", pl.rynasiewicz.mutationtesting.MutationTerms.RERUN_WIZARD)
         names.forEach { assertTrue(ExplorerLaunch.description(it).isNotBlank(), it) }
     }
 
@@ -32,5 +32,12 @@ class ExplorerLaunchTest {
     @Test
     fun `runnable selection has no reason`() {
         assertNull(ExplorerLaunch.disabledReason(ExplorerLaunch.RunState(selected = true, relatedTests = 2, keptTests = 1)))
+    }
+
+    @Test
+    fun `the re-run description is keyed by the terms constant`() {
+        val src = java.io.File("src/main/kotlin/pl/rynasiewicz/mutationtesting/toolwindow/explorer/ExplorerLaunch.kt").readText()
+        assertTrue("MutationTerms.RERUN_WIZARD to " in src)
+        assertTrue("\"Re-run Setup Wizard\"" !in src)
     }
 }

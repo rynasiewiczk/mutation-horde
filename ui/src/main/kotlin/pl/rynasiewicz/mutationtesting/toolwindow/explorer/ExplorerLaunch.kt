@@ -9,6 +9,7 @@ import com.intellij.execution.executors.DefaultRunExecutor
 import com.intellij.notification.NotificationGroupManager
 import com.intellij.notification.NotificationType
 import com.intellij.openapi.project.Project
+import pl.rynasiewicz.mutationtesting.MutationTerms
 import pl.rynasiewicz.mutationtesting.discovery.Discovery
 import pl.rynasiewicz.mutationtesting.runconfig.MutationRunConfiguration
 import pl.rynasiewicz.mutationtesting.runconfig.MutationRunConfigurationType
@@ -76,7 +77,7 @@ object ExplorerLaunch {
         "Stale Only" to "Hide targets whose inputs are unchanged",
         "Refresh" to "Reload the configuration, discovery and last runs",
         "Settings" to "Open the mutation testing settings",
-        "Re-run Setup Wizard" to "Run the setup wizard again; finishing it rewrites the mutation configuration files",
+        MutationTerms.RERUN_WIZARD to "Run the setup wizard again; finishing it rewrites the mutation configuration files",
     )
 
     private const val NOTIFICATION_GROUP = "Mutation Test Runner"
