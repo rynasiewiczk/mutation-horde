@@ -54,6 +54,8 @@ class HardCodedScanTest {
         ("wizard/PrerequisiteCheck.kt" to "15") to "version-command timeout; a prerequisite probe, not an adapter command",
         ("wizard/WizardVerification.kt" to "\"0/\$total source files in scope have a related test (naming only); check \$rule\"") to "user-facing message, not a path",
         ("wizard/WizardVerification.kt" to "\"\$paired/\$total source files in scope have a related test (naming only)\$list\"") to "user-facing message, not a path",
+        ("wizard/PrerequisiteCheck.kt" to "\"\"\"\\\$\\\$\\{|\\\$\\{([^}]*)}\"\"\"") to "the config's own \${name} variable syntax and its \$\${ escape; protocol syntax, not configuration",
+        ("wizard/WizardVerification.kt" to "600") to "upper bound for the wizard's own setup/prepare step; a first dart pub get or Gradle download can take minutes",
         ("wizard/WizardVerification.kt" to "10") to "how many unpaired targets the report lists",
         ("wizard/WizardVerification.kt" to "20") to "how many stderr lines a failure message shows",
         ("wizard/DescriptorWorkspace.kt" to "\"\"\"(?<!\\\$)\\\$\\{((?:\${AdapterDescriptors.ADAPTER_DIR}|\${AdapterDescriptors.ANSWER_PREFIX}[^}]*))}\"\"\"") to "the descriptor's generation-time variable syntax; protocol syntax, not configuration",
