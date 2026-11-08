@@ -17,11 +17,28 @@ import java.io.IOException
 import java.nio.file.Files
 import java.nio.file.Path
 
-/** A check the wizard reports with [hint] when it fails; it never fixes it. */
+/** Who runs an [Install] command: the user by hand, or the wizard after the user confirms. */
+enum class RunBy { USER, WIZARD }
+
+/** What creates a prerequisite other than the user; `setup` is a `verifySetup` command. */
+enum class SatisfiedBy { SETUP }
+
+/** How to satisfy a prerequisite: an https [docs] link and/or an install [command]. */
+data class Install(val docs: String?, val command: List<String>, val windowsExecutable: String?, val runBy: RunBy) {
+    /** [command] for [os] with [values] expanded; empty when there is no command. */
+    fun argv(values: Map<String, String>, os: Os): List<String> {
+        val argv = if (os == Os.WINDOWS && windowsExecutable != null && command.isNotEmpty()) listOf(windowsExecutable) + command.drop(1) else command
+        return argv.map { PrerequisiteCheck.expand(it, values) }
+    }
+}
+
+/** A check the wizard reports with [hint] when it fails; [install] says how to satisfy it. */
 sealed interface Prerequisite {
     val id: String
     val description: String
     val hint: String
+    val install: Install?
+    val satisfiedBy: SatisfiedBy?
 
     /** [command] prints a version; the first group of [versionPattern] is it. */
     data class Tool(
@@ -34,9 +51,18 @@ sealed interface Prerequisite {
         val minVersion: String?,
         /** How long the version command may take; null uses [PrerequisiteCheck.DEFAULT_TIMEOUT]. */
         val timeout: java.time.Duration? = null,
+        override val install: Install? = null,
+        override val satisfiedBy: SatisfiedBy? = null,
     ) : Prerequisite
 
-    data class File(override val id: String, override val description: String, override val hint: String, val path: String) : Prerequisite
+    data class File(
+        override val id: String,
+        override val description: String,
+        override val hint: String,
+        val path: String,
+        override val install: Install? = null,
+        override val satisfiedBy: SatisfiedBy? = null,
+    ) : Prerequisite
 
     data class BuildFileContains(
         override val id: String,
@@ -45,6 +71,8 @@ sealed interface Prerequisite {
         /** Candidates; the first that exists is checked. */
         val files: List<String>,
         val pattern: String,
+        override val install: Install? = null,
+        override val satisfiedBy: SatisfiedBy? = null,
     ) : Prerequisite
 }
 
@@ -99,6 +127,10 @@ data class AdapterDescriptor(
             argv.map { PrerequisiteCheck.expand(it, values) }
         }
     }
+
+    /** [prerequisite]'s install argv for [os], expanded like [verifySetup]; empty when it has none. */
+    fun installCommand(prerequisite: Prerequisite, workspaceRoot: Path, os: Os = Os.current()): List<String> =
+        prerequisite.install?.argv(PrerequisiteCheck.generationValues(this, workspaceRoot), os).orEmpty()
 
     /** Whether the bundled file at forward-slash [path] is extracted: matched by an include glob and no exclude glob. */
     fun extracts(path: String): Boolean =
@@ -195,6 +227,14 @@ object AdapterDescriptors {
         if (variableErrors.isNotEmpty()) return DescriptorLoad.Invalid(variableErrors)
         val patternErrors = tree["prerequisites"].flatMapIndexed { i, p -> p["versionPattern"]?.let { versionPatternError(it.asText(), "/prerequisites/$i/versionPattern") }.let(::listOfNotNull) }
         if (patternErrors.isNotEmpty()) return DescriptorLoad.Invalid(patternErrors)
+        val setupErrors = if (tree.path("verifySetup").isEmpty) {
+            tree["prerequisites"].mapIndexedNotNull { i, p ->
+                p["satisfiedBy"]?.let { ConfigError("/prerequisites/$i/satisfiedBy", "satisfiedBy setup needs a verifySetup command") }
+            }
+        } else {
+            emptyList()
+        }
+        if (setupErrors.isNotEmpty()) return DescriptorLoad.Invalid(setupErrors)
         return DescriptorLoad.Ok(
             AdapterDescriptor(
                 id = tree["id"].asText(),
@@ -234,6 +274,15 @@ object AdapterDescriptors {
         val id = node["id"].asText()
         val description = node["description"].asText()
         val hint = node["hint"].asText()
+        val install = node["install"]?.let { i ->
+            Install(
+                docs = i["docs"]?.asText(),
+                command = i.path("command").map { it.asText() },
+                windowsExecutable = i["windows"]?.get("executable")?.asText(),
+                runBy = RunBy.valueOf(i["runBy"].asText().uppercase()),
+            )
+        }
+        val satisfiedBy = node["satisfiedBy"]?.let { SatisfiedBy.SETUP }
         return when (node["kind"].asText()) {
             "tool" -> Prerequisite.Tool(
                 id, description, hint,
@@ -242,9 +291,11 @@ object AdapterDescriptors {
                 versionPattern = node["versionPattern"].asText(),
                 minVersion = node["minVersion"]?.asText(),
                 timeout = node["timeoutSeconds"]?.let { java.time.Duration.ofSeconds(it.asLong()) },
+                install = install,
+                satisfiedBy = satisfiedBy,
             )
-            "file" -> Prerequisite.File(id, description, hint, node["path"].asText())
-            else -> Prerequisite.BuildFileContains(id, description, hint, node["files"].map { it.asText() }, node["pattern"].asText())
+            "file" -> Prerequisite.File(id, description, hint, node["path"].asText(), install, satisfiedBy)
+            else -> Prerequisite.BuildFileContains(id, description, hint, node["files"].map { it.asText() }, node["pattern"].asText(), install, satisfiedBy)
         }
     }
 

@@ -224,4 +224,112 @@ class AdapterDescriptorTest {
         val tree = valid().apply { (this["prerequisites"][0] as ObjectNode).put("timeoutSeconds", 0) }
         assertTrue(errors(tree).any { it.pointer == "/prerequisites/0/timeoutSeconds" }, errors(tree).toString())
     }
+
+    private fun withInstall(index: Int, install: String, satisfiedBy: Boolean = false): ObjectNode {
+        val tree = valid()
+        val p = tree["prerequisites"][index] as ObjectNode
+        p.set<ObjectNode>("install", ConfigJson.read(install))
+        if (satisfiedBy) p.put("satisfiedBy", "setup")
+        return tree
+    }
+
+    private fun withSetup(tree: ObjectNode): ObjectNode {
+        tree.set<ArrayNode>("verifySetup", ConfigJson.read("""[{ "command": ["sample", "fetch"] }]"""))
+        return tree
+    }
+
+    private fun load(tree: ObjectNode) = (AdapterDescriptors.parse(tree) as DescriptorLoad.Ok).descriptor
+
+    private val pubGet = """{ "docs": "https://example.org/fetch", "command": ["dart", "pub", "get", "--directory", "${'$'}{adapterDir}"],
+        "windows": { "executable": "dart.bat" }, "runBy": "wizard" }"""
+
+    @Test
+    fun `a prerequisite without install loads with none`() {
+        val d = load(valid())
+        assertTrue(d.prerequisites.all { it.install == null && it.satisfiedBy == null })
+    }
+
+    @Test
+    fun `install is parsed with its argv, docs and runBy`() {
+        val install = load(withInstall(0, pubGet)).prerequisites[0].install!!
+        assertEquals("https://example.org/fetch", install.docs)
+        assertEquals(listOf("dart", "pub", "get", "--directory", "${'$'}{adapterDir}"), install.command)
+        assertEquals(RunBy.WIZARD, install.runBy)
+    }
+
+    @Test
+    fun `the Windows override swaps only argv0 and other systems use the base argv`() {
+        val d = load(withInstall(0, pubGet))
+        val root = java.nio.file.Path.of("ws")
+        val win = d.installCommand(d.prerequisites[0], root, pl.rynasiewicz.mutationtesting.config.Os.WINDOWS)
+        val linux = d.installCommand(d.prerequisites[0], root, pl.rynasiewicz.mutationtesting.config.Os.LINUX)
+        assertEquals("dart.bat", win[0])
+        assertEquals("dart", linux[0])
+        assertEquals(win.drop(1), linux.drop(1))
+    }
+
+    @Test
+    fun `adapterDir is expanded in the install argv`() {
+        val d = load(withInstall(0, pubGet))
+        val root = java.nio.file.Path.of("ws")
+        val argv = d.installCommand(d.prerequisites[0], root, pl.rynasiewicz.mutationtesting.config.Os.LINUX)
+        assertEquals(PrerequisiteCheck.generationValues(d, root)[AdapterDescriptors.ADAPTER_DIR], argv.last())
+    }
+
+    @Test
+    fun `install and satisfiedBy are parsed on tool, file and buildFileContains`() {
+        var tree = valid()
+        for (i in 0..2) {
+            val p = tree["prerequisites"][i] as ObjectNode
+            p.set<ObjectNode>("install", ConfigJson.read("""{ "docs": "https://example.org/$i", "runBy": "user" }"""))
+            p.put("satisfiedBy", "setup")
+        }
+        tree = withSetup(tree)
+        val prerequisites = load(tree).prerequisites
+        assertEquals(listOf("https://example.org/0", "https://example.org/1", "https://example.org/2"), prerequisites.map { it.install?.docs })
+        assertTrue(prerequisites.all { it.install?.runBy == RunBy.USER && it.satisfiedBy == SatisfiedBy.SETUP })
+    }
+
+    @Test
+    fun `an unknown variable in install command is rejected at its argv index`() {
+        val tree = withInstall(1, """{ "command": ["fetch", "${'$'}{nope}"], "runBy": "user" }""")
+        assertEquals(listOf("/prerequisites/1/install/command/1"), errors(tree).map { it.pointer })
+    }
+
+    @Test
+    fun `an unknown variable in install docs is rejected`() {
+        val tree = withInstall(1, """{ "docs": "https://example.org/${'$'}{nope}", "runBy": "user" }""")
+        assertEquals(listOf("/prerequisites/1/install/docs"), errors(tree).map { it.pointer })
+    }
+
+    @Test
+    fun `an escaped dollar in install command stays literal`() {
+        val d = load(withInstall(1, """{ "command": ["echo", "${'$'}${'$'}{HOME}"], "runBy": "user" }"""))
+        val argv = d.installCommand(d.prerequisites[1], java.nio.file.Path.of("ws"), pl.rynasiewicz.mutationtesting.config.Os.LINUX)
+        assertEquals("${'$'}{HOME}", argv[1])
+    }
+
+    @Test
+    fun `satisfiedBy setup without verifySetup is rejected`() {
+        val tree = valid()
+        (tree["prerequisites"][1] as ObjectNode).put("satisfiedBy", "setup")
+        assertEquals(listOf("/prerequisites/1/satisfiedBy"), errors(tree).map { it.pointer })
+    }
+
+    @Test
+    fun `an unknown runBy is rejected by the schema`() {
+        assertTrue(errors(withInstall(0, """{ "command": ["x"], "runBy": "admin" }""")).isNotEmpty())
+    }
+
+    @Test
+    fun `a non-https docs link is rejected`() {
+        assertTrue(errors(withInstall(0, """{ "docs": "http://example.org", "runBy": "user" }""")).isNotEmpty())
+    }
+
+    @Test
+    fun `a satisfiedBy other than setup is rejected`() {
+        val tree = withSetup(valid())
+        (tree["prerequisites"][1] as ObjectNode).put("satisfiedBy", "user")
+        assertTrue(errors(tree).isNotEmpty())
+    }
 }
