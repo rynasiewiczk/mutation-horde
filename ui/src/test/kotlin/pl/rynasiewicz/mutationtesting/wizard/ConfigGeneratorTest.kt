@@ -8,11 +8,15 @@ import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertInstanceOf
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.io.TempDir
 import pl.rynasiewicz.mutationtesting.config.BuiltInDefaults
+import pl.rynasiewicz.mutationtesting.config.ConfigFiles
 import pl.rynasiewicz.mutationtesting.config.ConfigJson
 import pl.rynasiewicz.mutationtesting.config.ConfigMerge
 import pl.rynasiewicz.mutationtesting.config.ConfigSchema
 import pl.rynasiewicz.mutationtesting.config.ConfigVersionGuard
+import pl.rynasiewicz.mutationtesting.discovery.Glob
+import java.nio.file.Files
 import java.nio.file.Path
 
 /** [ConfigGenerator.generate] for a model the test expects to be accepted. */
@@ -20,6 +24,9 @@ internal fun generated(model: ObjectNode): GeneratedConfig =
     ConfigGenerator.generate(model) as? GeneratedConfig ?: error("refused: ${ConfigGenerator.generate(model)}")
 
 class ConfigGeneratorTest {
+    @TempDir
+    lateinit var tmp: Path
+
     private val dart = AdapterDescriptors.bundled().single { it.id == "dart_mutant" }
     private val pit = AdapterDescriptors.bundled().single { it.id == "pit-gradle" }
 
@@ -203,32 +210,47 @@ class ConfigGeneratorTest {
     }
 
     @Test
-    fun `the local file is added to gitignore`() {
-        assertEquals("build/\n.mutation-controller.local.json\n", GitIgnoreEntry.apply("build/\n"))
-        assertEquals(".mutation-controller.local.json\n", GitIgnoreEntry.apply(null))
-        assertEquals("build/\r\n.mutation-controller.local.json\r\n", GitIgnoreEntry.apply("build/\r\n"))
-        assertEquals("build/\n.mutation-controller.local.json\n", GitIgnoreEntry.apply("build/"))
+    fun `the local file and the temp file pattern are added to gitignore`() {
+        val both = ".mutation-controller.local.json\n.mutation-controller*.tmp\n"
+        assertEquals("build/\n$both", GitIgnoreEntry.apply("build/\n"))
+        assertEquals(both, GitIgnoreEntry.apply(null))
+        assertEquals("build/\r\n" + both.replace("\n", "\r\n"), GitIgnoreEntry.apply("build/\r\n"))
+        assertEquals("build/\n$both", GitIgnoreEntry.apply("build/"))
     }
 
     @Test
-    fun `adding the gitignore entry is idempotent`() {
+    fun `the temp file pattern covers the atomic write's temp files for both configs`() {
+        for (config in listOf(ConfigFiles.COMMITTED, ConfigFiles.LOCAL)) {
+            val temp = Files.createTempFile(tmp, WizardFlow.tempPrefix(Path.of(config)), WizardFlow.TEMP_SUFFIX).fileName.toString()
+            assertTrue(Glob.matches(GitIgnoreEntry.TEMP_PATTERN, temp), temp)
+        }
+    }
+
+    @Test
+    fun `adding the gitignore entries is idempotent`() {
         val once = GitIgnoreEntry.apply("build/\n")!!
 
         assertNull(GitIgnoreEntry.apply(once))
     }
 
     @Test
-    fun `no entry is added when an equivalent pattern already ignores the file`() {
-        for (existing in listOf("/.mutation-controller.local.json", "*.local.json", ".mutation-controller.*", "**/.mutation-controller.local.json")) {
+    fun `no entry is added when equivalent patterns already ignore both files`() {
+        for (existing in listOf("/.mutation-controller.local.json\n*.tmp", "*.local.json\n.mutation-controller*.tmp", ".mutation-controller.*", "**/.mutation-controller.local.json\n**/*.tmp")) {
             assertNull(GitIgnoreEntry.apply("$existing\n"), existing)
         }
     }
 
     @Test
+    fun `each entry is added only when not already ignored`() {
+        assertEquals("*.tmp\n.mutation-controller.local.json\n", GitIgnoreEntry.apply("*.tmp\n"))
+        assertEquals("*.local.json\n.mutation-controller*.tmp\n", GitIgnoreEntry.apply("*.local.json\n"))
+    }
+
+    @Test
     fun `a negated pattern after a match means the file is not ignored`() {
         assertEquals(
-            "*.json\n!.mutation-controller.local.json\n.mutation-controller.local.json\n",
-            GitIgnoreEntry.apply("*.json\n!.mutation-controller.local.json\n"),
+            "*.json\n!.mutation-controller.local.json\n*.tmp\n.mutation-controller.local.json\n",
+            GitIgnoreEntry.apply("*.json\n!.mutation-controller.local.json\n*.tmp\n"),
         )
     }
 
@@ -240,7 +262,7 @@ class ConfigGeneratorTest {
     @Test
     fun `a directory-only pattern for the local file name does not count as ignoring it`() {
         assertEquals(
-            ".mutation-controller.local.json/\n.mutation-controller.local.json\n",
+            ".mutation-controller.local.json/\n.mutation-controller.local.json\n.mutation-controller*.tmp\n",
             GitIgnoreEntry.apply(".mutation-controller.local.json/\n"),
         )
     }

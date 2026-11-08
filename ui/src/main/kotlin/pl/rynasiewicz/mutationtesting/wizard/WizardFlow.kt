@@ -275,9 +275,14 @@ class WizardFlow(
     companion object {
         const val REFUSED_CHANGED = "The project changed since the preview was shown; review the updated preview and finish again."
 
+        /** The config files already start with a dot, so the temp name is the file name plus a random part. */
+        fun tempPrefix(file: Path): String = file.fileName.toString()
+
+        const val TEMP_SUFFIX = ".tmp"
+
         /** Writes [text] to a sibling temp file, then moves it over [file] in one step. */
         fun atomicWrite(file: Path, text: String) {
-            val temp = Files.createTempFile(file.toAbsolutePath().parent, ".${file.fileName}", ".tmp")
+            val temp = Files.createTempFile(file.toAbsolutePath().parent, tempPrefix(file), TEMP_SUFFIX)
             try {
                 Files.writeString(temp, text)
                 try {
