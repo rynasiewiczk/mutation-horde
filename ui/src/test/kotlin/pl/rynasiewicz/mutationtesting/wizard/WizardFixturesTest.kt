@@ -75,6 +75,18 @@ class WizardFixturesTest {
     }
 
     @Test
+    fun `the stryker-net fixtures are skipped without dotnet`() {
+        val noDotnet = VersionProbe { _, _, _ -> VersionProbe.Output.NotStarted }
+        val cases = WizardFixtures.discover().filter { it.descriptorId == "stryker-net" }
+        assertEquals(listOf("solution", "solution-less"), cases.map { it.case })
+
+        for (fixture in cases) {
+            val skip = assertInstanceOf(WizardFixtures.ToolGate.Skip::class.java, WizardFixtures.toolGate(fixture, noDotnet))
+            assertTrue("dotnet: dotnet --version could not be started" in skip.reason, skip.reason)
+        }
+    }
+
+    @Test
     fun `tools at or above the minimum let the fixture run`() {
         val gate = WizardFixtures.toolGate(pitGradle, javaPrinting(VersionProbe.Output.Exited(0, "", "openjdk version \"21.0.4\"")))
 
