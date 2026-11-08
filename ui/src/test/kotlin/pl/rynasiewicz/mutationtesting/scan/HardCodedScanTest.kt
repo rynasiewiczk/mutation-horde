@@ -32,6 +32,8 @@ class HardCodedScanTest {
         ("toolwindow/explorer/ExplorerPanel.kt" to "2") to "UI padding in px; layout only, no effect on results",
         ("toolwindow/explorer/ExplorerPanel.kt" to "4") to "UI padding in px; layout only, no effect on results",
         ("toolwindow/explorer/ExplorerPanel.kt" to "8") to "UI padding in px; layout only, no effect on results",
+        ("toolwindow/explorer/ExplorerPanel.kt" to "16") to "empty-text inset in px; layout only, no effect on results",
+        ("toolwindow/explorer/ExplorerPanel.kt" to "20") to "minimum wrap width in chars for the setup text; layout only, no effect on results",
         ("toolwindow/explorer/ExplorerPanel.kt" to "0.6f") to "initial splitter proportion; layout only, no effect on results",
         ("toolwindow/explorer/ExplorerPanel.kt" to "0.5f") to "initial split between related tests and survivors; layout only, no effect on results",
         ("toolwindow/explorer/ExplorerBadges.kt" to "\"\$it/\${files(folder).count(::runnable)} need a run\"") to "an \"N/M need a run\" badge label; the slash is a fraction, not a path",
@@ -63,6 +65,7 @@ class HardCodedScanTest {
         ("wizard/WizardVerification.kt" to "600") to "upper bound for the wizard's own setup/prepare step; a first dart pub get or Gradle download can take minutes",
         ("wizard/WizardVerification.kt" to "10") to "how many unpaired targets the report lists",
         ("wizard/WizardVerification.kt" to "20") to "how many stderr lines a failure message shows",
+        ("wizard/PrerequisiteGuide.kt" to "20") to "how many stderr lines a failed Run message shows",
         ("wizard/DescriptorWorkspace.kt" to "\"\"\"(?<!\\\$)\\\$\\{((?:\${AdapterDescriptors.ADAPTER_DIR}|\${AdapterDescriptors.ANSWER_PREFIX}[^}]*))}\"\"\"") to "the descriptor's generation-time variable syntax; protocol syntax, not configuration",
         ("report/Score.kt" to "100.0") to "a score is a percentage; Stryker's definition, which the spec fixes",
     )
