@@ -1,0 +1,121 @@
+using System.Xml.Linq;
+
+namespace StrykerNetAdapter;
+
+public enum ProjectLanguage { CSharp, FSharp, VisualBasic }
+
+/// <summary>
+/// One project file as read from its XML, without MSBuild evaluation. <see cref="Path"/> is
+/// workspace-relative with `/` separators; <see cref="References"/> are resolved the same way.
+/// </summary>
+public sealed record ProjectInfo(
+    string Path,
+    ProjectLanguage Language,
+    IReadOnlyList<string> TargetFrameworks,
+    IReadOnlyList<string> References,
+    bool IsTest,
+    bool IsMtp)
+{
+    public string FileName => System.IO.Path.GetFileName(Path);
+}
+
+/// <summary>The projects under a Workspace root and the `ProjectReference` graph between them.</summary>
+public sealed class SolutionModel
+{
+    private static readonly string[] SkippedDirectories = ["bin", "obj", "StrykerOutput", "node_modules", "TestResults"];
+    private static readonly string[] MtpPackages = ["xunit.v3", "TUnit"];
+    private static readonly string[] TestPackages = ["Microsoft.NET.Test.Sdk", .. MtpPackages];
+
+    public string Root { get; }
+    public IReadOnlyList<ProjectInfo> Projects { get; }
+
+    private SolutionModel(string root, IReadOnlyList<ProjectInfo> projects)
+    {
+        Root = root;
+        Projects = projects;
+    }
+
+    public static SolutionModel Load(string root)
+    {
+        var full = System.IO.Path.GetFullPath(root);
+        var projects = Files(full, "*.csproj", "*.fsproj", "*.vbproj")
+            .Select(path => Read(full, path))
+            .OrderBy(p => p.Path, StringComparer.Ordinal)
+            .ToList();
+        return new SolutionModel(full, projects);
+    }
+
+    /// <summary>Workspace-relative `/` paths of the files matching <paramref name="patterns"/>, skipping build output.</summary>
+    public static IEnumerable<string> Files(string root, params string[] patterns)
+    {
+        var pending = new Stack<string>([root]);
+        while (pending.Count > 0)
+        {
+            var directory = pending.Pop();
+            foreach (var pattern in patterns)
+                foreach (var file in Directory.EnumerateFiles(directory, pattern))
+                    yield return Relative(root, file);
+            foreach (var child in Directory.EnumerateDirectories(directory))
+            {
+                var name = System.IO.Path.GetFileName(child);
+                if (!name.StartsWith('.') && !SkippedDirectories.Contains(name, StringComparer.OrdinalIgnoreCase)) pending.Push(child);
+            }
+        }
+    }
+
+    public IEnumerable<ProjectInfo> SourceProjects => Projects.Where(p => p.Language == ProjectLanguage.CSharp && !p.IsTest);
+
+    /// <summary>The test projects whose `ProjectReference` closure reaches <paramref name="source"/>, by path.</summary>
+    public IReadOnlyList<ProjectInfo> TestProjectsReaching(ProjectInfo source) =>
+        Projects.Where(p => p.IsTest && Reaches(p, source.Path)).ToList();
+
+    private bool Reaches(ProjectInfo from, string target)
+    {
+        var byPath = Projects.ToDictionary(p => p.Path, StringComparer.OrdinalIgnoreCase);
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var pending = new Stack<string>(from.References);
+        while (pending.Count > 0)
+        {
+            var path = pending.Pop();
+            if (!seen.Add(path)) continue;
+            if (string.Equals(path, target, StringComparison.OrdinalIgnoreCase)) return true;
+            if (byPath.TryGetValue(path, out var next)) foreach (var reference in next.References) pending.Push(reference);
+        }
+        return false;
+    }
+
+    private static ProjectInfo Read(string root, string relative)
+    {
+        var path = System.IO.Path.Combine(root, relative);
+        var document = XDocument.Load(path);
+        var elements = document.Descendants().ToList();
+        string? Property(string name) => elements.LastOrDefault(e => e.Name.LocalName == name)?.Value.Trim();
+        IEnumerable<string> Items(string name) => elements.Where(e => e.Name.LocalName == name)
+            .Select(e => (string?)e.Attribute("Include")).OfType<string>();
+
+        var frameworks = (Property("TargetFrameworks") ?? Property("TargetFramework") ?? "")
+            .Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        var directory = System.IO.Path.GetDirectoryName(path)!;
+        var references = Items("ProjectReference")
+            .Select(r => Relative(root, System.IO.Path.GetFullPath(System.IO.Path.Combine(directory, r.Replace('\\', '/')))))
+            .ToList();
+        var packages = Items("PackageReference").ToList();
+        var isMtp = IsTrue(Property("UseMicrosoftTestingPlatformRunner"))
+            || packages.Any(p => MtpPackages.Contains(p, StringComparer.OrdinalIgnoreCase));
+        var isTest = isMtp || IsTrue(Property("IsTestProject"))
+            || packages.Any(p => TestPackages.Contains(p, StringComparer.OrdinalIgnoreCase));
+        return new ProjectInfo(relative, LanguageOf(relative), frameworks, references, isTest, isMtp);
+    }
+
+    private static bool IsTrue(string? value) => string.Equals(value, "true", StringComparison.OrdinalIgnoreCase);
+
+    private static ProjectLanguage LanguageOf(string path) => System.IO.Path.GetExtension(path).ToLowerInvariant() switch
+    {
+        ".fsproj" => ProjectLanguage.FSharp,
+        ".vbproj" => ProjectLanguage.VisualBasic,
+        _ => ProjectLanguage.CSharp,
+    };
+
+    public static string Relative(string root, string path) =>
+        System.IO.Path.GetRelativePath(root, path).Replace('\\', '/');
+}
