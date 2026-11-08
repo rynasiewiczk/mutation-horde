@@ -38,6 +38,11 @@
       "enum": ["commonAncestor"],
       "description": "How the fallback candidates become a workspace root: commonAncestor roots one workspace at their nearest common folder."
     },
+    "gitignore": {
+      "type": "array",
+      "items": { "type": "string", "pattern": "^[^/\\*!#]+/$" },
+      "description": "Folder names, each ending in /, that the tool writes when run by hand (e.g. StrykerOutput/); the wizard adds each to the project's .gitignore unless already ignored."
+    },
     "skip": {
       "type": "array",
       "description": "Rules that withdraw a marker match: a directory is not proposed when any rule's pattern matches one of its files.",

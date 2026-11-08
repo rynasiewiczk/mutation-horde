@@ -4,8 +4,9 @@ import pl.rynasiewicz.mutationtesting.config.ConfigFiles
 import pl.rynasiewicz.mutationtesting.discovery.Glob
 
 /**
- * Keeps the machine-specific local config file, and the temp files [WizardFlow.atomicWrite] leaves
- * if the IDE dies mid-write, out of Git via the project root's `.gitignore`.
+ * Keeps the machine-specific local config file, the temp files [WizardFlow.atomicWrite] leaves if the
+ * IDE dies mid-write, and the output folders descriptors declare out of Git via the project root's
+ * `.gitignore`.
  */
 object GitIgnoreEntry {
     /** Matches `.mutation-controller.tmp-<file name><random>.tmp`, the temp file name [WizardFlow.atomicWrite] uses. */
@@ -16,25 +17,28 @@ object GitIgnoreEntry {
 
     /**
      * [gitignore] with each missing entry appended, in its line-ending style, or null when it already
-     * ignores both: the last pattern matching the root-level name decides, `!` un-ignoring.
+     * ignores all: the last pattern matching the root-level name decides, `!` un-ignoring. [directories]
+     * are tool output folders (`StrykerOutput/`) the chosen descriptors declare.
      */
-    fun apply(gitignore: String?): String? {
+    fun apply(gitignore: String?, directories: List<String> = emptyList()): String? {
         val text = gitignore.orEmpty()
         val missing = listOf(ConfigFiles.LOCAL to ConfigFiles.LOCAL, TEMP_PATTERN to TEMP_SAMPLE)
             .filter { (_, name) -> !ignored(text, name) }
-            .map { it.first }
+            .map { it.first } +
+            directories.distinct().filter { !ignored(text, it.removeSuffix("/"), directory = true) }
         if (missing.isEmpty()) return null
         val eol = if (text.contains("\r\n")) "\r\n" else "\n"
         val separator = if (text.isEmpty() || text.endsWith("\n")) "" else eol
         return text + separator + missing.joinToString("") { it + eol }
     }
 
-    private fun ignored(text: String, name: String): Boolean = text.lines().fold(false) { ignored, line ->
+    private fun ignored(text: String, name: String, directory: Boolean = false): Boolean = text.lines().fold(false) { ignored, line ->
         val pattern = line.trim()
         val negated = pattern.startsWith("!")
         val glob = pattern.removePrefix("!").removePrefix("/")
-        // A trailing slash matches directories only; both names are files.
-        if (pattern.isEmpty() || pattern.startsWith("#") || glob.endsWith("/") || !Glob.matches(glob, name)) {
+        // A trailing slash matches directories only.
+        val dirOnly = glob.endsWith("/")
+        if (pattern.isEmpty() || pattern.startsWith("#") || (dirOnly && !directory) || !Glob.matches(glob.removeSuffix("/"), name)) {
             ignored
         } else {
             !negated

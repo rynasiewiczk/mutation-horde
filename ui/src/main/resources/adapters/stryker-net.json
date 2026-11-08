@@ -8,6 +8,7 @@
   "fallbackMarkers": ["*.csproj"],
   "suppressedBy": ["*.sln", "*.slnx"],
   "rootStrategy": "commonAncestor",
+  "gitignore": ["StrykerOutput/"],
   "extract": {
     "buildOutput": ["**/bin/**", "**/obj/**"],
     "include": ["src/StrykerNetAdapter/**"]

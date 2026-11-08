@@ -131,6 +131,8 @@ data class AdapterDescriptor(
     val suppressedBy: List<String> = emptyList(),
     /** Globs of the adapter's build output and tool caches: never bundled, extracted or hashed. */
     val buildOutput: List<String> = emptyList(),
+    /** Tool output folders (`StrykerOutput/`) the wizard adds to the project's `.gitignore`. */
+    val gitignore: List<String> = emptyList(),
 ) {
     /** Whether [dir] holds a [fallbackMarkers] file. */
     fun isFallbackCandidate(dir: Path): Boolean = fallbackMarkers.any { hasFile(dir, it) }
@@ -306,6 +308,7 @@ object AdapterDescriptors {
                 fallbackMarkers = tree.path("fallbackMarkers").map { it.asText() },
                 suppressedBy = tree.path("suppressedBy").map { it.asText() },
                 buildOutput = buildOutput,
+                gitignore = tree.path("gitignore").map { it.asText() },
             ),
         )
     }

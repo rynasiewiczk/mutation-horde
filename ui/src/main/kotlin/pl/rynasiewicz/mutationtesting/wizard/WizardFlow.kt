@@ -279,7 +279,10 @@ class WizardFlow(
         val written = mutableListOf<Path>()
         val gitignore = projectRoot.resolve(".gitignore")
         val files = listOfNotNull(
-            GitIgnoreEntry.apply(if (Files.isRegularFile(gitignore)) Files.readString(gitignore) else null)?.let { gitignore to it },
+            GitIgnoreEntry.apply(
+                if (Files.isRegularFile(gitignore)) Files.readString(gitignore) else null,
+                chosen.flatMap { it.descriptor?.gitignore.orEmpty() },
+            )?.let { gitignore to it },
             projectRoot.resolve(ConfigFiles.COMMITTED) to RegenerateDiff.render(config.committed),
             projectRoot.resolve(ConfigFiles.LOCAL) to RegenerateDiff.render(config.local),
         )
