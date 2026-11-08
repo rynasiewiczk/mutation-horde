@@ -13,7 +13,7 @@ import java.security.MessageDigest
 /**
  * An adapter's `describe` output: what a run depends on that the config alone cannot tell, such as
  * the tool and SDK versions and the effective mutator set. [inputs] are the files whose change makes
- * it stale; [fingerprint] holds other inputs the adapter resolved itself (ADR 0027).
+ * it stale, as does any file matching [inputGlobs] appearing, disappearing or changing; [fingerprint] holds other inputs the adapter resolved itself (ADR 0027).
  */
 data class AdapterDescription(
     val adapterId: String,
@@ -23,6 +23,7 @@ data class AdapterDescription(
     val sdkVersion: String?,
     val mutators: List<String>?,
     val inputs: List<String>,
+    val inputGlobs: List<String> = emptyList(),
     val fingerprint: Map<String, String> = emptyMap(),
 ) {
     /** The fingerprint keys this description contributes; a value the adapter did not report is [UNTRACKED]. */
@@ -65,6 +66,7 @@ data class AdapterDescription(
                 sdkVersion = tree.at("/sdk/version").textOrNull(),
                 mutators = tree.path("mutators").takeIf { it.isArray }?.map { it.asText() },
                 inputs = tree.path("inputs").map { it.asText() },
+                inputGlobs = tree.path("inputGlobs").map { it.asText() },
                 fingerprint = tree.path("fingerprint").properties().associate { (key, value) -> key to value.asText() },
             )
         }
@@ -82,14 +84,14 @@ data class DescribeResult(val keys: Map<String, String>, val problem: String?)
 /**
  * Runs `describe` only when its answer may have changed. Per workspace, a description is reused while
  * the adapter config, the dependency manifests (`tests.manifests`), every file the adapter listed in
- * `inputs` and the `describe` executable itself (argv[0], when it is an existing path) are unchanged,
+ * `inputs`, the files matching its `inputGlobs` (by content) and the `describe` executable itself (argv[0], when it is an existing path) are unchanged,
  * the files compared by mtime and size. The SDK version is covered by the SDK executable the adapter
  * lists in `inputs`; argv[0] is not looked up on PATH, because a PATH hit on Windows is usually a
  * `.bat` shim that an upgrade leaves untouched. Hold one cache per project and call [invalidate] after
  * each completed run. A failed or rejected `describe` is never cached.
  */
 class DescribeCache {
-    private data class Entry(val key: String, val files: Map<Path, Stat?>, val result: DescribeResult)
+    private data class Entry(val key: String, val files: Map<Path, Stat?>, val globs: List<String>, val globbed: Map<String, String>, val result: DescribeResult)
     private data class Stat(val modifiedMillis: Long, val size: Long)
 
     private val entries = mutableMapOf<String, Entry>()
@@ -98,7 +100,7 @@ class DescribeCache {
     fun get(workspace: Workspace, root: Path, describe: (Workspace) -> CaptureOutcome?): DescribeResult {
         val name = workspace.name.orEmpty()
         val key = key(workspace, root)
-        valid(name, key)?.let { return it }
+        valid(name, key, root)?.let { return it }
         entries.remove(name)
         val outcome = describe(workspace) ?: return DescribeResult(AdapterDescription.untrackedKeys(), null)
         val description = when (outcome) {
@@ -114,16 +116,16 @@ class DescribeCache {
         val result = DescribeResult(description.keys(), null)
         val files = (description.inputs.map { root.resolve(it).normalize() } + listOfNotNull(executable(workspace, root)))
             .associateWith(::stat)
-        entries[name] = Entry(key, files, result)
+        entries[name] = Entry(key, files, description.inputGlobs, Watch.fingerprint(root, description.inputGlobs), result)
         return result
     }
 
     /** The cached description while it is still valid, without ever running `describe`; null otherwise. */
     @Synchronized
-    fun peek(workspace: Workspace, root: Path): DescribeResult? = valid(workspace.name.orEmpty(), key(workspace, root))
+    fun peek(workspace: Workspace, root: Path): DescribeResult? = valid(workspace.name.orEmpty(), key(workspace, root), root)
 
-    private fun valid(name: String, key: String): DescribeResult? =
-        entries[name]?.takeIf { it.key == key && it.files.all { (path, stat) -> stat(path) == stat } }?.result
+    private fun valid(name: String, key: String, root: Path): DescribeResult? =
+        entries[name]?.takeIf { it.key == key && it.files.all { (path, stat) -> stat(path) == stat } && it.globbed == Watch.fingerprint(root, it.globs) }?.result
 
     /** Forgets every description, so the next [get] asks the adapter again. */
     @Synchronized

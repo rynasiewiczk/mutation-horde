@@ -115,6 +115,11 @@
         "sdk": { "$ref": "#/$defs/nameVersion" },
         "mutators": { "type": ["array", "null"], "uniqueItems": true, "items": { "type": "string", "minLength": 1 } },
         "inputs": { "type": "array", "items": { "type": "string", "minLength": 1 } },
+        "inputGlobs": {
+          "description": "Optional workspace-relative globs: a file matching one that appears, disappears or changes makes this output stale, e.g. a newly added project.",
+          "type": "array",
+          "items": { "type": "string", "minLength": 1 }
+        },
         "fingerprint": {
           "description": "Optional run inputs the adapter resolves itself (e.g. which test projects a target runs). Each entry joins the run fingerprint as `describe.<key>`.",
           "type": "object",

@@ -128,6 +128,44 @@ public class DescribeTests
         var fingerprint = Describe(solution, FakeRunner.WithStryker())["fingerprint"]!.AsObject();
         Assert.StartsWith("tests/App.Tests/App.Tests.csproj;", (string?)fingerprint["testProjects:src/Core/Core.csproj"]);
     }
+
+    [Fact]
+    public void Input_globs_cover_every_solution_project_and_build_props_file()
+    {
+        using var solution = TempSolution.Fixture();
+        Assert.Equal(
+            ["{*.sln,**/*.sln}", "{*.slnx,**/*.slnx}", "{*.csproj,**/*.csproj}", "{Directory.Build.props,**/Directory.Build.props}"],
+            Describe(solution, FakeRunner.WithStryker())["inputGlobs"]!.AsArray().Select(n => (string)n!));
+    }
+
+    [Fact]
+    public void A_new_test_project_referencing_the_source_changes_its_fingerprint_entry()
+    {
+        using var solution = TempSolution.Fixture();
+        var before = (string?)Describe(solution, FakeRunner.WithStryker())["fingerprint"]!["testProjects:src/Core/Core.csproj"];
+        solution.Project("tests/Core.MoreTests/Core.MoreTests.csproj", references: "../../src/Core/Core.csproj", packages: "Microsoft.NET.Test.Sdk,xunit");
+        var after = (string?)Describe(solution, FakeRunner.WithStryker())["fingerprint"]!["testProjects:src/Core/Core.csproj"];
+        Assert.NotEqual(before, after);
+        Assert.Contains("tests/Core.MoreTests/Core.MoreTests.csproj", after);
+    }
+
+    [Fact]
+    public void A_changed_target_framework_answer_changes_the_fingerprint()
+    {
+        using var solution = TempSolution.Fixture();
+        Assert.NotEqual(
+            (string?)Describe(solution, FakeRunner.WithStryker(), "net8.0")["fingerprint"]!["targetFramework"],
+            (string?)Describe(solution, FakeRunner.WithStryker(), "net10.0")["fingerprint"]!["targetFramework"]);
+    }
+
+    [Fact]
+    public void An_unchanged_solution_describes_identically()
+    {
+        using var solution = TempSolution.Fixture();
+        Assert.Equal(
+            Describe(solution, FakeRunner.WithStryker(), "net8.0").ToJsonString(),
+            Describe(solution, FakeRunner.WithStryker(), "net8.0").ToJsonString());
+    }
 }
 
 public class CapabilityTests

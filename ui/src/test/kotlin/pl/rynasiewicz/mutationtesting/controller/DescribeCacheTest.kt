@@ -218,4 +218,54 @@ class DescribeCacheTest {
         assertEquals(null, cache.peek(workspace(), root))
         assertEquals(1, cache.calls)
     }
+
+    private fun globbed(fingerprint: () -> String) = Counting {
+        CaptureOutcome.Printed("""{"adapter":{"id":"stryker-net","version":"1.0.0"},"tool":{"name":"t","version":"1"},"sdk":{"name":"s","version":"1"},"mutators":[],"inputGlobs":["{*.csproj,**/*.csproj}"],"fingerprint":{"testProjects:src/Core/Core.csproj":"${fingerprint()}"}}""")
+    }
+
+    private fun project(rel: String) = root.resolve(rel).also { Files.createDirectories(it.parent); it.writeText("<Project />") }
+
+    @Test
+    fun `a new file matching inputGlobs describes again and its fingerprint change reads as CONFIG_CHANGED`() {
+        project("src/Core/Core.csproj")
+        project("tests/Core.Tests/Core.Tests.csproj")
+        var tests = "tests/Core.Tests/Core.Tests.csproj"
+        val counting = globbed { tests }
+        val before = counting.get(workspace(), root).keys
+        project("tests/Integration.Tests/Integration.Tests.csproj")
+        tests += ";tests/Integration.Tests/Integration.Tests.csproj"
+        val after = counting.get(workspace(), root).keys
+        assertEquals(2, counting.calls)
+        val staleness = configStaleness(before, after)!!
+        assertEquals(StaleReason.CONFIG_CHANGED, staleness.reason)
+        assertEquals(1, staleness.changedPaths.size)
+        assertTrue(staleness.changedPaths.single().startsWith("describe.testProjects:src/Core/Core.csproj: "))
+    }
+
+    @Test
+    fun `an edited file matching inputGlobs describes again`() {
+        val core = project("src/Core/Core.csproj")
+        val counting = globbed { "x" }
+        counting.get(workspace(), root)
+        touch(core, "<Project Sdk=\"Microsoft.NET.Sdk\" />")
+        counting.get(workspace(), root)
+        assertEquals(2, counting.calls)
+    }
+
+    @Test
+    fun `unchanged files matching inputGlobs keep the description cached and fresh`() {
+        project("src/Core/Core.csproj")
+        val counting = globbed { "tests/Core.Tests/Core.Tests.csproj" }
+        val before = counting.get(workspace(), root).keys
+        root.resolve("src/Core/Notes.md").writeText("not a project")
+        val after = counting.get(workspace(), root).keys
+        assertEquals(1, counting.calls)
+        assertNull(configStaleness(before, after))
+    }
+
+    @Test
+    fun `a changed target framework answer is CONFIG_CHANGED`() {
+        val keys = { tfm: String -> AdapterDescription.parse("""{"adapter":{"id":"a","version":"1"},"tool":{"name":"t","version":"1"},"sdk":{"name":"s","version":"1"},"mutators":[],"fingerprint":{"targetFramework":"$tfm"}}""").keys() }
+        assertEquals(listOf("describe.targetFramework: net8.0 -> net10.0"), configStaleness(keys("net8.0"), keys("net10.0"))!!.changedPaths)
+    }
 }

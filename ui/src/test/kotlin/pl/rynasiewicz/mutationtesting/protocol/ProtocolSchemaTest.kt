@@ -104,6 +104,13 @@ class ProtocolSchemaTest {
     }
 
     @Test
+    fun `describe accepts inputGlobs as a list of strings only`() {
+        assertEquals(emptyList<ProtocolError>(), ProtocolSchema.validateDescribe(ConfigJson.read("""{"adapter":{"id":"a","version":"1"},"inputGlobs":["**/*.csproj"]}""")))
+        assertTrue(ProtocolSchema.validateDescribe(ConfigJson.read("""{"adapter":{"id":"a","version":"1"},"inputGlobs":[1]}""")).isNotEmpty())
+        assertTrue(ProtocolSchema.validateDescribe(ConfigJson.read("""{"adapter":{"id":"a","version":"1"},"inputGlobs":"**/*.csproj"}""")).isNotEmpty())
+    }
+
+    @Test
     fun `schemas resolve without the context classloader, as in the IDE where it is not the plugin's`() {
         val thread = Thread.currentThread()
         val previous = thread.contextClassLoader

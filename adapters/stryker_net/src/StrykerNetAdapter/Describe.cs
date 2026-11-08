@@ -5,7 +5,7 @@ namespace StrykerNetAdapter;
 
 /// <summary>
 /// The protocol's `describe` output. Staleness stays adapter-agnostic: every solution, C# project and
-/// `Directory.Build.props` is an input, and the test projects each source project runs plus the
+/// `Directory.Build.props` is an input (and a glob, so a new one is seen), and the test projects each source project runs plus the
 /// target-framework answer go into `fingerprint` (ADR 0027, amended 2026-11-08).
 /// </summary>
 public static class Describe
@@ -32,12 +32,17 @@ public static class Describe
             ["tool"] = new JsonObject { ["name"] = StrykerVersion.PackageId, ["version"] = tool },
             ["mutators"] = null,
             ["inputs"] = new JsonArray(Inputs(model).Select(i => (JsonNode)i!).ToArray()),
+            ["inputGlobs"] = new JsonArray(InputGlobs.Select(g => (JsonNode)g!).ToArray()),
             ["fingerprint"] = fingerprint,
         };
         if (sdk.ExitCode == 0 && sdk.Stdout.Trim() is { Length: > 0 } version)
             description["sdk"] = new JsonObject { ["name"] = "dotnet", ["version"] = version };
         return description;
     }
+
+    /// <summary>A project or solution added without editing a listed input (a solution-less Workspace) still re-describes.</summary>
+    public static readonly string[] InputGlobs =
+        ["{*.sln,**/*.sln}", "{*.slnx,**/*.slnx}", "{*.csproj,**/*.csproj}", "{Directory.Build.props,**/Directory.Build.props}"];
 
     private static IEnumerable<string> Inputs(SolutionModel model) =>
         SolutionModel.Files(model.Root, "*.sln", "*.slnx", "*.csproj", "Directory.Build.props")
