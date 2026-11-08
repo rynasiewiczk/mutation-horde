@@ -185,4 +185,57 @@ class WizardFlowTest {
         assertTrue(adapter["mutatesInPlace"].asBoolean())
         assertFalse(Files.exists(project.resolve(".mutation")))
     }
+    @Test
+    fun `a failed write is reported with what was and was not written, nothing thrown`() {
+        dartPackage()
+        val local = project.resolve(ConfigFiles.LOCAL)
+        val flow = WizardFlow(project, AdapterDescriptors.bundled(), mainRoot = project, cores = 8, writeFile = { file, text ->
+            if (file == local) throw java.io.IOException("disk full")
+            WizardFlow.atomicWrite(file, text)
+        })
+        flow.next()
+        flow.next()
+
+        val done = flow.finish()
+
+        assertTrue(done.failure!!.contains("disk full"), done.failure)
+        assertTrue(local in done.notWritten)
+        assertFalse(Files.exists(local))
+        assertTrue(project.resolve(ConfigFiles.COMMITTED) in done.written)
+    }
+
+    @Test
+    fun `configs are written after the adapter and the gitignore`() {
+        dartPackage()
+        val order = mutableListOf<String>()
+        val flow = WizardFlow(project, AdapterDescriptors.bundled(), mainRoot = project, cores = 8, writeFile = { file, text ->
+            order += file.fileName.toString()
+            WizardFlow.atomicWrite(file, text)
+        })
+        flow.next()
+        flow.next()
+
+        flow.finish()
+
+        assertEquals(listOf(".gitignore", ConfigFiles.COMMITTED, ConfigFiles.LOCAL), order)
+    }
+
+    @Test
+    fun `a tree changed after the preview is refused and nothing written`() {
+        dartPackage()
+        val flow = flow()
+        flow.next()
+        flow.next()
+        val edited = "{\"configVersion\": 1, \"workspaces\": []}"
+        Files.writeString(project.resolve(ConfigFiles.COMMITTED), edited)
+
+        val done = flow.finish()
+
+        assertTrue(done.refused)
+        assertTrue(done.written.isEmpty())
+        assertEquals(edited, Files.readString(project.resolve(ConfigFiles.COMMITTED)))
+        assertFalse(Files.exists(project.resolve(ConfigFiles.LOCAL)))
+        assertFalse(Files.exists(project.resolve(".mutation")))
+        assertTrue(flow.preview is RegenerateDiff.Result.Preview)
+    }
 }

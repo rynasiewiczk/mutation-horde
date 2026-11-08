@@ -216,8 +216,28 @@ class WizardDialog(private val project: Project, private val flow: WizardFlow) :
 
     override fun doOKAction() {
         if (!flow.canFinish()) return
-        val finished = flow.finish()
+        val finished = try {
+            flow.finish()
+        } catch (e: Exception) {
+            Messages.showErrorDialog(project, "Nothing was written: ${e.message ?: e}", "Mutation Testing Setup")
+            return
+        }
         LocalFileSystem.getInstance().refreshNioFiles(finished.written, true, true, null)
+        if (finished.refused) {
+            Messages.showWarningDialog(project, finished.failure.orEmpty(), "Mutation Testing Setup")
+            refresh()
+            return
+        }
+        finished.failure?.let { failure ->
+            fun list(paths: List<Path>) = paths.joinToString("\n") { "  " + root.relativize(it).toString().replace('\\', '/') }.ifEmpty { "  (none)" }
+            Messages.showErrorDialog(
+                project,
+                "Writing stopped: $failure\n\nWritten:\n${list(finished.written)}\n\nNot written:\n${list(finished.notWritten)}",
+                "Mutation Testing Setup",
+            )
+            super.doOKAction()
+            return
+        }
         super.doOKAction()
         afterFinish(project, finished)
     }

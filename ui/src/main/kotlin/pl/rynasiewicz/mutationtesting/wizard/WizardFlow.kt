@@ -6,8 +6,10 @@ import pl.rynasiewicz.mutationtesting.config.ConfigFiles
 import pl.rynasiewicz.mutationtesting.config.ConfigJson
 import pl.rynasiewicz.mutationtesting.config.ConfigMerge
 import pl.rynasiewicz.mutationtesting.config.ConfigVersionGuard
+import java.nio.file.AtomicMoveNotSupportedException
 import java.nio.file.Files
 import java.nio.file.Path
+import java.nio.file.StandardCopyOption
 
 /**
  * The wizard's state behind its dialog: workspaces, then settings, then a preview of every file. It
@@ -19,6 +21,7 @@ class WizardFlow(
     private val descriptors: List<AdapterDescriptor>,
     mainRoot: Path?,
     cores: Int = Runtime.getRuntime().availableProcessors(),
+    private val writeFile: (Path, String) -> Unit = ::atomicWrite,
 ) {
     enum class Step { WORKSPACES, SETTINGS, PREVIEW }
 
@@ -31,12 +34,19 @@ class WizardFlow(
     /** One written workspace and the descriptor it was generated from; null for a custom adapter. */
     data class FinishedWorkspace(val name: String, val descriptor: AdapterDescriptor?)
 
-    /** What [finish] wrote; [manualMerges] are adapters left for the user to merge by hand. */
+    /**
+     * What [finish] wrote; [manualMerges] are adapters left for the user to merge by hand. A
+     * [failure] stopped the writes part-way: [notWritten] lists the files it left untouched. [refused]
+     * means the project changed since the preview, nothing was written and [preview] is re-planned.
+     */
     data class Finished(
         val written: List<Path>,
         val manualMerges: List<ManualMerge>,
         val custom: Boolean,
         val workspaces: List<FinishedWorkspace> = emptyList(),
+        val failure: String? = null,
+        val notWritten: List<Path> = emptyList(),
+        val refused: Boolean = false,
     )
 
     private val detected = WorkspaceDetection.detect(projectRoot, descriptors, mainRoot)
@@ -185,27 +195,63 @@ class WizardFlow(
 
     /**
      * Writes everything the preview showed: the adapters (an edited copy is left for a manual merge),
-     * both config files and the `.gitignore` entry. Only valid on the preview step.
+     * the `.gitignore` entry, then both config files last, so a config never points at an adapter
+     * that failed to land. Each file is replaced atomically. The plan is recomputed first and the
+     * writes refused when it differs from the preview shown. Only valid on the preview step.
      */
     fun finish(): Finished {
         val config = generated
         check(canFinish() && config != null) { "finish is only valid on the preview step" }
+        val chosen = checked()
+        val custom = chosen.any { it.descriptor == null }
+        val workspaces = chosen.map { FinishedWorkspace(it.name, it.descriptor) }
+        val replanned = RegenerateDiff.plan(projectRoot, config, adapterTargets())
+        if (replanned != preview) {
+            preview = replanned
+            return Finished(emptyList(), emptyList(), custom, workspaces, REFUSED_CHANGED, refused = true)
+        }
         val merges = mutableListOf<ManualMerge>()
         val written = mutableListOf<Path>()
-        for (target in adapterTargets().distinctBy { it.workspaceRoot to it.descriptor.adapter }) {
-            when (val result = AdapterExtraction.extract(target.workspaceRoot, target.descriptor, target.contents)) {
-                is ExtractionResult.Extracted -> written.add(result.dir)
-                is ExtractionResult.ManualMerge -> merges += ManualMerge(target.descriptor.adapter, result.dir, result.reason)
-            }
-        }
-        written.add(write(projectRoot.resolve(ConfigFiles.COMMITTED), RegenerateDiff.render(config.committed)))
-        written.add(write(projectRoot.resolve(ConfigFiles.LOCAL), RegenerateDiff.render(config.local)))
         val gitignore = projectRoot.resolve(".gitignore")
-        GitIgnoreEntry.apply(if (Files.isRegularFile(gitignore)) Files.readString(gitignore) else null)
-            ?.let { written.add(write(gitignore, it)) }
-        val chosen = checked()
-        return Finished(written, merges, chosen.any { it.descriptor == null }, chosen.map { FinishedWorkspace(it.name, it.descriptor) })
+        val files = listOfNotNull(
+            GitIgnoreEntry.apply(if (Files.isRegularFile(gitignore)) Files.readString(gitignore) else null)?.let { gitignore to it },
+            projectRoot.resolve(ConfigFiles.COMMITTED) to RegenerateDiff.render(config.committed),
+            projectRoot.resolve(ConfigFiles.LOCAL) to RegenerateDiff.render(config.local),
+        )
+        try {
+            for (target in adapterTargets().distinctBy { it.workspaceRoot to it.descriptor.adapter }) {
+                when (val result = AdapterExtraction.extract(target.workspaceRoot, target.descriptor, target.contents)) {
+                    is ExtractionResult.Extracted -> written.add(result.dir)
+                    is ExtractionResult.ManualMerge -> merges += ManualMerge(target.descriptor.adapter, result.dir, result.reason)
+                }
+            }
+            for ((file, text) in files) {
+                writeFile(file, text)
+                written.add(file)
+            }
+        } catch (e: Exception) {
+            val notWritten = files.map { it.first }.filter { it !in written }
+            return Finished(written, merges, custom, workspaces, e.message ?: e.toString(), notWritten)
+        }
+        return Finished(written, merges, custom, workspaces)
     }
 
-    private fun write(file: Path, text: String): Path = Files.writeString(file, text)
+    companion object {
+        const val REFUSED_CHANGED = "The project changed since the preview was shown; review the updated preview and finish again."
+
+        /** Writes [text] to a sibling temp file, then moves it over [file] in one step. */
+        fun atomicWrite(file: Path, text: String) {
+            val temp = Files.createTempFile(file.toAbsolutePath().parent, ".${file.fileName}", ".tmp")
+            try {
+                Files.writeString(temp, text)
+                try {
+                    Files.move(temp, file, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
+                } catch (_: AtomicMoveNotSupportedException) {
+                    Files.move(temp, file, StandardCopyOption.REPLACE_EXISTING)
+                }
+            } finally {
+                Files.deleteIfExists(temp)
+            }
+        }
+    }
 }
