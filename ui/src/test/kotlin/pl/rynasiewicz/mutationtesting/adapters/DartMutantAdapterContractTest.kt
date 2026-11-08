@@ -115,7 +115,11 @@ class DartMutantAdapterContractTest {
                 val run = driver.run()
                 assertTrue(run.exitCode != 0, driver.output.toString())
                 assertTrue(driver.output.any { "is locked by" in it }, driver.output.toString())
-                assertFalse(Files.exists(scratch.resolve("report.json")))
+                // The refused run still ends with the failed-run report, so a live consumer is not left waiting.
+                val report = ConfigJson.read(Files.readString(scratch.resolve("report.json")))
+                assertEquals(listOf(target), report["failedFiles"].properties().map { it.key })
+                assertTrue("is locked by" in report["failedFiles"][target].asText(), report.toString())
+                assertTrue(report["files"]?.properties().orEmpty().all { it.value["mutants"]?.isEmpty ?: true }, report.toString())
             }
             assertEquals(tree, treeDigest())
         } finally {
