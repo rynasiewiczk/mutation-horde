@@ -5,12 +5,13 @@ import pl.rynasiewicz.mutationtesting.config.MutationConfig
 import pl.rynasiewicz.mutationtesting.config.Workspace
 import pl.rynasiewicz.mutationtesting.discovery.DefaultDiscovery
 import pl.rynasiewicz.mutationtesting.discovery.Discovery
-import pl.rynasiewicz.mutationtesting.discovery.Glob
+import pl.rynasiewicz.mutationtesting.discovery.Ownership
 import java.nio.file.Path
 
 /**
  * What a Project-view file or directory runs as: the workspace whose root encloses it most deeply
- * and a target found from its globs. [discover] gives the workspace's targets and related tests
+ * among those whose source or test globs match it (a directory, or a file no glob matches, goes to
+ * the deepest root), and a target found from its globs. [discover] gives the workspace's targets and related tests
  * (`listTargets` or default discovery). A target with no related test produces nothing, so it
  * cannot be run from the Project view.
  */
@@ -18,11 +19,13 @@ class ProducerMatch(private val discover: (Workspace, Path) -> Discovery) {
     fun match(config: MutationConfig?, trusted: Boolean, projectRoot: Path, path: Path, directory: Boolean, generated: Boolean): RunSettings? {
         if (config == null || !trusted || generated) return null
         val file = path.toAbsolutePath().normalize()
-        val (workspace, root) = config.workspaces.orEmpty()
+        val enclosing = config.workspaces.orEmpty()
             .map { it to RunRequest.workspaceRoot(projectRoot, it) }
             .filter { (_, root) -> file.startsWith(root) }
-            .maxByOrNull { (_, root) -> root.nameCount } ?: return null
-        val rel = root.relativize(file).joinToString(SEPARATOR) { it.toString() }
+        val (workspace, root) = Ownership.owner(enclosing, { (_, root) -> root.nameCount }) { (ws, root) ->
+            directory || DefaultDiscovery.owns(ws, relative(root, file))
+        } ?: return null
+        val rel = relative(root, file)
         val target = when {
             directory -> directoryTarget(workspace, root, rel)
             isSource(workspace, rel) -> sourceTarget(workspace, root, rel)
@@ -34,8 +37,9 @@ class ProducerMatch(private val discover: (Workspace, Path) -> Discovery) {
         return RunSettings(workspace = workspace.name, target = target.ifEmpty { null })
     }
 
-    private fun isSource(workspace: Workspace, rel: String) =
-        workspace.sources?.include.orEmpty().any { Glob.matches(it, rel) } && workspace.sources?.exclude.orEmpty().none { Glob.matches(it, rel) }
+    private fun relative(root: Path, file: Path) = root.relativize(file).joinToString(SEPARATOR) { it.toString() }
+
+    private fun isSource(workspace: Workspace, rel: String) = DefaultDiscovery.isSource(workspace, rel)
 
     private fun sourceTarget(workspace: Workspace, root: Path, rel: String): String? {
         if (Capability.FILE_TARGET in workspace.adapter?.capabilities.orEmpty()) return rel

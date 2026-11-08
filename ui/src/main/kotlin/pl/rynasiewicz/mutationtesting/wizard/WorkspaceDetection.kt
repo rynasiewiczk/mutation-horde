@@ -78,20 +78,55 @@ object WorkspaceDetection {
         return Detected(proposals.sortedBy { it.root }, skipped.sortedBy { it.root })
     }
 
+    /** A chosen workspace; a null [descriptor] is a custom adapter, whose files are unknown. */
+    data class Selected(val name: String, val root: String, val descriptor: AdapterDescriptor?)
+
+    /** [errors] block a confirmed selection; [notes] only inform. */
+    data class Overlaps(val errors: List<String>, val notes: List<String>)
+
     /**
-     * One message per pair of [workspaces] (name to root) whose roots are equal or nested, naming both
-     * workspaces and roots. A confirmed selection must have none.
+     * Pairs of [workspaces] whose roots are equal or nested. Such a pair is an error when both use the
+     * same adapter, their source or test globs share a file extension, or either's extensions are
+     * unknown (a custom adapter, a glob with no literal extension). Otherwise no file can be mutated
+     * by both, so the pair is only noted; the runtime gives each file to the deepest root whose
+     * sources match it.
      */
-    fun overlaps(workspaces: List<Pair<String, String>>): List<String> = workspaces.indices.flatMap { i ->
-        (i + 1 until workspaces.size).mapNotNull { j ->
-            val (aName, aRoot) = workspaces[i]
-            val (bName, bRoot) = workspaces[j]
-            if (contains(aRoot, bRoot) || contains(bRoot, aRoot)) {
-                "Workspaces $aName ($aRoot) and $bName ($bRoot) have overlapping roots"
+    fun overlaps(workspaces: List<Selected>): Overlaps {
+        val errors = mutableListOf<String>()
+        val notes = mutableListOf<String>()
+        for (i in workspaces.indices) for (j in i + 1 until workspaces.size) {
+            val a = workspaces[i]
+            val b = workspaces[j]
+            val (outer, inner) = when {
+                contains(a.root, b.root) -> a to b
+                contains(b.root, a.root) -> b to a
+                else -> continue
+            }
+            if (disjoint(a.descriptor, b.descriptor)) {
+                notes += "${inner.name} (${inner.root}) is nested in ${outer.name} (${outer.root}); their adapters mutate different file types"
             } else {
-                null
+                errors += "Workspaces ${a.name} (${a.root}) and ${b.name} (${b.root}) have overlapping roots"
             }
         }
+        return Overlaps(errors, notes)
+    }
+
+    private fun disjoint(a: AdapterDescriptor?, b: AdapterDescriptor?): Boolean {
+        if (a == null || b == null || a.id == b.id) return false
+        val ea = extensions(a) ?: return false
+        val eb = extensions(b) ?: return false
+        return ea.intersect(eb).isEmpty()
+    }
+
+    /** File extensions of the descriptor's `sources.include` and `tests.include` globs; null when any glob has none. */
+    internal fun extensions(d: AdapterDescriptor): Set<String>? {
+        val globs = listOf("sources", "tests").flatMap { section -> d.workspace.path(section).path("include").map { it.asText() } }
+        if (globs.isEmpty()) return null
+        return globs.map { glob ->
+            val ext = glob.substringAfterLast('/').substringAfterLast('.', "")
+            if (ext.isEmpty() || ext.any { it in "*?[]{}$" }) return null
+            ext.lowercase()
+        }.toSet()
     }
 
     private fun contains(outer: String, inner: String): Boolean =

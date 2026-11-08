@@ -84,7 +84,7 @@ class WorkspaceDetectionTest {
         file("packages/core/pubspec.yaml")
         val proposals = detect().proposals
 
-        val errors = WorkspaceDetection.overlaps(proposals.map { it.name to it.root })
+        val errors = WorkspaceDetection.overlaps(proposals.map { it.selected() }).errors
 
         assertEquals(1, errors.size)
         val outer = proposals.single { it.root == "." }
@@ -98,7 +98,50 @@ class WorkspaceDetectionTest {
         file("app/pubspec.yaml")
         file("app2/pubspec.yaml")
 
-        assertEquals(emptyList<String>(), WorkspaceDetection.overlaps(detect().proposals.map { it.name to it.root }))
+        assertEquals(emptyList<String>(), WorkspaceDetection.overlaps(detect().proposals.map { it.selected() }).errors)
+    }
+
+    private fun WorkspaceProposal.selected() = WorkspaceDetection.Selected(name, root, descriptor)
+
+    private fun descriptor(id: String) = descriptors.single { it.id == id }
+
+    @Test
+    fun `a Dart root nested in a C# root is allowed with a note`() {
+        val result = WorkspaceDetection.overlaps(
+            listOf(
+                WorkspaceDetection.Selected("CalenDiary", ".", descriptor("stryker-net")),
+                WorkspaceDetection.Selected("FlutterApp", "Clients/FlutterApp", descriptor("dart_mutant")),
+            ),
+        )
+
+        assertEquals(emptyList<String>(), result.errors)
+        assertEquals(1, result.notes.size)
+        assertTrue(result.notes.single().contains("FlutterApp") && result.notes.single().contains("CalenDiary"), result.notes.single())
+    }
+
+    @Test
+    fun `nested roots of adapters sharing a file extension are rejected`() {
+        val result = WorkspaceDetection.overlaps(
+            listOf(
+                WorkspaceDetection.Selected("outer", ".", descriptor("pit-maven")),
+                WorkspaceDetection.Selected("inner", "svc", descriptor("pit-gradle")),
+            ),
+        )
+
+        assertEquals(listOf("Workspaces outer (.) and inner (svc) have overlapping roots"), result.errors)
+    }
+
+    @Test
+    fun `a custom adapter nested with any adapter is rejected`() {
+        val result = WorkspaceDetection.overlaps(
+            listOf(
+                WorkspaceDetection.Selected("outer", ".", null),
+                WorkspaceDetection.Selected("app", "app", descriptor("dart_mutant")),
+            ),
+        )
+
+        assertEquals(1, result.errors.size)
+        assertEquals(emptyList<String>(), result.notes)
     }
 
     @Test

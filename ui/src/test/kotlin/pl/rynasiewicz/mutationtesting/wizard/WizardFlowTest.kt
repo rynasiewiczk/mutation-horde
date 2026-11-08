@@ -206,6 +206,18 @@ class WizardFlowTest {
     }
 
     @Test
+    fun `a Dart workspace nested in a C# workspace can go on and is noted`() {
+        val bundled = AdapterDescriptors.bundled()
+        val flow = WizardFlow(project, bundled, mainRoot = project, cores = 8)
+        flow.addManual(bundled.single { it.id == "stryker-net" }, ".")
+        flow.addManual(bundled.single { it.id == "dart_mutant" }, "Clients/FlutterApp")
+
+        assertEquals(emptyList<String>(), flow.errors())
+        assertTrue(flow.canNext())
+        assertEquals(1, flow.notes().size, flow.notes().toString())
+    }
+
+    @Test
     fun `a failed write is reported with what was and was not written, nothing thrown`() {
         dartPackage()
         val local = project.resolve(ConfigFiles.LOCAL)

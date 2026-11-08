@@ -73,7 +73,7 @@ object ConfigLoader {
         val errors = ConfigSchema.validate(merged).map { error ->
             LocatedError(error.pointer, error.message, sources.origin(error.pointer)?.location)
         }
-        return LoadResult(if (errors.isEmpty()) MutationConfig.fromJson(merged) else null, merged, errors, sources)
+        return LoadResult(if (errors.isEmpty()) NestedRoots.assign(MutationConfig.fromJson(merged)) else null, merged, errors, sources)
     }
 
     private sealed interface Read {

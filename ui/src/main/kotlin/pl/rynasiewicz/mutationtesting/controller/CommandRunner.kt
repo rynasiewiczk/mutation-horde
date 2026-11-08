@@ -362,7 +362,8 @@ class CommandRunner(
             workspace.defaults?.timeout?.takeIf { perMutant }?.let { TIMEOUT to it.toString() },
         )
         val variables = Variables(values, context.env)
-        return variables.expandArgv(argv) to adapter.env.orEmpty().mapValues { variables.expand(it.value) }
+        val nested = workspace.nestedRoots.takeIf { it.isNotEmpty() }?.let { mapOf(NESTED_ROOTS_ENV to it.joinToString("\n")) }.orEmpty()
+        return variables.expandArgv(argv) to nested + adapter.env.orEmpty().mapValues { variables.expand(it.value) }
     }
 
     private fun pump(stream: InputStream, sink: (String) -> Unit): Thread = thread(isDaemon = true) {
@@ -376,7 +377,13 @@ class CommandRunner(
         }
     }
 
-    private companion object {
+    companion object {
+        /**
+         * Newline-separated `/` paths, relative to `${workspaceRoot}`, of other workspaces' roots inside
+         * this one; set only when there are any. An adapter that walks its root skips these trees.
+         */
+        const val NESTED_ROOTS_ENV = "MUTATION_NESTED_ROOTS"
+
         const val TIMEOUT = "timeout"
         const val EVENTS_FILE = "eventsFile"
         const val LIST_TARGETS = "listTargets"

@@ -54,12 +54,13 @@ class WizardDialog(private val project: Project, private val flow: WizardFlow) :
     private val cards = CardLayout()
     private val body = JPanel(cards)
     private val errors = JBLabel().apply { foreground = JBColor.RED }
+    private val infos = JBLabel().apply { foreground = JBColor.GRAY }
     private val table = JBTable(RowsModel())
     private val settings = JPanel(BorderLayout())
     private val changes = JBList<FileChange>()
     private val before = JBTextArea().apply { isEditable = false }
     private val after = JBTextArea().apply { isEditable = false }
-    private val notes = JBTextArea().apply { isEditable = false; isOpaque = false }
+    private val notes = JBTextArea().apply { isEditable = false; isOpaque = false; foreground = JBColor.ORANGE }
     private val prereqModel = PrerequisitesModel()
     private val prereqTable = JBTable(prereqModel)
     private val prereqBanner = JBLabel().apply { foreground = JBColor.ORANGE }
@@ -102,7 +103,13 @@ class WizardDialog(private val project: Project, private val flow: WizardFlow) :
     override fun createCenterPanel(): JComponent = JPanel(BorderLayout()).apply {
         preferredSize = JBUI.size(760, 480)
         add(body, BorderLayout.CENTER)
-        add(errors, BorderLayout.SOUTH)
+        add(
+            JPanel(BorderLayout()).apply {
+                add(infos, BorderLayout.NORTH)
+                add(errors, BorderLayout.SOUTH)
+            },
+            BorderLayout.SOUTH,
+        )
     }
 
     override fun createActions(): Array<Action> = arrayOf(backAction, nextAction, okAction, cancelAction)
@@ -266,11 +273,21 @@ class WizardDialog(private val project: Project, private val flow: WizardFlow) :
             before.text = c?.before.orEmpty()
             after.text = c?.after.orEmpty()
         }
-        val sides = JBSplitter(false).apply {
-            firstComponent = JBScrollPane(before)
-            secondComponent = JBScrollPane(after)
+        fun titled(title: String, area: JComponent) = JPanel(BorderLayout()).apply {
+            add(JBLabel(title), BorderLayout.NORTH)
+            add(JBScrollPane(area), BorderLayout.CENTER)
         }
+        val sides = JBSplitter(false).apply {
+            firstComponent = titled("Current (on disk)", before)
+            secondComponent = titled("After Finish", after)
+        }
+        val header = JBLabel(
+            "<html><b>Review the changes.</b> These files will be written when you click Finish. " +
+                "Select a file to compare its current content with the new one. " +
+                "Nothing is written until Finish; use Back to change your choices, Cancel to leave everything as is.</html>",
+        )
         return JPanel(BorderLayout()).apply {
+            add(header, BorderLayout.NORTH)
             add(JBSplitter(true, 0.3f).apply { firstComponent = JBScrollPane(changes); secondComponent = sides }, BorderLayout.CENTER)
             add(notes, BorderLayout.SOUTH)
         }
@@ -316,6 +333,7 @@ class WizardDialog(private val project: Project, private val flow: WizardFlow) :
 
     private fun updateButtons() {
         errors.text = flow.errors().joinToString("; ")
+        infos.text = flow.notes().takeIf { it.isNotEmpty() }?.joinToString("<br>", "<html>", "</html>").orEmpty()
         backAction.isEnabled = flow.step != WizardFlow.Step.WORKSPACES
         nextAction.isEnabled = flow.canNext()
         isOKActionEnabled = flow.canFinish()
@@ -419,11 +437,7 @@ class WizardDialog(private val project: Project, private val flow: WizardFlow) :
                         val verification = WizardVerification(CommandRunner(JavaProcessLauncher(), RunSlots(), NoLock), { project.isTrustedForMutationRuns() })
                         val report = PostFinishCheck(verification).run(base, finished)
                         com.intellij.openapi.application.ApplicationManager.getApplication().invokeLater {
-                            if (report.ok) {
-                                Messages.showInfoMessage(project, report.text, "Mutation Testing Setup")
-                            } else {
-                                Messages.showWarningDialog(project, report.text, "Mutation Testing Setup")
-                            }
+                            SetupResultDialog(project, report).show()
                         }
                     }
                 },

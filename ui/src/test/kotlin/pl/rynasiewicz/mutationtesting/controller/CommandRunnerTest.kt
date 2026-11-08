@@ -136,6 +136,20 @@ class CommandRunnerTest {
     }
 
     @Test
+    fun `workspace roots nested in this one are passed to the adapter, newline-separated`() {
+        val launcher = FakeLauncher(mapOf("run" to ok(), "cleanup" to Script()))
+        runner(launcher).run(workspace().copy(nestedRoots = listOf("Clients/FlutterApp", "tools/x")), context(), RecordingObserver())
+        assertEquals("Clients/FlutterApp\ntools/x", launcher.launches.first().env[CommandRunner.NESTED_ROOTS_ENV])
+    }
+
+    @Test
+    fun `no nested roots sets no variable`() {
+        val launcher = FakeLauncher(mapOf("run" to ok(), "cleanup" to Script()))
+        runner(launcher).run(workspace(), context(), RecordingObserver())
+        assertFalse(CommandRunner.NESTED_ROOTS_ENV in launcher.launches.first().env)
+    }
+
+    @Test
     fun `commands launch as argv in the workspace root with the merged env`() {
         val launcher = FakeLauncher(mapOf("run" to ok(), "cleanup" to Script()))
         val result = runner(launcher).run(workspace(env = mapOf("HOME" to "\${env:HOME_DIR}", "MODE" to "a b; c")), context(), RecordingObserver())

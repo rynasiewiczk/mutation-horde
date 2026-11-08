@@ -149,9 +149,13 @@ class WizardFlow(
         val chosen = checked()
         if (chosen.isEmpty()) return listOf("Choose at least one workspace.")
         val names = chosen.groupingBy { it.name }.eachCount().filterValues { it > 1 }.keys.map { "Two workspaces are named $it." }
-        val overlaps = WorkspaceDetection.overlaps(chosen.map { it.name to it.root })
-        return names + overlaps
+        return names + overlaps().errors
     }
+
+    /** Nested workspaces the current step allows, shown as information; empty off the workspaces step. */
+    fun notes(): List<String> = if (step == Step.WORKSPACES) overlaps().notes else emptyList()
+
+    private fun overlaps() = WorkspaceDetection.overlaps(checked().map { WorkspaceDetection.Selected(it.name, it.root, it.descriptor) })
 
     private fun settingsErrors(): List<String> {
         val errors = mutableListOf<String>()

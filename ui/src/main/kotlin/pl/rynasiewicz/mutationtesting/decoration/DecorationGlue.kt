@@ -31,6 +31,8 @@ import pl.rynasiewicz.mutationtesting.config.Thresholds
 import pl.rynasiewicz.mutationtesting.config.isTrustedForMutationRuns
 import pl.rynasiewicz.mutationtesting.console.RunStoredListener
 import pl.rynasiewicz.mutationtesting.controller.Watch
+import pl.rynasiewicz.mutationtesting.discovery.DefaultDiscovery
+import pl.rynasiewicz.mutationtesting.discovery.Ownership
 import pl.rynasiewicz.mutationtesting.history.HistoryStore
 import pl.rynasiewicz.mutationtesting.runconfig.RunRequest
 import pl.rynasiewicz.mutationtesting.toolwindow.explorer.RunHistory
@@ -39,11 +41,19 @@ import pl.rynasiewicz.mutationtesting.toolwindow.explorer.asRunHistory
 import java.nio.file.Path
 
 /** One configured workspace as the decorations read it. */
-class DecoratedWorkspace(val root: Path, val reportRoot: String?, val thresholds: Thresholds, val history: RunHistory)
+class DecoratedWorkspace(
+    val root: Path,
+    val reportRoot: String?,
+    val thresholds: Thresholds,
+    val history: RunHistory,
+    /** Whether the workspace claims a workspace-relative file path as a source or test. */
+    val owns: (String) -> Boolean = { true },
+)
 
 /**
  * The configured workspaces, loaded once and dropped when a run is stored. A file belongs to the
- * workspace with the deepest root holding it; a file in no workspace, an invalid config and an
+ * workspace with the deepest root holding it whose globs claim it (a folder, or a file none claims,
+ * to the deepest root); a file in no workspace, an invalid config and an
  * untrusted project decorate nothing.
  */
 class Decorations(private val projectRoot: () -> Path?, private val trusted: () -> Boolean) {
@@ -63,13 +73,14 @@ class Decorations(private val projectRoot: () -> Path?, private val trusted: () 
         return config.workspaces.orEmpty().map { workspace ->
             val wsRoot = RunRequest.workspaceRoot(root, workspace)
             val history = HistoryStore(wsRoot.resolve(workspace.storage!!.reports!!), workspace.name!!, workspace.storage).asRunHistory()
-            DecoratedWorkspace(wsRoot, workspace.adapter?.reportRoot, workspace.results!!.thresholds!!, history)
+            DecoratedWorkspace(wsRoot, workspace.adapter?.reportRoot, workspace.results!!.thresholds!!, history) { DefaultDiscovery.owns(workspace, it) }
         }
     }
 
     private fun locate(file: VirtualFile): Pair<DecoratedWorkspace, String>? {
         val path = runCatching { file.toNioPath() }.getOrNull() ?: return null
-        return workspaces().mapNotNull { ws -> ReportKeys.workspacePath(path, ws.root)?.let { ws to it } }.maxByOrNull { it.first.root.nameCount }
+        val enclosing = workspaces().mapNotNull { ws -> ReportKeys.workspacePath(path, ws.root)?.let { ws to it } }
+        return Ownership.owner(enclosing, { it.first.root.nameCount }) { (ws, rel) -> file.isDirectory || ws.owns(rel) }
     }
 
     fun score(file: VirtualFile): ScoreLabel? {

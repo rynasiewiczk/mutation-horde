@@ -196,7 +196,14 @@ class ExplorerPanel(private val project: Project) : SimpleToolWindowPanel(true, 
             ),
             SURVIVORS_PLACE,
         )
-        toolbar = ActionManager.getInstance().createActionToolbar(PLACE, group, true).also { it.targetComponent = this }.component
+        val rightGroup = DefaultActionGroup(
+            action("Re-run Setup Wizard", AllIcons.Actions.Lightning) { rerunWizard() },
+        )
+        val manager = ActionManager.getInstance()
+        toolbar = JPanel(BorderLayout()).apply {
+            add(manager.createActionToolbar(PLACE, group, true).also { it.targetComponent = this@ExplorerPanel }.component, BorderLayout.CENTER)
+            add(manager.createActionToolbar(PLACE, rightGroup, true).also { it.targetComponent = this@ExplorerPanel }.component, BorderLayout.EAST)
+        }
         state.onChange { roots -> ApplicationManager.getApplication().invokeLater { show(roots) } }
         state.connect(project, this)
         state.connectFiles(project, this, project.service<ProjectHashCache>().cache) { refresh ->
@@ -253,8 +260,8 @@ class ExplorerPanel(private val project: Project) : SimpleToolWindowPanel(true, 
         tree.emptyText.text = ExplorerModel.emptyText(query) ?: com.intellij.util.ui.StatusText.getDefaultEmptyText()
         val setupText = ExplorerSetup.emptyText(root, loadErrors)
         if (query.isBlank() && setupText != null) {
-            val maxChars = (tree.visibleRect.width - 2 * com.intellij.util.ui.JBUI.scale(16))
-                .div(tree.getFontMetrics(tree.font).charWidth('m').coerceAtLeast(1)).coerceAtLeast(20)
+            val maxChars = (tree.visibleRect.width - 2 * com.intellij.util.ui.JBUI.scale(EMPTY_TEXT_INSET))
+                .div(tree.getFontMetrics(tree.font).charWidth('m').coerceAtLeast(1)).coerceAtLeast(MIN_WRAP_CHARS)
             val lines = ExplorerSetup.wrap(setupText, maxChars)
             tree.emptyText.text = lines.firstOrNull().orEmpty()
             lines.drop(1).forEach { tree.emptyText.appendLine(it) }
@@ -465,6 +472,19 @@ class ExplorerPanel(private val project: Project) : SimpleToolWindowPanel(true, 
 
     override fun dispose() = Unit
 
+    /** Asks first: the wizard rewrites the mutation config files. */
+    private fun rerunWizard() {
+        val answer = Messages.showYesNoDialog(
+            project,
+            "Re-run the mutation testing setup wizard? Finishing it rewrites the mutation configuration files.",
+            "Re-run Setup Wizard",
+            Messages.getQuestionIcon(),
+        )
+        if (answer != Messages.YES) return
+        pl.rynasiewicz.mutationtesting.wizard.ui.WizardDialog.show(project)
+        reload()
+    }
+
     private fun action(text: String, icon: javax.swing.Icon, enabled: () -> Boolean = { true }, perform: () -> Unit) = object : DumbAwareAction(text, null, icon) {
         override fun actionPerformed(e: AnActionEvent) = perform()
         override fun update(e: AnActionEvent) {
@@ -531,5 +551,9 @@ class ExplorerPanel(private val project: Project) : SimpleToolWindowPanel(true, 
         const val GAP_L = 8
         const val TREE_SHARE = 0.6f
         const val SURVIVORS_SHARE = 0.5f
+        /** Horizontal inset of the tree's empty text on each side, before scaling. */
+        const val EMPTY_TEXT_INSET = 16
+        /** Narrowest wrap width for the setup text, in characters. */
+        const val MIN_WRAP_CHARS = 20
     }
 }

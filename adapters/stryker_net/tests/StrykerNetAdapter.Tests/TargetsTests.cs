@@ -108,4 +108,23 @@ public class TargetsTests
         var json = JsonNode.Parse(stdout.ToString())!.AsArray();
         Assert.Contains(json, n => (string?)n!["target"] == "src/Core/Parser.cs" && n["tests"]!.AsArray().Count == 2);
     }
+
+    [Fact]
+    public void Nested_workspace_roots_are_not_walked()
+    {
+        using var solution = TempSolution.Fixture()
+            .File("src/Core/Parser.cs", "class Parser {}")
+            .File("Clients/FlutterApp/build/Generated.cs", "class Generated {}");
+        var files = SolutionModel.Files(solution.Root, NestedRoots.Parse("Clients/FlutterApp"), "*.cs").ToList();
+        Assert.DoesNotContain(files, f => f.StartsWith("Clients/FlutterApp/", StringComparison.Ordinal));
+        Assert.Contains("src/Core/Parser.cs", files);
+        Assert.Contains("Clients/FlutterApp/build/Generated.cs", SolutionModel.Files(solution.Root, NestedRoots.Parse(null), "*.cs"));
+    }
+
+    [Fact]
+    public void Nested_roots_parse_newline_separated_paths()
+    {
+        Assert.Equal(["Clients/FlutterApp", "tools/x"], NestedRoots.Parse("Clients/FlutterApp\r\n tools\\x/ \n\n").Order(StringComparer.Ordinal));
+        Assert.Empty(NestedRoots.Parse(null));
+    }
 }

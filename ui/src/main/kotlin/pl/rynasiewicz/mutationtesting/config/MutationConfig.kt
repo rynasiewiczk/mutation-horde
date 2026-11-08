@@ -1,5 +1,6 @@
 package pl.rynasiewicz.mutationtesting.config
 
+import com.fasterxml.jackson.annotation.JsonIgnore
 import com.fasterxml.jackson.annotation.JsonProperty
 import com.fasterxml.jackson.databind.JsonNode
 
@@ -37,6 +38,11 @@ data class Workspace(
     val tree: TreeOptions? = null,
     val output: OutputOptions? = null,
     val staleness: StalenessOptions? = null,
+    /**
+     * Roots of other workspaces inside this one, relative to its root with `/`; derived when the
+     * config is loaded ([NestedRoots]), never read from or written to a file.
+     */
+    @field:JsonIgnore @get:JsonIgnore val nestedRoots: List<String> = emptyList(),
 ) {
     fun toJson(): JsonNode = ConfigJson.mapper.valueToTree(this)
 }

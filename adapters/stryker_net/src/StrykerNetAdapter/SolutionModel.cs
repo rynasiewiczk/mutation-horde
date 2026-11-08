@@ -47,8 +47,15 @@ public sealed class SolutionModel
         return new SolutionModel(full, projects);
     }
 
-    /// <summary>Workspace-relative `/` paths of the files matching <paramref name="patterns"/>, skipping build output.</summary>
-    public static IEnumerable<string> Files(string root, params string[] patterns)
+    /// <summary>
+    /// Workspace-relative `/` paths of the files matching <paramref name="patterns"/>, skipping build
+    /// output and the other workspaces' roots the controller passed in <see cref="NestedRoots.Variable"/>.
+    /// </summary>
+    public static IEnumerable<string> Files(string root, params string[] patterns) =>
+        Files(root, NestedRoots.FromEnvironment(), patterns);
+
+    /// <summary>As <see cref="Files(string, string[])"/>, skipping the workspace-relative `/` folders in <paramref name="skipped"/>.</summary>
+    public static IEnumerable<string> Files(string root, IReadOnlySet<string> skipped, params string[] patterns)
     {
         var pending = new Stack<string>([root]);
         while (pending.Count > 0)
@@ -60,7 +67,7 @@ public sealed class SolutionModel
             foreach (var child in Directory.EnumerateDirectories(directory))
             {
                 var name = System.IO.Path.GetFileName(child);
-                if (!name.StartsWith('.') && !SkippedDirectories.Contains(name, StringComparer.OrdinalIgnoreCase)) pending.Push(child);
+                if (!name.StartsWith('.') && !SkippedDirectories.Contains(name, StringComparer.OrdinalIgnoreCase) && !skipped.Contains(Relative(root, child))) pending.Push(child);
             }
         }
     }

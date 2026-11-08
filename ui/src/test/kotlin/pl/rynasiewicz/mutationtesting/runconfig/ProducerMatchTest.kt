@@ -49,6 +49,27 @@ class ProducerMatchTest {
     ) = producer.match(config, trusted, root, root.resolve(rel), directory, generated)
 
     @Test
+    fun `a file under a nested root belongs to the deepest workspace whose sources match it`() {
+        write("Clients/App/Helper.cs", "Clients/App/lib/a.dart", "Clients/App/test/a_test.dart")
+        val cs = Workspace(
+            name = "cs",
+            root = ".",
+            sources = SourceFiles(listOf("**/*.cs"), emptyList()),
+            tests = TestFiles(listOf("**/*Tests.cs"), null, emptyList(), null),
+            adapter = Adapter(run = listOf("adapter"), capabilities = listOf(Capability.FILE_TARGET)),
+        )
+        val dart = workspace(name = "dart", wsRoot = "Clients/App")
+        val test = listOf(pl.rynasiewicz.mutationtesting.discovery.RelatedTest("Clients/App/HelperTests.cs", listOf("listTargets")))
+        val producer = ProducerMatch { ws, wsRoot ->
+            if (ws.name == "cs") Discovery(listOf(DiscoveredTarget("Clients/App/Helper.cs", test)), emptyList()) else DefaultDiscovery.discover(ws, wsRoot)
+        }
+        val config = config(cs, dart)
+
+        assertEquals(RunSettings(workspace = "cs", target = "Clients/App/Helper.cs"), produce("Clients/App/Helper.cs", config, producer = producer))
+        assertEquals(RunSettings(workspace = "dart", target = "lib/a.dart"), produce("Clients/App/lib/a.dart", config, producer = producer))
+    }
+
+    @Test
     fun `a source file is its own target with fileTarget`() {
         write("lib/a.dart", "test/a_test.dart")
         assertEquals(RunSettings(workspace = "app", target = "lib/a.dart"), produce("lib/a.dart"))

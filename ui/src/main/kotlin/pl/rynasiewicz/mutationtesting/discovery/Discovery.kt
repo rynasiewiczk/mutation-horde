@@ -220,6 +220,17 @@ object DefaultDiscovery : TargetDiscovery {
     }
 
     /** Whether [path] passes the tests globs; an absent include (a `listTargets` adapter) admits any path. */
+    /** Whether workspace-relative [path] matches the workspace's source globs and no source exclude. */
+    fun isSource(workspace: Workspace, path: String): Boolean =
+        workspace.sources?.include.orEmpty().any { Glob.matches(it, path) } && workspace.sources?.exclude.orEmpty().none { Glob.matches(it, path) }
+
+    /**
+     * Whether the workspace claims [path] as a source or a test. Among nested workspace roots, a file
+     * belongs to the deepest workspace claiming it, so a C# file under a nested Dart root stays with
+     * the enclosing C# workspace.
+     */
+    fun owns(workspace: Workspace, path: String): Boolean = isSource(workspace, path) || isCandidateTest(workspace, path)
+
     fun isCandidateTest(workspace: Workspace, path: String): Boolean {
         val include = workspace.tests?.include
         return (include == null || include.any { Glob.matches(it, path) }) &&
