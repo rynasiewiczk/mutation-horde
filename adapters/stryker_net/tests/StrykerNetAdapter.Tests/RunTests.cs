@@ -247,4 +247,48 @@ public class RunTests
         Assert.Null(o.Report!["projectRoot"]);
         Assert.Equal("2", (string?)o.Report["schemaVersion"]);
     }
+
+    [Fact]
+    public void Only_mtp_test_projects_reaching_the_target_fail_the_run_naming_them_without_running_stryker()
+    {
+        using var s = Solution()
+            .Project("src/Lib/Lib.csproj").File("src/Lib/Thing.cs", "class Thing {}")
+            .Project("tests/Lib.V3Tests/Lib.V3Tests.csproj", references: "../../src/Lib/Lib.csproj", packages: "xunit.v3")
+            .Project("tests/Lib.TUnitTests/Lib.TUnitTests.csproj", references: "../../src/Lib/Lib.csproj", packages: "TUnit");
+        var o = Execute(s, new FakeStryker(() => Report()), target: "src/Lib/Thing.cs");
+        Assert.Equal(1, o.Code);
+        Assert.Empty(o.Stryker.Calls);
+        var error = (string)o.Events.Single()["error"]!;
+        Assert.Contains("tests/Lib.V3Tests/Lib.V3Tests.csproj", error);
+        Assert.Contains("tests/Lib.TUnitTests/Lib.TUnitTests.csproj", error);
+        Assert.Empty(o.Report!["files"]!.AsObject());
+        Assert.Equal("src/Lib/Thing.cs", o.Report["failedFiles"]!.AsObject().Single().Key);
+    }
+
+    [Fact]
+    public void Mixed_vstest_and_mtp_leaves_mtp_out_of_tp_warns_in_run_finished_and_drops_their_test_files()
+    {
+        using var s = Solution();
+        var report = Report((Abs(s, "src/Core/Calculator.cs"), [Mutant("0", "Killed")]));
+        report["testFiles"] = new JsonObject
+        {
+            [Abs(s, "tests/Core.Tests/CalculatorTests.cs")] = new JsonObject { ["tests"] = new JsonArray() },
+            [Abs(s, "tests/Core.V3Tests/CalculatorV3Tests.cs")] = new JsonObject { ["tests"] = new JsonArray() },
+        };
+        var o = Execute(s, new FakeStryker(() => report));
+        Assert.Equal(0, o.Code);
+        Assert.DoesNotContain(o.Stryker.Args, a => a.Contains("Core.V3Tests"));
+        var warnings = o.Events.Last()["warnings"]!.AsArray().Select(w => (string)w!).ToList();
+        Assert.Contains(warnings, w => w.Contains("tests/Core.V3Tests/Core.V3Tests.csproj"));
+        Assert.Equal(["tests/Core.Tests/CalculatorTests.cs"], o.Report!["testFiles"]!.AsObject().Select(f => f.Key));
+    }
+
+    [Fact]
+    public void Without_mtp_projects_run_finished_carries_no_warnings()
+    {
+        using var s = Solution().Project("src/Lib/Lib.csproj").File("src/Lib/Thing.cs", "class Thing {}")
+            .Project("tests/Lib.Tests/Lib.Tests.csproj", references: "../../src/Lib/Lib.csproj", packages: "Microsoft.NET.Test.Sdk,xunit");
+        var o = Execute(s, new FakeStryker(() => Report((Abs(s, "src/Lib/Thing.cs"), [Mutant("0", "Killed")]))), target: "src/Lib/Thing.cs");
+        Assert.Null(o.Events.Last()["warnings"]);
+    }
 }

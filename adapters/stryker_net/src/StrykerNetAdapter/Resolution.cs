@@ -32,6 +32,10 @@ public static partial class Resolution
             ?? throw new AdapterException($"{target} is not in a C# source project");
         var reaching = model.TestProjectsReaching(source);
         var vstest = reaching.Where(p => !p.IsMtp).ToList();
+        var mtp = reaching.Where(p => p.IsMtp).ToList();
+        if (vstest.Count == 0 && mtp.Count > 0)
+            throw new AdapterException(
+                $"{target} is tested only by Microsoft.Testing.Platform projects, which Stryker.NET does not run: {string.Join(", ", mtp.Select(p => p.Path))}");
         var framework = Framework(source, vstest, targetFramework);
 
         var classes = tests
@@ -41,7 +45,7 @@ public static partial class Resolution
             .Order(StringComparer.Ordinal)
             .ToList();
         var filter = classes.Count == 0 ? null : string.Join('|', classes.Select(c => $"FullyQualifiedName~{c}"));
-        return new StrykerTarget(source, vstest, reaching.Where(p => p.IsMtp).ToList(), framework, filter);
+        return new StrykerTarget(source, vstest, mtp, framework, filter);
     }
 
     /// <summary>The run's working directory: the first test project's folder, as project mode needs.</summary>

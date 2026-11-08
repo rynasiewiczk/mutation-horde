@@ -147,4 +147,15 @@ public class ResolutionTests
         Assert.Equal(["tests/Core.Tests/Core.Tests.csproj", "tests/Integration.Tests/Integration.Tests.csproj"], t.TestProjects.Select(p => p.Path));
         Assert.Equal(["tests/Core.V3Tests/Core.V3Tests.csproj"], t.SkippedMtp.Select(p => p.Path));
     }
+
+    [Theory]
+    [InlineData("", "<UseMicrosoftTestingPlatformRunner>true</UseMicrosoftTestingPlatformRunner>", true)]
+    [InlineData("xunit.v3", "", true)]
+    [InlineData("TUnit", "", true)]
+    [InlineData("Microsoft.NET.Test.Sdk,xunit", "", false)]
+    public void Mtp_is_detected_by_the_runner_property_or_an_xunit_v3_or_tunit_package(string packages, string properties, bool mtp)
+    {
+        using var s = new TempSolution().Project("T/T.csproj", packages: packages, properties: properties + "<IsTestProject>true</IsTestProject>");
+        Assert.Equal(mtp, SolutionModel.Load(s.Root).Projects.Single().IsMtp);
+    }
 }

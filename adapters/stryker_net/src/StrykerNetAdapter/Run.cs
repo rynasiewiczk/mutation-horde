@@ -35,6 +35,9 @@ public static class Run
             if (resolved.Select(r => r.Source.Path).Distinct().Count() > 1)
                 throw new AdapterException($"the targets span several projects ({string.Join(", ", resolved.Select(r => r.Source.Path).Distinct())}); run one project at a time");
             var target = resolved[0];
+            var warnings = new List<string>();
+            if (target.SkippedMtp.Count > 0)
+                warnings.Add($"not run: Stryker.NET does not run Microsoft.Testing.Platform test projects {string.Join(", ", target.SkippedMtp.Select(p => p.Path))}");
 
             var output = OutputDirectory(options.ReportPath);
             if (Directory.Exists(output)) Directory.Delete(output, recursive: true);
@@ -54,12 +57,14 @@ public static class Run
             if (!File.Exists(reportFile))
                 throw new AdapterException($"Stryker.NET wrote no report to {reportFile} (exit code {result.ExitCode})");
             var stryker = JsonNode.Parse(File.ReadAllText(reportFile))!.AsObject();
-            var report = Mapping.Map(stryker, root, targets, filtered: target.TestCaseFilter is not null, warn: w => log.WriteLine($"stryker-net adapter: {w}"));
+            var report = Mapping.Map(stryker, root, targets, filtered: target.TestCaseFilter is not null, warn: warnings.Add,
+                droppedTestFolders: target.SkippedMtp.Select(p => p.Path[..Math.Max(0, p.Path.LastIndexOf('/'))]).ToList());
+            foreach (var w in warnings) log.WriteLine($"stryker-net adapter: warning: {w}");
 
             WriteReport(options.ReportPath, report);
             events.Plan(report);
             events.Results(report);
-            events.Finished(options.ReportPath, error: null);
+            events.Finished(options.ReportPath, error: null, warnings);
             return 0;
         }
         catch (Exception e) when (e is AdapterException or IOException or System.Text.Json.JsonException)
@@ -125,10 +130,11 @@ public static class Run
                 Append(new JsonObject { ["type"] = "mutantTested", ["file"] = file, ["mutant"] = mutant.DeepClone() });
         }
 
-        public void Finished(string report, string? error)
+        public void Finished(string report, string? error, IReadOnlyList<string>? warnings = null)
         {
             var e = new JsonObject { ["type"] = "runFinished", ["report"] = Path.GetFullPath(report) };
             if (error is not null) e["error"] = error;
+            if (warnings is { Count: > 0 }) e["warnings"] = new JsonArray(warnings.Select(w => (JsonNode)w!).ToArray());
             Append(e);
         }
     }
@@ -140,7 +146,9 @@ public static class Mapping
     private static readonly StringComparison PathComparison =
         OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
 
-    public static JsonObject Map(JsonObject stryker, string root, IReadOnlyList<string> targets, bool filtered, Action<string> warn)
+    /// <param name="droppedTestFolders">Workspace-relative folders whose `testFiles` entries are dropped (skipped MTP projects).</param>
+    public static JsonObject Map(JsonObject stryker, string root, IReadOnlyList<string> targets, bool filtered, Action<string> warn,
+        IReadOnlyList<string>? droppedTestFolders = null)
     {
         var files = new JsonObject();
         var ids = new HashSet<string>(StringComparer.Ordinal);
@@ -174,7 +182,9 @@ public static class Mapping
         {
             var rebased = new JsonObject();
             foreach (var (key, value) in tests)
-                if (Rebase(root, key) is { } relative) rebased[relative] = value!.DeepClone();
+                if (Rebase(root, key) is { } relative
+                    && !(droppedTestFolders ?? []).Any(d => relative.StartsWith(d + "/", PathComparison)))
+                    rebased[relative] = value!.DeepClone();
             report["testFiles"] = rebased;
         }
         return report;
