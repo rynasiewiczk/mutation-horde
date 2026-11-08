@@ -275,8 +275,11 @@ class WizardFlow(
     companion object {
         const val REFUSED_CHANGED = "The project changed since the preview was shown; review the updated preview and finish again."
 
-        /** The config files already start with a dot, so the temp name is the file name plus a random part. */
-        fun tempPrefix(file: Path): String = file.fileName.toString()
+        /**
+         * `.mutation-controller.tmp-<file name>`, so every file [finish] writes, `.gitignore` included,
+         * leaves a temp name [GitIgnoreEntry.TEMP_PATTERN] matches.
+         */
+        fun tempPrefix(file: Path): String = ".mutation-controller.tmp-${file.fileName}"
 
         const val TEMP_SUFFIX = ".tmp"
 

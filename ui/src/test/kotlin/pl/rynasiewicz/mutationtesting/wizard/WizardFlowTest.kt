@@ -192,7 +192,7 @@ class WizardFlowTest {
         flow.addCustom("outer", ".")
         flow.addCustom("inner", "sub")
 
-        assertTrue(flow.errors().any { "overlapping" in it }, flow.errors().toString())
+        assertEquals(listOf("Workspaces outer (.) and inner (sub) have overlapping roots"), flow.errors())
     }
 
     @Test

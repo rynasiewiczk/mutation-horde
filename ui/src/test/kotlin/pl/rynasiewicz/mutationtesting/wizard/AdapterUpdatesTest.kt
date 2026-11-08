@@ -44,6 +44,14 @@ class AdapterUpdatesTest {
     }
 
     @Test
+    fun `one edited workspace among several flags the adapter for a manual merge`() {
+        val clean = AdapterUpdates.Update(project, "dart_mutant")
+        val edited = AdapterUpdates.Update(project.resolve("other"), "dart_mutant", manualMerge = true)
+        assertEquals("Adapter update available: dart_mutant (manual merge needed)", AdapterUpdates.notice(listOf(clean, edited)))
+        assertEquals("Adapter update available: dart_mutant", AdapterUpdates.notice(listOf(clean, clean.copy(workspaceRoot = project.resolve("b")))))
+    }
+
+    @Test
     fun `an edited stamped copy at the bundled version is not an update`() {
         stamp("bundled")
         Files.writeString(AdapterStamp.path(project, dart.adapter).parent.resolve("README.md"), "edited\n")

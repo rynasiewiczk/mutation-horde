@@ -77,6 +77,7 @@ class PostFinishCheckTest {
         assertEquals(maven.prerequisites.map { it.id }, ws.prerequisites.map { it.prerequisite.id })
         assertEquals(listOf(listOf("java", "-version")), probed)
         assertEquals(maven.verifySetup(project, Os.LINUX), ws.setup)
+        assertFalse("No bundled descriptor" in report.text, report.text)
     }
 
     @Test
@@ -87,7 +88,8 @@ class PostFinishCheckTest {
         val report = check(Launcher()).run(project, finished)
 
         assertEquals(emptyList<List<String>>(), probed)
-        assertTrue("No bundled descriptor: prerequisites not checked" in report.text, report.text)
+        val name = finished.workspaces.single().name
+        assertTrue("$name:\n  No bundled descriptor: prerequisites not checked." in report.text, report.text)
     }
 
     @Test

@@ -46,4 +46,12 @@ class ExplorerSetupTest {
         Files.writeString(project.resolve(ConfigFiles.COMMITTED), "{}")
         assertNull(ExplorerSetup.emptyText(project, emptyList()))
     }
+
+    @Test
+    fun `wrap breaks long text after spaces and path separators within the limit`() {
+        assertEquals(listOf("No config in", "C:\\Users\\", "alice\\Project"), ExplorerSetup.wrap("No config in C:\\Users\\alice\\Project", 14))
+        assertEquals(listOf("abcd", "ef"), ExplorerSetup.wrap("abcdef", 4))
+        assertEquals(listOf("short"), ExplorerSetup.wrap("short", 40))
+        assertEquals(emptyList<String>(), ExplorerSetup.wrap("  ", 4))
+    }
 }

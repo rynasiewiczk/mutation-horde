@@ -219,8 +219,8 @@ class ConfigGeneratorTest {
     }
 
     @Test
-    fun `the temp file pattern covers the atomic write's temp files for both configs`() {
-        for (config in listOf(ConfigFiles.COMMITTED, ConfigFiles.LOCAL)) {
+    fun `the temp file pattern covers the atomic write's temp files for every file finish writes`() {
+        for (config in listOf(ConfigFiles.COMMITTED, ConfigFiles.LOCAL, ".gitignore")) {
             val temp = Files.createTempFile(tmp, WizardFlow.tempPrefix(Path.of(config)), WizardFlow.TEMP_SUFFIX).fileName.toString()
             assertTrue(Glob.matches(GitIgnoreEntry.TEMP_PATTERN, temp), temp)
         }

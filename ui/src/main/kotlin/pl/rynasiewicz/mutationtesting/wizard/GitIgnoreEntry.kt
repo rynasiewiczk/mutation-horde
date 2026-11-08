@@ -8,7 +8,7 @@ import pl.rynasiewicz.mutationtesting.discovery.Glob
  * if the IDE dies mid-write, out of Git via the project root's `.gitignore`.
  */
 object GitIgnoreEntry {
-    /** Matches `.<config file name><random>.tmp`, the temp file name [WizardFlow.atomicWrite] uses. */
+    /** Matches `.mutation-controller.tmp-<file name><random>.tmp`, the temp file name [WizardFlow.atomicWrite] uses. */
     const val TEMP_PATTERN = ".mutation-controller*.tmp"
 
     /** A root-level name [TEMP_PATTERN] stands for, to test existing patterns against. */

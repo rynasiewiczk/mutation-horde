@@ -112,6 +112,9 @@ class ExplorerPanel(private val project: Project) : SimpleToolWindowPanel(true, 
         tree.isRootVisible = false
         tree.emptyText.text = ExplorerModel.LOADING_TEXT
         tree.setPaintBusy(true)
+        tree.addComponentListener(object : java.awt.event.ComponentAdapter() {
+            override fun componentResized(e: java.awt.event.ComponentEvent) { if (!loading && tree.rowCount == 0) show(all) }
+        })
         tree.cellRenderer = Renderer()
         javax.swing.ToolTipManager.sharedInstance().registerComponent(tree)
         tree.addTreeSelectionListener { showTests() }
@@ -250,7 +253,11 @@ class ExplorerPanel(private val project: Project) : SimpleToolWindowPanel(true, 
         tree.emptyText.text = ExplorerModel.emptyText(query) ?: com.intellij.util.ui.StatusText.getDefaultEmptyText()
         val setupText = ExplorerSetup.emptyText(root, loadErrors)
         if (query.isBlank() && setupText != null) {
-            tree.emptyText.text = setupText
+            val maxChars = (tree.visibleRect.width - 2 * com.intellij.util.ui.JBUI.scale(16))
+                .div(tree.getFontMetrics(tree.font).charWidth('m').coerceAtLeast(1)).coerceAtLeast(20)
+            val lines = ExplorerSetup.wrap(setupText, maxChars)
+            tree.emptyText.text = lines.firstOrNull().orEmpty()
+            lines.drop(1).forEach { tree.emptyText.appendLine(it) }
             tree.emptyText.appendSecondaryText(ExplorerSetup.LINK_TEXT, SimpleTextAttributes.LINK_PLAIN_ATTRIBUTES) {
                 pl.rynasiewicz.mutationtesting.wizard.ui.WizardDialog.show(project)
                 reload()
