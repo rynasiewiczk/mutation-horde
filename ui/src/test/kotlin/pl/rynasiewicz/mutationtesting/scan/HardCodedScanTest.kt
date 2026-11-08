@@ -43,7 +43,6 @@ class HardCodedScanTest {
         ("wizard/AdapterDescriptor.kt" to "\"\"\"(?<!\\\$)\\\$\\{([^}]*)}\"\"\"") to "the config's own \${name} variable syntax; protocol syntax, not configuration",
         ("wizard/ui/WizardDialog.kt" to "760") to "wizard dialog preferred width; Swing layout, no effect on results",
         ("wizard/ui/WizardDialog.kt" to "480") to "wizard dialog preferred height; Swing layout, no effect on results",
-        ("wizard/ui/WizardDialog.kt" to "256") to "upper bound of the jobs spinner; Swing input range, the config schema validates jobs",
         ("wizard/ui/WizardDialog.kt" to "10") to "timeout spinner step in seconds; Swing input step",
         ("wizard/ui/WizardDialog.kt" to "0.3f") to "preview splitter proportion; Swing layout",
         ("wizard/ui/WizardDialog.kt" to "2") to "column index of the workspace table's root column; Swing table model",
@@ -68,8 +67,24 @@ class HardCodedScanTest {
         ("report/Score.kt" to "100.0") to "a score is a percentage; Stryker's definition, which the spec fixes",
     )
 
-    private fun violations() = HardCodedScan.scanTree(sources, scanned)
-        .filter { (it.file to it.literal) !in allowList }
+    /**
+     * Entries whose literal is too common to allow file-wide: the reported line must also contain this
+     * code fragment, so the same number used elsewhere in the file is still reported.
+     */
+    private val anchors = mapOf(
+        ("wizard/ui/WizardDialog.kt" to "10") to "SpinnerNumberModel(t, 1, 86_400, 10)",
+        ("wizard/ui/WizardDialog.kt" to "2") to "2 -> r.root",
+    )
+
+    private fun lineText(v: Violation): String = Files.readAllLines(sources.resolve(v.file))[v.line - 1]
+
+    private fun allowed(v: Violation, line: String): Boolean {
+        val key = v.file to v.literal
+        if (key !in allowList) return false
+        return anchors[key]?.let { it in line } ?: true
+    }
+
+    private fun violations() = HardCodedScan.scanTree(sources, scanned).filter { !allowed(it, lineText(it)) }
 
     @Test
     fun `controller sources hold no hard-coded values outside the allow-list`() {
@@ -80,6 +95,22 @@ class HardCodedScanTest {
     fun `every allow-list entry is still used`() {
         val found = HardCodedScan.scanTree(sources, scanned).map { it.file to it.literal }.toSet()
         assertEquals(emptySet<Pair<String, String>>(), allowList.keys - found)
+    }
+
+    @Test
+    fun `every anchor names an allow-list entry and matches a reported line`() {
+        assertEquals(emptySet<Pair<String, String>>(), anchors.keys - allowList.keys)
+        val found = HardCodedScan.scanTree(sources, scanned).filter { (it.file to it.literal) in anchors }
+        anchors.forEach { (key, fragment) ->
+            assertTrue(found.any { (it.file to it.literal) == key && fragment in lineText(it) }, "$key not found on a line with $fragment")
+        }
+    }
+
+    @Test
+    fun `an anchored literal on another line of the same file is not allowed`() {
+        val stray = Violation("wizard/ui/WizardDialog.kt", 1, Kind.NUMBER, "10")
+        assertTrue(!allowed(stray, "val retries = 10"))
+        assertTrue(allowed(stray, "JSpinner(SpinnerNumberModel(t, 1, 86_400, 10))"))
     }
 
     private fun kinds(source: String) = HardCodedScan.scan("Planted.kt", source).map { it.kind }.toSet()

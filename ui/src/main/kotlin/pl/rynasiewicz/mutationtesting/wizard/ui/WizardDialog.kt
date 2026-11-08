@@ -134,7 +134,7 @@ class WizardDialog(private val project: Project, private val flow: WizardFlow) :
 
     private fun settingsCard(): JComponent {
         val form = FormBuilder.createFormBuilder()
-        val jobs = JSpinner(SpinnerNumberModel(flow.jobs, 1, 256, 1)).apply {
+        val jobs = JSpinner(SpinnerNumberModel(flow.jobs, 1, Int.MAX_VALUE, 1)).apply {
             addChangeListener { flow.jobs = value as Int; updateButtons() }
         }
         form.addLabeledComponent("Parallel jobs (this machine only):", jobs)
