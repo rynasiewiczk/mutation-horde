@@ -17,7 +17,6 @@ import pl.rynasiewicz.mutationtesting.controller.RunFingerprint
 import pl.rynasiewicz.mutationtesting.controller.StaleReason
 import pl.rynasiewicz.mutationtesting.controller.Staleness
 import pl.rynasiewicz.mutationtesting.controller.UsedTest
-import pl.rynasiewicz.mutationtesting.controller.PromptException
 import pl.rynasiewicz.mutationtesting.discovery.DiscoveredTarget
 import pl.rynasiewicz.mutationtesting.discovery.Discovery
 import pl.rynasiewicz.mutationtesting.discovery.RelatedTest
@@ -316,7 +315,7 @@ class ExplorerModelTest {
     @Test
     fun `copy as prompt without a template is an error`() {
         val history = HistoryStore(root.resolve("runs"), "app", Storage(reports = "runs", reportName = "{runId}.json"))
-        assertThrows<PromptException> { ExplorerPrompt.text(Workspace(name = "app"), "lib/a.dart", emptyList(), history, root) }
+        assertThrows<PromptTemplateMissing> { ExplorerPrompt.text(Workspace(name = "app"), "lib/a.dart", emptyList(), history, root) }
     }
 
     private companion object {
