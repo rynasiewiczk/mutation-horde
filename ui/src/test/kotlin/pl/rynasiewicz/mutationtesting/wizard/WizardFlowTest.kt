@@ -87,6 +87,21 @@ class WizardFlowTest {
     }
 
     @Test
+    fun `an absolute path in an answer is shown as a step error and the wizard stays on settings`() {
+        dartPackage()
+        val flow = flow()
+        flow.next()
+        flow.setAnswer(flow.rows.single(), "package", "--x=C:\\pkg")
+
+        flow.next()
+
+        assertEquals(WizardFlow.Step.SETTINGS, flow.step)
+        val error = flow.errors().single()
+        assertTrue("adapter.run" in error && "--x=C:\\pkg" in error, error)
+        assertFalse(flow.canFinish())
+    }
+
+    @Test
     fun `the preview lists every file before anything is written`() {
         dartPackage()
         val before = tree()

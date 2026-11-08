@@ -159,7 +159,7 @@ class WizardEquivalenceTest {
         full.with("defaults").put("jobs", ConfigGenerator.defaultJobs(cores))
         val model = ConfigJson.mapper.createObjectNode().put("configVersion", 1).put("protocolVersion", 1)
             .also { it.putArray("workspaces").add(full) }
-        return ConfigGenerator.generate(model)
+        return generated(model)
     }
 
     private companion object {

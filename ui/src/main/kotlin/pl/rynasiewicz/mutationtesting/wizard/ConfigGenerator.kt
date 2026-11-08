@@ -7,8 +7,17 @@ import pl.rynasiewicz.mutationtesting.config.BuiltInDefaults
 import pl.rynasiewicz.mutationtesting.config.ConfigJson
 import pl.rynasiewicz.mutationtesting.config.ConfigVersionGuard
 
+/** What [ConfigGenerator.generate] returns: the files to write, or why it refused. */
+sealed interface Generation {
+    /** An adapter argv element at [key] holds the machine path [element]. */
+    data class Refused(val key: String, val element: String) : Generation {
+        val message: String
+            get() = "$key holds the absolute path $element; use \${env:NAME}, \${workspaceRoot} or a path relative to the workspace"
+    }
+}
+
 /** The two files the wizard writes: `.mutation-controller.json` and `.mutation-controller.local.json`. */
-data class GeneratedConfig(val committed: ObjectNode, val local: ObjectNode)
+data class GeneratedConfig(val committed: ObjectNode, val local: ObjectNode) : Generation
 
 /**
  * Splits the wizard's model (a full config, built-in defaults included) into the committed file,
@@ -45,7 +54,15 @@ object ConfigGenerator {
     /** The `jobs` prefill: a quarter of the cores, at least one. */
     fun defaultJobs(cores: Int): Int = maxOf(1, cores / 4)
 
-    fun generate(model: ObjectNode): GeneratedConfig {
+    /**
+     * The committed/local split of [model], or [Generation.Refused] when an adapter argv holds a
+     * machine path: moving the whole argv to the local file would leave the committed file without a
+     * required command on every other clone.
+     */
+    fun generate(model: ObjectNode): Generation {
+        for (workspace in model["workspaces"]) {
+            argvMachinePaths(workspace).firstOrNull()?.let { (key, element) -> return Generation.Refused(key, element) }
+        }
         val committed = header(model)
         val local = header(model)
         val committedWorkspaces = committed.putArray("workspaces")
@@ -70,20 +87,11 @@ object ConfigGenerator {
     private fun claimsMutantTimeout(workspace: JsonNode): Boolean =
         workspace.path("adapter").path("capabilities").any { it.asText() == MUTANT_TIMEOUT }
 
-    /**
-     * Key paths whose scalar value is an absolute path; `${...}` references are not paths. An adapter argv
-     * holding one is refused: moving the whole argv to the local file would leave the committed file
-     * without a required command on every other clone.
-     */
+    /** Key paths whose scalar value is an absolute path; `${...}` references are not paths. */
     private fun absolutePaths(node: JsonNode, at: List<String>): List<List<String>> = node.properties().flatMap { (key, value) ->
         when {
             value.isObject -> absolutePaths(value, at + key)
             value.isTextual && absolutePath.containsMatchIn(value.asText()) -> listOf(at + key)
-            value is ArrayNode && isArgv(at, key) -> {
-                value.firstOrNull { it.isTextual && isPathElement(it.asText()) }
-                    ?.let { throw AbsolutePathInArgv((at + key).joinToString("."), it.asText()) }
-                emptyList()
-            }
             else -> emptyList()
         }
     }
@@ -131,7 +139,3 @@ object ConfigGenerator {
         }
     }
 }
-
-/** An argv element holds a machine path; the wizard asks for `${env:...}`, `${workspaceRoot}` or a relative path instead. */
-class AbsolutePathInArgv(val key: String, val element: String) :
-    IllegalArgumentException("$key holds the absolute path $element; use \${env:NAME}, \${workspaceRoot} or a path relative to the workspace")

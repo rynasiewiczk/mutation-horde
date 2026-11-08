@@ -130,11 +130,12 @@ class WizardFlow(
             Step.WORKSPACES -> step = Step.SETTINGS
             Step.SETTINGS -> {
                 generationError = null
-                val config = try {
-                    ConfigGenerator.generate(model())
-                } catch (e: AbsolutePathInArgv) {
-                    generationError = e.message
-                    return
+                val config = when (val generation = ConfigGenerator.generate(model())) {
+                    is GeneratedConfig -> generation
+                    is Generation.Refused -> {
+                        generationError = generation.message
+                        return
+                    }
                 }
                 generated = config
                 preview = RegenerateDiff.plan(projectRoot, config, adapterTargets())

@@ -123,7 +123,7 @@ object WizardFixtures {
         workspace.with("defaults").put("jobs", ConfigGenerator.defaultJobs(CORES))
         val model = ConfigJson.mapper.createObjectNode().put("configVersion", 1).put("protocolVersion", 1)
             .also { it.putArray("workspaces").add(workspace) }
-        return ConfigGenerator.generate(model)
+        return generated(model)
     }
 
     /** Every mismatch between [generated] and the fixture's expectations, plus every absence violation. */
