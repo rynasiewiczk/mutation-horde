@@ -1,5 +1,6 @@
 package pl.rynasiewicz.mutationtesting.wizard.ui
 
+import pl.rynasiewicz.mutationtesting.MutationTerms
 import com.intellij.openapi.fileEditor.FileEditorManager
 import com.intellij.openapi.progress.ProgressIndicator
 import com.intellij.openapi.progress.ProgressManager
@@ -265,7 +266,7 @@ class WizardDialog(private val project: Project, private val flow: WizardFlow) :
         val jobs = JSpinner(SpinnerNumberModel(flow.jobs, 1, Int.MAX_VALUE, 1)).apply {
             addChangeListener { flow.jobs = value as Int; updateButtons() }
         }
-        form.addLabeledComponent("Parallel jobs (this machine only):", jobs)
+        form.addLabeledComponent("${MutationTerms.PARALLEL_JOBS} (this machine only):", jobs)
         for (row in flow.checked()) {
             form.addSeparator().addComponent(JBLabel("${row.name} (${row.root})"))
             val descriptor = row.descriptor
@@ -281,7 +282,7 @@ class WizardDialog(private val project: Project, private val flow: WizardFlow) :
             flow.timeout(row)?.let { t ->
                 val spinner = JSpinner(SpinnerNumberModel(t, 1, 86_400, 10))
                 spinner.addChangeListener { flow.setTimeout(row, spinner.value as Int); updateButtons() }
-                form.addLabeledComponent("Mutant timeout (seconds):", spinner)
+                form.addLabeledComponent(MutationTerms.label(MutationTerms.PER_MUTANT_TIMEOUT), spinner)
             }
         }
         return JBScrollPane(form.panel)

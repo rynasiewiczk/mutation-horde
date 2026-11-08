@@ -1,5 +1,6 @@
 package pl.rynasiewicz.mutationtesting.toolwindow.explorer
 
+import pl.rynasiewicz.mutationtesting.MutationTerms
 import com.intellij.icons.AllIcons
 import com.intellij.openapi.Disposable
 import com.intellij.openapi.actionSystem.ActionManager
@@ -96,10 +97,7 @@ class ExplorerPanel(private val project: Project) : SimpleToolWindowPanel(true, 
     private val updateLink = com.intellij.ui.HyperlinkLabel().apply {
         isVisible = false
         border = com.intellij.util.ui.JBUI.Borders.empty(GAP_S, GAP_L)
-        addHyperlinkListener {
-            pl.rynasiewicz.mutationtesting.wizard.ui.WizardDialog.show(project)
-            reload()
-        }
+        addHyperlinkListener { rerunWizard(forUpdate = true) }
     }
     @Volatile private var updateNotice: String? = null
     @Volatile private var loadErrors: List<pl.rynasiewicz.mutationtesting.config.LocatedError> = emptyList()
@@ -174,7 +172,7 @@ class ExplorerPanel(private val project: Project) : SimpleToolWindowPanel(true, 
         PopupHandler.installPopupMenu(
             tree,
             DefaultActionGroup(
-                action("Open Source", AllIcons.Actions.EditSource) { openSource() },
+                action(MutationTerms.JUMP_TO_SOURCE, AllIcons.Actions.EditSource) { openSource() },
                 action("Copy as Prompt", AllIcons.Actions.Copy, enabled = { selected() != null }) { copyPrompt() },
                 eventAction("Open Test", AllIcons.RunConfigurations.Junit, enabled = { canOpenTest() }) { openTestFor(it) },
                 action("Open Last Report", AllIcons.Actions.ListFiles, enabled = { actionState.state.canOpenLastReport }) { openLastReport() },
@@ -197,7 +195,7 @@ class ExplorerPanel(private val project: Project) : SimpleToolWindowPanel(true, 
         PopupHandler.installPopupMenu(
             survivors,
             DefaultActionGroup(
-                action("Jump to Source", AllIcons.Actions.EditSource, enabled = { survivors.selectedValue != null }) {
+                action(MutationTerms.JUMP_TO_SOURCE, AllIcons.Actions.EditSource, enabled = { survivors.selectedValue != null }) {
                     survivors.selectedValue?.let(::openSurvivor)
                 },
                 eventAction("Open Test", AllIcons.RunConfigurations.Junit, enabled = { actionState.state.survivorTests(survivors.selectedValue).isNotEmpty() }) { openSurvivorTest(it) },
@@ -206,7 +204,7 @@ class ExplorerPanel(private val project: Project) : SimpleToolWindowPanel(true, 
             SURVIVORS_PLACE,
         )
         val rightGroup = DefaultActionGroup(
-            toolbarAction("Re-run Setup Wizard", AllIcons.Actions.Lightning) { rerunWizard() },
+            toolbarAction(MutationTerms.RERUN_WIZARD, AllIcons.Actions.Lightning) { rerunWizard(forUpdate = false) },
         )
         val manager = ActionManager.getInstance()
         toolbar = JPanel(BorderLayout()).apply {
@@ -508,16 +506,12 @@ class ExplorerPanel(private val project: Project) : SimpleToolWindowPanel(true, 
     override fun dispose() = Unit
 
     /** Asks first: the wizard rewrites the mutation config files. */
-    private fun rerunWizard() {
-        val answer = Messages.showYesNoDialog(
-            project,
-            "Re-run the mutation testing setup wizard? Finishing it rewrites the mutation configuration files.",
-            "Re-run Setup Wizard",
-            Messages.getQuestionIcon(),
-        )
-        if (answer != Messages.YES) return
-        pl.rynasiewicz.mutationtesting.wizard.ui.WizardDialog.show(project)
-        reload()
+    private fun rerunWizard(forUpdate: Boolean) {
+        val ran = ExplorerRerun.confirmAndRun(
+            forUpdate,
+            confirm = { Messages.showYesNoDialog(project, it.message, it.title, Messages.getQuestionIcon()) == Messages.YES },
+        ) { pl.rynasiewicz.mutationtesting.wizard.ui.WizardDialog.show(project) }
+        if (ran) reload()
     }
 
     private fun toolbarAction(text: String, icon: javax.swing.Icon, enabled: () -> Boolean = { true }, perform: () -> Unit) =

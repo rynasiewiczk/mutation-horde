@@ -1,5 +1,6 @@
 package pl.rynasiewicz.mutationtesting.runconfig
 
+import pl.rynasiewicz.mutationtesting.MutationTerms
 import com.intellij.openapi.application.ApplicationManager
 import com.intellij.openapi.application.ModalityState
 import com.intellij.openapi.components.service
@@ -43,7 +44,7 @@ class MutationRunEditor(private val project: Project) : SettingsEditor<MutationR
     private val sampleComment = comment(RunEditorComments.SAMPLE)
     private val nestedComment = comment(RunEditorComments.NESTED)
     private val jobsComment = comment(RunEditorComments.JOBS)
-    private val timeoutLabel = JBLabel("Per-mutant timeout (s):")
+    private val timeoutLabel = JBLabel(MutationTerms.label(MutationTerms.PER_MUTANT_TIMEOUT))
     private val inPlaceNotice = JBLabel("This adapter rewrites source files during the run; one run per workspace at a time.")
 
     private val root: Path get() = Path.of(project.basePath!!)
@@ -68,7 +69,7 @@ class MutationRunEditor(private val project: Project) : SettingsEditor<MutationR
         .addLabeledComponent(nestedLabel, nested)
         .addComponentToRightColumn(nestedComment)
         .addLabeledComponent(timeoutLabel, timeout)
-        .addLabeledComponent("Jobs:", jobs)
+        .addLabeledComponent(MutationTerms.label(MutationTerms.PARALLEL_JOBS), jobs)
         .addComponentToRightColumn(jobsComment)
         .addComponent(inPlaceNotice)
         .panel
