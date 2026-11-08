@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.JsonNode
 import com.fasterxml.jackson.databind.node.JsonNodeFactory
 import pl.rynasiewicz.mutationtesting.config.ConfigLayer
 import pl.rynasiewicz.mutationtesting.config.LayerSource
+import pl.rynasiewicz.mutationtesting.config.LoadResult
 import pl.rynasiewicz.mutationtesting.config.MutationConfig
 import pl.rynasiewicz.mutationtesting.config.Os
 import pl.rynasiewicz.mutationtesting.config.Variables
@@ -163,5 +164,40 @@ data class RunRequest(
 
         fun workspaceRoot(projectRoot: Path, workspace: Workspace): Path =
             projectRoot.resolve(workspace.root.orEmpty()).toAbsolutePath().normalize()
+    }
+}
+
+/**
+ * The run-configuration editor's view of the config: loaded once per [reload], so switching the
+ * workspace combo never re-reads the files. [reload] does file I/O; call it off the EDT.
+ */
+class EditorConfigCache(private val loader: () -> LoadResult) {
+    @Volatile
+    private var loaded: LoadResult? = null
+
+    /** Set when the last load failed or the config has errors; one sentence, no exception class. */
+    @Volatile
+    var error: String? = null
+        private set
+
+    val workspaceNames: List<String> get() = loaded?.let(RunConfigCheck::workspaceNames).orEmpty()
+
+    fun workspace(name: String): Workspace? = loaded?.config?.workspaces?.firstOrNull { it.name == name }
+
+    fun reload() {
+        val result = try {
+            loader()
+        } catch (e: Exception) {
+            loaded = null
+            error = "Could not load the mutation config; check the config files and reopen this editor."
+            return
+        }
+        loaded = result
+        val count = result.errors.size
+        error = when (count) {
+            0 -> null
+            1 -> "The mutation config has 1 error; fix it to see this workspace's options."
+            else -> "The mutation config has $count errors; fix them to see this workspace's options."
+        }
     }
 }

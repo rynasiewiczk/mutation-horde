@@ -55,7 +55,7 @@ class RunSettingsTest {
 
     @Test
     fun `a set value overrides the local file and an unset one does not`() {
-        writeConfig(local = """{"workspaces":[{"name":"app","defaults":{"sample":7,"jobs":8}}]}""")
+        writeConfig(local = """{"configVersion":1,"protocolVersion":1,"workspaces":[{"name":"app","defaults":{"sample":7,"jobs":8}}]}""")
         val merged = ConfigLoader.load(root, listOfNotNull(RunSettings(workspace = "app", sample = 9).layer()))
         val defaults = merged.config!!.workspaces!!.single().defaults!!
         assertEquals(9, defaults.sample)
@@ -106,7 +106,7 @@ class RunSettingsTest {
 
     @Test
     fun `the timeout default reaches its variable`() {
-        writeConfig(local = """{"workspaces":[{"name":"app","defaults":{"timeout":45}}]}""")
+        writeConfig(local = """{"configVersion":1,"protocolVersion":1,"workspaces":[{"name":"app","defaults":{"timeout":45}}]}""")
         val load = ConfigLoader.load(root, emptyList())
         assertEquals("45", RunRequest.of(RunSettings(workspace = "app"), load.config!!, root) { null }.variables["timeout"])
     }
@@ -139,5 +139,71 @@ class RunSettingsTest {
             RunRequest.of(RunSettings(workspace = "app", target = "lib/a.dart"), load.config!!, root, select = { TestSelection(emptyList(), true) }) { null }
         }
         assertTrue("nothing to run" in e.message!!, e.message)
+    }
+
+    private fun writeConfig(json: String) = Files.writeString(root.resolve(ConfigFiles.COMMITTED), json)
+
+    private fun countingCache(): Pair<EditorConfigCache, () -> Int> {
+        var calls = 0
+        val cache = EditorConfigCache { calls++; ConfigLoader.load(root, emptyList()) }
+        return cache to { calls }
+    }
+
+    @Test
+    fun `reading workspaces many times loads the config once per reload`() {
+        writeConfig("""{"configVersion":1,"protocolVersion":1,"workspaces":[{"name":"app","root":".","adapter":{"run":["x"]}},{"name":"web","root":".","adapter":{"run":["x"]}}]}""")
+        val (cache, calls) = countingCache()
+        cache.reload()
+        repeat(5) { cache.workspace("app"); cache.workspace("web"); cache.workspaceNames }
+        assertEquals(1, calls())
+        assertEquals(listOf("app", "web"), cache.workspaceNames)
+    }
+
+    @Test
+    fun `a reload sees workspaces changed on disk`() {
+        writeConfig("""{"configVersion":1,"protocolVersion":1,"workspaces":[{"name":"app","root":".","adapter":{"run":["x"]}}]}""")
+        val (cache, calls) = countingCache()
+        cache.reload()
+        writeConfig("""{"configVersion":1,"protocolVersion":1,"workspaces":[{"name":"app","root":".","adapter":{"run":["x"]}},{"name":"web","root":".","adapter":{"run":["x"]}}]}""")
+        assertEquals(listOf("app"), cache.workspaceNames)
+        cache.reload()
+        assertEquals(listOf("app", "web"), cache.workspaceNames)
+        assertEquals(2, calls())
+    }
+
+    @Test
+    fun `before the first load nothing is known and the loader is not called`() {
+        val (cache, calls) = countingCache()
+        assertEquals(emptyList<String>(), cache.workspaceNames)
+        assertEquals(null, cache.workspace("app"))
+        assertEquals(null, cache.error)
+        assertEquals(0, calls())
+    }
+
+    @Test
+    fun `a loader that throws leaves an empty cache with one readable error`() {
+        val cache = EditorConfigCache { throw IllegalStateException("boom") }
+        cache.reload()
+        assertEquals(emptyList<String>(), cache.workspaceNames)
+        assertTrue(cache.error!!.startsWith("Could not load the mutation config"))
+        assertFalse(cache.error!!.contains("IllegalStateException"))
+    }
+
+    @Test
+    fun `a config with errors names the count and keeps workspace names from the merged tree`() {
+        writeConfig("""{"configVersion":1,"protocolVersion":1,"workspaces":[{"name":"app","root":".","adapter":7}]}""")
+        val (cache, _) = countingCache()
+        cache.reload()
+        assertTrue(cache.error!!.contains("error"))
+        assertEquals(null, cache.workspace("app"))
+    }
+
+    @Test
+    fun `a valid config has no error`() {
+        writeConfig("""{"configVersion":1,"protocolVersion":1,"workspaces":[{"name":"app","root":".","adapter":{"run":["x"]}}]}""")
+        val (cache, _) = countingCache()
+        cache.reload()
+        assertEquals(null, cache.error)
+        assertEquals("app", cache.workspace("app")!!.name)
     }
 }

@@ -38,9 +38,15 @@ class MutationRunEditor(private val project: Project) : SettingsEditor<MutationR
     private val inPlaceNotice = JBLabel("This adapter rewrites source files during the run; one run per workspace at a time.")
 
     private val root: Path get() = Path.of(project.basePath!!)
+    private val configError = JBLabel()
+    private val config = EditorConfigCache { ConfigLoader.load(root, emptyList()) }
+
+    /** Bumped per reset, so a slow load from an earlier reset never overwrites a newer one. */
+    private var generation = 0
 
     private val panel: JComponent = FormBuilder.createFormBuilder()
         .addLabeledComponent("Workspace:", workspace)
+        .addComponentToRightColumn(configError)
         .addLabeledComponent("Target:", target)
         .addComponentToRightColumn(loadTargets)
         .addComponentToRightColumn(targetError)
@@ -61,10 +67,17 @@ class MutationRunEditor(private val project: Project) : SettingsEditor<MutationR
 
     override fun resetEditorFrom(configuration: MutationRunConfiguration) {
         val s = configuration.settings
-        val names = RunConfigCheck.workspaceNames(ConfigLoader.load(root, emptyList()))
         workspace.removeAllItems()
-        (names + listOfNotNull(s.workspace)).distinct().forEach(workspace::addItem)
+        listOfNotNull(s.workspace).forEach(workspace::addItem)
         workspace.selectedItem = s.workspace
+        configError.text = LOADING
+        val current = ++generation
+        ApplicationManager.getApplication().executeOnPooledThread {
+            config.reload()
+            ApplicationManager.getApplication().invokeLater({
+                if (current == generation) showLoadedWorkspaces()
+            }, ModalityState.any())
+        }
         target.selectedItem = s.target.orEmpty()
         tests.text = s.tests.orEmpty()
         sample.text = s.sample?.toString().orEmpty()
@@ -86,9 +99,22 @@ class MutationRunEditor(private val project: Project) : SettingsEditor<MutationR
         )
     }
 
+    private fun showLoadedWorkspaces() {
+        val chosen = workspace.selectedItem as? String
+        workspace.removeAllItems()
+        (config.workspaceNames + listOfNotNull(chosen)).distinct().forEach(workspace::addItem)
+        workspace.selectedItem = chosen
+        configError.text = config.error.orEmpty()
+        applyGates()
+    }
+
     private fun selectedWorkspace(): Workspace? {
         val name = workspace.selectedItem as? String ?: return null
-        return ConfigLoader.load(root, emptyList()).config?.workspaces?.firstOrNull { it.name == name }
+        return config.workspace(name)
+    }
+
+    private companion object {
+        const val LOADING = "Loading..."
     }
 
     private fun applyGates() {
