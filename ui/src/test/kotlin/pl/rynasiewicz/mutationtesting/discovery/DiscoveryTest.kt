@@ -165,6 +165,33 @@ class DiscoveryTest {
         }
     }
 
+    private fun csharp() = workspace(naming = null, preset = "csharp", sources = listOf("src/**/*.cs"), tests = listOf("tests/**/*.cs"))
+
+    @Test
+    fun `the csharp preset pairs Tests and Test suffixes in any directory`() {
+        write("src/Core/Calc/Foo.cs", "tests/Core.Tests/FooTests.cs", "tests/Other/Deep/FooTest.cs")
+        assertEquals(
+            listOf("tests/Core.Tests/FooTests.cs", "tests/Other/Deep/FooTest.cs"),
+            pairs(discover(csharp()))["src/Core/Calc/Foo.cs"],
+        )
+    }
+
+    @Test
+    fun `the csharp preset does not pair other suffixes`() {
+        write("src/Core/Foo.cs", "tests/Core.Tests/FooShould.cs")
+        val discovery = discover(csharp())
+        assertEquals(emptyList<String>(), pairs(discovery)["src/Core/Foo.cs"])
+        assertEquals(listOf("tests/Core.Tests/FooShould.cs"), discovery.unmatchedTests)
+    }
+
+    @Test
+    fun `the csharp preset relates one test to same-named sources in different projects`() {
+        write("src/A/Parser.cs", "src/B/Parser.cs", "tests/A.Tests/ParserTests.cs")
+        val pairs = pairs(discover(csharp()))
+        assertEquals(listOf("tests/A.Tests/ParserTests.cs"), pairs["src/A/Parser.cs"])
+        assertEquals(listOf("tests/A.Tests/ParserTests.cs"), pairs["src/B/Parser.cs"])
+    }
+
     @Test
     fun `tests preset selects a preset's patterns`() {
         write("lib/a/foo.dart", "test/a/foo_test.dart")
