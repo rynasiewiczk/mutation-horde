@@ -62,11 +62,24 @@ class PostFinishCheck(
         val reports = config.workspaces.orEmpty().map { workspace ->
             val root = projectRoot.resolve(workspace.root ?: ".")
             val descriptor = byName[workspace.name]
-            val prerequisites = descriptor?.let { PrerequisiteCheck.check(it, root, os, probe) }.orEmpty()
+            val before = descriptor?.let { PrerequisiteCheck.check(it, root, os, probe, beforeSetup = true) }.orEmpty()
             val setup = descriptor?.verifySetup(root, os).orEmpty()
-            WorkspaceReport(workspace.name.orEmpty(), descriptor, prerequisites, setup, verification.verify(workspace, root, setup))
+            val result = verification.verify(workspace, root, setup)
+            val prerequisites = if (descriptor != null && result is WizardVerification.Result.Checked) afterSetup(descriptor, root, before) else before
+            WorkspaceReport(workspace.name.orEmpty(), descriptor, prerequisites, setup, result)
         }
         return Report(emptyList(), reports)
+    }
+
+    /**
+     * Re-probes only the `satisfiedBy: setup` prerequisites once setup has run (or failed), so a file
+     * setup just created is not reported MISSING; every other result is kept, never probed twice.
+     */
+    private fun afterSetup(descriptor: AdapterDescriptor, root: Path, before: List<PrerequisiteCheck.Result>): List<PrerequisiteCheck.Result> {
+        val bySetup = descriptor.prerequisites.filter { it.satisfiedBy == SatisfiedBy.SETUP }
+        if (bySetup.isEmpty()) return before
+        val again = PrerequisiteCheck.check(descriptor.copy(prerequisites = bySetup), root, os, probe).associateBy { it.prerequisite.id }
+        return before.map { again[it.prerequisite.id] ?: it }
     }
 
     private companion object {
