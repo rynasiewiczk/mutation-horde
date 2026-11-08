@@ -20,6 +20,8 @@ sourceSets {
     main {
         kotlin.srcDir(ui.dir("src/main/kotlin"))
         resources.srcDir(ui.dir("src/main/resources"))
+        // Written by ui/'s `bundleAdapters`; tests read bundled-adapters/ from the classpath.
+        resources.srcDir(ui.dir("build/generated/bundled-adapters"))
     }
     test {
         kotlin.srcDir(ui.dir("src/test/kotlin"))
@@ -80,7 +82,9 @@ pitest {
     jvmArgs.set(provider {
         val sandbox = layout.buildDirectory.dir("pit-sandbox").get().asFile
         tasks.test.get().allJvmArgs.filter { it.startsWith("--add-opens") || it.startsWith("--add-exports") } +
-            listOf("system", "config", "log").map { "-Didea.$it.path=${sandbox.resolve(it)}" }
+            listOf("system", "config", "log").map { "-Didea.$it.path=${sandbox.resolve(it)}" } +
+            // Set by ui/'s test tasks too: the wizard equivalence test reads this repo's mobile/app.
+            "-Dmutation.appDir=${ui.dir("../../..").asFile.canonicalPath}"
     })
     pluginConfiguration.putAll(provider {
         mapOf(
@@ -101,6 +105,12 @@ tasks.named<info.solidsoft.gradle.pitest.PitestTask>("pitest") {
     additionalClasspath.from(provider { tasks.test.get().classpath.files })
     workingDir = ui.asFile
     outputs.upToDateWhen { false }
+    val bundled = ui.dir("build/generated/bundled-adapters/bundled-adapters").asFile
+    doFirst {
+        if (!bundled.resolve("index.json").isFile) {
+            throw GradleException("$bundled is missing; run ui's `bundleAdapters` task first")
+        }
+    }
 }
 
 // The protocol's `describe` command: PIT's tool classpath (pitest and the listener) with this
