@@ -28,6 +28,9 @@ public static class Run
         var root = Path.GetFullPath(options.Workspace);
         var events = new EventWriter(options.EventsFile);
         var targets = options.Targets.Select(t => t.Replace('\\', '/').Trim('/')).ToList();
+        // An earlier run's report or events must not read as this run's result while Stryker runs, or after a kill.
+        foreach (var stale in new[] { options.ReportPath, options.EventsFile })
+            if (File.Exists(stale)) File.Delete(stale);
         try
         {
             var model = SolutionModel.Load(root);
@@ -54,9 +57,10 @@ public static class Run
             Resolution.RequirePickedFramework(result.Stdout, target.TargetFramework);
 
             var reportFile = Path.Combine(output, ReportRelative);
-            if (!File.Exists(reportFile))
-                throw new AdapterException($"Stryker.NET wrote no report to {reportFile} (exit code {result.ExitCode})");
-            var stryker = JsonNode.Parse(File.ReadAllText(reportFile))!.AsObject();
+            if (result.ExitCode != 0) throw new AdapterException(Failure.Reason(result.Stdout + "\n" + result.Stderr, result.ExitCode));
+            var stryker = File.Exists(reportFile) ? JsonNode.Parse(File.ReadAllText(reportFile))!.AsObject()
+                : Failure.NoMutants(result.Stdout) ? new JsonObject { ["schemaVersion"] = "2", ["files"] = new JsonObject() }
+                : throw new AdapterException($"Stryker.NET wrote no report to {reportFile} (exit code {result.ExitCode})");
             var report = Mapping.Map(stryker, root, targets, filtered: target.TestCaseFilter is not null, warn: warnings.Add,
                 droppedTestFolders: target.SkippedMtp.Select(p => p.Path[..Math.Max(0, p.Path.LastIndexOf('/'))]).ToList());
             foreach (var w in warnings) log.WriteLine($"stryker-net adapter: warning: {w}");

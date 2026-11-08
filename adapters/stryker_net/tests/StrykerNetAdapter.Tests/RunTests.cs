@@ -291,4 +291,91 @@ public class RunTests
         var o = Execute(s, new FakeStryker(() => Report((Abs(s, "src/Lib/Thing.cs"), [Mutant("0", "Killed")]))), target: "src/Lib/Thing.cs");
         Assert.Null(o.Events.Last()["warnings"]);
     }
+
+    [Fact]
+    public void Failing_baseline_tests_give_a_failed_run_report_with_the_reason()
+    {
+        using var s = Solution();
+        var o = Execute(s, new FakeStryker(() => null,
+            "[INF] Version: 5.0.0\n[ERR] Initial test run failed. Mutation score cannot be computed.\n", exitCode: 1));
+        Assert.Equal(1, o.Code);
+        var error = (string)o.Events.Single()["error"]!;
+        Assert.StartsWith("baseline tests fail", error);
+        Assert.Contains("Initial test run failed", error);
+        Assert.Contains("baseline tests fail", (string)o.Report!["failedFiles"]!["src/Core/Calculator.cs"]!);
+    }
+
+    [Fact]
+    public void A_build_failure_before_mutation_gives_a_failed_run_report()
+    {
+        using var s = Solution();
+        var o = Execute(s, new FakeStryker(() => null,
+            "[INF] Version: 5.0.0\nCalculator.cs(3,1): error CS1002: ; expected\n[ERR] Project build failed\n", exitCode: 1));
+        Assert.Equal(1, o.Code);
+        Assert.StartsWith("build failed before mutation", (string)o.Events.Single()["error"]!);
+        Assert.Empty(o.Report!["files"]!.AsObject());
+    }
+
+    [Fact]
+    public void No_mutants_finish_with_an_empty_report_not_an_error()
+    {
+        using var s = Solution();
+        var o = Execute(s, new FakeStryker(() => null, "[INF] Version: 5.0.0\n[INF] It's a mutant-free world, nothing to test.\n"));
+        Assert.Equal(0, o.Code);
+        Assert.Equal(["planReady", "runFinished"], o.Events.Select(e => (string)e["type"]!));
+        Assert.Null(o.Events.Last()["error"]);
+        Assert.Empty(o.Report!["files"]!.AsObject());
+        Assert.Null(o.Report["failedFiles"]);
+    }
+
+    [Fact]
+    public void A_report_with_no_mutants_in_the_target_finishes_without_error()
+    {
+        using var s = Solution();
+        var o = Execute(s, new FakeStryker(() => Report((Abs(s, "src/Core/Calculator.cs"), []))));
+        Assert.Equal(0, o.Code);
+        Assert.Null(o.Events.Last()["error"]);
+    }
+
+    [Fact]
+    public void A_stryker_crash_with_no_report_gives_an_error_event_and_a_failed_report()
+    {
+        using var s = Solution();
+        var o = Execute(s, new FakeStryker(() => null, "[INF] Version: 5.0.0\nUnhandled exception. System.NullReferenceException: boom\n", exitCode: -532462766));
+        Assert.Equal(1, o.Code);
+        Assert.Contains("boom", (string)o.Events.Single()["error"]!);
+        Assert.NotNull(o.Report!["failedFiles"]);
+    }
+
+    [Fact]
+    public void A_non_zero_exit_fails_the_run_even_when_a_report_was_written()
+    {
+        using var s = Solution();
+        var o = Execute(s, new FakeStryker(() => Report((Abs(s, "src/Core/Calculator.cs"), [Mutant("0", "Killed")])), "[INF] Version: 5.0.0\n[FTL] crashed while reporting\n", exitCode: 3));
+        Assert.Equal(1, o.Code);
+        Assert.Contains("crashed while reporting", (string)o.Events.Single()["error"]!);
+        Assert.Empty(o.Report!["files"]!.AsObject());
+    }
+
+    [Fact]
+    public void While_stryker_runs_no_report_or_event_from_an_earlier_run_is_left_claiming_completion()
+    {
+        using var s = Solution();
+        var report = Path.Combine(s.Root, "run", "report.json");
+        var events = Path.Combine(s.Root, "run", "events.jsonl");
+        Directory.CreateDirectory(Path.GetDirectoryName(report)!);
+        File.WriteAllText(report, "{\"files\":{}}");
+        File.WriteAllText(events, "{\"type\":\"runFinished\",\"report\":\"x\"}\n");
+        bool? reportDuringRun = null;
+        string? eventsDuringRun = null;
+        var o = Execute(s, new FakeStryker(() =>
+        {
+            reportDuringRun = File.Exists(report);
+            eventsDuringRun = File.Exists(events) ? File.ReadAllText(events) : "";
+            return Report((Abs(s, "src/Core/Calculator.cs"), [Mutant("0", "Killed")]));
+        }));
+        Assert.False(reportDuringRun);
+        Assert.Equal("", eventsDuringRun);
+        Assert.Equal(0, o.Code);
+    }
 }
