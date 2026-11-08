@@ -29,11 +29,13 @@ import pl.rynasiewicz.mutationtesting.wizard.AdapterDescriptor
 import pl.rynasiewicz.mutationtesting.wizard.AdapterDescriptors
 import pl.rynasiewicz.mutationtesting.wizard.FileChange
 import pl.rynasiewicz.mutationtesting.wizard.PostFinishCheck
+import pl.rynasiewicz.mutationtesting.wizard.PrerequisiteGuide
 import pl.rynasiewicz.mutationtesting.wizard.RegenerateDiff
 import pl.rynasiewicz.mutationtesting.wizard.WizardFlow
 import pl.rynasiewicz.mutationtesting.wizard.WizardVerification
 import java.awt.BorderLayout
 import java.awt.CardLayout
+import java.awt.datatransfer.StringSelection
 import java.awt.event.ActionEvent
 import java.nio.file.Path
 import javax.swing.AbstractAction
@@ -58,6 +60,15 @@ class WizardDialog(private val project: Project, private val flow: WizardFlow) :
     private val before = JBTextArea().apply { isEditable = false }
     private val after = JBTextArea().apply { isEditable = false }
     private val notes = JBTextArea().apply { isEditable = false; isOpaque = false }
+    private val prereqModel = PrerequisitesModel()
+    private val prereqTable = JBTable(prereqModel)
+    private val prereqBanner = JBLabel().apply { foreground = JBColor.ORANGE }
+    private val prereqMessage = JBTextArea().apply { isEditable = false; isOpaque = false; lineWrap = true }
+    private val openDocs = javax.swing.JButton("Open Docs")
+    private val copyCommand = javax.swing.JButton("Copy Command")
+    private val runCommand = javax.swing.JButton("Run...")
+    private val recheck = javax.swing.JButton("Re-check")
+    private var prereqBusy = false
 
     private val backAction = object : AbstractAction("Back") {
         override fun actionPerformed(e: ActionEvent) {
@@ -67,7 +78,12 @@ class WizardDialog(private val project: Project, private val flow: WizardFlow) :
     }
     private val nextAction = object : AbstractAction("Next") {
         override fun actionPerformed(e: ActionEvent) {
-            flow.next()
+            if (flow.step == WizardFlow.Step.WORKSPACES) {
+                // Entering the prerequisites step probes tools (starts processes): keep it off the EDT.
+                ProgressManager.getInstance().runProcessWithProgressSynchronously({ flow.next() }, "Checking prerequisites", false, project)
+            } else {
+                flow.next()
+            }
             refresh()
         }
     }
@@ -76,6 +92,7 @@ class WizardDialog(private val project: Project, private val flow: WizardFlow) :
         title = "Set Up Mutation Testing"
         setOKButtonText("Finish")
         body.add(workspacesCard(), WizardFlow.Step.WORKSPACES.name)
+        body.add(prerequisitesCard(), WizardFlow.Step.PREREQUISITES.name)
         body.add(settings, WizardFlow.Step.SETTINGS.name)
         body.add(previewCard(), WizardFlow.Step.PREVIEW.name)
         init()
@@ -130,6 +147,82 @@ class WizardDialog(private val project: Project, private val flow: WizardFlow) :
         val rootPath = Messages.showInputDialog(project, "Root (relative to the project):", "Custom Adapter", null, ".", null) ?: return
         flow.addCustom(name.trim(), rootPath.trim().ifEmpty { "." })
         refresh()
+    }
+
+    private fun prerequisitesCard(): JComponent {
+        prereqTable.selectionModel.selectionMode = javax.swing.ListSelectionModel.SINGLE_SELECTION
+        prereqTable.selectionModel.addListSelectionListener { updatePrerequisiteButtons() }
+        openDocs.addActionListener { selectedPrerequisite()?.docs?.let(com.intellij.ide.BrowserUtil::browse) }
+        copyCommand.addActionListener {
+            selectedPrerequisite()?.copyText?.let { com.intellij.openapi.ide.CopyPasteManager.getInstance().setContents(StringSelection(it)) }
+        }
+        runCommand.addActionListener { selectedPrerequisite()?.let(::confirmAndRun) }
+        recheck.addActionListener { inBackground("Re-checking prerequisites") { it.recheck() } }
+        val buttons = JPanel().apply { add(openDocs); add(copyCommand); add(runCommand); add(recheck) }
+        return JPanel(BorderLayout()).apply {
+            add(prereqBanner, BorderLayout.NORTH)
+            add(JBScrollPane(prereqTable), BorderLayout.CENTER)
+            add(JPanel(BorderLayout()).apply { add(buttons, BorderLayout.NORTH); add(prereqMessage, BorderLayout.CENTER) }, BorderLayout.SOUTH)
+        }
+    }
+
+    private fun selectedPrerequisite(): PrerequisiteGuide.Row? {
+        val guide = flow.prerequisites ?: return null
+        return guide.rows.getOrNull(prereqTable.selectedRow)
+    }
+
+    /** Names the exact argv and working directory before anything runs (the wizard never runs a command unasked). */
+    private fun confirmAndRun(row: PrerequisiteGuide.Row) {
+        val argv = row.command.joinToString(" ") { if (it.any(Char::isWhitespace)) "\"$it\"" else it }
+        val answer = Messages.showYesNoDialog(
+            project,
+            "Run this command?\n\n$argv\n\nin ${row.workspace.root}",
+            "Install Prerequisite",
+            Messages.getQuestionIcon(),
+        )
+        if (answer != Messages.YES) return
+        inBackground("Running ${row.result.prerequisite.description}") { it.run(row) }
+    }
+
+    /** Runs [work] on the guide in a cancellable background task, then refreshes the card on the EDT. */
+    private fun inBackground(title: String, work: (PrerequisiteGuide) -> Unit) {
+        val guide = flow.prerequisites ?: return
+        prereqBusy = true
+        updatePrerequisiteButtons()
+        ProgressManager.getInstance().run(
+            object : Task.Backgroundable(project, title, false) {
+                override fun run(indicator: ProgressIndicator) {
+                    work(guide)
+                }
+
+                override fun onFinished() {
+                    prereqBusy = false
+                    if (flow.prerequisites === guide) showPrerequisites()
+                }
+            },
+        )
+    }
+
+    private fun showPrerequisites() {
+        val guide = flow.prerequisites
+        val selected = prereqTable.selectedRow
+        prereqModel.fireTableDataChanged()
+        if (selected >= 0 && selected < prereqModel.rowCount) prereqTable.selectionModel.setSelectionInterval(selected, selected)
+        val banner = flow.prerequisiteNote ?: guide?.warning
+        prereqBanner.text = banner?.let { "<html>$it</html>" }.orEmpty()
+        updatePrerequisiteButtons()
+    }
+
+    private fun updatePrerequisiteButtons() {
+        val row = selectedPrerequisite()
+        openDocs.isEnabled = row?.docs != null
+        copyCommand.isEnabled = row?.copyText != null
+        val run = row?.run
+        runCommand.isVisible = run != null
+        runCommand.isEnabled = run?.enabled == true && !prereqBusy
+        runCommand.toolTipText = run?.disabledReason
+        recheck.isEnabled = flow.prerequisites != null && !prereqBusy
+        prereqMessage.text = row?.let { it.runMessage ?: it.result.detail ?: it.result.hint }.orEmpty()
     }
 
     private fun settingsCard(): JComponent {
@@ -215,7 +308,7 @@ class WizardDialog(private val project: Project, private val flow: WizardFlow) :
             }
             WizardFlow.Step.PREVIEW -> showPreview()
             WizardFlow.Step.WORKSPACES -> (table.model as AbstractTableModel).fireTableDataChanged()
-            WizardFlow.Step.PREREQUISITES -> Unit
+            WizardFlow.Step.PREREQUISITES -> showPrerequisites()
         }
         cards.show(body, flow.step.name)
         updateButtons()
@@ -288,11 +381,25 @@ class WizardDialog(private val project: Project, private val flow: WizardFlow) :
         }
     }
 
+    private inner class PrerequisitesModel : AbstractTableModel() {
+        private val columns: List<Pair<String, (PrerequisiteGuide.Row) -> String>> = listOf(
+            "Workspace" to { r -> r.workspace.name },
+            "Prerequisite" to { r -> r.result.prerequisite.description },
+            "Status" to { r -> r.status.name + (r.result.found?.let { " ($it)" } ?: "") },
+            "Install" to { r -> if (r.run != null) "Run" else if (r.command.isNotEmpty()) "Copy command" else if (r.docs != null) "Docs" else "" },
+        )
+        private fun rows() = flow.prerequisites?.rows.orEmpty()
+        override fun getRowCount() = rows().size
+        override fun getColumnCount() = columns.size
+        override fun getColumnName(column: Int) = columns[column].first
+        override fun getValueAt(row: Int, column: Int): Any = columns[column].second(rows()[row])
+    }
+
     companion object {
         /** Opens the wizard for [project]; the descriptors come from the plugin's bundle. */
         fun show(project: Project) {
             val base = Path.of(project.basePath ?: return)
-            val flow = WizardFlow(base, AdapterDescriptors.bundled(), mainRoot = base)
+            val flow = WizardFlow(base, AdapterDescriptors.bundled(), mainRoot = base, trusted = { project.isTrustedForMutationRuns() })
             WizardDialog(project, flow).show()
         }
 
