@@ -7,8 +7,8 @@ Entry format: `- **Name** (source, date): what and why.`
 
 ## Deferred past v1
 
-- **More adapters** (controller spec, Out of scope): Stryker.NET first (Rider has no mutation
-  testing integration), then StrykerJS (spiked; reporter plugin or the MSP bridge), then mutmut.
+- **More adapters** (controller spec, Out of scope): StrykerJS (spiked; reporter plugin or the
+  MSP bridge), then mutmut.
 - **"Own files only" folder runs** (controller spec, Out of scope): the controller expands a folder
   to its direct files and passes them as the comma-separated `${target}` (needs `fileTarget`).
   Stored as a subset run, so it never becomes the folder's last score or clears stale dots. Then

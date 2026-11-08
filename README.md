@@ -20,6 +20,21 @@ folder. Each mutant runs only the tests `tool/related_tests.dart` selects for th
 scoped files (every test that imports them, directly or transitively), not the whole
 suite.
 
+## Adapters
+
+The plugin's configuration wizard bundles these reference adapters and extracts the chosen one
+into `.mutation/adapters/<adapter>/`.
+
+| Adapter | Language | Wizard descriptor(s) | Results |
+|---|---|---|---|
+| [`dart_mutant`](adapters/dart_mutant/README.md) | Dart / Flutter | `dart_mutant` | live, per mutant |
+| `pit` | Java (Gradle, Maven) | `pit-gradle`, `pit-maven` | live, per mutant |
+| [`stryker_net`](adapters/stryker_net/README.md) | C# (Stryker.NET 5.0.0+) | `stryker-net` | at end of run; a cancelled run gives no partial results |
+
+Stryker.NET has no usable live event source, so the C# adapter reads the final report and only
+then emits each mutant. The wizard adds `StrykerOutput/` to `.gitignore` for hand-run
+`dotnet stryker`.
+
 ## A folder
 
 ```bash
