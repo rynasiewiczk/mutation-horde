@@ -185,6 +185,16 @@ class WizardFlowTest {
         assertTrue(adapter["mutatesInPlace"].asBoolean())
         assertFalse(Files.exists(project.resolve(".mutation")))
     }
+
+    @Test
+    fun `overlapping custom workspaces are checked with no descriptors bundled`() {
+        val flow = WizardFlow(project, emptyList(), mainRoot = project, cores = 8)
+        flow.addCustom("outer", ".")
+        flow.addCustom("inner", "sub")
+
+        assertTrue(flow.errors().any { "overlapping" in it }, flow.errors().toString())
+    }
+
     @Test
     fun `a failed write is reported with what was and was not written, nothing thrown`() {
         dartPackage()

@@ -132,7 +132,7 @@ class WizardFlow(
         val chosen = checked()
         if (chosen.isEmpty()) return listOf("Choose at least one workspace.")
         val names = chosen.groupingBy { it.name }.eachCount().filterValues { it > 1 }.keys.map { "Two workspaces are named $it." }
-        val overlaps = WorkspaceDetection.overlaps(chosen.map { WorkspaceProposal(it.name, it.root, it.descriptor ?: descriptors.first(), true) })
+        val overlaps = WorkspaceDetection.overlaps(chosen.map { it.name to it.root })
         return names + overlaps
     }
 

@@ -72,14 +72,15 @@ object WorkspaceDetection {
     }
 
     /**
-     * One message per pair of [proposals] whose roots are equal or nested, naming both workspaces and
-     * roots. A confirmed selection must have none.
+     * One message per pair of [workspaces] (name to root) whose roots are equal or nested, naming both
+     * workspaces and roots. A confirmed selection must have none.
      */
-    fun overlaps(proposals: List<WorkspaceProposal>): List<String> = proposals.indices.flatMap { i ->
-        (i + 1 until proposals.size).mapNotNull { j ->
-            val (a, b) = proposals[i] to proposals[j]
-            if (contains(a.root, b.root) || contains(b.root, a.root)) {
-                "Workspaces ${a.name} (${a.root}) and ${b.name} (${b.root}) have overlapping roots"
+    fun overlaps(workspaces: List<Pair<String, String>>): List<String> = workspaces.indices.flatMap { i ->
+        (i + 1 until workspaces.size).mapNotNull { j ->
+            val (aName, aRoot) = workspaces[i]
+            val (bName, bRoot) = workspaces[j]
+            if (contains(aRoot, bRoot) || contains(bRoot, aRoot)) {
+                "Workspaces $aName ($aRoot) and $bName ($bRoot) have overlapping roots"
             } else {
                 null
             }

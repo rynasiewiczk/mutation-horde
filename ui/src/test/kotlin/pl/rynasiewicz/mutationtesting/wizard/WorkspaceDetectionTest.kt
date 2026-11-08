@@ -84,7 +84,7 @@ class WorkspaceDetectionTest {
         file("packages/core/pubspec.yaml")
         val proposals = detect().proposals
 
-        val errors = WorkspaceDetection.overlaps(proposals)
+        val errors = WorkspaceDetection.overlaps(proposals.map { it.name to it.root })
 
         assertEquals(1, errors.size)
         val outer = proposals.single { it.root == "." }
@@ -98,7 +98,7 @@ class WorkspaceDetectionTest {
         file("app/pubspec.yaml")
         file("app2/pubspec.yaml")
 
-        assertEquals(emptyList<String>(), WorkspaceDetection.overlaps(detect().proposals))
+        assertEquals(emptyList<String>(), WorkspaceDetection.overlaps(detect().proposals.map { it.name to it.root }))
     }
 
     @Test
