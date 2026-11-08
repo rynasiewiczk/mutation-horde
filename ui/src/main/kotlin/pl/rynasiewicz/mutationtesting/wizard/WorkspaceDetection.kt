@@ -35,9 +35,10 @@ object WorkspaceDetection {
 
     /**
      * Every directory under [projectRoot] holding a descriptor's marker becomes a proposal; only the
-     * one at [mainRoot] (the IDE's main module) is checked. Symlinks are not followed.
+     * one at [mainRoot] (the IDE's main module) is checked. Symlinks are not followed. [checkCanceled]
+     * runs once per directory visited and stops the walk by throwing.
      */
-    fun detect(projectRoot: Path, descriptors: List<AdapterDescriptor>, mainRoot: Path?): Detected {
+    fun detect(projectRoot: Path, descriptors: List<AdapterDescriptor>, mainRoot: Path?, checkCanceled: () -> Unit = {}): Detected {
         val base = projectRoot.toAbsolutePath().normalize()
         val main = mainRoot?.toAbsolutePath()?.normalize()
         val found = mutableListOf<Pair<Path, AdapterDescriptor>>()
@@ -48,6 +49,7 @@ object WorkspaceDetection {
             base,
             object : SimpleFileVisitor<Path>() {
                 override fun preVisitDirectory(dir: Path, attrs: BasicFileAttributes): FileVisitResult {
+                    checkCanceled()
                     if (dir != base && skippedDir(dir)) return FileVisitResult.SKIP_SUBTREE
                     descriptors.forEach { d ->
                         when (val detection = d.detect(dir)) {

@@ -9,6 +9,7 @@ import com.intellij.openapi.ui.ComboBox
 import com.intellij.openapi.ui.DialogWrapper
 import com.intellij.openapi.ui.Messages
 import com.intellij.openapi.vfs.LocalFileSystem
+import com.intellij.ui.HideableDecorator
 import com.intellij.ui.JBColor
 import com.intellij.ui.JBSplitter
 import com.intellij.ui.components.JBLabel
@@ -33,6 +34,7 @@ import pl.rynasiewicz.mutationtesting.wizard.PrerequisiteGuide
 import pl.rynasiewicz.mutationtesting.wizard.RegenerateDiff
 import pl.rynasiewicz.mutationtesting.wizard.WizardFlow
 import pl.rynasiewicz.mutationtesting.wizard.WizardVerification
+import pl.rynasiewicz.mutationtesting.wizard.WorkspaceDetection
 import java.awt.BorderLayout
 import java.awt.CardLayout
 import java.awt.datatransfer.StringSelection
@@ -414,11 +416,30 @@ class WizardDialog(private val project: Project, private val flow: WizardFlow) :
     }
 
     companion object {
-        /** Opens the wizard for [project]; the descriptors come from the plugin's bundle. */
+        /**
+         * Opens the wizard for [project]; the descriptors come from the plugin's bundle. Called on the
+         * EDT: the workspace scan runs first under a cancellable modal progress, and the dialog is built
+         * here on the EDT once it returns.
+         */
         fun show(project: Project) {
             val base = Path.of(project.basePath ?: return)
-            val flow = WizardFlow(base, AdapterDescriptors.bundled(), mainRoot = base, trusted = { project.isTrustedForMutationRuns() })
-            WizardDialog(project, flow).show()
+            val descriptors = AdapterDescriptors.bundled()
+            val scan = WizardFlow.scan {
+                ProgressManager.getInstance().runProcessWithProgressSynchronously<WorkspaceDetection.Detected, Exception>(
+                    { WorkspaceDetection.detect(base, descriptors, base) { ProgressManager.checkCanceled() } },
+                    "Scanning for workspaces…",
+                    true,
+                    project,
+                )
+            }
+            WizardFlow.launch(
+                scan,
+                open = { detected ->
+                    val flow = WizardFlow(base, descriptors, mainRoot = base, trusted = { project.isTrustedForMutationRuns() }, detected = detected)
+                    WizardDialog(project, flow).show()
+                },
+                error = { headline, details -> ScanFailedDialog(project, headline, details).show() },
+            )
         }
 
         /**
@@ -442,6 +463,29 @@ class WizardDialog(private val project: Project, private val flow: WizardFlow) :
                     }
                 },
             )
+        }
+    }
+}
+
+/** A failed workspace scan: one plain sentence, the stack trace behind a closed details fold. */
+private class ScanFailedDialog(project: Project, private val headline: String, private val details: String) : DialogWrapper(project, false) {
+    init {
+        title = "Set Up Mutation Testing"
+        init()
+    }
+
+    override fun createActions(): Array<Action> = arrayOf(okAction)
+
+    override fun createCenterPanel(): JComponent {
+        val fold = JPanel(BorderLayout())
+        HideableDecorator(fold, "Technical details", false).apply {
+            setContentComponent(JBScrollPane(JBTextArea(details).apply { isEditable = false; rows = 12 }))
+            setOn(false)
+        }
+        return JPanel(BorderLayout()).apply {
+            add(JBLabel("<html>${com.intellij.openapi.util.text.StringUtil.escapeXmlEntities(headline)}</html>"), BorderLayout.NORTH)
+            add(fold, BorderLayout.CENTER)
+            preferredSize = JBUI.size(520, 240)
         }
     }
 }

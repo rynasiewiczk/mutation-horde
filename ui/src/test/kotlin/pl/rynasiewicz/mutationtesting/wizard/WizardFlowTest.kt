@@ -522,4 +522,57 @@ class WizardFlowTest {
         flow.next()
         assertEquals(WizardFlow.Step.PREVIEW, flow.step)
     }
+
+    @Test
+    fun `pre-detected rows are used without scanning the project`() {
+        dartPackage()
+        val detected = WorkspaceDetection.Detected(emptyList(), emptyList())
+        val flow = WizardFlow(project, AdapterDescriptors.bundled(), mainRoot = project, cores = 8, detected = detected)
+        assertTrue(flow.rows.isEmpty())
+        assertEquals(detected.fallbacks, flow.fallbacks)
+    }
+
+    @Test
+    fun `the scan polls cancellation once per directory`() {
+        Files.createDirectories(project.resolve("a/b"))
+        Files.createDirectories(project.resolve("c"))
+        var polls = 0
+        WorkspaceDetection.detect(project, AdapterDescriptors.bundled(), project) { polls++ }
+        assertEquals(4, polls)
+    }
+
+    @Test
+    fun `a cancelled scan stops the walk and opens nothing`() {
+        Files.createDirectories(project.resolve("a"))
+        val events = mutableListOf<String>()
+        val scan = WizardFlow.scan { WorkspaceDetection.detect(project, AdapterDescriptors.bundled(), project) { throw java.util.concurrent.CancellationException() } }
+        assertEquals(WizardFlow.Scan.Cancelled, scan)
+        WizardFlow.launch(scan, open = { events += "open" }, error = { _, _ -> events += "error" })
+        assertTrue(events.isEmpty())
+    }
+
+    @Test
+    fun `a detection exception shows an error with details and no wizard`() {
+        val events = mutableListOf<String>()
+        val scan = WizardFlow.scan { throw java.io.UncheckedIOException(java.io.IOException("disk gone")) }
+        WizardFlow.launch(scan, open = { events += "open" }, error = { headline, details ->
+            events += "error"
+            assertFalse(headline.contains("Exception"))
+            assertTrue(details.contains("disk gone"))
+            assertTrue(details.contains("UncheckedIOException"))
+        })
+        assertEquals(listOf("error"), events)
+    }
+
+    @Test
+    fun `the wizard opens only after the scan has finished`() {
+        dartPackage()
+        val events = mutableListOf<String>()
+        val scan = WizardFlow.scan {
+            events += "scan"
+            WorkspaceDetection.detect(project, AdapterDescriptors.bundled(), project)
+        }
+        WizardFlow.launch(scan, open = { events += "open:${it.proposals.size}" }, error = { _, _ -> events += "error" })
+        assertEquals(listOf("scan", "open:1"), events)
+    }
 }

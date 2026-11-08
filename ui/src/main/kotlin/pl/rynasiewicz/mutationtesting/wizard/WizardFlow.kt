@@ -29,6 +29,7 @@ class WizardFlow(
     private val os: Os = Os.current(),
     private val extractAdapter: (AdapterTarget) -> ExtractionResult = { AdapterExtraction.extract(it.workspaceRoot, it.descriptor, it.contents) },
     private val trusted: () -> Boolean = { false },
+    private val detected: WorkspaceDetection.Detected = WorkspaceDetection.detect(projectRoot, descriptors, mainRoot),
 ) {
     enum class Step { WORKSPACES, PREREQUISITES, SETTINGS, PREVIEW }
 
@@ -56,7 +57,6 @@ class WizardFlow(
         val refused: Boolean = false,
     )
 
-    private val detected = WorkspaceDetection.detect(projectRoot, descriptors, mainRoot)
     private val answers = mutableMapOf<Row, MutableMap<String, String>>()
     private val asked = mutableMapOf<Row, List<Question>>()
     private val timeouts = mutableMapOf<Row, Int>()
@@ -313,7 +313,37 @@ class WizardFlow(
 
     private fun adapterDir(target: AdapterTarget): Path = AdapterStamp.path(target.workspaceRoot, target.descriptor.adapter).parent
 
+    /** How the workspace scan that precedes the wizard ended. */
+    sealed interface Scan {
+        data object Cancelled : Scan
+        data class Failed(val error: Throwable) : Scan
+        data class Ready(val detected: WorkspaceDetection.Detected) : Scan
+    }
+
     companion object {
+        const val SCAN_FAILED = "The project could not be scanned for workspaces, so the wizard was not opened. Check that the project folder is readable and try again."
+
+        /** Runs [detect], turning a cancellation into [Scan.Cancelled] and any other failure into [Scan.Failed]. */
+        fun scan(detect: () -> WorkspaceDetection.Detected): Scan = try {
+            Scan.Ready(detect())
+        } catch (_: java.util.concurrent.CancellationException) {
+            Scan.Cancelled
+        } catch (e: Exception) {
+            Scan.Failed(e)
+        }
+
+        /**
+         * Acts on a finished [scan]: opens the wizard on its rows, reports a failure as a plain headline
+         * plus technical details, and does nothing when it was cancelled.
+         */
+        fun launch(scan: Scan, open: (WorkspaceDetection.Detected) -> Unit, error: (headline: String, details: String) -> Unit) {
+            when (scan) {
+                Scan.Cancelled -> Unit
+                is Scan.Failed -> error(SCAN_FAILED, scan.error.stackTraceToString())
+                is Scan.Ready -> open(scan.detected)
+            }
+        }
+
         const val NO_BUNDLED_DESCRIPTOR = "No checked workspace has a bundled descriptor, so there are no prerequisites to check."
 
         const val REFUSED_CHANGED = "The project changed since the preview was shown; review the updated preview and finish again."
