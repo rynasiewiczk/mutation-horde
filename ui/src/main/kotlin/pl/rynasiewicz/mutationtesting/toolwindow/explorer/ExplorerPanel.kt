@@ -44,6 +44,8 @@ import pl.rynasiewicz.mutationtesting.report.ScoreLevel
 import pl.rynasiewicz.mutationtesting.runconfig.MutationRuns
 import pl.rynasiewicz.mutationtesting.runconfig.RunRequest
 import pl.rynasiewicz.mutationtesting.runconfig.WorkspaceDiscovery
+import pl.rynasiewicz.mutationtesting.wizard.AdapterDescriptors
+import pl.rynasiewicz.mutationtesting.wizard.AdapterUpdates
 import com.intellij.ui.DocumentAdapter
 import com.intellij.ui.DoubleClickListener
 import com.intellij.ui.PopupHandler
@@ -90,6 +92,16 @@ class ExplorerPanel(private val project: Project) : SimpleToolWindowPanel(true, 
     private var loading = true
     private val survivors = com.intellij.ui.components.JBList<SurvivorRow>()
     private val survivorsHeader = header("Survivors", AllIcons.RunConfigurations.TestFailed)
+    /** "Adapter update available", shown above the targets while a stamped adapter differs from the bundled one. */
+    private val updateLink = com.intellij.ui.HyperlinkLabel().apply {
+        isVisible = false
+        border = com.intellij.util.ui.JBUI.Borders.empty(GAP_S, GAP_L)
+        addHyperlinkListener {
+            pl.rynasiewicz.mutationtesting.wizard.ui.WizardDialog.show(project)
+            reload()
+        }
+    }
+    @Volatile private var updateNotice: String? = null
     private var survivorList = SurvivorList(null, null, ExplorerSurvivors.NO_RUN, emptyList())
 
     /** The config and discovery the current roots were built from. */
@@ -118,7 +130,14 @@ class ExplorerPanel(private val project: Project) : SimpleToolWindowPanel(true, 
             override fun textChanged(e: DocumentEvent) = show(all)
         })
         val left = JPanel(BorderLayout()).apply {
-            add(JPanel(BorderLayout()).apply { add(targetsHeader, BorderLayout.NORTH); add(search, BorderLayout.CENTER) }, BorderLayout.NORTH)
+            add(
+                JPanel(BorderLayout()).apply {
+                    add(updateLink, BorderLayout.NORTH)
+                    add(targetsHeader, BorderLayout.CENTER)
+                    add(search, BorderLayout.SOUTH)
+                },
+                BorderLayout.NORTH,
+            )
             add(JBScrollPane(tree).apply { border = com.intellij.util.ui.JBUI.Borders.empty() }, BorderLayout.CENTER)
         }
         setContent(com.intellij.ui.OnePixelSplitter(true, TREE_SHARE).apply { firstComponent = left; secondComponent = right })
@@ -185,6 +204,10 @@ class ExplorerPanel(private val project: Project) : SimpleToolWindowPanel(true, 
 
     private fun load(): List<ExplorerRoot> {
         val config = ConfigLoader.load(root, emptyList()).config
+        updateNotice = config?.let { c ->
+            val roots = c.workspaces.orEmpty().map { RunRequest.workspaceRoot(root, it) }
+            runCatching { AdapterUpdates.notice(AdapterUpdates.find(roots, AdapterDescriptors.bundled())) }.getOrNull()
+        }
         if (config == null || !project.isTrustedForMutationRuns()) return emptyList<ExplorerRoot>().also { loaded = Loaded(config, emptyMap(), emptyMap()) }
         val slots = project.service<MutationRuns>().slots
         val describeCache = project.service<ProjectDescribeCache>().cache
@@ -216,6 +239,9 @@ class ExplorerPanel(private val project: Project) : SimpleToolWindowPanel(true, 
 
     private fun show(roots: List<ExplorerRoot>) {
         all = roots
+        val notice = updateNotice
+        updateLink.isVisible = notice != null
+        if (notice != null) updateLink.setTextWithHyperlink("<hyperlink>$notice</hyperlink>")
         if (loading) { loading = false; tree.setPaintBusy(false) }
         val query = search.text
         val shown = ExplorerModel.filter(if (staleOnly) ExplorerBadges.staleOnly(roots) else roots, query)
