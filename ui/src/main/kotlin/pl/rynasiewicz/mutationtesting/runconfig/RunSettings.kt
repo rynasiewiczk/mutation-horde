@@ -201,3 +201,25 @@ class EditorConfigCache(private val loader: () -> LoadResult) {
         }
     }
 }
+
+/** The run-configuration editor's Nested choice; [stored] is the [RunSettings.nested] value it writes. */
+enum class NestedChoice(private val label: String, val stored: Boolean?) {
+    DEFAULT("Default", null),
+    YES("Yes", true),
+    NO("No", false),
+    ;
+
+    override fun toString() = label
+
+    companion object {
+        fun of(stored: Boolean?): NestedChoice = entries.first { it.stored == stored }
+    }
+}
+
+/** One-line help shown under the run-configuration editor's fields. */
+object RunEditorComments {
+    const val TESTS = "Test files to run against each mutant, separated by ';'. Empty runs the tests related to the target."
+    const val SAMPLE = "Run only this many randomly chosen mutants. Empty runs them all."
+    const val NESTED = "Whether to mutate code nested inside other mutated code. Default uses the config files' value."
+    const val JOBS = "How many mutants run at the same time. Empty uses the config files' value."
+}

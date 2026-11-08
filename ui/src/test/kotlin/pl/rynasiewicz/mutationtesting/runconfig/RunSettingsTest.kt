@@ -207,3 +207,66 @@ class RunSettingsTest {
         assertEquals("app", cache.workspace("app")!!.name)
     }
 }
+
+class NestedChoiceTest {
+    @Test
+    fun `each choice round-trips to the stored value`() {
+        assertEquals(null, NestedChoice.DEFAULT.stored)
+        assertEquals(true, NestedChoice.YES.stored)
+        assertEquals(false, NestedChoice.NO.stored)
+        for (choice in NestedChoice.entries) assertEquals(choice, NestedChoice.of(choice.stored))
+        for (choice in NestedChoice.entries) {
+            val map = RunSettings(workspace = "app", nested = choice.stored).toMap()
+            assertEquals(choice.stored, RunSettings.fromMap(map).nested)
+        }
+    }
+
+    @Test
+    fun `stored legacy values load as the matching choice`() {
+        assertEquals(NestedChoice.DEFAULT, NestedChoice.of(RunSettings.fromMap(mapOf("workspace" to "app")).nested))
+        assertEquals(NestedChoice.YES, NestedChoice.of(RunSettings.fromMap(mapOf("nested" to "true")).nested))
+        assertEquals(NestedChoice.NO, NestedChoice.of(RunSettings.fromMap(mapOf("nested" to "false")).nested))
+        assertEquals(mapOf("nested" to "true"), RunSettings(nested = NestedChoice.YES.stored).toMap())
+        assertEquals(emptyMap<String, String>(), RunSettings(nested = NestedChoice.DEFAULT.stored).toMap())
+    }
+
+    @Test
+    fun `labels are words, not booleans or blanks`() {
+        assertEquals(listOf("Default", "Yes", "No"), NestedChoice.entries.map { it.toString() })
+    }
+
+    @Test
+    fun `every field comment is a sentence`() {
+        for (c in listOf(RunEditorComments.TESTS, RunEditorComments.SAMPLE, RunEditorComments.NESTED, RunEditorComments.JOBS)) {
+            assertTrue(c.isNotBlank() && c.endsWith("."), c)
+        }
+    }
+}
+
+class TargetChoicesErrorTest {
+    private val workspace = pl.rynasiewicz.mutationtesting.config.Workspace(
+        adapter = pl.rynasiewicz.mutationtesting.config.Adapter(listTargets = listOf("list")),
+    )
+    private val outcomes = listOf(
+        pl.rynasiewicz.mutationtesting.controller.CaptureOutcome.Failed(3, listOf("dart", "run", "list_targets")),
+        pl.rynasiewicz.mutationtesting.controller.CaptureOutcome.TimedOut(listOf("dart", "run", "list_targets")),
+        pl.rynasiewicz.mutationtesting.controller.CaptureOutcome.Printed("""{"path":"RAWOUT"}"""),
+        pl.rynasiewicz.mutationtesting.controller.CaptureOutcome.ConfigProblem("unknown variable \${nope}"),
+    )
+
+    @Test
+    fun `a load-targets failure shows a sentence and keeps raw output in the details`() {
+        for (outcome in outcomes) {
+            val choices = TargetChoices.of(workspace, { true }, { outcome }, { error("not called") })
+            val error = choices.error!!
+            assertTrue(error.endsWith("."), error)
+            for (raw in listOf("list_targets", "RAWOUT", "\${", "code 3", "Exception")) assertFalse(error.contains(raw), error)
+            assertFalse(choices.details.isNullOrBlank())
+        }
+        val details = outcomes.map { TargetChoices.of(workspace, { true }, { it }, { error("not called") }).details!! }
+        assertTrue(details[0].contains("3") && details[0].contains("dart run list_targets"))
+        assertTrue(details[1].contains("dart run list_targets"))
+        assertTrue(details[2].contains("RAWOUT"))
+        assertTrue(details[3].contains("\${nope}"))
+    }
+}

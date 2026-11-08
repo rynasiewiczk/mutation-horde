@@ -6,7 +6,10 @@ import com.intellij.openapi.components.service
 import com.intellij.openapi.options.SettingsEditor
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.ui.ComboBox
+import com.intellij.ui.components.ActionLink
 import com.intellij.ui.components.JBLabel
+import com.intellij.ui.components.JBTextArea
+import com.intellij.util.ui.UIUtil
 import com.intellij.ui.components.JBTextField
 import com.intellij.util.ui.FormBuilder
 import pl.rynasiewicz.mutationtesting.config.ConfigLoader
@@ -26,14 +29,20 @@ class MutationRunEditor(private val project: Project) : SettingsEditor<MutationR
     internal val target = ComboBox<String>().apply { isEditable = true }
     private val loadTargets = JButton("Load targets")
     private val targetError = JBLabel()
+    private val targetDetails = JBTextArea().apply { isEditable = false; lineWrap = true; isVisible = false }
+    private val targetDetailsLink = ActionLink("Show details") { toggleTargetDetails() }.apply { isVisible = false }
     internal val tests = JBTextField()
     internal val sample = JBTextField()
-    internal val nested = ComboBox(arrayOf("", true.toString(), false.toString()))
+    internal val nested = ComboBox(NestedChoice.entries.toTypedArray())
     internal val timeout = JBTextField()
     internal val jobs = JBTextField()
     private val testsLabel = JBLabel("Tests:")
     private val sampleLabel = JBLabel("Sample:")
     private val nestedLabel = JBLabel("Nested:")
+    private val testsComment = comment(RunEditorComments.TESTS)
+    private val sampleComment = comment(RunEditorComments.SAMPLE)
+    private val nestedComment = comment(RunEditorComments.NESTED)
+    private val jobsComment = comment(RunEditorComments.JOBS)
     private val timeoutLabel = JBLabel("Per-mutant timeout (s):")
     private val inPlaceNotice = JBLabel("This adapter rewrites source files during the run; one run per workspace at a time.")
 
@@ -50,11 +59,17 @@ class MutationRunEditor(private val project: Project) : SettingsEditor<MutationR
         .addLabeledComponent("Target:", target)
         .addComponentToRightColumn(loadTargets)
         .addComponentToRightColumn(targetError)
+        .addComponentToRightColumn(targetDetailsLink)
+        .addComponentToRightColumn(targetDetails)
         .addLabeledComponent(testsLabel, tests)
+        .addComponentToRightColumn(testsComment)
         .addLabeledComponent(sampleLabel, sample)
+        .addComponentToRightColumn(sampleComment)
         .addLabeledComponent(nestedLabel, nested)
+        .addComponentToRightColumn(nestedComment)
         .addLabeledComponent(timeoutLabel, timeout)
         .addLabeledComponent("Jobs:", jobs)
+        .addComponentToRightColumn(jobsComment)
         .addComponent(inPlaceNotice)
         .panel
 
@@ -81,7 +96,7 @@ class MutationRunEditor(private val project: Project) : SettingsEditor<MutationR
         target.selectedItem = s.target.orEmpty()
         tests.text = s.tests.orEmpty()
         sample.text = s.sample?.toString().orEmpty()
-        nested.selectedItem = s.nested?.toString().orEmpty()
+        nested.selectedItem = NestedChoice.of(s.nested)
         timeout.text = s.timeout?.toString().orEmpty()
         jobs.text = s.jobs?.toString().orEmpty()
         applyGates()
@@ -93,7 +108,7 @@ class MutationRunEditor(private val project: Project) : SettingsEditor<MutationR
             target = (target.editor.item as? String ?: target.selectedItem as? String)?.ifBlank { null },
             tests = tests.text.ifBlank { null },
             sample = sample.text.trim().toIntOrNull(),
-            nested = (nested.selectedItem as? String)?.toBooleanStrictOrNull(),
+            nested = (nested.selectedItem as? NestedChoice)?.stored,
             timeout = timeout.text.trim().toIntOrNull(),
             jobs = jobs.text.trim().toIntOrNull(),
         )
@@ -120,16 +135,27 @@ class MutationRunEditor(private val project: Project) : SettingsEditor<MutationR
     private fun applyGates() {
         val gates = selectedWorkspace()?.let(Gates::of)
         // A control stays visible while it holds a value, so checkConfiguration can name the conflict.
-        show(sampleLabel, sample, gates?.sample == true || sample.text.isNotBlank())
-        show(nestedLabel, nested, gates?.nested == true || (nested.selectedItem as? String).orEmpty().isNotBlank())
-        show(testsLabel, tests, gates?.tests == true || tests.text.isNotBlank())
+        show(sampleLabel, sample, gates?.sample == true || sample.text.isNotBlank(), sampleComment)
+        show(nestedLabel, nested, gates?.nested == true || (nested.selectedItem as? NestedChoice ?: NestedChoice.DEFAULT) != NestedChoice.DEFAULT, nestedComment)
+        show(testsLabel, tests, gates?.tests == true || tests.text.isNotBlank(), testsComment)
         show(timeoutLabel, timeout, gates?.timeout == true || timeout.text.isNotBlank())
         inPlaceNotice.isVisible = gates?.inPlaceNotice == true
     }
 
-    private fun show(label: JComponent, field: JComponent, visible: Boolean) {
+    private fun show(label: JComponent, field: JComponent, visible: Boolean, comment: JComponent? = null) {
         label.isVisible = visible
         field.isVisible = visible
+        comment?.isVisible = visible
+    }
+
+    private fun comment(text: String) = JBLabel(text).apply {
+        componentStyle = UIUtil.ComponentStyle.SMALL
+        foreground = UIUtil.getContextHelpForeground()
+    }
+
+    private fun toggleTargetDetails() {
+        targetDetails.isVisible = !targetDetails.isVisible
+        targetDetailsLink.text = if (targetDetails.isVisible) "Hide details" else "Show details"
     }
 
     private fun loadTargetChoices() {
@@ -149,6 +175,10 @@ class MutationRunEditor(private val project: Project) : SettingsEditor<MutationR
                 choices.targets.forEach(target::addItem)
                 target.selectedItem = typed
                 targetError.text = choices.error.orEmpty()
+                targetDetails.text = choices.details.orEmpty()
+                targetDetails.isVisible = false
+                targetDetailsLink.text = "Show details"
+                targetDetailsLink.isVisible = !choices.details.isNullOrEmpty()
             }, ModalityState.any())
         }
     }

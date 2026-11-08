@@ -90,9 +90,15 @@ class RunConfigCheck(private val isTrusted: () -> Boolean, private val isRunning
     }
 }
 
-/** What the target field offers, and why the list is empty when it failed; a typed target is always accepted. */
-data class TargetChoices(val targets: List<String>, val error: String?) {
+/**
+ * What the target field offers, and why the list is empty when it failed; a typed target is always accepted.
+ * [error] is one sentence for the editor; [details] holds the exit code, command or raw output for its details fold.
+ */
+data class TargetChoices(val targets: List<String>, val error: String?, val details: String? = null) {
     companion object {
+        private const val NL = "\n"
+        private const val NEXT_STEP = " Type a target by hand, or fix the adapter's listTargets command."
+
         fun of(
             workspace: Workspace,
             isTrusted: () -> Boolean,
@@ -100,17 +106,19 @@ data class TargetChoices(val targets: List<String>, val error: String?) {
             discover: () -> Discovery,
         ): TargetChoices {
             if (workspace.adapter?.listTargets == null) return TargetChoices(discover().targets.map { it.path }, null)
-            if (!isTrusted()) return TargetChoices(emptyList(), "listTargets does not run until you trust this project")
+            if (!isTrusted()) return TargetChoices(emptyList(), "Targets are not listed until you trust this project.")
             return when (val outcome = listTargets()) {
                 is CaptureOutcome.Printed -> try {
                     TargetChoices(Discovery.fromListTargets(outcome.output).targets.map { it.path }, null)
                 } catch (e: TargetsRejected) {
-                    TargetChoices(emptyList(), e.message)
+                    failed("The adapter listed targets in a form the plugin cannot read.", e.errors.joinToString(NL) + NL + NL + "Output:" + NL + outcome.output)
                 }
-                is CaptureOutcome.Failed -> TargetChoices(emptyList(), "listTargets exited with code ${outcome.exitCode}")
-                is CaptureOutcome.TimedOut -> TargetChoices(emptyList(), "listTargets timed out")
-                is CaptureOutcome.ConfigProblem -> TargetChoices(emptyList(), outcome.message)
+                is CaptureOutcome.Failed -> failed("Listing targets failed.", "Exit code ${outcome.exitCode}" + NL + "Command:${outcome.argv.joinToString(" ")}")
+                is CaptureOutcome.TimedOut -> failed("Listing targets took too long and was stopped.", "Command: ${outcome.argv.joinToString(" ")}")
+                is CaptureOutcome.ConfigProblem -> failed("The listTargets command could not be built from the config.", outcome.message)
             }
         }
+
+        private fun failed(sentence: String, details: String) = TargetChoices(emptyList(), sentence + NEXT_STEP, details)
     }
 }
