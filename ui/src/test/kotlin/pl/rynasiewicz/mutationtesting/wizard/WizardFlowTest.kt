@@ -238,4 +238,114 @@ class WizardFlowTest {
         assertFalse(Files.exists(project.resolve(".mutation")))
         assertTrue(flow.preview is RegenerateDiff.Result.Preview)
     }
+    private fun mavenProject(dir: Path = project): Path {
+        Files.createDirectories(dir)
+        Files.writeString(dir.resolve("pom.xml"), "<project><artifactId>demo</artifactId></project>\n")
+        return dir
+    }
+
+    private fun toPreview(flow: WizardFlow): WizardFlow {
+        flow.next()
+        flow.next()
+        return flow
+    }
+
+    private fun shown(flow: WizardFlow) = assertInstanceOf(RegenerateDiff.Result.Preview::class.java, flow.preview)
+
+    private fun workspaceIn(file: String) = ConfigJson.read(Files.readString(project.resolve(file)))["workspaces"][0]
+
+    @Test
+    fun `timeout is asked only for an adapter that enforces one`() {
+        dartPackage(project.resolve("dart"))
+        mavenProject(project.resolve("java"))
+        val flow = WizardFlow(project, AdapterDescriptors.bundled(), mainRoot = null, cores = 8)
+        flow.rows.forEach { flow.setChecked(it, true) }
+
+        val dart = flow.rows.single { it.descriptor?.id == "dart_mutant" }
+        val pit = flow.rows.single { it.descriptor?.id == "pit-maven" }
+
+        assertInstanceOf(Integer::class.java, flow.timeout(dart))
+        assertEquals(null, flow.timeout(pit))
+    }
+
+    @Test
+    fun `a set timeout lands in defaults timeout and below 1 blocks Next`() {
+        dartPackage()
+        val flow = flow()
+        flow.next()
+        val row = flow.rows.single()
+
+        flow.setTimeout(row, 0)
+        assertFalse(flow.canNext())
+        assertTrue(flow.errors().any { "timeout" in it }, flow.errors().toString())
+
+        flow.setTimeout(row, 123)
+        flow.next()
+        flow.finish()
+
+        val timeouts = listOf(ConfigFiles.COMMITTED, ConfigFiles.LOCAL).mapNotNull { workspaceIn(it)["defaults"]?.get("timeout")?.asInt() }
+        assertEquals(listOf(123), timeouts)
+    }
+
+    @Test
+    fun `a newer configVersion on disk is a preview error and Finish stays disabled`() {
+        dartPackage()
+        Files.writeString(project.resolve(ConfigFiles.COMMITTED), """{"configVersion": 99}""")
+
+        val flow = toPreview(flow())
+
+        assertEquals(WizardFlow.Step.PREVIEW, flow.step)
+        assertTrue(flow.errors().single().contains("99"), flow.errors().toString())
+        assertFalse(flow.canFinish())
+    }
+
+    @Test
+    fun `a rename warning from the diff reaches the preview`() {
+        dartPackage()
+        Files.writeString(project.resolve(ConfigFiles.COMMITTED), """{"configVersion": 1, "workspaces": [{"name": "old", "root": "."}]}""")
+
+        val p = shown(toPreview(flow()))
+
+        assertTrue(p.warnings.any { "'old'" in it && "renamed" in it }, p.warnings.toString())
+    }
+
+    @Test
+    fun `a modified extracted adapter is a manual merge and left untouched`() {
+        dartPackage()
+        toPreview(flow()).finish()
+        val edited = project.resolve(".mutation/adapters/dart_mutant/pubspec.yaml")
+        Files.writeString(edited, "name: mine\n")
+
+        val flow = toPreview(flow())
+        val done = flow.finish()
+
+        assertTrue(shown(flow).manualMerges.isNotEmpty())
+        assertEquals(listOf("dart_mutant"), done.manualMerges.map { it.adapter })
+        assertEquals("name: mine\n", Files.readString(edited))
+    }
+
+    @Test
+    fun `Back from the preview and a changed answer gives a new preview`() {
+        dartPackage()
+        val flow = toPreview(flow())
+        val row = flow.rows.single()
+
+        flow.back()
+        flow.setAnswer(row, "package", "renamed_pkg")
+        flow.next()
+
+        val committed = shown(flow).changes.single { it.path == project.resolve(ConfigFiles.COMMITTED) }
+        assertTrue("renamed_pkg" in committed.after.orEmpty(), committed.after)
+    }
+
+    @Test
+    fun `two workspaces with one name are an error`() {
+        dartPackage()
+        val flow = flow()
+        Files.createDirectories(project.resolve("other/lib"))
+        flow.addCustom(flow.rows.single().name, "other")
+
+        assertFalse(flow.canNext())
+        assertTrue(flow.errors().any { "named" in it }, flow.errors().toString())
+    }
 }
