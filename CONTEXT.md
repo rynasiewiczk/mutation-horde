@@ -40,3 +40,18 @@ Its status words, shared with the setup summary through `PrerequisiteGuide.statu
 <version>", "Not found", "Too old (need ≥ <min>)", "Created during setup". No rows reads "No
 prerequisites to check"; every row found reads "All prerequisites found".
 _Avoid_: Installer step, dependency check, setup step
+
+### Explorer and runs
+
+**Jump to Source**:
+The Mutation Explorer action that opens the editor at a target or a surviving mutant.
+_Avoid_: Open Source, Go to source, Navigate
+
+**Per-mutant timeout (seconds)**:
+How long one mutant's test run may take before it counts as timed out. The same words label the
+field in the Configuration wizard and in the run configuration.
+_Avoid_: Mutant timeout, timeout (s)
+
+**Parallel jobs**:
+How many mutants run at once on this machine.
+_Avoid_: Jobs, workers, concurrency
