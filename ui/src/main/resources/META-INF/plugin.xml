@@ -22,6 +22,10 @@
     </extensions>
 
     <actions>
+        <action id="pl.rynasiewicz.mutationtesting.SetUpMutationTesting" class="pl.rynasiewicz.mutationtesting.wizard.ui.SetUpMutationTestingAction"
+                text="Set Up Mutation Testing..." description="Detects workspaces and writes the mutation testing configuration">
+            <add-to-group group-id="ToolsMenu" anchor="last"/>
+        </action>
         <action id="pl.rynasiewicz.mutationtesting.OpenReport" class="pl.rynasiewicz.mutationtesting.console.OpenReportAction"
                 text="Open Mutation Report..." description="Shows a mutation report file as a run in the Run window">
             <add-to-group group-id="ToolsMenu" anchor="last"/>

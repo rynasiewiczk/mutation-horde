@@ -220,6 +220,13 @@ class ExplorerPanel(private val project: Project) : SimpleToolWindowPanel(true, 
         val query = search.text
         val shown = ExplorerModel.filter(if (staleOnly) ExplorerBadges.staleOnly(roots) else roots, query)
         tree.emptyText.text = ExplorerModel.emptyText(query) ?: com.intellij.util.ui.StatusText.getDefaultEmptyText()
+        if (query.isBlank() && ExplorerSetup.offersSetup(root)) {
+            tree.emptyText.text = ExplorerSetup.EMPTY_TEXT
+            tree.emptyText.appendSecondaryText(ExplorerSetup.LINK_TEXT, SimpleTextAttributes.LINK_PLAIN_ATTRIBUTES) {
+                pl.rynasiewicz.mutationtesting.wizard.ui.WizardDialog.show(project)
+                reload()
+            }
+        }
         val top = DefaultMutableTreeNode()
         shown.forEach { r -> top.add(DefaultMutableTreeNode(r).also { node -> add(node, r.workspace, r.nodes) }) }
         tree.model = DefaultTreeModel(top)
