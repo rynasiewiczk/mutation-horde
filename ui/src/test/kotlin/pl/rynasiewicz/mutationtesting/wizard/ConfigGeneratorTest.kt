@@ -266,4 +266,40 @@ class ConfigGeneratorTest {
             GitIgnoreEntry.apply(".mutation-controller.local.json/\n"),
         )
     }
+
+    @Test
+    fun `two errors are shown as two lines, not joined by a semicolon`() {
+        val text = ConfigGenerator.errorList(listOf("First problem", "Second problem"))
+        assertEquals(listOf("First problem", "Second problem"), text.lines())
+        assertFalse(text.contains("; "))
+    }
+
+    @Test
+    fun `no errors is empty text`() {
+        assertEquals("", ConfigGenerator.errorList(emptyList()))
+    }
+
+    @Test
+    fun `a refused machine path says to use a path relative to the workspace, with an example`() {
+        val message = Generation.Refused("adapter.run", "/opt/tools/dart").message
+        assertTrue(message.contains("Use a path relative to the workspace"), message)
+        assertTrue(message.contains("for example"), message)
+        assertTrue(message.contains("/opt/tools/dart"), message)
+    }
+
+    @Test
+    fun `a finish failure is a sentence with the exception message as details`() {
+        val failure = ConfigGenerator.finishFailure(IllegalStateException("disk full"))
+        assertEquals("Nothing was written. The configuration files could not be saved.", failure.sentence)
+        assertEquals("disk full", failure.details)
+    }
+
+    @Test
+    fun `a finish failure without a message names the error type, never its toString`() {
+        val e = java.io.IOException()
+        val failure = ConfigGenerator.finishFailure(e)
+        assertEquals("IOException", failure.details)
+        assertFalse(failure.sentence.contains(e.toString()))
+        assertFalse(failure.details.contains("java.io"))
+    }
 }

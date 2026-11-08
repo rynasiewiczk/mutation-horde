@@ -12,9 +12,13 @@ sealed interface Generation {
     /** An adapter argv element at [key] holds the machine path [element]. */
     data class Refused(val key: String, val element: String) : Generation {
         val message: String
-            get() = "$key holds the absolute path $element; use \${env:NAME}, \${workspaceRoot} or a path relative to the workspace"
+            get() = "$key holds the absolute path $element, which only exists on this machine. " +
+                "Use a path relative to the workspace, for example tool/run.sh, or an environment variable such as \${env:DART_HOME}."
     }
 }
+
+/** A failed Finish: a plain [sentence] for the dialog and [details] for its fold. */
+data class FinishFailure(val sentence: String, val details: String)
 
 /** The two files the wizard writes: `.mutation-controller.json` and `.mutation-controller.local.json`. */
 data class GeneratedConfig(val committed: ObjectNode, val local: ObjectNode) : Generation
@@ -50,6 +54,15 @@ object ConfigGenerator {
 
     /** `timeout` is asked only when the adapter enforces it; PIT applies its own baseline-relative timeout. */
     fun asksTimeout(descriptor: AdapterDescriptor): Boolean = claimsMutantTimeout(descriptor.workspace)
+
+    /** Step errors, one per line. */
+    fun errorList(errors: List<String>): String = errors.joinToString("\n")
+
+    /** What the dialog says when writing failed; an exception without a message is named by its type. */
+    fun finishFailure(e: Throwable): FinishFailure = FinishFailure(
+        "Nothing was written. The configuration files could not be saved.",
+        e.message?.takeIf { it.isNotBlank() } ?: e.javaClass.simpleName,
+    )
 
     /** The `jobs` prefill: a quarter of the cores, at least one. */
     fun defaultJobs(cores: Int): Int = maxOf(1, cores / 4)

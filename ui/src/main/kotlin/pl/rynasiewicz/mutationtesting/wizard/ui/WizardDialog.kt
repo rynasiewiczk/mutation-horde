@@ -28,6 +28,7 @@ import pl.rynasiewicz.mutationtesting.controller.RunSlots
 import pl.rynasiewicz.mutationtesting.runconfig.NoLock
 import pl.rynasiewicz.mutationtesting.wizard.AdapterDescriptor
 import pl.rynasiewicz.mutationtesting.wizard.AdapterDescriptors
+import pl.rynasiewicz.mutationtesting.wizard.ConfigGenerator
 import pl.rynasiewicz.mutationtesting.wizard.FileChange
 import pl.rynasiewicz.mutationtesting.wizard.PostFinishCheck
 import pl.rynasiewicz.mutationtesting.wizard.PrerequisiteGuide
@@ -55,7 +56,7 @@ class WizardDialog(private val project: Project, private val flow: WizardFlow) :
     private val root: Path = Path.of(project.basePath!!)
     private val cards = CardLayout()
     private val body = JPanel(cards)
-    private val errors = JBLabel().apply { foreground = JBColor.RED }
+    private val errors = JBTextArea().apply { isEditable = false; isOpaque = false; lineWrap = true; wrapStyleWord = true; foreground = JBColor.RED }
     private val infos = JBLabel().apply { foreground = JBColor.GRAY }
     private val table = JBTable(RowsModel())
     private val settings = JPanel(BorderLayout())
@@ -334,7 +335,7 @@ class WizardDialog(private val project: Project, private val flow: WizardFlow) :
     }
 
     private fun updateButtons() {
-        errors.text = flow.errors().joinToString("; ")
+        errors.text = ConfigGenerator.errorList(flow.errors())
         infos.text = flow.notes().takeIf { it.isNotEmpty() }?.joinToString("<br>", "<html>", "</html>").orEmpty()
         backAction.isEnabled = flow.step != WizardFlow.Step.WORKSPACES
         nextAction.isEnabled = flow.canNext()
@@ -346,7 +347,8 @@ class WizardDialog(private val project: Project, private val flow: WizardFlow) :
         val finished = try {
             flow.finish()
         } catch (e: Exception) {
-            Messages.showErrorDialog(project, "Nothing was written: ${e.message ?: e}", "Mutation Testing Setup")
+            val failure = ConfigGenerator.finishFailure(e)
+            FailureDialog(project, failure.sentence, failure.details).show()
             return
         }
         LocalFileSystem.getInstance().refreshNioFiles(finished.written, true, true, null)
@@ -438,7 +440,7 @@ class WizardDialog(private val project: Project, private val flow: WizardFlow) :
                     val flow = WizardFlow(base, descriptors, mainRoot = base, trusted = { project.isTrustedForMutationRuns() }, detected = detected)
                     WizardDialog(project, flow).show()
                 },
-                error = { headline, details -> ScanFailedDialog(project, headline, details).show() },
+                error = { headline, details -> FailureDialog(project, headline, details).show() },
             )
         }
 
@@ -467,8 +469,8 @@ class WizardDialog(private val project: Project, private val flow: WizardFlow) :
     }
 }
 
-/** A failed workspace scan: one plain sentence, the stack trace behind a closed details fold. */
-private class ScanFailedDialog(project: Project, private val headline: String, private val details: String) : DialogWrapper(project, false) {
+/** A failure: one plain sentence, the details behind a closed fold. */
+private class FailureDialog(project: Project, private val headline: String, private val details: String) : DialogWrapper(project, false) {
     init {
         title = "Set Up Mutation Testing"
         init()
