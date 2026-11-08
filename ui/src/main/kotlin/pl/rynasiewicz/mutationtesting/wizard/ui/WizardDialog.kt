@@ -29,6 +29,7 @@ import pl.rynasiewicz.mutationtesting.runconfig.NoLock
 import pl.rynasiewicz.mutationtesting.wizard.AdapterDescriptor
 import pl.rynasiewicz.mutationtesting.wizard.AdapterDescriptors
 import pl.rynasiewicz.mutationtesting.wizard.ConfigGenerator
+import pl.rynasiewicz.mutationtesting.wizard.CustomAdapterSkeleton
 import pl.rynasiewicz.mutationtesting.wizard.FileChange
 import pl.rynasiewicz.mutationtesting.wizard.PostFinishCheck
 import pl.rynasiewicz.mutationtesting.wizard.PrerequisiteGuide
@@ -161,10 +162,26 @@ class WizardDialog(private val project: Project, private val flow: WizardFlow) :
     }
 
     private fun addCustom() {
-        val name = Messages.showInputDialog(project, "Workspace name:", "Custom Adapter", null) ?: return
-        val rootPath = Messages.showInputDialog(project, "Root (relative to the project):", "Custom Adapter", null, ".", null) ?: return
-        flow.addCustom(name.trim(), rootPath.trim().ifEmpty { "." })
-        refresh()
+        val nameField = JBTextField()
+        val rootField = JBTextField(".")
+        val form = FormBuilder.createFormBuilder()
+            .addComponent(JBLabel("<html>Use a custom adapter when no bundled one fits. After Finish the config file opens<br>with the adapter commands left empty for you to fill in.</html>"))
+            .addLabeledComponent("Workspace name:", nameField)
+            .addLabeledComponent("Root (relative to the project):", rootField).panel
+        val projectRoot = Path.of(project.basePath!!)
+        val ok = object : DialogWrapper(project) {
+            init { title = "Custom Adapter"; init() }
+            override fun createCenterPanel() = form
+            override fun getPreferredFocusedComponent() = nameField
+            override fun doValidateAll(): List<com.intellij.openapi.ui.ValidationInfo> {
+                val reasons = CustomAdapterSkeleton.validate(nameField.text, rootField.text, flow.rows.map { it.name }, projectRoot)
+                return reasons.map { com.intellij.openapi.ui.ValidationInfo(it, if (it == CustomAdapterSkeleton.ROOT_OUTSIDE) rootField else nameField) }
+            }
+        }.showAndGet()
+        if (ok) {
+            flow.addCustom(nameField.text.trim(), rootField.text.trim().ifEmpty { "." })
+            refresh()
+        }
     }
 
     private fun prerequisitesCard(): JComponent {
@@ -470,6 +487,12 @@ class WizardDialog(private val project: Project, private val flow: WizardFlow) :
             val committed = base.resolve(ConfigFiles.COMMITTED)
             if (finished.custom) {
                 LocalFileSystem.getInstance().refreshAndFindFileByNioFile(committed)?.let { FileEditorManager.getInstance(project).openFile(it, true) }
+                val keys = CustomAdapterSkeleton.keysToFill()
+                finished.workspaces.filter { it.descriptor == null }.forEach { ws ->
+                    com.intellij.notification.NotificationGroupManager.getInstance().getNotificationGroup("Mutation Test Runner")
+                        .createNotification("Custom adapter", CustomAdapterSkeleton.finishNotice(ws.name, keys), com.intellij.notification.NotificationType.INFORMATION)
+                        .notify(project)
+                }
             }
             ProgressManager.getInstance().run(
                 object : Task.Backgroundable(project, "Verifying mutation testing setup", true) {

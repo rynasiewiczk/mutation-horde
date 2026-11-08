@@ -101,6 +101,63 @@ class CustomAdapterSkeletonTest {
         assertTrue("adapter.run is empty" in problem.message, problem.message)
     }
 
+    @Test
+    fun `an empty name is rejected with a reason`() {
+        val reasons = CustomAdapterSkeleton.validate(" ", ".", emptyList(), root)
+
+        assertEquals(listOf(CustomAdapterSkeleton.NAME_EMPTY), reasons)
+    }
+
+    @Test
+    fun `a duplicate name is rejected with a reason naming it`() {
+        val reasons = CustomAdapterSkeleton.validate("app", ".", listOf("app"), root)
+
+        assertEquals(1, reasons.size, reasons.toString())
+        assertTrue("\"app\"" in reasons.single(), reasons.single())
+    }
+
+    @Test
+    fun `a root outside the project is rejected with a reason`() {
+        val reasons = CustomAdapterSkeleton.validate("x", "../elsewhere", emptyList(), root)
+
+        assertEquals(listOf(CustomAdapterSkeleton.ROOT_OUTSIDE), reasons)
+    }
+
+    @Test
+    fun `an absolute root is rejected as outside the project`() {
+        val outside = root.parent.resolve("other").toString()
+
+        assertEquals(listOf(CustomAdapterSkeleton.ROOT_OUTSIDE), CustomAdapterSkeleton.validate("x", outside, emptyList(), root))
+    }
+
+    @Test
+    fun `all problems are reported together`() {
+        val reasons = CustomAdapterSkeleton.validate("", "../x", emptyList(), root)
+
+        assertEquals(listOf(CustomAdapterSkeleton.NAME_EMPTY, CustomAdapterSkeleton.ROOT_OUTSIDE), reasons)
+    }
+
+    @Test
+    fun `a valid name and root inside the project pass`() {
+        assertEquals(emptyList<String>(), CustomAdapterSkeleton.validate("tool", "sub/dir", listOf("app"), root))
+        assertEquals(emptyList<String>(), CustomAdapterSkeleton.validate("tool", ".", listOf("app"), root))
+    }
+
+    @Test
+    fun `the keys to fill are the adapter keys the skeleton leaves failing validation`() {
+        assertEquals(listOf("describe", "run"), CustomAdapterSkeleton.keysToFill())
+    }
+
+    @Test
+    fun `the finish notice lists exactly the keys to fill`() {
+        val notice = CustomAdapterSkeleton.finishNotice("tool", listOf("alpha", "beta"))
+
+        assertTrue("adapter.alpha" in notice && "adapter.beta" in notice, notice)
+        assertTrue("\"tool\"" in notice, notice)
+        assertFalse("adapter.describe" in notice, notice)
+        assertFalse("\${" in notice, notice)
+    }
+
     private fun exited(code: Int) = object : AdapterProcess {
         override val stdout: InputStream = ByteArrayInputStream(ByteArray(0))
         override val stderr: InputStream = ByteArrayInputStream(ByteArray(0))
