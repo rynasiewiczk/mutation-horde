@@ -6,6 +6,7 @@
   "type": "object",
   "additionalProperties": false,
   "required": ["descriptorVersion", "id", "displayName", "adapter", "markers", "extract", "prerequisites", "questions", "workspace"],
+  "dependentRequired": { "fallbackMarkers": ["rootStrategy"], "suppressedBy": ["fallbackMarkers"], "rootStrategy": ["fallbackMarkers"] },
   "properties": {
     "$schema": { "type": "string" },
     "descriptorVersion": { "const": 1, "description": "Version of this descriptor format." },
@@ -21,6 +22,21 @@
       "minItems": 1,
       "items": { "type": "string", "pattern": "^[^/\\\\]+$" },
       "description": "File names, or single-segment globs such as *.sln, whose presence in a directory proposes it as a workspace root. Only regular files match."
+    },
+    "fallbackMarkers": {
+      "type": "array",
+      "minItems": 1,
+      "items": { "type": "string", "pattern": "^[^/\\\\]+$" },
+      "description": "File names or single-segment globs marking a candidate directory when no marker applies; the unsuppressed candidates are combined per rootStrategy into one workspace."
+    },
+    "suppressedBy": {
+      "type": "array",
+      "items": { "type": "string", "pattern": "^[^/\\\\]+$" },
+      "description": "File names or single-segment globs that, found in a fallback candidate or any directory above it within the project, withdraw that candidate."
+    },
+    "rootStrategy": {
+      "enum": ["commonAncestor"],
+      "description": "How the fallback candidates become a workspace root: commonAncestor roots one workspace at their nearest common folder."
     },
     "skip": {
       "type": "array",

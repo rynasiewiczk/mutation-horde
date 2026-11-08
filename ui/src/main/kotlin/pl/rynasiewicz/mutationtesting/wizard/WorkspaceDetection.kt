@@ -42,6 +42,8 @@ object WorkspaceDetection {
         val main = mainRoot?.toAbsolutePath()?.normalize()
         val found = mutableListOf<Pair<Path, AdapterDescriptor>>()
         val skipped = mutableListOf<SkippedRoot>()
+        // Fallback candidates per descriptor, combined into one workspace at their common ancestor.
+        val candidates = linkedMapOf<AdapterDescriptor, MutableList<Path>>()
         Files.walkFileTree(
             base,
             object : SimpleFileVisitor<Path>() {
@@ -53,6 +55,7 @@ object WorkspaceDetection {
                             is Detection.Skipped -> skipped += SkippedRoot(relative(base, dir), d, detection.reason)
                             Detection.NoMarker -> Unit
                         }
+                        if (d.isFallbackCandidate(dir) && !d.isSuppressed(dir, base)) candidates.getOrPut(d) { mutableListOf() }.add(dir)
                     }
                     return FileVisitResult.CONTINUE
                 }
@@ -60,6 +63,10 @@ object WorkspaceDetection {
                 override fun visitFileFailed(file: Path, exc: IOException): FileVisitResult = FileVisitResult.CONTINUE
             },
         )
+        candidates.forEach { (d, dirs) ->
+            val root = dirs.reduce(::commonAncestor)
+            if (found.none { it.first == root && it.second == d }) found += root to d
+        }
         val roots = found.map { relative(base, it.first) }
         val names = names(base, roots)
         val repeated = names.groupingBy { it }.eachCount().filterValues { it > 1 }.keys
@@ -89,6 +96,12 @@ object WorkspaceDetection {
 
     private fun contains(outer: String, inner: String): Boolean =
         outer == "." || outer == inner || inner.startsWith("$outer/")
+
+    private fun commonAncestor(a: Path, b: Path): Path {
+        var p = a
+        while (!b.startsWith(p)) p = p.parent
+        return p
+    }
 
     private fun relative(base: Path, dir: Path): String =
         base.relativize(dir).toString().replace('\\', '/').ifEmpty { "." }

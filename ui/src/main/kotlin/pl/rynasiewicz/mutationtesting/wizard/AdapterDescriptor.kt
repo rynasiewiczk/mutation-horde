@@ -120,7 +120,21 @@ data class AdapterDescriptor(
     val workspace: ObjectNode,
     val skip: List<SkipRule> = emptyList(),
     val setup: List<SetupCommand> = emptyList(),
+    /** Globs marking a fallback candidate when no [markers] root covers it; rooted at the candidates' common ancestor. */
+    val fallbackMarkers: List<String> = emptyList(),
+    /** Globs that, in a fallback candidate or any directory above it, withdraw the candidate. */
+    val suppressedBy: List<String> = emptyList(),
 ) {
+    /** Whether [dir] holds a [fallbackMarkers] file. */
+    fun isFallbackCandidate(dir: Path): Boolean = fallbackMarkers.any { hasFile(dir, it) }
+
+    /** Whether a [suppressedBy] file sits in [dir] or a directory above it, up to and including [top]. */
+    fun isSuppressed(dir: Path, top: Path): Boolean {
+        val stop = top.toAbsolutePath().normalize()
+        return generateSequence(dir.toAbsolutePath().normalize()) { if (it == stop) null else it.parent }
+            .any { d -> suppressedBy.any { hasFile(d, it) } }
+    }
+
     /** [setup] for [os], with `${adapterDir}` and `${workspaceRoot}` expanded for [workspaceRoot]. */
     fun verifySetup(workspaceRoot: Path, os: Os = Os.current()): List<List<String>> {
         val values = PrerequisiteCheck.generationValues(this, workspaceRoot)
@@ -271,6 +285,8 @@ object AdapterDescriptors {
                 setup = tree.path("verifySetup").map { c ->
                     SetupCommand(c["command"].map { it.asText() }, c["windows"]?.get("executable")?.asText())
                 },
+                fallbackMarkers = tree.path("fallbackMarkers").map { it.asText() },
+                suppressedBy = tree.path("suppressedBy").map { it.asText() },
             ),
         )
     }
