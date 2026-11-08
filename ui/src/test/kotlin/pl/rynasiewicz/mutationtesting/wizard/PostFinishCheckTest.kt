@@ -1,8 +1,12 @@
 package pl.rynasiewicz.mutationtesting.wizard
 
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertInstanceOf
+import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
+import pl.rynasiewicz.mutationtesting.config.ConfigFiles
 import pl.rynasiewicz.mutationtesting.config.Os
 import pl.rynasiewicz.mutationtesting.controller.AdapterProcess
 import pl.rynasiewicz.mutationtesting.controller.CommandRunner
@@ -73,5 +77,41 @@ class PostFinishCheckTest {
         assertEquals(maven.prerequisites.map { it.id }, ws.prerequisites.map { it.prerequisite.id })
         assertEquals(listOf(listOf("java", "-version")), probed)
         assertEquals(maven.verifySetup(project, Os.LINUX), ws.setup)
+    }
+
+    @Test
+    fun `an untrusted project is skipped, reported, and launches nothing`() {
+        val finished = finishMaven()
+        val launcher = Launcher()
+
+        val report = check(launcher, trusted = false).run(project, finished)
+
+        assertInstanceOf(WizardVerification.Result.Skipped::class.java, report.workspaces.single().verification)
+        assertEquals(emptyList<List<String>>(), launcher.started)
+        assertTrue("Verification skipped" in report.text, report.text)
+        assertFalse(report.ok)
+    }
+
+    @Test
+    fun `a MISSING prerequisite is listed with its hint`() {
+        val finished = finishMaven()
+
+        val report = check(Launcher(), trusted = false).run(project, finished)
+
+        val java = AdapterDescriptors.bundled().single { it.id == "pit-maven" }.prerequisites.first { it.id == "java" }
+        assertTrue("${java.description}: MISSING" in report.text, report.text)
+        assertTrue(java.hint in report.text, report.text)
+    }
+
+    @Test
+    fun `a written config that fails to load is reported, not thrown`() {
+        val finished = finishMaven()
+        Files.writeString(project.resolve(ConfigFiles.COMMITTED), "{ not json")
+
+        val report = check(Launcher()).run(project, finished)
+
+        assertFalse(report.ok)
+        assertTrue(report.configErrors.isNotEmpty())
+        assertTrue("The written configuration has errors" in report.text, report.text)
     }
 }

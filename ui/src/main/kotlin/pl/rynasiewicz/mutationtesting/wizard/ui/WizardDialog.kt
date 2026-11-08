@@ -29,7 +29,6 @@ import pl.rynasiewicz.mutationtesting.wizard.AdapterDescriptor
 import pl.rynasiewicz.mutationtesting.wizard.AdapterDescriptors
 import pl.rynasiewicz.mutationtesting.wizard.FileChange
 import pl.rynasiewicz.mutationtesting.wizard.PostFinishCheck
-import pl.rynasiewicz.mutationtesting.wizard.PrerequisiteCheck
 import pl.rynasiewicz.mutationtesting.wizard.RegenerateDiff
 import pl.rynasiewicz.mutationtesting.wizard.WizardFlow
 import pl.rynasiewicz.mutationtesting.wizard.WizardVerification
@@ -276,31 +275,18 @@ class WizardDialog(private val project: Project, private val flow: WizardFlow) :
             ProgressManager.getInstance().run(
                 object : Task.Backgroundable(project, "Verifying mutation testing setup", true) {
                     override fun run(indicator: ProgressIndicator) {
-                        val report = verify(project, base, finished)
+                        val verification = WizardVerification(CommandRunner(JavaProcessLauncher(), RunSlots(), NoLock), { project.isTrustedForMutationRuns() })
+                        val report = PostFinishCheck(verification).run(base, finished)
                         com.intellij.openapi.application.ApplicationManager.getApplication().invokeLater {
-                            Messages.showInfoMessage(project, report, "Mutation Testing Setup")
+                            if (report.ok) {
+                                Messages.showInfoMessage(project, report.text, "Mutation Testing Setup")
+                            } else {
+                                Messages.showWarningDialog(project, report.text, "Mutation Testing Setup")
+                            }
                         }
                     }
                 },
             )
-        }
-
-        private fun verify(project: Project, base: Path, finished: WizardFlow.Finished): String {
-            val verification = WizardVerification(CommandRunner(JavaProcessLauncher(), RunSlots(), NoLock), { project.isTrustedForMutationRuns() })
-            val report = PostFinishCheck(verification).run(base, finished)
-            if (report.configErrors.isNotEmpty()) return "The written configuration has errors:\n" + report.configErrors.joinToString("\n")
-            val lines = mutableListOf<String>()
-            for (ws in report.workspaces) {
-                lines += "${ws.name}:"
-                ws.prerequisites.filter { it.status != PrerequisiteCheck.Status.OK }.forEach {
-                    lines += "  ${it.prerequisite.description}: ${it.status}${it.detail?.let { d -> " ($d)" }.orEmpty()}. ${it.hint}"
-                }
-                when (val result = ws.verification) {
-                    is WizardVerification.Result.Skipped -> lines += "  Verification skipped: ${result.reason}"
-                    is WizardVerification.Result.Checked -> result.steps.forEach { lines += "  ${if (it.ok) "OK" else "FAILED"} ${it.name}: ${it.message}" }
-                }
-            }
-            return lines.joinToString("\n")
         }
     }
 }

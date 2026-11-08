@@ -15,20 +15,48 @@ class PostFinishCheck(
     private val probe: VersionProbe = VersionProbe.process(),
     private val os: Os = Os.current(),
 ) {
-    /** [setup] is the descriptor's setup argv for this OS; [verification] is null for a custom adapter's unknown commands. */
+    /** [setup] is the descriptor's setup argv for this OS. */
     data class WorkspaceReport(
         val name: String,
         val descriptor: AdapterDescriptor?,
         val prerequisites: List<PrerequisiteCheck.Result>,
         val setup: List<List<String>>,
         val verification: WizardVerification.Result,
-    )
+    ) {
+        val ok: Boolean
+            get() = prerequisites.all { it.status == PrerequisiteCheck.Status.OK } &&
+                verification is WizardVerification.Result.Checked && verification.steps.all { it.ok }
+    }
 
-    data class Report(val configErrors: List<String>, val workspaces: List<WorkspaceReport>)
+    data class Report(val configErrors: List<String>, val workspaces: List<WorkspaceReport>) {
+        /** False when anything failed, was missing or was skipped; the dialog then warns instead of informing. */
+        val ok: Boolean get() = configErrors.isEmpty() && workspaces.all { it.ok }
+
+        val text: String
+            get() {
+                if (configErrors.isNotEmpty()) return "The written configuration has errors:\n" + configErrors.joinToString("\n")
+                val lines = mutableListOf<String>()
+                for (ws in workspaces) {
+                    lines += "${ws.name}:"
+                    ws.prerequisites.filter { it.status != PrerequisiteCheck.Status.OK }.forEach {
+                        lines += "  ${it.prerequisite.description}: ${it.status}${it.detail?.let { d -> " ($d)" }.orEmpty()}. ${it.hint}"
+                    }
+                    when (val result = ws.verification) {
+                        is WizardVerification.Result.Skipped -> lines += "  Verification skipped: ${result.reason}"
+                        is WizardVerification.Result.Checked -> result.steps.forEach { lines += "  ${if (it.ok) "OK" else "FAILED"} ${it.name}: ${it.message}" }
+                    }
+                }
+                return lines.joinToString("\n")
+            }
+    }
 
     fun run(projectRoot: Path, finished: WizardFlow.Finished): Report {
-        val loaded = ConfigLoader.load(projectRoot, emptyList())
-        val config = loaded.config ?: return Report(loaded.errors.map { it.toString() }, emptyList())
+        val loaded = try {
+            ConfigLoader.load(projectRoot, emptyList())
+        } catch (e: Exception) {
+            return Report(listOf(e.message ?: e.toString()), emptyList())
+        }
+        val config = loaded.config ?: return Report(loaded.errors.map { it.toString() }.ifEmpty { listOf("the configuration could not be loaded") }, emptyList())
         val byName = finished.workspaces.associate { it.name to it.descriptor }
         val reports = config.workspaces.orEmpty().map { workspace ->
             val root = projectRoot.resolve(workspace.root ?: ".")
