@@ -323,7 +323,8 @@ class WizardDialog(private val project: Project, private val flow: WizardFlow) :
     }
 
     private fun showPreview() {
-        val preview = flow.preview as? RegenerateDiff.Result.Preview
+        val result = flow.preview
+        val preview = result as? RegenerateDiff.Result.Preview
         changes.setListData(preview?.changes.orEmpty().toTypedArray())
         if (preview != null && preview.changes.isNotEmpty()) changes.selectedIndex = 0
         showNotes(preview, emptyList())
@@ -333,7 +334,7 @@ class WizardDialog(private val project: Project, private val flow: WizardFlow) :
         com.intellij.openapi.application.ApplicationManager.getApplication().executeOnPooledThread {
             val outcome = runCatching { check.run() }
             com.intellij.openapi.application.ApplicationManager.getApplication().invokeLater({
-                if (flow.step == WizardFlow.Step.PREVIEW && flow.preview === preview) {
+                if (flow.step == WizardFlow.Step.PREVIEW && flow.preview === result) {
                     showProbe(if (outcome.isSuccess) PrerequisiteProbe.DONE else PrerequisiteProbe.FAILED)
                     showNotes(preview, outcome.getOrElse { listOf("Prerequisites could not be checked; they are checked again after Finish.") })
                 }

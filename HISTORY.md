@@ -35,3 +35,4 @@ Appended by `tool/mutation/run.sh`, one row per folder run. Score = (killed + ti
 | 2026-11-06 22:40 | `lib/authoring/city_id.dart` | yes | fdce1bd | 1 | 11 | 10 | 1 | 0 | 0 | 90% | - | ok | 2 | 173 |
 | 2026-11-07 12:30 | `lib/account/account_screen.dart` | yes | 2f07ebd0 | 1 | 74 | 65 | 3 | 0 | 6 | 95% | - | ok | 2 | 1157 |
 | 2026-11-08 12:12 | `lib/camera/camera_optics.dart` | yes | e262f4c5 | 1 | 29 | 14 | 11 | 0 | 4 | 56% | - | ok | 2 | 384 |
+| 2026-11-08 22:39 | `lib/camera/capture_lock.dart` | yes | e3d32ba8 | 1 | 3 | 3 | 0 | 0 | 0 | 100% | - | ok | 2 | 144 |

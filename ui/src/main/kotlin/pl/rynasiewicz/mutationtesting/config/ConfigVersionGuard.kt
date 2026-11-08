@@ -38,7 +38,7 @@ object ConfigVersionGuard {
         }
         val node = tree?.get("configVersion")
         if (node == null || !node.isInt || node.asInt() < 1) {
-            return Decision.Refused("$file has no positive integer configVersion; fix or remove it before regenerating.")
+            return Decision.Refused("$file has no positive integer configVersion; add \"configVersion\": $current to it, or remove it, before regenerating.")
         }
         val found = node.asInt()
         return when {
