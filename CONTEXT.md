@@ -24,3 +24,16 @@ _Avoid_: Adapter manifest, preset (a preset is test naming only)
 The guided flow that writes a project's controller configuration files. It holds no state of its
 own: the files are the only source of truth.
 _Avoid_: Setup assistant, onboarding
+
+**Install hint**:
+The optional `install` block of one prerequisite in an Adapter descriptor: a docs link, the exact
+command (argv) that satisfies it, and who runs that command (`runBy`: `user` or `wizard`). Only a
+project-local, idempotent command may be `runBy: wizard`; installing tools or SDKs stays with the
+user.
+_Avoid_: Installer, install script, fix
+
+**Prerequisite guide**:
+The Configuration wizard step that lists every prerequisite of every checked workspace with its
+status and offers Open docs, Copy command, Run (only for `runBy: wizard`, in a trusted project,
+after confirmation) and Re-check. It warns but never blocks Next or Finish.
+_Avoid_: Installer step, dependency check, setup step
