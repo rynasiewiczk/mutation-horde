@@ -35,4 +35,25 @@ class ExplorerPlatformTest : BasePlatformTestCase() {
             Disposer.dispose(parent)
         }
     }
+
+    fun `test a copied prompt emits one information notification in the runner group`() {
+        val seen = mutableListOf<com.intellij.notification.Notification>()
+        val parent = Disposer.newDisposable()
+        try {
+            project.messageBus.connect(parent).subscribe(
+                com.intellij.notification.Notifications.TOPIC,
+                object : com.intellij.notification.Notifications {
+                    override fun notify(notification: com.intellij.notification.Notification) {
+                        seen += notification
+                    }
+                },
+            )
+            ExplorerLaunch.notifyPromptCopied(project)
+            assertEquals(1, seen.size)
+            assertEquals(com.intellij.notification.NotificationType.INFORMATION, seen.single().type)
+            assertEquals("Mutation Test Runner", seen.single().groupId)
+        } finally {
+            Disposer.dispose(parent)
+        }
+    }
 }

@@ -6,6 +6,8 @@ import com.intellij.execution.RunManager
 import com.intellij.execution.RunnerAndConfigurationSettings
 import com.intellij.execution.configurations.ConfigurationTypeUtil
 import com.intellij.execution.executors.DefaultRunExecutor
+import com.intellij.notification.NotificationGroupManager
+import com.intellij.notification.NotificationType
 import com.intellij.openapi.project.Project
 import pl.rynasiewicz.mutationtesting.discovery.Discovery
 import pl.rynasiewicz.mutationtesting.runconfig.MutationRunConfiguration
@@ -46,5 +48,37 @@ object ExplorerLaunch {
         execute(configuration, DefaultRunExecutor.getRunExecutorInstance())
     }
 
+    /** What the Run action can see: whether a target is selected, its related tests, and those still ticked. */
+    data class RunState(val selected: Boolean, val relatedTests: Int, val keptTests: Int)
+
+    /** Why Run is disabled for [state], as a sentence naming what to do; null when Run is available. */
+    fun disabledReason(state: RunState): String? = when {
+        !state.selected -> "Select a folder or file to run"
+        state.relatedTests == 0 -> "The selection has no related tests; add a test that covers it, then Refresh"
+        state.keptTests == 0 -> "Tick at least one related test to run"
+        else -> null
+    }
+
+    /** The tooltip description of a toolbar action, by its text. */
+    fun description(action: String): String = DESCRIPTIONS.getValue(action)
+
+    /** Tells the user the prompt is on the clipboard. */
+    fun notifyPromptCopied(project: Project) {
+        NotificationGroupManager.getInstance().getNotificationGroup(NOTIFICATION_GROUP)
+            .createNotification("Prompt copied to the clipboard", NotificationType.INFORMATION)
+            .notify(project)
+    }
+
+    private val DESCRIPTIONS = mapOf(
+        "Run" to "Run mutation testing on the selected folder or file",
+        "Run Stale" to "Run mutation testing on every file below the selection whose inputs changed",
+        "Copy as Prompt" to "Copy the selection's surviving mutants as a prompt for an AI assistant",
+        "Stale Only" to "Hide targets whose inputs are unchanged",
+        "Refresh" to "Reload the configuration, discovery and last runs",
+        "Settings" to "Open the mutation testing settings",
+        "Re-run Setup Wizard" to "Run the setup wizard again; finishing it rewrites the mutation configuration files",
+    )
+
+    private const val NOTIFICATION_GROUP = "Mutation Test Runner"
     private const val NAME_PREFIX = "Mutate "
 }

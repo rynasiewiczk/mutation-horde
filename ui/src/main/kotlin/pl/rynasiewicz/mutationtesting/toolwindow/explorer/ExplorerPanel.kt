@@ -147,10 +147,18 @@ class ExplorerPanel(private val project: Project) : SimpleToolWindowPanel(true, 
         }
         setContent(com.intellij.ui.OnePixelSplitter(true, TREE_SHARE).apply { firstComponent = left; secondComponent = right })
         val group = DefaultActionGroup(
-            action("Run", AllIcons.Actions.Execute, enabled = { runSettings() != null }) { run() },
-            action("Run Stale", AllIcons.Actions.Rerun, enabled = { staleSettings() != null }) { ExplorerLaunch.launch(project, staleSettings() ?: return@action) },
-            action("Copy as Prompt", AllIcons.Actions.Copy) { copyPrompt() },
-            object : com.intellij.openapi.actionSystem.ToggleAction("Stale Only", "Hide targets whose inputs are unchanged", AllIcons.General.Filter), DumbAware {
+            object : DumbAwareAction("Run", ExplorerLaunch.description("Run"), AllIcons.Actions.Execute) {
+                override fun actionPerformed(e: AnActionEvent) = run()
+                override fun update(e: AnActionEvent) {
+                    val reason = ExplorerLaunch.disabledReason(runState())
+                    e.presentation.isEnabled = reason == null && runSettings() != null
+                    e.presentation.description = reason ?: ExplorerLaunch.description("Run")
+                }
+                override fun getActionUpdateThread() = ActionUpdateThread.EDT
+            },
+            toolbarAction("Run Stale", AllIcons.Actions.Rerun, enabled = { staleSettings() != null }) { ExplorerLaunch.launch(project, staleSettings() ?: return@toolbarAction) },
+            toolbarAction("Copy as Prompt", AllIcons.Actions.Copy) { copyPrompt() },
+            object : com.intellij.openapi.actionSystem.ToggleAction("Stale Only", ExplorerLaunch.description("Stale Only"), AllIcons.General.Filter), DumbAware {
                 override fun getActionUpdateThread() = ActionUpdateThread.EDT
                 override fun isSelected(e: AnActionEvent) = staleOnly
                 override fun setSelected(e: AnActionEvent, state: Boolean) {
@@ -158,8 +166,8 @@ class ExplorerPanel(private val project: Project) : SimpleToolWindowPanel(true, 
                     show(all)
                 }
             },
-            action("Refresh", AllIcons.Actions.Refresh) { reload() },
-            action("Settings", AllIcons.General.Settings) {
+            toolbarAction("Refresh", AllIcons.Actions.Refresh) { reload() },
+            toolbarAction("Settings", AllIcons.General.Settings) {
                 com.intellij.openapi.options.ShowSettingsUtil.getInstance().showSettingsDialog(project, pl.rynasiewicz.mutationtesting.config.ConfigOverviewConfigurable::class.java)
             },
         )
@@ -198,7 +206,7 @@ class ExplorerPanel(private val project: Project) : SimpleToolWindowPanel(true, 
             SURVIVORS_PLACE,
         )
         val rightGroup = DefaultActionGroup(
-            action("Re-run Setup Wizard", AllIcons.Actions.Lightning) { rerunWizard() },
+            toolbarAction("Re-run Setup Wizard", AllIcons.Actions.Lightning) { rerunWizard() },
         )
         val manager = ActionManager.getInstance()
         toolbar = JPanel(BorderLayout()).apply {
@@ -411,6 +419,12 @@ class ExplorerPanel(private val project: Project) : SimpleToolWindowPanel(true, 
     }
 
     /** "Run stale" over the selected folder or file, or over the whole workspace when its root is selected. */
+    private fun runState(): ExplorerLaunch.RunState {
+        val selected = selected() ?: return ExplorerLaunch.RunState(selected = false, relatedTests = 0, keptTests = 0)
+        val related = selected.target.tests.map { it.path }
+        return ExplorerLaunch.RunState(selected = true, relatedTests = related.size, keptTests = (related - unticked()).size)
+    }
+
     private fun staleSettings(): pl.rynasiewicz.mutationtesting.runconfig.RunSettings? =
         when (val item = (tree.lastSelectedPathComponent as? DefaultMutableTreeNode)?.userObject) {
             is ExplorerRoot -> ExplorerLaunch.staleSettings(item.workspace, item.nodes)
@@ -485,6 +499,7 @@ class ExplorerPanel(private val project: Project) : SimpleToolWindowPanel(true, 
         val ticked = selected.target.tests.map { it.path } - unticked()
         try {
             CopyPasteManager.getInstance().setContents(StringSelection(ExplorerPrompt.text(workspace, selected.target.path, ticked, history(workspace, wsRoot), wsRoot)))
+            ExplorerLaunch.notifyPromptCopied(project)
         } catch (e: Exception) {
             showPromptFailure(project, root, ExplorerPrompt.failure(e, LOG::warn), COPY_TITLE)
         }
@@ -505,7 +520,10 @@ class ExplorerPanel(private val project: Project) : SimpleToolWindowPanel(true, 
         reload()
     }
 
-    private fun action(text: String, icon: javax.swing.Icon, enabled: () -> Boolean = { true }, perform: () -> Unit) = object : DumbAwareAction(text, null, icon) {
+    private fun toolbarAction(text: String, icon: javax.swing.Icon, enabled: () -> Boolean = { true }, perform: () -> Unit) =
+        action(text, icon, enabled, ExplorerLaunch.description(text), perform)
+
+    private fun action(text: String, icon: javax.swing.Icon, enabled: () -> Boolean = { true }, description: String? = null, perform: () -> Unit) = object : DumbAwareAction(text, description, icon) {
         override fun actionPerformed(e: AnActionEvent) = perform()
         override fun update(e: AnActionEvent) {
             e.presentation.isEnabled = enabled()
