@@ -68,11 +68,6 @@ class WizardFlow(
     /** Computed on entering [Step.PREVIEW]; null before. */
     var preview: RegenerateDiff.Result? = null
         private set
-    /** Set by [checkPrerequisites]; cleared on [back]. Warnings only: they never block Finish. */
-    @Volatile
-    var prerequisiteWarnings: List<String> = emptyList()
-        private set
-
     private var generated: GeneratedConfig? = null
     private var generationError: String? = null
 
@@ -177,23 +172,32 @@ class WizardFlow(
             Step.PREVIEW -> Step.SETTINGS
         }
         generationError = null
-        prerequisiteWarnings = emptyList()
     }
 
     /**
-     * Probes each chosen workspace's prerequisites and keeps one warning per failed one, with its
-     * hint. It starts processes, so the dialog calls it off the EDT once the preview is shown; the
-     * same check runs again after Finish.
+     * A prerequisite check over the chosen workspaces as they are now. Take it on the thread that owns
+     * the flow; [PrerequisiteProbe.run] starts processes and touches no flow state, so it may run on
+     * any thread while the rows change. Its warnings never block Finish; the same check runs again
+     * after Finish.
      */
-    fun checkPrerequisites(): List<String> {
-        val warnings = checked().flatMap { row ->
-            val descriptor = row.descriptor ?: return@flatMap emptyList()
-            PrerequisiteCheck.check(descriptor, projectRoot.resolve(row.root), os, probe)
-                .filter { it.status != PrerequisiteCheck.Status.OK }
-                .map { "${row.name}: ${it.prerequisite.description}: ${it.status}${it.detail?.let { d -> " ($d)" }.orEmpty()}. ${it.hint}" }
+    fun prerequisiteCheck(): PrerequisiteProbe =
+        PrerequisiteProbe(checked().mapNotNull { row -> row.descriptor?.let { Triple(row.name, projectRoot.resolve(row.root), it) } }, os, probe)
+
+    class PrerequisiteProbe internal constructor(
+        private val workspaces: List<Triple<String, Path, AdapterDescriptor>>,
+        private val os: Os,
+        private val probe: VersionProbe,
+    ) {
+        /** One warning per failed prerequisite, with its hint; a check that throws is one warning line. */
+        fun run(): List<String> = try {
+            workspaces.flatMap { (name, root, descriptor) ->
+                PrerequisiteCheck.check(descriptor, root, os, probe)
+                    .filter { it.status != PrerequisiteCheck.Status.OK }
+                    .map { "$name: ${it.prerequisite.description}: ${it.status}${it.detail?.let { d -> " ($d)" }.orEmpty()}. ${it.hint}" }
+            }
+        } catch (e: Exception) {
+            listOf("Prerequisites could not be checked: ${e.message ?: e}")
         }
-        prerequisiteWarnings = warnings
-        return warnings
     }
 
     /** The full config the generator splits: every built-in default, plus the asked values. */

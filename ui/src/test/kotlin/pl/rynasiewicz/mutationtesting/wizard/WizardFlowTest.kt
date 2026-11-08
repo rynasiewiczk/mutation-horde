@@ -320,6 +320,20 @@ class WizardFlowTest {
     }
 
     @Test
+    fun `a re-run that does not detect a configured workspace warns that it is removed`() {
+        dartPackage()
+        Files.writeString(
+            project.resolve(ConfigFiles.COMMITTED),
+            """{"configVersion": 1, "workspaces": [{"name": "gone", "root": "vanished"}]}""",
+        )
+
+        val flow = toPreview(flow())
+
+        assertFalse(flow.rows.any { it.name == "gone" }, flow.rows.map { it.name }.toString())
+        assertTrue(shown(flow).warnings.any { "'gone'" in it && "removed" in it }, shown(flow).warnings.toString())
+    }
+
+    @Test
     fun `a modified extracted adapter is a manual merge and left untouched`() {
         dartPackage()
         toPreview(flow()).finish()
@@ -358,28 +372,44 @@ class WizardFlowTest {
         assertFalse(flow.canNext())
         assertTrue(flow.errors().any { "named" in it }, flow.errors().toString())
     }
+    private val missing = VersionProbe { _, _ -> VersionProbe.Output.NotStarted }
+
     @Test
     fun `a MISSING tool is a preview warning with its hint and Finish stays enabled`() {
         dartPackage()
-        val probe = VersionProbe { _, _ -> VersionProbe.Output.NotStarted }
-        val flow = toPreview(WizardFlow(project, AdapterDescriptors.bundled(), mainRoot = project, cores = 8, probe = probe))
+        val flow = toPreview(WizardFlow(project, AdapterDescriptors.bundled(), mainRoot = project, cores = 8, probe = missing))
 
-        val warnings = flow.checkPrerequisites()
+        val warnings = flow.prerequisiteCheck().run()
 
-        val dart = AdapterDescriptors.bundled().single { it.id == "dart_mutant" }.prerequisites.first { it.id == "flutter" }
-        assertTrue(warnings.any { dart.description in it && "MISSING" in it && dart.hint in it }, warnings.toString())
-        assertEquals(warnings, flow.prerequisiteWarnings)
+        val flutter = AdapterDescriptors.bundled().single { it.id == "dart_mutant" }.prerequisites.first { it.id == "flutter" }
+        assertTrue(warnings.any { flutter.description in it && "MISSING" in it && flutter.hint in it }, warnings.toString())
         assertTrue(flow.canFinish())
     }
 
     @Test
-    fun `prerequisite warnings are cleared on Back`() {
+    fun `the prerequisite check probes the rows as they were when it was taken`() {
         dartPackage()
-        val flow = toPreview(WizardFlow(project, AdapterDescriptors.bundled(), mainRoot = project, cores = 8, probe = { _, _ -> VersionProbe.Output.NotStarted }))
-        flow.checkPrerequisites()
+        val flow = toPreview(WizardFlow(project, AdapterDescriptors.bundled(), mainRoot = project, cores = 8, probe = missing))
+        val check = flow.prerequisiteCheck()
 
         flow.back()
+        flow.back()
+        flow.setChecked(flow.rows.single(), false)
+        flow.addCustom("later", "other")
 
-        assertEquals(emptyList<String>(), flow.prerequisiteWarnings)
+        val warnings = check.run()
+        assertTrue(warnings.isNotEmpty() && warnings.all { it.startsWith(flow.rows.first().name + ":") }, warnings.toString())
+    }
+
+    @Test
+    fun `a throwing probe becomes one warning line, nothing thrown`() {
+        dartPackage()
+        val boom = VersionProbe { _, _ -> throw IllegalStateException("probe exploded") }
+        val flow = toPreview(WizardFlow(project, AdapterDescriptors.bundled(), mainRoot = project, cores = 8, probe = boom))
+
+        val warnings = flow.prerequisiteCheck().run()
+
+        assertEquals(1, warnings.size, warnings.toString())
+        assertTrue("probe exploded" in warnings.single(), warnings.toString())
     }
 }

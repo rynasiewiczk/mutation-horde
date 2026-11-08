@@ -189,8 +189,9 @@ class WizardDialog(private val project: Project, private val flow: WizardFlow) :
         if (preview != null && preview.changes.isNotEmpty()) changes.selectedIndex = 0
         showNotes(preview, listOf("Checking prerequisites..."))
         // Probing starts processes; keep it off the EDT and drop a result that arrives after Back.
+        val check = flow.prerequisiteCheck()
         com.intellij.openapi.application.ApplicationManager.getApplication().executeOnPooledThread {
-            val warnings = flow.checkPrerequisites()
+            val warnings = check.run()
             com.intellij.openapi.application.ApplicationManager.getApplication().invokeLater({
                 if (flow.step == WizardFlow.Step.PREVIEW && flow.preview === preview) showNotes(preview, warnings)
             }, com.intellij.openapi.application.ModalityState.any())
