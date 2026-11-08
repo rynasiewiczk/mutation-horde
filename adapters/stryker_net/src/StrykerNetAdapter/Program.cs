@@ -1,8 +1,9 @@
 using System.Text.Json;
+using System.Text.Json.Nodes;
 
 namespace StrykerNetAdapter;
 
-/// <summary>Entry point: `describe --workspace DIR [--target-framework TFM]`.</summary>
+/// <summary>Entry point: `describe --workspace DIR [--target-framework TFM]`, `listTargets --workspace DIR`.</summary>
 public static class Program
 {
     public static int Main(string[] args)
@@ -23,8 +24,16 @@ public static class Program
                     var description = Describe.Build(workspace, NullIfEmpty(options.GetValueOrDefault("--target-framework")), runner);
                     stdout.WriteLine(description.ToJsonString(new JsonSerializerOptions { WriteIndented = false }));
                     return 0;
+                case "listTargets":
+                    var targets = new JsonArray(Targets.List(workspace).Select(t => (JsonNode)new JsonObject
+                    {
+                        ["target"] = t.Target,
+                        ["tests"] = new JsonArray(t.Tests.Select(x => (JsonNode)x!).ToArray()),
+                    }).ToArray());
+                    stdout.WriteLine(targets.ToJsonString());
+                    return 0;
                 default:
-                    throw new AdapterException($"unknown command '{command}': expected describe");
+                    throw new AdapterException($"unknown command '{command}': expected describe or listTargets");
             }
         }
         catch (AdapterException e)
@@ -36,7 +45,7 @@ public static class Program
 
     private static (string Command, Dictionary<string, string> Options) Parse(string[] args)
     {
-        if (args.Length == 0) throw new AdapterException("no command given: expected describe");
+        if (args.Length == 0) throw new AdapterException("no command given: expected describe or listTargets");
         var options = new Dictionary<string, string>(StringComparer.Ordinal);
         for (var i = 1; i < args.Length; i++)
         {

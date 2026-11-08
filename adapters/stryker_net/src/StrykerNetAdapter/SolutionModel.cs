@@ -6,7 +6,8 @@ public enum ProjectLanguage { CSharp, FSharp, VisualBasic }
 
 /// <summary>
 /// One project file as read from its XML, without MSBuild evaluation. <see cref="Path"/> is
-/// workspace-relative with `/` separators; <see cref="References"/> are resolved the same way.
+/// workspace-relative with `/` separators; <see cref="References"/> and <see cref="Compiles"/> (explicit
+/// `Compile Include` items, such as linked files) are resolved the same way.
 /// </summary>
 public sealed record ProjectInfo(
     string Path,
@@ -14,7 +15,8 @@ public sealed record ProjectInfo(
     IReadOnlyList<string> TargetFrameworks,
     IReadOnlyList<string> References,
     bool IsTest,
-    bool IsMtp)
+    bool IsMtp,
+    IReadOnlyList<string> Compiles)
 {
     public string FileName => System.IO.Path.GetFileName(Path);
 }
@@ -96,15 +98,15 @@ public sealed class SolutionModel
         var frameworks = (Property("TargetFrameworks") ?? Property("TargetFramework") ?? "")
             .Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
         var directory = System.IO.Path.GetDirectoryName(path)!;
-        var references = Items("ProjectReference")
-            .Select(r => Relative(root, System.IO.Path.GetFullPath(System.IO.Path.Combine(directory, r.Replace('\\', '/')))))
-            .ToList();
+        string Resolve(string item) => Relative(root, System.IO.Path.GetFullPath(System.IO.Path.Combine(directory, item.Replace('\\', '/'))));
+        var references = Items("ProjectReference").Select(Resolve).ToList();
+        var compiles = Items("Compile").Where(c => !c.Contains('*')).Select(Resolve).ToList();
         var packages = Items("PackageReference").ToList();
         var isMtp = IsTrue(Property("UseMicrosoftTestingPlatformRunner"))
             || packages.Any(p => MtpPackages.Contains(p, StringComparer.OrdinalIgnoreCase));
         var isTest = isMtp || IsTrue(Property("IsTestProject"))
             || packages.Any(p => TestPackages.Contains(p, StringComparer.OrdinalIgnoreCase));
-        return new ProjectInfo(relative, LanguageOf(relative), frameworks, references, isTest, isMtp);
+        return new ProjectInfo(relative, LanguageOf(relative), frameworks, references, isTest, isMtp, compiles);
     }
 
     private static bool IsTrue(string? value) => string.Equals(value, "true", StringComparison.OrdinalIgnoreCase);
