@@ -21,12 +21,27 @@ object AdapterUpdates {
         val byAdapter = descriptors.distinctBy { it.adapter }
         return workspaceRoots.distinct().flatMap { root ->
             byAdapter.mapNotNull { d ->
-                val read = AdapterStamp.read(root, d.adapter) as? AdapterStamp.Read.Found ?: return@mapNotNull null
+                val read = when (val r = AdapterStamp.read(root, d.adapter)) {
+                    AdapterStamp.Read.Absent -> return@mapNotNull null
+                    AdapterStamp.Read.Malformed -> return@mapNotNull Update(root, d.adapter, manualMerge = true)
+                    is AdapterStamp.Read.Found -> r
+                }
                 if (read.stamp.version == bundledVersion(d)) return@mapNotNull null
                 val dir = AdapterStamp.path(root, d.adapter).parent
                 Update(root, d.adapter, manualMerge = read.stamp.hash != AdapterTreeHash.of(dir))
             }
         }
+    }
+
+    /** [notice] over [find]; a check that throws is reported as its own notice rather than hidden. */
+    fun check(
+        workspaceRoots: List<Path>,
+        descriptors: List<AdapterDescriptor>,
+        bundledVersion: (AdapterDescriptor) -> String = { BundledAdapters.version(it) },
+    ): String? = try {
+        notice(find(workspaceRoots, descriptors, bundledVersion))
+    } catch (e: Exception) {
+        "Adapter update check failed: ${e.message ?: e}"
     }
 
     /** The Explorer's link text, or null when there is nothing to update. */

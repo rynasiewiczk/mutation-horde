@@ -51,6 +51,21 @@ class AdapterUpdatesTest {
     }
 
     @Test
+    fun `a malformed stamp is reported as a manual merge`() {
+        val file = AdapterStamp.path(project, dart.adapter)
+        Files.createDirectories(file.parent)
+        Files.writeString(file, "not json")
+        assertEquals(listOf(AdapterUpdates.Update(project, "dart_mutant", manualMerge = true)), updates(project))
+    }
+
+    @Test
+    fun `a failing check is a notice, not swallowed`() {
+        stamp("older")
+        val notice = AdapterUpdates.check(listOf(project), listOf(dart)) { throw java.io.IOException("disk gone") }
+        assertEquals("Adapter update check failed: disk gone", notice)
+    }
+
+    @Test
     fun `an equal stamp is not an update`() {
         stamp("bundled")
         assertEquals(emptyList<AdapterUpdates.Update>(), updates(project))

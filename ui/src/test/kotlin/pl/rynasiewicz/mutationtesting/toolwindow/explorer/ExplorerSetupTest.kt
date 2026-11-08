@@ -1,6 +1,8 @@
 package pl.rynasiewicz.mutationtesting.toolwindow.explorer
 
+import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
@@ -27,5 +29,21 @@ class ExplorerSetupTest {
     fun `a local file alone still offers setup`() {
         Files.writeString(project.resolve(ConfigFiles.LOCAL), "{}")
         assertTrue(ExplorerSetup.offersSetup(project))
+    }
+
+    @Test
+    fun `a committed configuration that fails to load offers setup and names the error`() {
+        Files.writeString(project.resolve(ConfigFiles.COMMITTED), "{")
+        val errors = listOf("/workspaces: required")
+
+        assertTrue(ExplorerSetup.offersSetup(project, errors))
+        assertEquals("Mutation testing configuration failed to load: /workspaces: required", ExplorerSetup.emptyText(project, errors))
+    }
+
+    @Test
+    fun `empty text is the no-configuration text without a committed file and null for a loaded one`() {
+        assertEquals(ExplorerSetup.EMPTY_TEXT, ExplorerSetup.emptyText(project, emptyList()))
+        Files.writeString(project.resolve(ConfigFiles.COMMITTED), "{}")
+        assertNull(ExplorerSetup.emptyText(project, emptyList()))
     }
 }

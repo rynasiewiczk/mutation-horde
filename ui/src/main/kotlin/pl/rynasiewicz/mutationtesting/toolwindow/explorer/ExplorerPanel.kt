@@ -102,6 +102,7 @@ class ExplorerPanel(private val project: Project) : SimpleToolWindowPanel(true, 
         }
     }
     @Volatile private var updateNotice: String? = null
+    @Volatile private var loadErrors: List<String> = emptyList()
     private var survivorList = SurvivorList(null, null, ExplorerSurvivors.NO_RUN, emptyList())
 
     /** The config and discovery the current roots were built from. */
@@ -203,10 +204,11 @@ class ExplorerPanel(private val project: Project) : SimpleToolWindowPanel(true, 
     fun reload() = ApplicationManager.getApplication().executeOnPooledThread { state.refresh() }
 
     private fun load(): List<ExplorerRoot> {
-        val config = ConfigLoader.load(root, emptyList()).config
+        val result = ConfigLoader.load(root, emptyList())
+        val config = result.config
+        loadErrors = result.errors.map { "${it.pointer}: ${it.message}" }
         updateNotice = config?.let { c ->
-            val roots = c.workspaces.orEmpty().map { RunRequest.workspaceRoot(root, it) }
-            runCatching { AdapterUpdates.notice(AdapterUpdates.find(roots, AdapterDescriptors.bundled())) }.getOrNull()
+            AdapterUpdates.check(c.workspaces.orEmpty().map { RunRequest.workspaceRoot(root, it) }, AdapterDescriptors.bundled())
         }
         if (config == null || !project.isTrustedForMutationRuns()) return emptyList<ExplorerRoot>().also { loaded = Loaded(config, emptyMap(), emptyMap()) }
         val slots = project.service<MutationRuns>().slots
@@ -246,8 +248,9 @@ class ExplorerPanel(private val project: Project) : SimpleToolWindowPanel(true, 
         val query = search.text
         val shown = ExplorerModel.filter(if (staleOnly) ExplorerBadges.staleOnly(roots) else roots, query)
         tree.emptyText.text = ExplorerModel.emptyText(query) ?: com.intellij.util.ui.StatusText.getDefaultEmptyText()
-        if (query.isBlank() && ExplorerSetup.offersSetup(root)) {
-            tree.emptyText.text = ExplorerSetup.EMPTY_TEXT
+        val setupText = ExplorerSetup.emptyText(root, loadErrors)
+        if (query.isBlank() && setupText != null) {
+            tree.emptyText.text = setupText
             tree.emptyText.appendSecondaryText(ExplorerSetup.LINK_TEXT, SimpleTextAttributes.LINK_PLAIN_ATTRIBUTES) {
                 pl.rynasiewicz.mutationtesting.wizard.ui.WizardDialog.show(project)
                 reload()
