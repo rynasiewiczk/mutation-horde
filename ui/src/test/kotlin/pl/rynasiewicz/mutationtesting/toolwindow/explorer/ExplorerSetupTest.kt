@@ -8,6 +8,8 @@ import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
 import com.intellij.openapi.project.Project
 import pl.rynasiewicz.mutationtesting.config.ConfigFiles
+import pl.rynasiewicz.mutationtesting.config.FileLocation
+import pl.rynasiewicz.mutationtesting.config.LocatedError
 import pl.rynasiewicz.mutationtesting.toolwindow.explorer.ExplorerSetup.Link
 import java.nio.file.Files
 import java.nio.file.Path
@@ -36,11 +38,53 @@ class ExplorerSetupTest {
     @Test
     fun `a committed configuration that fails to load offers setup and names the error`() {
         Files.writeString(project.resolve(ConfigFiles.COMMITTED), "{")
-        val errors = listOf("/workspaces: required")
+        val errors = listOf(err(null))
 
         assertTrue(ExplorerSetup.offersSetup(project, errors))
-        assertEquals("Mutation testing configuration failed to load: /workspaces: required", ExplorerSetup.emptyText(project, errors))
+        assertEquals("Config file has 1 error", ExplorerSetup.emptyText(project, errors))
     }
+
+    @Test
+    fun `three errors are counted in the plural`() {
+        assertEquals("Config file has 3 errors", ExplorerSetup.emptyText(project, listOf(err(3), err(1), err(2))))
+    }
+
+    @Test
+    fun `the error empty state shows no JSON pointer`() {
+        val state = ExplorerSetup.emptyState(project, listOf(err(4, "/workspaces/0/adapter")), trusted = true)!!
+        assertFalse("/workspaces" in state.text)
+    }
+
+    @Test
+    fun `load errors link the config first and keep the wizard as secondary`() {
+        val state = ExplorerSetup.emptyState(project, listOf(err(2)), trusted = true)!!
+        assertEquals(listOf(Link.OPEN_CONFIG, Link.WIZARD), state.links)
+    }
+
+    @Test
+    fun `open config targets the lowest line, not the reported order`() {
+        val target = ExplorerSetup.configTarget(project, listOf(err(9), err(null), err(3), err(5)))
+        assertEquals(FileLocation(file(), 3, 1), target)
+    }
+
+    @Test
+    fun `an error with no known line opens the committed file at the top`() {
+        assertEquals(FileLocation(project.resolve(ConfigFiles.COMMITTED), 1, 1), ExplorerSetup.configTarget(project, listOf(err(null))))
+    }
+
+    @Test
+    fun `no errors means no error text or open config link`() {
+        Files.writeString(project.resolve(ConfigFiles.COMMITTED), "{}")
+        assertNull(ExplorerSetup.emptyState(project, emptyList(), trusted = true))
+        val untrusted = ExplorerSetup.emptyState(project, emptyList(), trusted = false)!!
+        assertFalse("error" in untrusted.text)
+        assertFalse(Link.OPEN_CONFIG in untrusted.links)
+    }
+
+    private fun file(): Path = project.resolve(ConfigFiles.COMMITTED)
+
+    private fun err(line: Int?, pointer: String = "/workspaces") =
+        LocatedError(pointer, "required", line?.let { FileLocation(file(), it, 1) })
 
     @Test
     fun `empty text is the no-configuration text without a committed file and null for a loaded one`() {

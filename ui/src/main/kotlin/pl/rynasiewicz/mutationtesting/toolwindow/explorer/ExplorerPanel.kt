@@ -30,6 +30,7 @@ import pl.rynasiewicz.mutationtesting.config.ConfigLoader
 import pl.rynasiewicz.mutationtesting.config.MutationConfig
 import pl.rynasiewicz.mutationtesting.config.Workspace
 import pl.rynasiewicz.mutationtesting.config.isTrustedForMutationRuns
+import pl.rynasiewicz.mutationtesting.config.navigatable
 import pl.rynasiewicz.mutationtesting.config.Os
 import pl.rynasiewicz.mutationtesting.console.ProjectDescribeCache
 import pl.rynasiewicz.mutationtesting.controller.Fingerprint
@@ -102,7 +103,7 @@ class ExplorerPanel(private val project: Project) : SimpleToolWindowPanel(true, 
         }
     }
     @Volatile private var updateNotice: String? = null
-    @Volatile private var loadErrors: List<String> = emptyList()
+    @Volatile private var loadErrors: List<pl.rynasiewicz.mutationtesting.config.LocatedError> = emptyList()
     private var survivorList = SurvivorList(null, null, ExplorerSurvivors.NO_RUN, emptyList())
     private val actionState = ExplorerActionStateCache()
 
@@ -219,7 +220,7 @@ class ExplorerPanel(private val project: Project) : SimpleToolWindowPanel(true, 
     private fun load(): List<ExplorerRoot> {
         val result = ConfigLoader.load(root, emptyList())
         val config = result.config
-        loadErrors = result.errors.map { "${it.pointer}: ${it.message}" }
+        loadErrors = result.errors
         updateNotice = config?.let { c ->
             AdapterUpdates.check(c.workspaces.orEmpty().map { RunRequest.workspaceRoot(root, it) }, AdapterDescriptors.bundled())
         }
@@ -271,6 +272,9 @@ class ExplorerPanel(private val project: Project) : SimpleToolWindowPanel(true, 
             setup.links.forEachIndexed { i, link ->
                 if (i > 0) tree.emptyText.appendSecondaryText("  ", SimpleTextAttributes.REGULAR_ATTRIBUTES, null)
                 when (link) {
+                    ExplorerSetup.Link.OPEN_CONFIG -> tree.emptyText.appendSecondaryText(ExplorerSetup.OPEN_CONFIG_TEXT, SimpleTextAttributes.LINK_PLAIN_ATTRIBUTES) {
+                        ExplorerSetup.configTarget(root, loadErrors).navigatable(project)?.navigate(true)
+                    }
                     ExplorerSetup.Link.WIZARD -> tree.emptyText.appendSecondaryText(ExplorerSetup.LINK_TEXT, SimpleTextAttributes.LINK_PLAIN_ATTRIBUTES) {
                         pl.rynasiewicz.mutationtesting.wizard.ui.WizardDialog.show(project)
                         reload()

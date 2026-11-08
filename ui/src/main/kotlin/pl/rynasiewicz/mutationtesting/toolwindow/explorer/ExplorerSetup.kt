@@ -4,6 +4,8 @@ import com.intellij.ide.trustedProjects.TrustedProjects
 import com.intellij.ide.trustedProjects.TrustedProjectsListener
 import com.intellij.openapi.project.Project
 import pl.rynasiewicz.mutationtesting.config.ConfigFiles
+import pl.rynasiewicz.mutationtesting.config.FileLocation
+import pl.rynasiewicz.mutationtesting.config.LocatedError
 import java.nio.file.Files
 import java.nio.file.Path
 
@@ -12,10 +14,11 @@ object ExplorerSetup {
     const val EMPTY_TEXT = "No mutation testing configuration"
     const val LINK_TEXT = "Set Up Mutation Testing..."
     const val TRUST_LINK_TEXT = "Trust Project"
+    const val OPEN_CONFIG_TEXT = "Open Config"
     const val UNTRUSTED_TEXT = "Mutation runs and test discovery are off until you trust this project"
 
     /** A link the empty state offers; the panel maps each to its action. */
-    enum class Link { WIZARD, TRUST }
+    enum class Link { OPEN_CONFIG, WIZARD, TRUST }
 
     /** The tree's empty text and the links shown under it, in order. */
     data class EmptyState(val text: String, val links: List<Link>)
@@ -24,11 +27,15 @@ object ExplorerSetup {
      * The empty state for [projectRoot]: the setup text with the wizard link when [offersSetup], plus
      * the trust explanation and link when the project is not [trusted]; null when neither applies.
      */
-    fun emptyState(projectRoot: Path, loadErrors: List<String>, trusted: Boolean): EmptyState? {
+    fun emptyState(projectRoot: Path, loadErrors: List<LocatedError>, trusted: Boolean): EmptyState? {
         val setup = emptyText(projectRoot, loadErrors)
         val parts = listOfNotNull(setup, UNTRUSTED_TEXT.takeIf { !trusted })
         if (parts.isEmpty()) return null
-        val links = listOfNotNull(Link.WIZARD.takeIf { setup != null }, Link.TRUST.takeIf { !trusted })
+        val links = listOfNotNull(
+            Link.OPEN_CONFIG.takeIf { loadErrors.isNotEmpty() },
+            Link.WIZARD.takeIf { setup != null },
+            Link.TRUST.takeIf { !trusted },
+        )
         return EmptyState(parts.joinToString(". "), links)
     }
 
@@ -50,15 +57,29 @@ object ExplorerSetup {
      * Without the committed file (a local file alone configures nothing), or when the configuration
      * fails to load with [loadErrors]: the wizard's regenerate path can repair it.
      */
-    fun offersSetup(projectRoot: Path, loadErrors: List<String> = emptyList()): Boolean =
+    fun offersSetup(projectRoot: Path, loadErrors: List<LocatedError> = emptyList()): Boolean =
         loadErrors.isNotEmpty() || !Files.isRegularFile(projectRoot.resolve(ConfigFiles.COMMITTED))
 
-    /** The tree's empty text when [offersSetup], naming the first load error; null otherwise. */
-    fun emptyText(projectRoot: Path, loadErrors: List<String>): String? = when {
-        loadErrors.isNotEmpty() -> "Mutation testing configuration failed to load: ${loadErrors.first()}"
+    /**
+     * The tree's empty text when [offersSetup]; null otherwise. Load errors are only counted here:
+     * their JSON pointers belong in the config file and the settings page, not in an empty state.
+     */
+    fun emptyText(projectRoot: Path, loadErrors: List<LocatedError>): String? = when {
+        loadErrors.isNotEmpty() -> errorSummary(loadErrors.size)
         offersSetup(projectRoot) -> EMPTY_TEXT
         else -> null
     }
+
+    /** "Config file has 1 error" / "Config file has N errors". */
+    fun errorSummary(count: Int): String = "Config file has $count error${if (count == 1) "" else "s"}"
+
+    /**
+     * Where "Open config" lands: the located error with the lowest line (the file's first problem,
+     * whatever order the loader reported them in), else the top of the committed file.
+     */
+    fun configTarget(projectRoot: Path, loadErrors: List<LocatedError>): FileLocation =
+        loadErrors.mapNotNull { it.location }.minWithOrNull(compareBy({ it.line }, { it.column }))
+            ?: FileLocation(projectRoot.resolve(ConfigFiles.COMMITTED), 1, 1)
 
     /**
      * Splits [text] into lines of at most [maxChars], breaking after a space or path separator when
