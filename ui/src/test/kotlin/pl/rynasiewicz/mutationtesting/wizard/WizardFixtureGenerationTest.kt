@@ -6,6 +6,11 @@ import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
 import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.MethodSource
+import pl.rynasiewicz.mutationtesting.config.ConfigFiles
+import pl.rynasiewicz.mutationtesting.config.ConfigJson
+import pl.rynasiewicz.mutationtesting.config.ConfigLoader
+import pl.rynasiewicz.mutationtesting.discovery.DefaultDiscovery
+import java.nio.file.Files
 import java.nio.file.Path
 
 /** What the wizard writes for every fixture under `wizard-fixtures/`; hermetic, no adapter command runs. */
@@ -42,8 +47,28 @@ class WizardFixtureGenerationTest {
         if (fixture.descriptorId.startsWith("pit-")) failing.forEach { assertTrue("pit-listener" in it.hint, it.hint) }
     }
 
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("countedFixtures")
+    fun `expected target count equals what discovery finds in the generated workspace`(fixture: WizardFixture) {
+        val project = WizardFixtures.materialize(fixture, scratch.resolve(fixture.case))
+        val generated = WizardFixtures.generate(fixture, project)
+        Files.writeString(project.resolve(ConfigFiles.COMMITTED), ConfigJson.mapper.writeValueAsString(generated.committed))
+        Files.writeString(project.resolve(ConfigFiles.LOCAL), ConfigJson.mapper.writeValueAsString(generated.local))
+        val loaded = ConfigLoader.load(project, emptyList())
+        assertEquals(emptyList<Any>(), loaded.errors)
+        val workspace = loaded.config!!.workspaces!!.single()
+
+        val discovered = DefaultDiscovery.discover(workspace, project.resolve(workspace.root!!)).targets.size
+
+        assertEquals(fixture.expected["targets"].asInt(), discovered)
+    }
+
     companion object {
         @JvmStatic
         fun fixtures() = WizardFixtures.discover()
+
+        /** Vanilla cases stop at the listener prerequisite and declare no target count. */
+        @JvmStatic
+        fun countedFixtures() = WizardFixtures.discover().filter { it.expected.has("targets") }
     }
 }
