@@ -77,4 +77,20 @@ class DartMutantDescriptorTest {
         assertEquals(listOf(listOf("dart", "pub", "get", "--directory", adapterDir)), descriptor.verifySetup(root, pl.rynasiewicz.mutationtesting.config.Os.LINUX))
         assertEquals("dart.bat", descriptor.verifySetup(root, pl.rynasiewicz.mutationtesting.config.Os.WINDOWS).single().first())
     }
+
+    @Test
+    fun `adapterPubGet is installed by the wizard and satisfied by setup`() {
+        val pubGet = descriptor.prerequisites.single { it.id == "adapterPubGet" }
+        assertEquals(RunBy.WIZARD, pubGet.install?.runBy)
+        assertEquals(SatisfiedBy.SETUP, pubGet.satisfiedBy)
+    }
+
+    @Test
+    fun `the adapterPubGet install argv equals the first verifySetup command`() {
+        val root = Path.of("proj").toAbsolutePath()
+        val pubGet = descriptor.prerequisites.single { it.id == "adapterPubGet" }
+        for (os in listOf(pl.rynasiewicz.mutationtesting.config.Os.WINDOWS, pl.rynasiewicz.mutationtesting.config.Os.LINUX)) {
+            assertEquals(descriptor.verifySetup(root, os)[0], descriptor.installCommand(pubGet, root, os), os.toString())
+        }
+    }
 }

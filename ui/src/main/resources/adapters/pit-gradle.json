@@ -37,14 +37,22 @@
       ],
       "versionPattern": "version \"(\\d+(?:\\.\\d+)*)",
       "minVersion": "21",
-      "hint": "Install a JDK 21 or newer (e.g. https://adoptium.net) and put it on PATH or set JAVA_HOME"
+      "hint": "Install a JDK 21 or newer (e.g. https://adoptium.net) and put it on PATH or set JAVA_HOME",
+      "install": {
+        "docs": "https://adoptium.net/installation/",
+        "runBy": "user"
+      }
     },
     {
       "id": "wrapper",
       "kind": "file",
       "description": "The Gradle wrapper, which runs the build",
       "path": "${workspaceRoot}/gradlew",
-      "hint": "Generate the wrapper in the project root (gradle wrapper); the workspace runs ${workspaceRoot}/gradlew"
+      "hint": "Generate the wrapper in the project root (gradle wrapper); the workspace runs ${workspaceRoot}/gradlew",
+      "install": {
+        "docs": "https://docs.gradle.org/current/userguide/gradle_wrapper.html",
+        "runBy": "user"
+      }
     },
     {
       "id": "listener",

@@ -36,14 +36,22 @@
       ],
       "versionPattern": "version \"(\\d+(?:\\.\\d+)*)",
       "minVersion": "21",
-      "hint": "Install a JDK 21 or newer (e.g. https://adoptium.net) and put it on PATH or set JAVA_HOME"
+      "hint": "Install a JDK 21 or newer (e.g. https://adoptium.net) and put it on PATH or set JAVA_HOME",
+      "install": {
+        "docs": "https://adoptium.net/installation/",
+        "runBy": "user"
+      }
     },
     {
       "id": "wrapper",
       "kind": "file",
       "description": "The Maven wrapper, which runs the build",
       "path": "${workspaceRoot}/mvnw",
-      "hint": "Generate the wrapper in the project root (mvn wrapper:wrapper); the workspace runs ${workspaceRoot}/mvnw"
+      "hint": "Generate the wrapper in the project root (mvn wrapper:wrapper); the workspace runs ${workspaceRoot}/mvnw",
+      "install": {
+        "docs": "https://maven.apache.org/wrapper/",
+        "runBy": "user"
+      }
     },
     {
       "id": "listener",

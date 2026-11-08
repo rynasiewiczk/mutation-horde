@@ -95,4 +95,26 @@ class BundledAdaptersTest {
         assertTrue(owner in Files.getPosixFilePermissions(dir.resolve("gradlew")))
         assertTrue(owner !in Files.getPosixFilePermissions(dir.resolve("gradlew.bat")))
     }
+
+    @Test
+    fun `every bundled descriptor validates`() {
+        val ids = AdapterDescriptors.bundled().map { it.id }
+        assertEquals(listOf("dart_mutant", "pit-gradle", "pit-maven"), ids)
+    }
+
+    @Test
+    fun `only adapterPubGet is run by the wizard`() {
+        val wizardRun = AdapterDescriptors.bundled().flatMap { d -> d.prerequisites.filter { it.install?.runBy == RunBy.WIZARD }.map { "${d.id}/${it.id}" } }
+        assertEquals(listOf("dart_mutant/adapterPubGet"), wizardRun)
+    }
+
+    @Test
+    fun `every tool prerequisite has an https docs link`() {
+        for (d in AdapterDescriptors.bundled()) {
+            for (tool in d.prerequisites.filterIsInstance<Prerequisite.Tool>()) {
+                assertTrue(tool.install?.docs?.startsWith("https://") == true, "${d.id}/${tool.id}")
+                assertEquals(RunBy.USER, tool.install?.runBy, "${d.id}/${tool.id}")
+            }
+        }
+    }
 }
