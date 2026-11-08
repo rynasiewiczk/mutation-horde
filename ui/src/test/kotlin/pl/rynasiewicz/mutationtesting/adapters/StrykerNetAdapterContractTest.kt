@@ -1,0 +1,133 @@
+package pl.rynasiewicz.mutationtesting.adapters
+
+import com.fasterxml.jackson.databind.JsonNode
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.Assumptions.assumeTrue
+import org.junit.jupiter.api.BeforeEach
+import org.junit.jupiter.api.Tag
+import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.io.TempDir
+import pl.rynasiewicz.mutationtesting.config.Capability
+import pl.rynasiewicz.mutationtesting.config.ConfigJson
+import pl.rynasiewicz.mutationtesting.protocol.ContractSuite
+import java.nio.file.Files
+import java.nio.file.Path
+import java.util.concurrent.TimeUnit
+import kotlin.io.path.isRegularFile
+import kotlin.io.path.relativeTo
+
+/**
+ * Runs real Stryker.NET through the adapter on a copy of the spike's fixture solution; slow, so it runs as
+ * `./gradlew adapterContractTest`. Skipped when `dotnet` is not on the PATH.
+ */
+@Tag("adapter")
+class StrykerNetAdapterContractTest {
+    @TempDir
+    lateinit var scratch: Path
+
+    private val spike: Path = Path.of("../spikes/stryker_net").toAbsolutePath().normalize()
+    private val adapterProject: Path = Path.of("../adapters/stryker_net/src/StrykerNetAdapter/StrykerNetAdapter.csproj").toAbsolutePath().normalize()
+    private lateinit var workspace: Path
+    private val target = "src/Core/Calculator.cs"
+
+    @BeforeEach
+    fun setUp() {
+        assumeTrue(dotnetAvailable(), "dotnet is not installed")
+        workspace = scratch.resolve("ws dir")
+        copyTree(spike.resolve("fixture"), workspace)
+        copyTree(adapterProject.parent, scratch.resolve("adapter-src"))
+        // The adapter reads the Stryker.NET version from the local tool manifest at or above the Workspace.
+        Files.copy(spike.resolve("dotnet-tools.json"), workspace.resolve("dotnet-tools.json"))
+        check(exec(listOf("dotnet", "tool", "restore"), workspace) == 0) { "dotnet tool restore failed" }
+        writeConfig()
+    }
+
+    @Test
+    fun `the adapter passes the contract suite on the fixture solution`() {
+        val driver = ConfigDriver(
+            workspace,
+            target,
+            scratch.resolve("run"),
+            mapOf("jobs" to "2"),
+        )
+        Files.createDirectories(scratch.resolve("run"))
+        assertFalse(driver.mutatesInPlace)
+        // Core is also referenced by an MTP test project, so test selection is not claimed.
+        assertEquals(setOf(Capability.FILE_TARGET), driver.capabilities)
+
+        val result = ContractSuite().check(driver)
+        assertTrue(result.passed) { "${result.findings}\n${driver.output.joinToString("\n")}" }
+
+        val report = ConfigJson.read(Files.readString(scratch.resolve("run/report.json")))
+        assertEquals(listOf(target), report["files"].properties().map { it.key }, report.toString())
+        val statuses = mutants(report).map { it["status"].asText() }.toSet()
+        assertTrue("Killed" in statuses && "Survived" in statuses, statuses.toString())
+        // Report-only: no live progress events are fabricated.
+        val events = Files.readAllLines(scratch.resolve("run/events.ndjson")).map(ConfigJson::read)
+        assertTrue(events.none { it["event"]?.asText() == "mutantStarted" }, events.toString())
+        assertTrue(Files.notExists(workspace.resolve("StrykerOutput")), "a StrykerOutput/ appeared in the Workspace")
+    }
+
+    private fun mutants(report: JsonNode) = report["files"].properties().flatMap { it.value["mutants"].toList() }
+
+    private fun writeConfig() {
+        // The config loader rejects absolute paths, so the adapter's sources and build sit beside the Workspace.
+        fun argv(vararg tail: String) = (listOf("dotnet", "\${workspaceRoot}/../adapter/stryker-net-adapter.dll") + tail).joinToString(", ") { ConfigJson.mapper.writeValueAsString(it) }
+        val prepare = listOf("dotnet", "build", "\${workspaceRoot}/../adapter-src/StrykerNetAdapter.csproj", "-c", "Release", "-o", "\${workspaceRoot}/../adapter", "-nodeReuse:false")
+            .joinToString(", ") { ConfigJson.mapper.writeValueAsString(it) }
+        Files.writeString(
+            workspace.resolve(".mutation-controller.json"),
+            """
+            {
+              "configVersion": 1,
+              "protocolVersion": 1,
+              "workspaces": [{
+                "name": "fixture",
+                "root": ".",
+                "sources": { "include": ["src/**/*.cs"] },
+                "tests": { "include": ["tests/**/*Tests.cs"] },
+                "adapter": {
+                  "prepare": [$prepare],
+                  "describe": [${argv("describe", "--workspace", "\${workspaceRoot}")}],
+                  "run": [${argv("run", "--workspace", "\${workspaceRoot}", "--target", "\${target}", "--jobs", "\${jobs}", "--events", "\${eventsFile}", "--report", "\${reportPath}")}],
+                  "cleanup": [${argv("cleanup", "--workspace", "\${workspaceRoot}")}],
+                  "events": "file",
+                  "mutatesInPlace": false,
+                  "capabilities": ["fileTarget"]
+                },
+                "storage": { "reports": "mutation-reports" }
+              }]
+            }
+            """.trimIndent(),
+        )
+    }
+
+    /** A source tree without its build output or a stale StrykerOutput/. */
+    private fun copyTree(from: Path, to: Path) {
+        val skipped = setOf("bin", "obj", "StrykerOutput")
+        Files.walk(from).use { stream ->
+            stream.filter { it.isRegularFile() }
+                .filter { file -> file.relativeTo(from).none { it.toString() in skipped } }
+                .forEach { file ->
+                    val dest = to.resolve(file.relativeTo(from).toString())
+                    Files.createDirectories(dest.parent)
+                    Files.copy(file, dest)
+                }
+        }
+    }
+
+    private fun exec(argv: List<String>, dir: Path): Int {
+        val process = ProcessBuilder(argv).directory(dir.toFile()).redirectErrorStream(true).start()
+        process.inputStream.bufferedReader().readText()
+        check(process.waitFor(10, TimeUnit.MINUTES)) { "$argv did not finish" }
+        return process.exitValue()
+    }
+
+    private fun dotnetAvailable(): Boolean = try {
+        exec(listOf("dotnet", "--version"), scratch) == 0
+    } catch (_: java.io.IOException) {
+        false
+    }
+}
