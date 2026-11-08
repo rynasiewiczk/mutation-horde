@@ -20,7 +20,6 @@ import com.intellij.ui.table.JBTable
 import com.intellij.util.ui.FormBuilder
 import com.intellij.util.ui.JBUI
 import pl.rynasiewicz.mutationtesting.config.ConfigFiles
-import pl.rynasiewicz.mutationtesting.config.ConfigLoader
 import pl.rynasiewicz.mutationtesting.config.isTrustedForMutationRuns
 import pl.rynasiewicz.mutationtesting.controller.CommandRunner
 import pl.rynasiewicz.mutationtesting.controller.JavaProcessLauncher
@@ -29,6 +28,7 @@ import pl.rynasiewicz.mutationtesting.runconfig.NoLock
 import pl.rynasiewicz.mutationtesting.wizard.AdapterDescriptor
 import pl.rynasiewicz.mutationtesting.wizard.AdapterDescriptors
 import pl.rynasiewicz.mutationtesting.wizard.FileChange
+import pl.rynasiewicz.mutationtesting.wizard.PostFinishCheck
 import pl.rynasiewicz.mutationtesting.wizard.PrerequisiteCheck
 import pl.rynasiewicz.mutationtesting.wizard.RegenerateDiff
 import pl.rynasiewicz.mutationtesting.wizard.WizardFlow
@@ -276,7 +276,7 @@ class WizardDialog(private val project: Project, private val flow: WizardFlow) :
             ProgressManager.getInstance().run(
                 object : Task.Backgroundable(project, "Verifying mutation testing setup", true) {
                     override fun run(indicator: ProgressIndicator) {
-                        val report = verify(project, base)
+                        val report = verify(project, base, finished)
                         com.intellij.openapi.application.ApplicationManager.getApplication().invokeLater {
                             Messages.showInfoMessage(project, report, "Mutation Testing Setup")
                         }
@@ -285,22 +285,17 @@ class WizardDialog(private val project: Project, private val flow: WizardFlow) :
             )
         }
 
-        private fun verify(project: Project, base: Path): String {
-            val loaded = ConfigLoader.load(base, emptyList())
-            if (loaded.config == null) return "The written configuration has errors:\n" + loaded.errors.joinToString("\n")
-            val descriptors = AdapterDescriptors.bundled()
+        private fun verify(project: Project, base: Path, finished: WizardFlow.Finished): String {
             val verification = WizardVerification(CommandRunner(JavaProcessLauncher(), RunSlots(), NoLock), { project.isTrustedForMutationRuns() })
+            val report = PostFinishCheck(verification).run(base, finished)
+            if (report.configErrors.isNotEmpty()) return "The written configuration has errors:\n" + report.configErrors.joinToString("\n")
             val lines = mutableListOf<String>()
-            for (workspace in loaded.config.workspaces.orEmpty()) {
-                val wsRoot = base.resolve(workspace.root ?: ".")
-                val descriptor = descriptors.firstOrNull { d -> workspace.adapter?.describe?.any { it.contains(".mutation/adapters/${d.adapter}/") } == true }
-                lines += "${workspace.name}:"
-                descriptor?.let { d ->
-                    PrerequisiteCheck.check(d, wsRoot).filter { it.status != PrerequisiteCheck.Status.OK }.forEach {
-                        lines += "  ${it.prerequisite.description}: ${it.status}${it.detail?.let { d -> " ($d)" }.orEmpty()}. ${it.hint}"
-                    }
+            for (ws in report.workspaces) {
+                lines += "${ws.name}:"
+                ws.prerequisites.filter { it.status != PrerequisiteCheck.Status.OK }.forEach {
+                    lines += "  ${it.prerequisite.description}: ${it.status}${it.detail?.let { d -> " ($d)" }.orEmpty()}. ${it.hint}"
                 }
-                when (val result = verification.verify(workspace, wsRoot, descriptor?.verifySetup(wsRoot).orEmpty())) {
+                when (val result = ws.verification) {
                     is WizardVerification.Result.Skipped -> lines += "  Verification skipped: ${result.reason}"
                     is WizardVerification.Result.Checked -> result.steps.forEach { lines += "  ${if (it.ok) "OK" else "FAILED"} ${it.name}: ${it.message}" }
                 }

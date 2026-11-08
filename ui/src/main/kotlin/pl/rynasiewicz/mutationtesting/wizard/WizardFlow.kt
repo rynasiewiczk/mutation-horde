@@ -28,8 +28,16 @@ class WizardFlow(
             internal set
     }
 
+    /** One written workspace and the descriptor it was generated from; null for a custom adapter. */
+    data class FinishedWorkspace(val name: String, val descriptor: AdapterDescriptor?)
+
     /** What [finish] wrote; [manualMerges] are adapters left for the user to merge by hand. */
-    data class Finished(val written: List<Path>, val manualMerges: List<ManualMerge>, val custom: Boolean)
+    data class Finished(
+        val written: List<Path>,
+        val manualMerges: List<ManualMerge>,
+        val custom: Boolean,
+        val workspaces: List<FinishedWorkspace> = emptyList(),
+    )
 
     private val detected = WorkspaceDetection.detect(projectRoot, descriptors, mainRoot)
     private val answers = mutableMapOf<Row, MutableMap<String, String>>()
@@ -195,7 +203,8 @@ class WizardFlow(
         val gitignore = projectRoot.resolve(".gitignore")
         GitIgnoreEntry.apply(if (Files.isRegularFile(gitignore)) Files.readString(gitignore) else null)
             ?.let { written.add(write(gitignore, it)) }
-        return Finished(written, merges, checked().any { it.descriptor == null })
+        val chosen = checked()
+        return Finished(written, merges, chosen.any { it.descriptor == null }, chosen.map { FinishedWorkspace(it.name, it.descriptor) })
     }
 
     private fun write(file: Path, text: String): Path = Files.writeString(file, text)
