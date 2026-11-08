@@ -32,8 +32,17 @@ public static class Program
                     }).ToArray());
                     stdout.WriteLine(targets.ToJsonString());
                     return 0;
+                case "run":
+                    return StrykerNetAdapter.Run.Execute(new RunOptions(
+                        workspace,
+                        List(options.GetValueOrDefault("--target"), ','),
+                        List(options.GetValueOrDefault("--tests"), ';'),
+                        NullIfEmpty(options.GetValueOrDefault("--jobs")),
+                        NullIfEmpty(options.GetValueOrDefault("--target-framework")),
+                        options.GetValueOrDefault("--events") ?? throw new AdapterException("run needs --events"),
+                        options.GetValueOrDefault("--report") ?? throw new AdapterException("run needs --report")), runner, stderr);
                 default:
-                    throw new AdapterException($"unknown command '{command}': expected describe or listTargets");
+                    throw new AdapterException($"unknown command '{command}': expected describe, listTargets or run");
             }
         }
         catch (AdapterException e)
@@ -54,6 +63,9 @@ public static class Program
         }
         return (args[0], options);
     }
+
+    private static List<string> List(string? value, char separator) =>
+        (value ?? "").Split(separator, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).ToList();
 
     private static string? NullIfEmpty(string? value) => string.IsNullOrEmpty(value) ? null : value;
 }

@@ -1,0 +1,250 @@
+using System.Text.Json.Nodes;
+using Xunit;
+
+namespace StrykerNetAdapter.Tests;
+
+/// <summary>A `dotnet stryker` stand-in: records the call and writes a canned report into `--output`.</summary>
+internal sealed class FakeStryker(Func<JsonObject?> report, string log = "[INF] Version: 5.0.0\n", int exitCode = 0) : IProcessRunner
+{
+    public List<(string File, IReadOnlyList<string> Args, string Cwd, IReadOnlyDictionary<string, string>? Env)> Calls { get; } = [];
+
+    public ProcessResult Run(string file, IReadOnlyList<string> args, string workingDirectory, IReadOnlyDictionary<string, string>? environment = null)
+    {
+        Calls.Add((file, args, workingDirectory, environment));
+        var output = args[args.ToList().IndexOf("--output") + 1];
+        if (report() is { } json)
+        {
+            Directory.CreateDirectory(Path.Combine(output, "reports"));
+            File.WriteAllText(Path.Combine(output, "reports", "mutation-report.json"), json.ToJsonString());
+        }
+        return new ProcessResult(exitCode, log, "");
+    }
+
+    public IReadOnlyList<string> Args => Calls.Single().Args;
+}
+
+public class RunTests
+{
+    private static TempSolution Solution() => TempSolution.Fixture()
+        .File("src/Core/Calculator.cs", "class Calculator {}")
+        .File("src/Core/Other.cs", "class Other {}")
+        .File("src/Core/Space Dir/Gęś.cs", "x")
+        .File("tests/Core.Tests/CalculatorTests.cs", "namespace Core.Tests;\npublic class CalculatorTests {}");
+
+    private static JsonObject Mutant(string id, string status, string? reason = null)
+    {
+        var m = new JsonObject
+        {
+            ["id"] = id, ["mutatorName"] = "Arithmetic", ["status"] = status, ["replacement"] = "-",
+            ["location"] = new JsonObject { ["start"] = new JsonObject { ["line"] = 1, ["column"] = 1 }, ["end"] = new JsonObject { ["line"] = 1, ["column"] = 2 } },
+        };
+        if (reason is not null) m["statusReason"] = reason;
+        return m;
+    }
+
+    private static JsonObject Report(params (string Key, JsonObject[] Mutants)[] files)
+    {
+        var map = new JsonObject();
+        foreach (var (key, mutants) in files)
+            map[key] = new JsonObject { ["language"] = "cs", ["source"] = "x", ["mutants"] = new JsonArray(mutants.Select(m => (JsonNode)m).ToArray()) };
+        return new JsonObject { ["schemaVersion"] = "2", ["thresholds"] = new JsonObject { ["high"] = 80, ["low"] = 60 }, ["projectRoot"] = "C:\\x", ["files"] = map };
+    }
+
+    private static string Abs(TempSolution s, string rel) => Path.GetFullPath(Path.Combine(s.Root, rel));
+
+    private sealed record Outcome(int Code, List<JsonNode> Events, JsonNode? Report, string Stderr, FakeStryker Stryker);
+
+    private static Outcome Execute(TempSolution s, FakeStryker stryker, string target = "src/Core/Calculator.cs", string tests = "", string jobs = "3", string? tfm = null)
+    {
+        var events = Path.Combine(s.Root, "run", "events.jsonl");
+        var report = Path.Combine(s.Root, "run", "report.json");
+        var args = new List<string> { "run", "--workspace", s.Root, "--target", target, "--tests", tests, "--jobs", jobs, "--events", events, "--report", report };
+        if (tfm is not null) args.AddRange(["--target-framework", tfm]);
+        var stdout = new StringWriter();
+        var stderr = new StringWriter();
+        var code = Program.Run([.. args], stryker, stdout, stderr);
+        Assert.DoesNotContain("\"type\"", stdout.ToString());
+        var lines = File.Exists(events) ? File.ReadAllLines(events).Where(l => l.Length > 0).Select(l => JsonNode.Parse(l)!).ToList() : [];
+        return new Outcome(code, lines, File.Exists(report) ? JsonNode.Parse(File.ReadAllText(report)) : null, stderr.ToString(), stryker);
+    }
+
+    private static JsonArray Mutants(JsonNode report, string file) => report["files"]![file]!["mutants"]!.AsArray();
+
+    [Theory]
+    [InlineData("Killed", "Killed")]
+    [InlineData("Survived", "Survived")]
+    [InlineData("NoCoverage", "NoCoverage")]
+    [InlineData("Timeout", "Timeout")]
+    [InlineData("RuntimeError", "RuntimeError")]
+    [InlineData("CompileError", "CompileError")]
+    [InlineData("Ignored", "Ignored")]
+    [InlineData("Pending", "RuntimeError")]
+    public void Every_status_maps(string stryker, string expected)
+    {
+        using var s = Solution();
+        var o = Execute(s, new FakeStryker(() => Report((Abs(s, "src/Core/Calculator.cs"), [Mutant("0", stryker)]))));
+        Assert.Equal(0, o.Code);
+        Assert.Equal(expected, (string?)Mutants(o.Report!, "src/Core/Calculator.cs")[0]!["status"]);
+    }
+
+    [Fact]
+    public void A_leftover_pending_becomes_runtime_error_with_a_reason()
+    {
+        using var s = Solution();
+        var o = Execute(s, new FakeStryker(() => Report((Abs(s, "src/Core/Calculator.cs"), [Mutant("0", "Pending")]))));
+        Assert.Contains("Pending", (string?)Mutants(o.Report!, "src/Core/Calculator.cs")[0]!["statusReason"]);
+    }
+
+    [Fact]
+    public void Ignored_keeps_its_reason()
+    {
+        using var s = Solution();
+        var o = Execute(s, new FakeStryker(() => Report((Abs(s, "src/Core/Calculator.cs"), [Mutant("0", "Ignored", "Removed by a comment")]))));
+        Assert.Equal("Removed by a comment", (string?)Mutants(o.Report!, "src/Core/Calculator.cs")[0]!["statusReason"]);
+    }
+
+    [Fact]
+    public void CompileError_stays_out_of_the_score_as_CompileError()
+    {
+        using var s = Solution();
+        var o = Execute(s, new FakeStryker(() => Report((Abs(s, "src/Core/Calculator.cs"), [Mutant("0", "CompileError"), Mutant("1", "Killed")]))));
+        Assert.Equal(["CompileError", "Killed"], Mutants(o.Report!, "src/Core/Calculator.cs").Select(m => (string?)m!["status"]));
+    }
+
+    [Fact]
+    public void Mutants_outside_the_target_are_dropped_from_events_and_report()
+    {
+        using var s = Solution();
+        var o = Execute(s, new FakeStryker(() => Report(
+            (Abs(s, "src/Core/Calculator.cs"), [Mutant("0", "Killed")]),
+            (Abs(s, "src/Core/Other.cs"), [Mutant("1", "Ignored")]))));
+        Assert.Equal(["src/Core/Calculator.cs"], o.Report!["files"]!.AsObject().Select(p => p.Key));
+        Assert.DoesNotContain(o.Events, e => (string?)e["file"] == "src/Core/Other.cs");
+    }
+
+    [Fact]
+    public void Jobs_map_to_concurrency_and_the_run_disables_node_reuse()
+    {
+        using var s = Solution();
+        var o = Execute(s, new FakeStryker(() => Report()), jobs: "5");
+        var args = o.Stryker.Args.ToList();
+        Assert.Equal("5", args[args.IndexOf("--concurrency") + 1]);
+        Assert.Equal("1", o.Stryker.Calls.Single().Env!["MSBUILDDISABLENODEREUSE"]);
+        Assert.Equal("dotnet", o.Stryker.Calls.Single().File);
+        Assert.Equal("stryker", args[0]);
+    }
+
+    [Fact]
+    public void The_mutate_glob_never_uses_dot_dot()
+    {
+        using var s = Solution();
+        var args = Execute(s, new FakeStryker(() => Report())).Stryker.Args.ToList();
+        var glob = args[args.IndexOf("-m") + 1];
+        Assert.DoesNotContain("..", glob);
+        Assert.EndsWith("/Calculator.cs", glob);
+    }
+
+    [Fact]
+    public void The_report_is_read_from_the_per_run_output_dir_only()
+    {
+        using var s = Solution();
+        var stale = Report((Abs(s, "src/Core/Calculator.cs"), [Mutant("0", "Killed")])).ToJsonString();
+        s.File("StrykerOutput/2026-01-01.00-00-00/reports/mutation-report.json", stale);
+        s.File("tests/Core.Tests/StrykerOutput/2026-01-01.00-00-00/reports/mutation-report.json", stale);
+        var o = Execute(s, new FakeStryker(() => null));
+        Assert.NotEqual(0, o.Code);
+        Assert.Empty(o.Report!["files"]!.AsObject());
+        var finished = o.Events.Last();
+        Assert.Equal("runFinished", (string?)finished["type"]);
+        Assert.Contains("report", (string?)finished["error"]);
+        Assert.DoesNotContain(o.Events, e => (string?)e["type"] == "mutantTested");
+    }
+
+    [Fact]
+    public void Absolute_drive_letter_keys_with_spaces_and_dot_dot_are_rebased()
+    {
+        using var s = Solution();
+        var key = Path.Combine(s.Root, "src", "Core", "..", "Core", "Space Dir", "Gęś.cs");
+        var o = Execute(s, new FakeStryker(() => Report((key, [Mutant("0", "Survived")]))), target: "src/Core/Space Dir/Gęś.cs");
+        Assert.Equal(["src/Core/Space Dir/Gęś.cs"], o.Report!["files"]!.AsObject().Select(p => p.Key));
+    }
+
+    [Fact]
+    public void A_key_outside_the_workspace_is_dropped_with_a_warning()
+    {
+        using var s = Solution();
+        var outside = Path.GetFullPath(Path.Combine(s.Root, "..", "elsewhere", "Calculator.cs"));
+        var o = Execute(s, new FakeStryker(() => Report((outside, [Mutant("0", "Killed")]), (Abs(s, "src/Core/Calculator.cs"), [Mutant("1", "Killed")]))));
+        Assert.Equal(0, o.Code);
+        Assert.Contains(outside, o.Stderr);
+        Assert.Equal(["src/Core/Calculator.cs"], o.Report!["files"]!.AsObject().Select(p => p.Key));
+    }
+
+    [Fact]
+    public void Keys_match_the_target_case_insensitively_on_windows()
+    {
+        if (!OperatingSystem.IsWindows()) return;
+        using var s = Solution();
+        var o = Execute(s, new FakeStryker(() => Report((Abs(s, "SRC/core/calculator.cs"), [Mutant("0", "Killed")]))));
+        Assert.Equal(["src/Core/Calculator.cs"], o.Report!["files"]!.AsObject().Select(p => p.Key));
+    }
+
+    [Fact]
+    public void Duplicate_mutant_ids_fail_the_run_with_an_error_event_and_a_failed_report()
+    {
+        using var s = Solution();
+        var o = Execute(s, new FakeStryker(() => Report((Abs(s, "src/Core/Calculator.cs"), [Mutant("0", "Killed"), Mutant("0", "Survived")]))));
+        Assert.NotEqual(0, o.Code);
+        Assert.Contains("duplicate", (string?)o.Events.Last()["error"]);
+        Assert.Empty(o.Report!["files"]!.AsObject());
+        Assert.Equal("src/Core/Calculator.cs", o.Report!["failedFiles"]!.AsObject().Single().Key);
+    }
+
+    [Fact]
+    public void Report_only_order_plan_then_results_then_finished_and_no_started()
+    {
+        using var s = Solution();
+        var o = Execute(s, new FakeStryker(() => Report((Abs(s, "src/Core/Calculator.cs"), [Mutant("0", "Killed"), Mutant("1", "Survived")]))));
+        Assert.Equal(["planReady", "mutantTested", "mutantTested", "runFinished"], o.Events.Select(e => (string?)e["type"]));
+        Assert.All(o.Events[0]["mutants"]!.AsArray(), m => Assert.Equal("Pending", (string?)m!["mutant"]!["status"]));
+        Assert.Equal(Path.GetFullPath(Path.Combine(s.Root, "run", "report.json")), Path.GetFullPath((string)o.Events[^1]["report"]!));
+    }
+
+    [Fact]
+    public void A_filtered_run_turns_NoCoverage_into_Ignored_with_a_reason()
+    {
+        using var s = Solution();
+        var o = Execute(s, new FakeStryker(() => Report((Abs(s, "src/Core/Calculator.cs"), [Mutant("0", "NoCoverage")]))), tests: "tests/Core.Tests/CalculatorTests.cs");
+        var m = Mutants(o.Report!, "src/Core/Calculator.cs")[0]!;
+        Assert.Equal("Ignored", (string?)m["status"]);
+        Assert.Equal("not covered by the selected tests", (string?)m["statusReason"]);
+        Assert.Contains("-f", o.Stryker.Args);
+    }
+
+    [Fact]
+    public void A_banner_below_the_floor_fails_the_run()
+    {
+        using var s = Solution();
+        var o = Execute(s, new FakeStryker(() => Report((Abs(s, "src/Core/Calculator.cs"), [Mutant("0", "Killed")])), log: "Version: 4.4.0\n"));
+        Assert.NotEqual(0, o.Code);
+        Assert.Contains("4.4.0", (string?)o.Events.Last()["error"]);
+    }
+
+    [Fact]
+    public void A_picked_framework_differing_from_the_request_fails_the_run()
+    {
+        using var s = Solution().File("src/Multi/Greeter.cs", "x");
+        var o = Execute(s, new FakeStryker(() => Report(), log: "Version: 5.0.0\nPicking net10.0\n"), target: "src/Multi/Greeter.cs", tfm: "net8.0");
+        Assert.NotEqual(0, o.Code);
+        Assert.Contains("net10.0", (string?)o.Events.Last()["error"]);
+    }
+
+    [Fact]
+    public void The_written_report_is_workspace_relative_without_project_root()
+    {
+        using var s = Solution();
+        var o = Execute(s, new FakeStryker(() => Report((Abs(s, "src/Core/Calculator.cs"), [Mutant("0", "Killed")]))));
+        Assert.Null(o.Report!["projectRoot"]);
+        Assert.Equal("2", (string?)o.Report["schemaVersion"]);
+    }
+}

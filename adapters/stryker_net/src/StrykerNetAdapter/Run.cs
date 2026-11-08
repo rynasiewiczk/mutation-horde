@@ -1,0 +1,210 @@
+using System.Text.Json.Nodes;
+
+namespace StrykerNetAdapter;
+
+/// <summary>The `run` command's inputs, as the controller expands them.</summary>
+public sealed record RunOptions(
+    string Workspace,
+    IReadOnlyList<string> Targets,
+    IReadOnlyList<string> Tests,
+    string? Jobs,
+    string? TargetFramework,
+    string EventsFile,
+    string ReportPath);
+
+/// <summary>
+/// Runs Stryker.NET on one source project and turns its final report into the protocol's events and
+/// report. No live source exists (spike), so events are synthesised once the report is read:
+/// `planReady`, one `mutantTested` per mutant, then `runFinished`; `mutantStarted` is never sent.
+/// Any failure still ends with a `runFinished` carrying the error and a report with no mutants.
+/// </summary>
+public static class Run
+{
+    public const string FilteredNoCoverageReason = "not covered by the selected tests";
+    private const string ReportRelative = "reports/mutation-report.json";
+
+    public static int Execute(RunOptions options, IProcessRunner runner, TextWriter log)
+    {
+        var root = Path.GetFullPath(options.Workspace);
+        var events = new EventWriter(options.EventsFile);
+        var targets = options.Targets.Select(t => t.Replace('\\', '/').Trim('/')).ToList();
+        try
+        {
+            var model = SolutionModel.Load(root);
+            var resolved = targets.Select(t => Resolution.Resolve(model, t, options.TargetFramework, options.Tests)).ToList();
+            if (resolved.Select(r => r.Source.Path).Distinct().Count() > 1)
+                throw new AdapterException($"the targets span several projects ({string.Join(", ", resolved.Select(r => r.Source.Path).Distinct())}); run one project at a time");
+            var target = resolved[0];
+
+            var output = OutputDirectory(options.ReportPath);
+            if (Directory.Exists(output)) Directory.Delete(output, recursive: true);
+            var args = new List<string> { "stryker", "--output", output, "-r", "json" };
+            args.AddRange(Resolution.Arguments(target, root, output));
+            foreach (var t in targets) args.AddRange(["-m", MutateGlob(target.Source, t)]);
+            if (options.Jobs is { Length: > 0 } jobs) args.AddRange(["--concurrency", jobs]);
+
+            var result = runner.Run("dotnet", args, Resolution.WorkingDirectory(target, root),
+                new Dictionary<string, string> { ["MSBUILDDISABLENODEREUSE"] = "1" });
+            log.Write(result.Stdout);
+            log.Write(result.Stderr);
+            StrykerVersion.RequireSupportedBanner(result.Stdout);
+            Resolution.RequirePickedFramework(result.Stdout, target.TargetFramework);
+
+            var reportFile = Path.Combine(output, ReportRelative);
+            if (!File.Exists(reportFile))
+                throw new AdapterException($"Stryker.NET wrote no report to {reportFile} (exit code {result.ExitCode})");
+            var stryker = JsonNode.Parse(File.ReadAllText(reportFile))!.AsObject();
+            var report = Mapping.Map(stryker, root, targets, filtered: target.TestCaseFilter is not null, warn: w => log.WriteLine($"stryker-net adapter: {w}"));
+
+            WriteReport(options.ReportPath, report);
+            events.Plan(report);
+            events.Results(report);
+            events.Finished(options.ReportPath, error: null);
+            return 0;
+        }
+        catch (Exception e) when (e is AdapterException or IOException or System.Text.Json.JsonException)
+        {
+            log.WriteLine($"stryker-net adapter: {e.Message}");
+            WriteReport(options.ReportPath, FailedReport(targets, e.Message));
+            events.Finished(options.ReportPath, error: e.Message);
+            return 1;
+        }
+    }
+
+    /// <summary>The per-run Stryker output, beside the controller's report, so a stale `StrykerOutput/` is never read.</summary>
+    public static string OutputDirectory(string reportPath) =>
+        Path.Combine(Path.GetDirectoryName(Path.GetFullPath(reportPath))!, "stryker");
+
+    /// <summary>A `--mutate` glob from the target's path inside its project, never a `..` form.</summary>
+    private static string MutateGlob(ProjectInfo source, string target)
+    {
+        var folder = source.Path.Contains('/') ? source.Path[..source.Path.LastIndexOf('/')] : "";
+        var inProject = folder.Length == 0 ? target : target[(folder.Length + 1)..];
+        return "**/" + inProject;
+    }
+
+    private static JsonObject FailedReport(IEnumerable<string> targets, string reason) => new()
+    {
+        ["schemaVersion"] = "2",
+        ["thresholds"] = new JsonObject { ["high"] = 80, ["low"] = 60 },
+        ["files"] = new JsonObject(),
+        ["failedFiles"] = new JsonObject(targets.Select(t => KeyValuePair.Create(t, (JsonNode?)reason))),
+    };
+
+    private static void WriteReport(string path, JsonObject report)
+    {
+        Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(path))!);
+        File.WriteAllText(path, report.ToJsonString(), new System.Text.UTF8Encoding(false));
+    }
+
+    /// <summary>Appends one JSON event per line to the controller's events file (`events: file`).</summary>
+    private sealed class EventWriter(string path)
+    {
+        private void Append(JsonObject e)
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(path))!);
+            File.AppendAllText(path, e.ToJsonString() + "\n", new System.Text.UTF8Encoding(false));
+        }
+
+        public void Plan(JsonObject report)
+        {
+            var mutants = new JsonArray();
+            foreach (var (file, mutant) in Mapping.Mutants(report))
+            {
+                var pending = mutant.DeepClone().AsObject();
+                pending["status"] = "Pending";
+                pending.Remove("statusReason");
+                mutants.Add(new JsonObject { ["file"] = file, ["mutant"] = pending });
+            }
+            Append(new JsonObject { ["type"] = "planReady", ["mutants"] = mutants });
+        }
+
+        public void Results(JsonObject report)
+        {
+            foreach (var (file, mutant) in Mapping.Mutants(report))
+                Append(new JsonObject { ["type"] = "mutantTested", ["file"] = file, ["mutant"] = mutant.DeepClone() });
+        }
+
+        public void Finished(string report, string? error)
+        {
+            var e = new JsonObject { ["type"] = "runFinished", ["report"] = Path.GetFullPath(report) };
+            if (error is not null) e["error"] = error;
+            Append(e);
+        }
+    }
+}
+
+/// <summary>Stryker.NET report → protocol report: rebased keys, target files only, mapped statuses.</summary>
+public static class Mapping
+{
+    private static readonly StringComparison PathComparison =
+        OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+
+    public static JsonObject Map(JsonObject stryker, string root, IReadOnlyList<string> targets, bool filtered, Action<string> warn)
+    {
+        var files = new JsonObject();
+        var ids = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var (key, value) in stryker["files"]?.AsObject() ?? [])
+        {
+            var relative = Rebase(root, key);
+            if (relative is null)
+            {
+                warn($"dropped report file outside the workspace: {key}");
+                continue;
+            }
+            var target = targets.FirstOrDefault(t => string.Equals(t, relative, PathComparison));
+            if (target is null) continue;
+            var file = value!.DeepClone().AsObject();
+            foreach (var mutant in file["mutants"]?.AsArray() ?? [])
+            {
+                var m = mutant!.AsObject();
+                var id = (string?)m["id"] ?? "";
+                if (!ids.Add(id)) throw new AdapterException($"Stryker.NET reported duplicate mutant id {id}");
+                MapStatus(m, filtered);
+            }
+            files[target] = file;
+        }
+        var report = new JsonObject
+        {
+            ["schemaVersion"] = stryker["schemaVersion"]?.DeepClone() ?? "2",
+            ["thresholds"] = stryker["thresholds"]?.DeepClone() ?? new JsonObject { ["high"] = 80, ["low"] = 60 },
+            ["files"] = files,
+        };
+        if (stryker["testFiles"] is JsonObject tests)
+        {
+            var rebased = new JsonObject();
+            foreach (var (key, value) in tests)
+                if (Rebase(root, key) is { } relative) rebased[relative] = value!.DeepClone();
+            report["testFiles"] = rebased;
+        }
+        return report;
+    }
+
+    /// <summary>Each mutant of a mapped report with its file key, in report order.</summary>
+    public static IEnumerable<(string File, JsonObject Mutant)> Mutants(JsonObject report) =>
+        report["files"]!.AsObject().SelectMany(f => (f.Value!["mutants"]?.AsArray() ?? []).Select(m => (f.Key, m!.AsObject())));
+
+    /// <summary>A workspace-relative `/` path for a report key, `..` resolved first; null when outside the workspace.</summary>
+    public static string? Rebase(string root, string key)
+    {
+        var full = Path.GetFullPath(Path.IsPathRooted(key) ? key : Path.Combine(root, key));
+        var relative = Path.GetRelativePath(root, full);
+        if (relative == ".." || relative.StartsWith(".." + Path.DirectorySeparatorChar) || Path.IsPathRooted(relative)) return null;
+        return relative.Replace('\\', '/');
+    }
+
+    private static void MapStatus(JsonObject mutant, bool filtered)
+    {
+        switch ((string?)mutant["status"])
+        {
+            case "Pending":
+                mutant["status"] = "RuntimeError";
+                mutant["statusReason"] = "left Pending by Stryker.NET: the run ended before this mutant was tested";
+                break;
+            case "NoCoverage" when filtered:
+                mutant["status"] = "Ignored";
+                mutant["statusReason"] = Run.FilteredNoCoverageReason;
+                break;
+        }
+    }
+}
