@@ -34,8 +34,11 @@ class PrerequisiteGuide(
     ) {
         val status: PrerequisiteCheck.Status get() = result.status
 
-        /** The text Copy command puts on the clipboard; null when there is nothing to copy. */
-        val copyText: String? get() = command.takeIf { it.isNotEmpty() }?.joinToString(" ")
+        /**
+         * The text Copy command puts on the clipboard and the Run confirmation shows; arguments containing
+         * whitespace are double-quoted so a pasted command splits the same way. Null when there is nothing to copy.
+         */
+        val copyText: String? get() = command.takeIf { it.isNotEmpty() }?.joinToString(" ") { if (it.any(Char::isWhitespace)) "\"$it\"" else it }
     }
 
     var rows: List<Row> = check()
@@ -60,9 +63,11 @@ class PrerequisiteGuide(
 
     /**
      * Runs [row]'s install command in its workspace root under the setup timeout, then re-checks that
-     * row. Blocking: the caller runs it in the background. False when refused (another Run is in flight).
+     * row. Blocking: the caller runs it in the background. False when refused: the row offers no Run
+     * (not `runBy: wizard`, or no command), or another Run is in flight.
      */
     fun run(row: Row): Boolean {
+        if (row.run == null || row.command.isEmpty()) return false
         if (!inFlight.compareAndSet(false, true)) return false
         try {
             if (!trusted()) {
@@ -79,7 +84,12 @@ class PrerequisiteGuide(
             }
             val fresh = PrerequisiteCheck.check(row.workspace.descriptor, row.workspace.root, os, probe, beforeSetup = true)
                 .single { it.prerequisite.id == row.result.prerequisite.id }
-            replace(row, row(row.workspace, fresh).copy(runMessage = message))
+            val shown = message ?: if (fresh.status == PrerequisiteCheck.Status.OK) {
+                null
+            } else {
+                "${row.copyText} exited 0 but ${fresh.prerequisite.description} is still ${fresh.status}"
+            }
+            replace(row, row(row.workspace, fresh).copy(runMessage = shown))
             return true
         } finally {
             inFlight.set(false)

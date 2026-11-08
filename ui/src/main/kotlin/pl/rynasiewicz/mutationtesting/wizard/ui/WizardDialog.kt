@@ -173,7 +173,7 @@ class WizardDialog(private val project: Project, private val flow: WizardFlow) :
 
     /** Names the exact argv and working directory before anything runs (the wizard never runs a command unasked). */
     private fun confirmAndRun(row: PrerequisiteGuide.Row) {
-        val argv = row.command.joinToString(" ") { if (it.any(Char::isWhitespace)) "\"$it\"" else it }
+        val argv = row.copyText ?: return
         val answer = Messages.showYesNoDialog(
             project,
             "Run this command?\n\n$argv\n\nin ${row.workspace.root}",
@@ -184,7 +184,7 @@ class WizardDialog(private val project: Project, private val flow: WizardFlow) :
         inBackground("Running ${row.result.prerequisite.description}") { it.run(row) }
     }
 
-    /** Runs [work] on the guide in a cancellable background task, then refreshes the card on the EDT. */
+    /** Runs [work] on the guide in a non-cancellable background task (a Run is bounded by the setup timeout), then refreshes the card on the EDT. */
     private fun inBackground(title: String, work: (PrerequisiteGuide) -> Unit) {
         val guide = flow.prerequisites ?: return
         prereqBusy = true

@@ -267,4 +267,35 @@ class PrerequisiteGuideTest {
         assertTrue(g.run(g.row("adapterPubGet")))
         assertEquals(1, runner.calls.size)
     }
+
+    @Test
+    fun `run refuses a row that offers no Run and never calls the runner`() {
+        val runner = FakeRunner()
+        val g = guide(ws(), runner = runner)
+
+        assertFalse(g.run(g.row("dartMutant")))
+        assertFalse(g.run(g.row("flutter")))
+        assertTrue(runner.calls.isEmpty())
+    }
+
+    @Test
+    fun `copy quotes an argument containing whitespace`() {
+        val g = guide(ws("app", dir = "First Last"))
+        val adapterDir = root.resolve("First Last").resolve(DescriptorWorkspace.adapterDir(dart.adapter)).toString()
+
+        assertEquals("dart pub get --directory \"$adapterDir\"", g.row("adapterPubGet").copyText)
+    }
+
+    @Test
+    fun `exit 0 while the re-probe still fails explains the row`() {
+        val g = guide(ws(), runner = FakeRunner())
+
+        g.run(g.row("adapterPubGet"))
+
+        val row = g.row("adapterPubGet")
+        assertNotEquals(PrerequisiteCheck.Status.OK, row.status)
+        val message = row.runMessage
+        assertNotNull(message)
+        assertTrue("exited 0" in message!! && row.result.prerequisite.description in message, message)
+    }
 }
