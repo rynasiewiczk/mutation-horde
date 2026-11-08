@@ -123,7 +123,7 @@ class WizardDialog(private val project: Project, private val flow: WizardFlow) :
             add(javax.swing.JButton("Custom Adapter...").apply { addActionListener { addCustom() } })
         }
         return JPanel(BorderLayout()).apply {
-            add(JBLabel(if (flow.rows.isEmpty()) "No build marker found. Add a workspace or a custom adapter." else "Workspaces found in this project:"), BorderLayout.NORTH)
+            add(JBLabel("<html>${WorkspaceDetection.HEADER}<br>${if (flow.rows.isEmpty()) WorkspaceDetection.emptyStateText(flow.available) else ""}</html>"), BorderLayout.NORTH)
             add(JBScrollPane(table), BorderLayout.CENTER)
             add(
                 JPanel(BorderLayout()).apply {
@@ -380,7 +380,7 @@ class WizardDialog(private val project: Project, private val flow: WizardFlow) :
     }
 
     private inner class RowsModel : AbstractTableModel() {
-        private val columns = listOf("", "Name", "Root", "Adapter")
+        private val columns = listOf(WorkspaceDetection.INCLUDE_COLUMN, "Name", "Root", "Adapter")
         override fun getRowCount() = flow.rows.size
         override fun getColumnCount() = columns.size
         override fun getColumnName(column: Int) = columns[column]

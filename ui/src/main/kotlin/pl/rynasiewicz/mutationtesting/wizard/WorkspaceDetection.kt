@@ -80,6 +80,25 @@ object WorkspaceDetection {
         return Detected(proposals.sortedBy { it.root }, skipped.sortedBy { it.root })
     }
 
+    /** Header of the workspaces table's checkbox column. */
+    const val INCLUDE_COLUMN = "Include"
+
+    /** Opening line of the Workspaces step. */
+    const val HEADER = "Choose the folders to mutation-test. Each checked row becomes one workspace in the generated config."
+
+    /** Shown when detection proposed nothing; the markers come from each descriptor's `markers` field. */
+    fun emptyStateText(descriptors: List<AdapterDescriptor>): String {
+        val markers = descriptors.flatMap { it.markers }.distinct().joinToString(", ")
+        return "No supported project was found. The wizard looks for $markers. Add a workspace by hand, or write a custom adapter."
+    }
+
+    /** One plain sentence for a root a descriptor's skip rule withdrew. */
+    fun skipSentence(skipped: SkippedRoot): String {
+        val folder = if (skipped.root == ".") "The project folder" else skipped.root
+        val reason = skipped.reason.trim().trimEnd('.')
+        return "$folder was not proposed for ${skipped.descriptor.displayName}. $reason."
+    }
+
     /** A chosen workspace; a null [descriptor] is a custom adapter, whose files are unknown. */
     data class Selected(val name: String, val root: String, val descriptor: AdapterDescriptor?)
 

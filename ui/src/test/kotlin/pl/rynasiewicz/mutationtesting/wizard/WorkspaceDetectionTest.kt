@@ -174,4 +174,47 @@ class WorkspaceDetectionTest {
 
         assertEquals(setOf("svc-pit-gradle", "svc-pit-maven"), proposals.map { it.name }.toSet())
     }
+
+    @Test
+    fun `the empty state names every bundled descriptor's workspace markers`() {
+        val text = WorkspaceDetection.emptyStateText(descriptors)
+
+        listOf("pubspec.yaml", "*.sln", "build.gradle.kts", "build.gradle", "pom.xml").forEach { assertTrue(it in text, "$it missing from: $text") }
+    }
+
+    @Test
+    fun `the empty state follows the descriptors, not a fixed list`() {
+        val fake = descriptors.first().copy(id = "fake", markers = listOf("fake.marker"))
+
+        val text = WorkspaceDetection.emptyStateText(listOf(fake))
+
+        assertTrue("fake.marker" in text, text)
+        assertTrue("pubspec.yaml" !in text, text)
+    }
+
+    @Test
+    fun `a skip reason reads as a sentence naming the folder, not a reason id`() {
+        val d = descriptors.first { it.id == "pit-maven" }
+        val rule = d.skip.first()
+
+        val sentence = WorkspaceDetection.skipSentence(SkippedRoot("svc", d, rule.reason))
+
+        assertTrue(sentence.startsWith("svc was not proposed"), sentence)
+        assertTrue(rule.reason in sentence, sentence)
+        assertTrue(sentence.endsWith("."), sentence)
+    }
+
+    @Test
+    fun `every bundled skip reason becomes a sentence ending in one full stop`() {
+        descriptors.flatMap { d -> d.skip.map { d to it.reason } }.forEach { (d, reason) ->
+            val sentence = WorkspaceDetection.skipSentence(SkippedRoot(".", d, reason))
+            assertTrue(sentence.endsWith(".") && !sentence.endsWith(".."), sentence)
+            assertTrue(sentence.first().isUpperCase() || sentence.startsWith("."), sentence)
+        }
+    }
+
+    @Test
+    fun `the selection column header is Include`() {
+        assertEquals("Include", WorkspaceDetection.INCLUDE_COLUMN)
+    }
 }
