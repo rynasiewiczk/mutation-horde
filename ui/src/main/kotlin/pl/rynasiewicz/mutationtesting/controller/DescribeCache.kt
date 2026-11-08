@@ -13,7 +13,7 @@ import java.security.MessageDigest
 /**
  * An adapter's `describe` output: what a run depends on that the config alone cannot tell, such as
  * the tool and SDK versions and the effective mutator set. [inputs] are the files whose change makes
- * it stale.
+ * it stale; [fingerprint] holds other inputs the adapter resolved itself (ADR 0027).
  */
 data class AdapterDescription(
     val adapterId: String,
@@ -23,6 +23,7 @@ data class AdapterDescription(
     val sdkVersion: String?,
     val mutators: List<String>?,
     val inputs: List<String>,
+    val fingerprint: Map<String, String> = emptyMap(),
 ) {
     /** The fingerprint keys this description contributes; a value the adapter did not report is [UNTRACKED]. */
     fun keys(): Map<String, String> = mapOf(
@@ -32,7 +33,7 @@ data class AdapterDescription(
         TOOL_VERSION to (toolVersion ?: UNTRACKED),
         SDK_VERSION to (sdkVersion ?: UNTRACKED),
         MUTATORS to (mutators?.sorted()?.joinToString(",") ?: UNTRACKED),
-    )
+    ) + fingerprint.mapKeys { (key, _) -> FINGERPRINT_PREFIX + key }
 
     companion object {
         /** A value nobody reported. It never compares as unchanged against a reported one, and is shown as untracked. */
@@ -43,6 +44,9 @@ data class AdapterDescription(
         const val TOOL_VERSION = "tool.version"
         const val SDK_VERSION = "sdk.version"
         const val MUTATORS = "mutators"
+
+        /** Prefix of the keys an adapter reports in its `fingerprint` map, so they never collide with the fixed keys. */
+        const val FINGERPRINT_PREFIX = "describe."
 
         /** The keys of an adapter that has no usable description. */
         fun untrackedKeys(): Map<String, String> =
@@ -61,6 +65,7 @@ data class AdapterDescription(
                 sdkVersion = tree.at("/sdk/version").textOrNull(),
                 mutators = tree.path("mutators").takeIf { it.isArray }?.map { it.asText() },
                 inputs = tree.path("inputs").map { it.asText() },
+                fingerprint = tree.path("fingerprint").properties().associate { (key, value) -> key to value.asText() },
             )
         }
 

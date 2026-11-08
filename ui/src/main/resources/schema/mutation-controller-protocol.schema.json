@@ -99,7 +99,7 @@
       "properties": { "name": { "type": "string", "minLength": 1 }, "version": { "type": "string", "minLength": 1 } }
     },
     "describe": {
-      "description": "The `describe` output: what a run depends on, computable before a run. `mutators` is the effective set, or null when the tool cannot report it. `inputs` are files (workspace-relative or absolute) whose change makes this output stale, such as the tool executable or a global package lock.",
+      "description": "The `describe` output: what a run depends on, computable before a run. `mutators` is the effective set, or null when the tool cannot report it. `inputs` are files (workspace-relative or absolute) whose change makes this output stale, such as the tool executable or a global package lock. `fingerprint` carries any other resolved inputs as strings.",
       "type": "object",
       "required": ["adapter"],
       "additionalProperties": false,
@@ -114,7 +114,12 @@
         "tool": { "$ref": "#/$defs/nameVersion" },
         "sdk": { "$ref": "#/$defs/nameVersion" },
         "mutators": { "type": ["array", "null"], "uniqueItems": true, "items": { "type": "string", "minLength": 1 } },
-        "inputs": { "type": "array", "items": { "type": "string", "minLength": 1 } }
+        "inputs": { "type": "array", "items": { "type": "string", "minLength": 1 } },
+        "fingerprint": {
+          "description": "Optional run inputs the adapter resolves itself (e.g. which test projects a target runs). Each entry joins the run fingerprint as `describe.<key>`.",
+          "type": "object",
+          "additionalProperties": { "type": "string" }
+        }
       }
     },
     "targets": {

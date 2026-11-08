@@ -97,6 +97,13 @@ class ProtocolSchemaTest {
     }
 
     @Test
+    fun `describe accepts a fingerprint map of strings only`() {
+        assertEquals(emptyList<ProtocolError>(), ProtocolSchema.validateDescribe(ConfigJson.read("""{"adapter":{"id":"a","version":"1"},"fingerprint":{"targetFramework":"net8.0"}}""")))
+        assertTrue(ProtocolSchema.validateDescribe(ConfigJson.read("""{"adapter":{"id":"a","version":"1"},"fingerprint":{"n":1}}""")).isNotEmpty())
+        assertTrue(ProtocolSchema.validateDescribe(ConfigJson.read("""{"adapter":{"id":"a","version":"1"},"fingerprint":["x"]}""")).isNotEmpty())
+    }
+
+    @Test
     fun `schemas resolve without the context classloader, as in the IDE where it is not the plugin's`() {
         val thread = Thread.currentThread()
         val previous = thread.contextClassLoader

@@ -58,6 +58,19 @@ class DescribeCacheTest {
     }
 
     @Test
+    fun `fingerprint entries become describe-prefixed keys`() {
+        val description = AdapterDescription.parse("""{"adapter":{"id":"a","version":"1"},"fingerprint":{"targetFramework":"net8.0","testProjects":"A.Tests"}}""")
+        assertEquals("net8.0", description.keys()["describe.targetFramework"])
+        assertEquals("A.Tests", description.keys()["describe.testProjects"])
+    }
+
+    @Test
+    fun `no fingerprint field adds no keys`() {
+        val keys = AdapterDescription.parse("""{"adapter":{"id":"a","version":"1"}}""").keys()
+        assertEquals(AdapterDescription.untrackedKeys().keys, keys.keys)
+    }
+
+    @Test
     fun `null mutators read as untracked`() {
         val result = Counting { CaptureOutcome.Printed(json(mutators = "null")) }.cache().get(workspace(), root)
         assertEquals(AdapterDescription.UNTRACKED, result.keys["mutators"])

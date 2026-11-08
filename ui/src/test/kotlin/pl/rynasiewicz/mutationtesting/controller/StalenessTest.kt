@@ -154,6 +154,16 @@ class StalenessTest {
     }
 
     @Test
+    fun `a changed describe fingerprint entry is CONFIG_CHANGED naming the key`() {
+        val last = lastRun(fingerprint = config + ("describe.testProjects" to "A.Tests"))
+        val changed = now(fingerprint = config + ("describe.testProjects" to "A.Tests,B.Tests"))
+        assertEquals(
+            Staleness(StaleReason.CONFIG_CHANGED, listOf("describe.testProjects: A.Tests -> A.Tests,B.Tests")),
+            staleness(last, changed, running = false),
+        )
+    }
+
+    @Test
     fun `an argv or timeout change is CONFIG_CHANGED with old and new values`() {
         val last = lastRun()
         val changed = config + (Fingerprint.TIMEOUT to "60")
