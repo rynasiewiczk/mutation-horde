@@ -1,6 +1,11 @@
 package pl.rynasiewicz.mutationtesting.toolwindow.explorer
 
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertNull
+import org.junit.jupiter.api.Assertions.assertSame
+import org.junit.jupiter.api.Assertions.assertThrows
+import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
 import pl.rynasiewicz.mutationtesting.config.Storage
@@ -13,6 +18,8 @@ import pl.rynasiewicz.mutationtesting.protocol.ProtocolFixtures
 import pl.rynasiewicz.mutationtesting.report.Metrics
 import pl.rynasiewicz.mutationtesting.report.MutationReport
 import pl.rynasiewicz.mutationtesting.report.Reconciler
+import pl.rynasiewicz.mutationtesting.controller.PromptException
+import java.nio.file.Files
 import java.nio.file.Path
 import java.time.Instant
 
@@ -53,5 +60,55 @@ class ExplorerPromptTest {
         val statuses = listOf(MutantStatus.Killed, MutantStatus.Timeout, MutantStatus.Survived, MutantStatus.NoCoverage, MutantStatus.NoCoverage, MutantStatus.Ignored, MutantStatus.CompileError)
         val label = ExplorerModel.label(Metrics.of(statuses), HistoryEntry(runId = "r1"), Thresholds(high = 80, low = 60))
         assertEquals("2 killed / 3 survived / 1 excluded", label.tooltip)
+    }
+
+    private class FakeLog {
+        val logged = mutableListOf<Pair<String, Throwable>>()
+        fun log(message: String, error: Throwable) { logged += message to error }
+    }
+
+    @Test
+    fun `a missing prompt template names what to add and offers Open config`() {
+        val error = assertThrows(PromptTemplateMissing::class.java) {
+            ExplorerPrompt.text(Workspace(name = "app"), ProtocolFixtures.FILE, emptyList(), store(ProtocolFixtures.FILE, "Killed"), root)
+        }
+        val failure = ExplorerPrompt.failure(error, FakeLog()::log)
+        assertTrue(failure.offerOpenConfig)
+        assertTrue("prompts" in failure.message, failure.message)
+        assertTrue("Add" in failure.message, failure.message)
+    }
+
+    @Test
+    fun `an exception with no message shows no class name to the user`() {
+        val failure = ExplorerPrompt.failure(IllegalStateException(), FakeLog()::log)
+        assertFalse("Exception" in failure.message, failure.message)
+        assertFalse("java." in failure.message, failure.message)
+        assertTrue("IDE log" in failure.message, failure.message)
+        assertFalse(failure.offerOpenConfig)
+    }
+
+    @Test
+    fun `a prompt error keeps its readable message`() {
+        assertEquals("No mutation config", ExplorerPrompt.failure(PromptException("No mutation config"), FakeLog()::log).message)
+    }
+
+    @Test
+    fun `the original exception goes to the logger`() {
+        val log = FakeLog()
+        val error = IllegalStateException()
+        ExplorerPrompt.failure(error, log::log)
+        assertEquals(1, log.logged.size)
+        assertSame(error, log.logged.single().second)
+    }
+
+    @Test
+    fun `a missing report file says to run mutation testing first`() {
+        assertEquals("No report yet; run mutation testing first", ExplorerPrompt.reportMissing(root.resolve("absent.json")))
+    }
+
+    @Test
+    fun `an existing report file is not reported missing`() {
+        val file = Files.writeString(root.resolve("r.json"), "{}")
+        assertNull(ExplorerPrompt.reportMissing(file))
     }
 }

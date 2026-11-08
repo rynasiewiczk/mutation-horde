@@ -8,7 +8,6 @@ import com.intellij.openapi.components.service
 import com.intellij.openapi.ide.CopyPasteManager
 import com.intellij.openapi.progress.ProgressManager
 import com.intellij.openapi.project.DumbAwareAction
-import com.intellij.openapi.ui.Messages
 import pl.rynasiewicz.mutationtesting.config.ConfigLoader
 import pl.rynasiewicz.mutationtesting.controller.PromptException
 import pl.rynasiewicz.mutationtesting.decoration.ReportKeys
@@ -17,6 +16,7 @@ import pl.rynasiewicz.mutationtesting.runconfig.MutationRuns
 import pl.rynasiewicz.mutationtesting.runconfig.RunRequest
 import pl.rynasiewicz.mutationtesting.runconfig.WorkspaceDiscovery
 import pl.rynasiewicz.mutationtesting.toolwindow.explorer.ExplorerPrompt
+import pl.rynasiewicz.mutationtesting.toolwindow.explorer.showPromptFailure
 import java.awt.datatransfer.StringSelection
 import java.nio.file.Path
 
@@ -57,9 +57,9 @@ class CopyRunPromptAction : DumbAwareAction("Copy as Prompt", "Copies the worksp
         val projectRoot = Path.of(project.basePath ?: return)
         val result = runCatching {
             ProgressManager.getInstance().runProcessWithProgressSynchronously<String, Exception>({
-                val config = ConfigLoader.load(projectRoot, emptyList()).config ?: throw PromptException("No mutation config")
+                val config = ConfigLoader.load(projectRoot, emptyList()).config ?: throw PromptException("No mutation config found. Run the setup wizard from the Mutation Explorer.")
                 val workspace = config.workspaces.orEmpty().firstOrNull { it.name == properties.settings.workspace }
-                    ?: throw PromptException("Workspace ${properties.settings.workspace} is not in the mutation config")
+                    ?: throw PromptException("Workspace \"${properties.settings.workspace}\" is not in the mutation config. Edit the run configuration or add the workspace.")
                 val wsRoot = RunRequest.workspaceRoot(projectRoot, workspace)
                 val tests = WorkspaceDiscovery.of(project.service<MutationRuns>().slots, workspace, wsRoot).select(target).tests
                 val history = HistoryStore(wsRoot.resolve(workspace.storage!!.reports!!), workspace.name!!, workspace.storage)
@@ -67,7 +67,7 @@ class CopyRunPromptAction : DumbAwareAction("Copy as Prompt", "Copies the worksp
             }, TITLE, true, project)
         }
         result.onSuccess { CopyPasteManager.getInstance().setContents(StringSelection(it)) }
-            .onFailure { Messages.showErrorDialog(project, it.message ?: it.toString(), TITLE) }
+            .onFailure { showPromptFailure(project, projectRoot, ExplorerPrompt.failure(it, LOG::warn), TITLE) }
     }
 
     private fun target(properties: MutationConsoleProperties, proxy: AbstractTestProxy?): String? {
@@ -79,5 +79,6 @@ class CopyRunPromptAction : DumbAwareAction("Copy as Prompt", "Copies the worksp
     companion object {
         const val ID = "pl.rynasiewicz.mutationtesting.CopyRunPrompt"
         private const val TITLE = "Copy as Prompt"
+        private val LOG = com.intellij.openapi.diagnostic.Logger.getInstance(CopyRunPromptAction::class.java)
     }
 }

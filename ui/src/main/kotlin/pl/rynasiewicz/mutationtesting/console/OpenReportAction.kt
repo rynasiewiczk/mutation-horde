@@ -27,6 +27,7 @@ import pl.rynasiewicz.mutationtesting.config.Workspace
 import pl.rynasiewicz.mutationtesting.report.ReconciledRun
 import pl.rynasiewicz.mutationtesting.report.ReportPaths
 import pl.rynasiewicz.mutationtesting.runconfig.RunRequest
+import pl.rynasiewicz.mutationtesting.toolwindow.explorer.ExplorerPrompt
 import java.nio.file.Path
 import javax.swing.Icon
 
@@ -83,6 +84,7 @@ class OpenReportAction : DumbAwareAction() {
         private const val GROUP = "Mutation Test Runner"
 
         fun open(project: Project, file: Path, workspace: Workspace, workspaceRoot: Path, show: (OpenedReport.Opened) -> Unit) {
+            ExplorerPrompt.reportMissing(file)?.let { return notify(project, it) }
             when (val result = OpenReport.open(file, workspace, workspaceRoot)) {
                 is OpenedReport.Rejected -> notify(project, result.reason)
                 is OpenedReport.Opened -> show(result)

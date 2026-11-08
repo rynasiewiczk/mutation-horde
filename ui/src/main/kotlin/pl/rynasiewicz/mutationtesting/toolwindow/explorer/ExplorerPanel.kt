@@ -34,7 +34,6 @@ import pl.rynasiewicz.mutationtesting.config.navigatable
 import pl.rynasiewicz.mutationtesting.config.Os
 import pl.rynasiewicz.mutationtesting.console.ProjectDescribeCache
 import pl.rynasiewicz.mutationtesting.controller.Fingerprint
-import pl.rynasiewicz.mutationtesting.controller.PromptException
 import pl.rynasiewicz.mutationtesting.controller.StaleReason
 import pl.rynasiewicz.mutationtesting.controller.Watch
 import pl.rynasiewicz.mutationtesting.protocol.ProtocolSchema
@@ -486,8 +485,8 @@ class ExplorerPanel(private val project: Project) : SimpleToolWindowPanel(true, 
         val ticked = selected.target.tests.map { it.path } - unticked()
         try {
             CopyPasteManager.getInstance().setContents(StringSelection(ExplorerPrompt.text(workspace, selected.target.path, ticked, history(workspace, wsRoot), wsRoot)))
-        } catch (e: PromptException) {
-            Messages.showErrorDialog(project, e.message, COPY_TITLE)
+        } catch (e: Exception) {
+            showPromptFailure(project, root, ExplorerPrompt.failure(e, LOG::warn), COPY_TITLE)
         }
     }
 
@@ -567,6 +566,7 @@ class ExplorerPanel(private val project: Project) : SimpleToolWindowPanel(true, 
         const val SURVIVORS_PLACE = "MutationExplorerSurvivors"
         const val NOTIFICATION_GROUP = "Mutation Test Runner"
         const val COPY_TITLE = "Copy as Prompt"
+        private val LOG = com.intellij.openapi.diagnostic.Logger.getInstance(ExplorerPanel::class.java)
         const val GAP_S = 2
         const val GAP_M = 4
         const val GAP_L = 8
@@ -577,4 +577,11 @@ class ExplorerPanel(private val project: Project) : SimpleToolWindowPanel(true, 
         /** Narrowest wrap width for the setup text, in characters. */
         const val MIN_WRAP_CHARS = 20
     }
+}
+
+/** Shows [failure]; when it offers "Open Config", that button opens the committed mutation config. */
+internal fun showPromptFailure(project: Project, projectRoot: java.nio.file.Path, failure: PromptFailure, title: String) {
+    if (!failure.offerOpenConfig) return Messages.showErrorDialog(project, failure.message, title)
+    val answer = Messages.showYesNoDialog(project, failure.message, title, "Open Config", "Close", Messages.getErrorIcon())
+    if (answer == Messages.YES) ExplorerSetup.configTarget(projectRoot, emptyList()).navigatable(project)?.navigate(true)
 }
