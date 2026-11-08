@@ -10,7 +10,7 @@ import java.time.Duration
 import java.util.concurrent.TimeUnit
 import kotlin.concurrent.thread
 
-/** Runs a tool's version command; the only process a prerequisite check starts. */
+/** Runs a tool's version command in [dir] (the workspace root); the only process a prerequisite check starts. */
 fun interface VersionProbe {
     sealed interface Output {
         data class Exited(val exitCode: Int, val stdout: String, val stderr: String) : Output
@@ -18,16 +18,16 @@ fun interface VersionProbe {
         data object NotStarted : Output
     }
 
-    fun run(argv: List<String>, timeout: Duration): Output
+    fun run(argv: List<String>, timeout: Duration, dir: Path?): Output
 
     companion object {
         /** How long readers may run on after exit; a leftover child (`flutter.bat`'s) can hold the pipe. */
         private val READER_GRACE: Duration = Duration.ofSeconds(5)
 
         /** A real process with stdin closed; on timeout its whole tree is killed. */
-        fun process(): VersionProbe = VersionProbe { argv, timeout ->
+        fun process(): VersionProbe = VersionProbe { argv, timeout, dir ->
             val process = try {
-                ProcessBuilder(argv).start()
+                ProcessBuilder(argv).apply { dir?.let { directory(it.toFile()) } }.start()
             } catch (_: IOException) {
                 return@VersionProbe Output.NotStarted
             }
@@ -87,7 +87,7 @@ object PrerequisiteCheck {
         return descriptor.prerequisites.map { p ->
             val hint = expand(p.hint)
             val result = when (p) {
-                is Prerequisite.Tool -> tool(p, hint, os, probe, p.timeout ?: timeout)
+                is Prerequisite.Tool -> tool(p, hint, os, probe, p.timeout ?: timeout, workspaceRoot)
                 is Prerequisite.File -> {
                     val ok = Files.exists(Path.of(expand(p.path)))
                     Result(p, if (ok) Status.OK else Status.MISSING, hint)
@@ -122,13 +122,28 @@ object PrerequisiteCheck {
         if (m.groupValues[1].isEmpty() && m.value.startsWith(ESC)) ESC_OUT else values[m.groupValues[1]] ?: m.value
     }
 
-    private fun tool(p: Prerequisite.Tool, hint: String, os: Os, probe: VersionProbe, timeout: Duration): Result {
-        val argv = if (os == Os.WINDOWS && p.windowsExecutable != null) listOf(p.windowsExecutable) + p.command.drop(1) else p.command
+    /**
+     * The first of [Prerequisite.Tool.command] and its fallbacks that prints a version decides; a
+     * later command is tried only when an earlier one gives none (`dotnet tool list --local`, then
+     * `-g`). When none does, the last command's failure is reported.
+     */
+    private fun tool(p: Prerequisite.Tool, hint: String, os: Os, probe: VersionProbe, timeout: Duration, dir: Path): Result {
+        var failure: Result? = null
+        for (command in listOf(p.command) + p.fallbackCommands) {
+            val result = probeOne(p, command, hint, os, probe, timeout, dir)
+            if (result.found != null) return result
+            failure = result
+        }
+        return failure!!
+    }
+
+    private fun probeOne(p: Prerequisite.Tool, command: List<String>, hint: String, os: Os, probe: VersionProbe, timeout: Duration, dir: Path): Result {
+        val argv = if (os == Os.WINDOWS && p.windowsExecutable != null) listOf(p.windowsExecutable) + command.drop(1) else command
         val shown = argv.joinToString(" ")
         // A `windows.executable` names a pub-global `.bat` shim; the same tool may be installed as an
         // `.exe` (scoop, a standalone build) that only the base name finds.
-        val first = probe.run(argv, timeout)
-        val started = if (first == VersionProbe.Output.NotStarted && argv != p.command) probe.run(p.command, timeout) else first
+        val first = probe.run(argv, timeout, dir)
+        val started = if (first == VersionProbe.Output.NotStarted && argv != command) probe.run(command, timeout, dir) else first
         val output = when (val out = started) {
             VersionProbe.Output.NotStarted -> return Result(p, Status.MISSING, hint, detail = "$shown could not be started")
             VersionProbe.Output.TimedOut -> return Result(p, Status.MISSING, hint, detail = "$shown timed out after ${timeout.toMillis()} ms")

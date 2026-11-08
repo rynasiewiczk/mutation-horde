@@ -73,7 +73,7 @@ object WizardFixtures {
     /** The descriptor's build-file prerequisites that fail on [project]; no tool is probed. */
     fun failingBuildPrerequisites(fixture: WizardFixture, project: Path): List<PrerequisiteCheck.Result> {
         val descriptor = AdapterDescriptors.bundled().single { it.id == fixture.descriptorId }
-        val noTools = VersionProbe { _, _ -> VersionProbe.Output.NotStarted }
+        val noTools = VersionProbe { _, _, _ -> VersionProbe.Output.NotStarted }
         return PrerequisiteCheck.check(descriptor, project, probe = noTools)
             .filter { it.prerequisite is Prerequisite.BuildFileContains && it.status != PrerequisiteCheck.Status.OK }
     }

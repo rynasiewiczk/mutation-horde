@@ -19,7 +19,7 @@ class PrerequisiteCheckTest {
 
     private val calls = mutableListOf<List<String>>()
 
-    private fun probe(vararg outputs: Pair<String, VersionProbe.Output>) = VersionProbe { argv, _ ->
+    private fun probe(vararg outputs: Pair<String, VersionProbe.Output>) = VersionProbe { argv, _, _ ->
         calls += argv
         outputs.toMap()[argv.first()] ?: VersionProbe.Output.NotStarted
     }
@@ -153,7 +153,7 @@ class PrerequisiteCheckTest {
         val hang = if (Os.current() == Os.WINDOWS) listOf("ping", "-n", "60", "127.0.0.1") else listOf("sleep", "60")
         val started = System.nanoTime()
 
-        val out = VersionProbe.process().run(hang, Duration.ofMillis(500))
+        val out = VersionProbe.process().run(hang, Duration.ofMillis(500), null)
 
         assertEquals(VersionProbe.Output.TimedOut, out)
         assertTrue(Duration.ofNanos(System.nanoTime() - started) < Duration.ofSeconds(20))
@@ -161,13 +161,13 @@ class PrerequisiteCheckTest {
 
     @Test
     fun `the process probe reports an unknown executable as not started`() {
-        assertEquals(VersionProbe.Output.NotStarted, VersionProbe.process().run(listOf("no-such-tool-xyz-123"), Duration.ofSeconds(5)))
+        assertEquals(VersionProbe.Output.NotStarted, VersionProbe.process().run(listOf("no-such-tool-xyz-123"), Duration.ofSeconds(5), null))
     }
 
     @Test
     fun `a tool's own timeout overrides the default, and flutter gets a longer one for a cold start`() {
         val timeouts = mutableMapOf<String, java.time.Duration>()
-        val recording = VersionProbe { argv, timeout -> timeouts[argv.first()] = timeout; dartTools.toMap().getValue(argv.first()) }
+        val recording = VersionProbe { argv, timeout, _ -> timeouts[argv.first()] = timeout; dartTools.toMap().getValue(argv.first()) }
 
         PrerequisiteCheck.check(dart, root, Os.LINUX, recording)
 
@@ -184,7 +184,7 @@ class PrerequisiteCheckTest {
             listOf("sh", "-c", "echo Flutter 3.38.1; sleep 8 &")
         }
 
-        val out = VersionProbe.process().run(argv, java.time.Duration.ofSeconds(5))
+        val out = VersionProbe.process().run(argv, java.time.Duration.ofSeconds(5), null)
 
         val exited = out as VersionProbe.Output.Exited
         assertTrue("Flutter 3.38.1" in exited.stdout, exited.stdout)

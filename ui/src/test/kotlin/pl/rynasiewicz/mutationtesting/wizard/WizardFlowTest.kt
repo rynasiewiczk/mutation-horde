@@ -392,7 +392,7 @@ class WizardFlowTest {
         assertFalse(flow.canNext())
         assertTrue(flow.errors().any { "named" in it }, flow.errors().toString())
     }
-    private val missing = VersionProbe { _, _ -> VersionProbe.Output.NotStarted }
+    private val missing = VersionProbe { _, _, _ -> VersionProbe.Output.NotStarted }
 
     @Test
     fun `a MISSING tool is a preview warning with its hint and Finish stays enabled`() {
@@ -424,7 +424,7 @@ class WizardFlowTest {
     @Test
     fun `a throwing probe becomes one warning line, nothing thrown`() {
         dartPackage()
-        val boom = VersionProbe { _, _ -> throw IllegalStateException("probe exploded") }
+        val boom = VersionProbe { _, _, _ -> throw IllegalStateException("probe exploded") }
         val flow = toPreview(WizardFlow(project, AdapterDescriptors.bundled(), mainRoot = project, cores = 8, probe = boom))
 
         assertTrue("probe exploded" in flow.prerequisiteNote.orEmpty(), flow.prerequisiteNote)

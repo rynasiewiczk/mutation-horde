@@ -47,7 +47,7 @@ class WizardFallbackTest {
         val project = WizardFixtures.materialize(dartFixture, scratch.resolve("plain")).toAbsolutePath().normalize()
         val proposal = WorkspaceDetection.detect(project, descriptors, project).proposals.single { it.checked }
         val probed = mutableListOf<List<String>>()
-        val nothingInstalled = VersionProbe { argv, _ -> probed += argv; VersionProbe.Output.NotStarted }
+        val nothingInstalled = VersionProbe { argv, _, _ -> probed += argv; VersionProbe.Output.NotStarted }
 
         val results = PrerequisiteCheck.check(proposal.descriptor, project.resolve(proposal.root), Os.LINUX, probe = nothingInstalled)
             .associateBy { it.prerequisite.id }

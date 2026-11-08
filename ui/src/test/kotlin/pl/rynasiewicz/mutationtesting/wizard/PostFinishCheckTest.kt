@@ -47,7 +47,7 @@ class PostFinishCheckTest {
     }
 
     private val probed = mutableListOf<List<String>>()
-    private val probe = VersionProbe { argv, _ ->
+    private val probe = VersionProbe { argv, _, _ ->
         probed += argv
         VersionProbe.Output.NotStarted
     }

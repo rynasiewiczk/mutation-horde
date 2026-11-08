@@ -40,7 +40,7 @@ class WizardFixturesTest {
 
         val missing = WizardFixtures.unfixtured(AdapterDescriptors.bundled(), WizardFixtures.discover(root))
 
-        assertEquals(listOf("pit-gradle", "pit-maven"), missing)
+        assertEquals(listOf("pit-gradle", "pit-maven", "stryker-net"), missing)
     }
 
     @Test
@@ -54,7 +54,7 @@ class WizardFixturesTest {
 
     private val pitGradle = WizardFixture("pit-gradle", "plain", Path.of("."), ConfigJson.read("{}"))
 
-    private fun javaPrinting(output: VersionProbe.Output) = VersionProbe { argv, _ ->
+    private fun javaPrinting(output: VersionProbe.Output) = VersionProbe { argv, _, _ ->
         if (argv.first() == "java") output else VersionProbe.Output.NotStarted
     }
 

@@ -1,1 +1,1 @@
-["dart_mutant", "pit-gradle", "pit-maven"]
+["dart_mutant", "pit-gradle", "pit-maven", "stryker-net"]

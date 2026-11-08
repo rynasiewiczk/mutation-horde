@@ -53,6 +53,8 @@ sealed interface Prerequisite {
         val timeout: java.time.Duration? = null,
         override val install: Install? = null,
         override val satisfiedBy: SatisfiedBy? = null,
+        /** Tried in order when [command] prints no version, e.g. a global tool list after the local one. */
+        val fallbackCommands: List<List<String>> = emptyList(),
     ) : Prerequisite
 
     data class File(
@@ -76,6 +78,7 @@ sealed interface Prerequisite {
     ) : Prerequisite
 }
 
+/** [file] is a path or a glob relative to the workspace root; with a glob, the first file in path order whose [pattern] matches wins. */
 data class DefaultFrom(val file: String, val pattern: String)
 
 data class Question(
@@ -85,6 +88,8 @@ data class Question(
     val default: String?,
     val defaultFrom: DefaultFrom?,
     val choices: List<String>,
+    /** Asked only when [defaultFrom] finds a value; otherwise answered with an empty string. */
+    val askOnlyIfFound: Boolean = false,
 )
 
 /**
@@ -312,6 +317,7 @@ object AdapterDescriptors {
         default = node["default"]?.asText(),
         defaultFrom = node["defaultFrom"]?.let { DefaultFrom(it["file"].asText(), it["pattern"].asText()) },
         choices = node.path("choices").map { it.asText() },
+        askOnlyIfFound = node.path("askOnlyIfFound").asBoolean(false),
     )
 
     private fun prerequisite(node: JsonNode): Prerequisite {
@@ -337,6 +343,7 @@ object AdapterDescriptors {
                 timeout = node["timeoutSeconds"]?.let { java.time.Duration.ofSeconds(it.asLong()) },
                 install = install,
                 satisfiedBy = satisfiedBy,
+                fallbackCommands = node.path("fallbackCommands").map { c -> c.map { it.asText() } },
             )
             "file" -> Prerequisite.File(id, description, hint, node["path"].asText(), install, satisfiedBy)
             else -> Prerequisite.BuildFileContains(id, description, hint, node["files"].map { it.asText() }, node["pattern"].asText(), install, satisfiedBy)

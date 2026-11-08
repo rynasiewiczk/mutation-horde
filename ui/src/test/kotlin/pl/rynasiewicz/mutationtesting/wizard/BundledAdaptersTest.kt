@@ -13,8 +13,8 @@ class BundledAdaptersTest {
     private val excluded = Regex("""(^|/)(build|target|\.dart_tool|\.gradle)/|^test/|(^|/)src/test/""")
 
     @Test
-    fun `both reference adapters are bundled`() {
-        assertEquals(listOf("dart_mutant", "pit"), BundledAdapters.names())
+    fun `every reference adapter is bundled`() {
+        assertEquals(listOf("dart_mutant", "pit", "stryker_net"), BundledAdapters.names())
     }
 
     @Test
@@ -99,7 +99,7 @@ class BundledAdaptersTest {
     @Test
     fun `every bundled descriptor validates`() {
         val ids = AdapterDescriptors.bundled().map { it.id }
-        assertEquals(listOf("dart_mutant", "pit-gradle", "pit-maven"), ids)
+        assertEquals(listOf("dart_mutant", "pit-gradle", "pit-maven", "stryker-net"), ids)
     }
 
     @Test

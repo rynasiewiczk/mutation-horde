@@ -181,7 +181,8 @@
           "properties": {
             "id": true, "description": true, "hint": true, "install": true, "satisfiedBy": true,
             "kind": { "const": "tool" },
-            "command": { "$ref": "#/$defs/argv", "description": "Prints the tool's version." },
+            "command": { "$ref": "#/$defs/argv", "description": "Prints the tool's version; run in the workspace root." },
+            "fallbackCommands": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/argv" }, "description": "Tried in order when the previous command prints no version, e.g. a global tool list after the local one; the first version found decides." },
             "windows": { "type": "object", "additionalProperties": false, "properties": { "executable": { "type": "string", "minLength": 1 } } },
             "versionPattern": { "type": "string", "minLength": 1, "description": "Regular expression whose first group is the version." },
             "minVersion": { "type": "string", "pattern": "^\\d+(\\.\\d+)*$" },
@@ -215,6 +216,7 @@
       "type": "object",
       "additionalProperties": false,
       "required": ["id", "type", "label"],
+      "dependentRequired": { "askOnlyIfFound": ["defaultFrom"] },
       "properties": {
         "id": { "type": "string", "pattern": "^[a-z][a-zA-Z0-9]*$" },
         "type": { "enum": ["text", "choice"] },
@@ -224,9 +226,10 @@
           "type": "object",
           "additionalProperties": false,
           "required": ["file", "pattern"],
-          "description": "Prefills the answer from the first group of pattern in file, relative to the workspace root.",
+          "description": "Prefills the answer from the first group of pattern in file, a path or glob relative to the workspace root; with a glob, the first file in path order whose pattern matches wins.",
           "properties": { "file": { "type": "string" }, "pattern": { "type": "string" } }
         },
+        "askOnlyIfFound": { "type": "boolean", "default": false, "description": "Ask only when defaultFrom finds a value; otherwise the answer is an empty string." },
         "choices": { "type": "array", "minItems": 1, "items": { "type": "string" } }
       }
     }

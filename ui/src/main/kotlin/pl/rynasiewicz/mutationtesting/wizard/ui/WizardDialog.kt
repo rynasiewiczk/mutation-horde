@@ -238,7 +238,7 @@ class WizardDialog(private val project: Project, private val flow: WizardFlow) :
                 form.addComponent(JBLabel("Custom adapter: describe and run are filled in by hand after Finish."))
                 continue
             }
-            for (q in descriptor.questions) {
+            for (q in flow.questions(row)) {
                 val field = JBTextField(flow.answer(row, q.id))
                 field.document.addDocumentListener(onChange { flow.setAnswer(row, q.id, field.text) })
                 form.addLabeledComponent("${q.label}:", field)

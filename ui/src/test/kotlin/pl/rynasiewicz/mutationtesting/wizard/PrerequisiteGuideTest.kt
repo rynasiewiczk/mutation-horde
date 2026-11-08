@@ -22,7 +22,7 @@ class PrerequisiteGuideTest {
 
     private fun ok(stdout: String, stderr: String = "") = VersionProbe.Output.Exited(0, stdout, stderr)
 
-    private fun probe(vararg outputs: Pair<String, VersionProbe.Output>) = VersionProbe { argv, _ ->
+    private fun probe(vararg outputs: Pair<String, VersionProbe.Output>) = VersionProbe { argv, _, _ ->
         outputs.toMap()[argv.first()] ?: VersionProbe.Output.NotStarted
     }
 
@@ -216,7 +216,7 @@ class PrerequisiteGuideTest {
     @Test
     fun `recheck re-probes every row`() {
         var flutter = false
-        val p = VersionProbe { argv, _ ->
+        val p = VersionProbe { argv, _, _ ->
             when {
                 argv.first() == "flutter" && flutter -> ok("Flutter 3.38.1")
                 argv.first() == "dart_mutant" && flutter -> ok("dart_mutant 1.2.3")

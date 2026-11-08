@@ -58,6 +58,7 @@ class WizardFlow(
 
     private val detected = WorkspaceDetection.detect(projectRoot, descriptors, mainRoot)
     private val answers = mutableMapOf<Row, MutableMap<String, String>>()
+    private val asked = mutableMapOf<Row, List<Question>>()
     private val timeouts = mutableMapOf<Row, Int>()
 
     val rows: MutableList<Row> = detected.proposals.map { Row(it.name, it.root, it.descriptor, it.checked) }.toMutableList()
@@ -111,12 +112,16 @@ class WizardFlow(
     private fun prefill(row: Row) {
         val descriptor = row.descriptor ?: return
         answers[row] = DescriptorWorkspace.defaultAnswers(descriptor, projectRoot.resolve(row.root)).toMutableMap()
+        asked[row] = DescriptorWorkspace.askedQuestions(descriptor, projectRoot.resolve(row.root))
         descriptor.workspace.path("defaults").path("timeout").takeIf { it.isInt }?.let { timeouts[row] = it.asInt() }
     }
 
     fun checked(): List<Row> = rows.filter { it.checked }
 
     fun answer(row: Row, id: String): String = answers[row]?.get(id).orEmpty()
+
+    /** The questions shown for [row], found when it was added; an unasked one keeps its empty prefill. */
+    fun questions(row: Row): List<Question> = asked[row].orEmpty()
 
     fun setAnswer(row: Row, id: String, value: String) {
         answers.getOrPut(row) { mutableMapOf() }[id] = value
@@ -152,7 +157,7 @@ class WizardFlow(
         val errors = mutableListOf<String>()
         if (jobs < 1) errors += "Jobs must be at least 1."
         for (row in checked()) {
-            row.descriptor?.questions?.forEach { q -> if (answer(row, q.id).isBlank()) errors += "${row.name}: ${q.label} is required." }
+            questions(row).forEach { q -> if (answer(row, q.id).isBlank()) errors += "${row.name}: ${q.label} is required." }
             timeout(row)?.let { if (it < 1) errors += "${row.name}: timeout must be at least 1 second." }
         }
         return errors

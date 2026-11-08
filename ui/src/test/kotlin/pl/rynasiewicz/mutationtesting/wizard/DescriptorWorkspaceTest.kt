@@ -21,7 +21,7 @@ class DescriptorWorkspaceTest {
     lateinit var root: Path
 
     private fun project(descriptor: AdapterDescriptor) {
-        for (marker in descriptor.markers) Files.writeString(root.resolve(marker), "name: sample_pkg\n")
+        for (marker in descriptor.markers) Files.writeString(root.resolve(marker.replace("*", "sample")), "name: sample_pkg\n")
     }
 
     private fun config(workspace: JsonNode) = JsonNodeFactory.instance.objectNode().apply {

@@ -89,8 +89,8 @@ class FallbackDetectionTest {
     }
 
     @Test
-    fun `the bundled descriptors declare no fallback`() {
-        assertTrue(AdapterDescriptors.bundled().all { it.fallbackMarkers.isEmpty() && it.suppressedBy.isEmpty() })
+    fun `only stryker-net among the bundled descriptors declares a fallback`() {
+        assertEquals(listOf("stryker-net"), AdapterDescriptors.bundled().filter { it.fallbackMarkers.isNotEmpty() || it.suppressedBy.isNotEmpty() }.map { it.id })
     }
 
     @Test
