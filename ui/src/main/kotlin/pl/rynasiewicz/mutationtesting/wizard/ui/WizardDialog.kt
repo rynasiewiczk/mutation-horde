@@ -187,9 +187,21 @@ class WizardDialog(private val project: Project, private val flow: WizardFlow) :
         val preview = flow.preview as? RegenerateDiff.Result.Preview
         changes.setListData(preview?.changes.orEmpty().toTypedArray())
         if (preview != null && preview.changes.isNotEmpty()) changes.selectedIndex = 0
+        showNotes(preview, listOf("Checking prerequisites..."))
+        // Probing starts processes; keep it off the EDT and drop a result that arrives after Back.
+        com.intellij.openapi.application.ApplicationManager.getApplication().executeOnPooledThread {
+            val warnings = flow.checkPrerequisites()
+            com.intellij.openapi.application.ApplicationManager.getApplication().invokeLater({
+                if (flow.step == WizardFlow.Step.PREVIEW && flow.preview === preview) showNotes(preview, warnings)
+            }, com.intellij.openapi.application.ModalityState.any())
+        }
+    }
+
+    private fun showNotes(preview: RegenerateDiff.Result.Preview?, prerequisites: List<String>) {
         notes.text = (
             preview?.warnings.orEmpty() +
-                preview?.manualMerges.orEmpty().map { "${it.adapter}: ${it.reason}; merge the bundled version by hand." }
+                preview?.manualMerges.orEmpty().map { "${it.adapter}: ${it.reason}; merge the bundled version by hand." } +
+                prerequisites
             ).joinToString("\n")
     }
 

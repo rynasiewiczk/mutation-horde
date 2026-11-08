@@ -6,6 +6,7 @@ import pl.rynasiewicz.mutationtesting.config.ConfigFiles
 import pl.rynasiewicz.mutationtesting.config.ConfigJson
 import pl.rynasiewicz.mutationtesting.config.ConfigMerge
 import pl.rynasiewicz.mutationtesting.config.ConfigVersionGuard
+import pl.rynasiewicz.mutationtesting.config.Os
 import java.nio.file.AtomicMoveNotSupportedException
 import java.nio.file.Files
 import java.nio.file.Path
@@ -22,6 +23,8 @@ class WizardFlow(
     mainRoot: Path?,
     cores: Int = Runtime.getRuntime().availableProcessors(),
     private val writeFile: (Path, String) -> Unit = ::atomicWrite,
+    private val probe: VersionProbe = VersionProbe.process(),
+    private val os: Os = Os.current(),
 ) {
     enum class Step { WORKSPACES, SETTINGS, PREVIEW }
 
@@ -65,6 +68,11 @@ class WizardFlow(
     /** Computed on entering [Step.PREVIEW]; null before. */
     var preview: RegenerateDiff.Result? = null
         private set
+    /** Set by [checkPrerequisites]; cleared on [back]. Warnings only: they never block Finish. */
+    @Volatile
+    var prerequisiteWarnings: List<String> = emptyList()
+        private set
+
     private var generated: GeneratedConfig? = null
     private var generationError: String? = null
 
@@ -169,6 +177,23 @@ class WizardFlow(
             Step.PREVIEW -> Step.SETTINGS
         }
         generationError = null
+        prerequisiteWarnings = emptyList()
+    }
+
+    /**
+     * Probes each chosen workspace's prerequisites and keeps one warning per failed one, with its
+     * hint. It starts processes, so the dialog calls it off the EDT once the preview is shown; the
+     * same check runs again after Finish.
+     */
+    fun checkPrerequisites(): List<String> {
+        val warnings = checked().flatMap { row ->
+            val descriptor = row.descriptor ?: return@flatMap emptyList()
+            PrerequisiteCheck.check(descriptor, projectRoot.resolve(row.root), os, probe)
+                .filter { it.status != PrerequisiteCheck.Status.OK }
+                .map { "${row.name}: ${it.prerequisite.description}: ${it.status}${it.detail?.let { d -> " ($d)" }.orEmpty()}. ${it.hint}" }
+        }
+        prerequisiteWarnings = warnings
+        return warnings
     }
 
     /** The full config the generator splits: every built-in default, plus the asked values. */

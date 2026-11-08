@@ -348,4 +348,28 @@ class WizardFlowTest {
         assertFalse(flow.canNext())
         assertTrue(flow.errors().any { "named" in it }, flow.errors().toString())
     }
+    @Test
+    fun `a MISSING tool is a preview warning with its hint and Finish stays enabled`() {
+        dartPackage()
+        val probe = VersionProbe { _, _ -> VersionProbe.Output.NotStarted }
+        val flow = toPreview(WizardFlow(project, AdapterDescriptors.bundled(), mainRoot = project, cores = 8, probe = probe))
+
+        val warnings = flow.checkPrerequisites()
+
+        val dart = AdapterDescriptors.bundled().single { it.id == "dart_mutant" }.prerequisites.first { it.id == "flutter" }
+        assertTrue(warnings.any { dart.description in it && "MISSING" in it && dart.hint in it }, warnings.toString())
+        assertEquals(warnings, flow.prerequisiteWarnings)
+        assertTrue(flow.canFinish())
+    }
+
+    @Test
+    fun `prerequisite warnings are cleared on Back`() {
+        dartPackage()
+        val flow = toPreview(WizardFlow(project, AdapterDescriptors.bundled(), mainRoot = project, cores = 8, probe = { _, _ -> VersionProbe.Output.NotStarted }))
+        flow.checkPrerequisites()
+
+        flow.back()
+
+        assertEquals(emptyList<String>(), flow.prerequisiteWarnings)
+    }
 }
