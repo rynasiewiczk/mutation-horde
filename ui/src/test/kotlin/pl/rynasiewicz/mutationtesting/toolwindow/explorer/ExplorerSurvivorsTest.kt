@@ -157,4 +157,17 @@ class ExplorerSurvivorsTest {
         val row = rows("lib/a.dart", entry("r1", "lib/a.dart") to report("lib/a.dart" to listOf(mutant("1", 99, "Survived")))).rows.single()
         assertEquals("", row.original)
     }
+
+    private fun row(id: String) = SurvivorRow("lib/a.dart", "lib/a.dart", id, 1, 1, "M", "a", "b", false, null)
+
+    @Test
+    fun `survivor tests are resolved per row in the background and read back by mutant id`() {
+        val test = pl.rynasiewicz.mutationtesting.console.RelatedTest("test/a_test.dart", "t", 3, false)
+        val state = ExplorerActionState.compute({ null }, { true }, listOf(row("1"), row("2"))) { r ->
+            if (r.mutantId == "1") listOf(test) else error("report unreadable")
+        }
+        assertEquals(listOf(test), state.survivorTests(row("1")))
+        assertTrue(state.survivorTests(row("2")).isEmpty())
+        assertTrue(state.survivorTests(null).isEmpty())
+    }
 }

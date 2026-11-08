@@ -104,6 +104,7 @@ class ExplorerPanel(private val project: Project) : SimpleToolWindowPanel(true, 
     @Volatile private var updateNotice: String? = null
     @Volatile private var loadErrors: List<String> = emptyList()
     private var survivorList = SurvivorList(null, null, ExplorerSurvivors.NO_RUN, emptyList())
+    private val actionState = ExplorerActionStateCache()
 
     /** The config and discovery the current roots were built from. */
     private data class Loaded(val config: MutationConfig?, val discoveries: Map<String, Discovery>, val views: Map<String, WorkspaceView>)
@@ -168,7 +169,7 @@ class ExplorerPanel(private val project: Project) : SimpleToolWindowPanel(true, 
                 action("Open Source", AllIcons.Actions.EditSource) { openSource() },
                 action("Copy as Prompt", AllIcons.Actions.Copy, enabled = { selected() != null }) { copyPrompt() },
                 eventAction("Open Test", AllIcons.RunConfigurations.Junit, enabled = { canOpenTest() }) { openTestFor(it) },
-                action("Open Last Report", AllIcons.Actions.ListFiles, enabled = { lastReport() != null }) { openLastReport() },
+                action("Open Last Report", AllIcons.Actions.ListFiles, enabled = { actionState.state.canOpenLastReport }) { openLastReport() },
             ),
             PLACE,
         )
@@ -191,7 +192,7 @@ class ExplorerPanel(private val project: Project) : SimpleToolWindowPanel(true, 
                 action("Jump to Source", AllIcons.Actions.EditSource, enabled = { survivors.selectedValue != null }) {
                     survivors.selectedValue?.let(::openSurvivor)
                 },
-                eventAction("Open Test", AllIcons.RunConfigurations.Junit, enabled = { survivorTests().isNotEmpty() }) { openSurvivorTest(it) },
+                eventAction("Open Test", AllIcons.RunConfigurations.Junit, enabled = { actionState.state.survivorTests(survivors.selectedValue).isNotEmpty() }) { openSurvivorTest(it) },
                 action("Copy as Prompt", AllIcons.Actions.Copy) { copyPrompt() },
             ),
             SURVIVORS_PLACE,
@@ -307,6 +308,34 @@ class ExplorerPanel(private val project: Project) : SimpleToolWindowPanel(true, 
             else -> survivorList.note ?: "no survivors"
         }
         survivorsHeader.text = if (selected == null) "Survivors" else SurvivorActions.title(survivorList)
+        refreshActionState(selected)
+    }
+
+    /**
+     * Recomputes the context actions' [ExplorerActionState] on a pooled thread and publishes it on
+     * the EDT; a result from an older selection is dropped by the cache's generation check.
+     */
+    private fun refreshActionState(selected: Selected?) {
+        val gen = actionState.begin()
+        if (selected == null) return
+        val view = loaded.views[selected.workspace] ?: return
+        val rows = survivorList.rows
+        val entry = survivorList.entry
+        val wsRoot = runCatching { wsRoot(selected.workspace) }.getOrNull() ?: return
+        val reports = runCatching { wsRoot.resolve(workspace(selected.workspace).storage!!.reports!!) }.getOrNull()
+        val paths = pl.rynasiewicz.mutationtesting.report.ReportPaths(wsRoot, view.reportRoot)
+        ApplicationManager.getApplication().executeOnPooledThread {
+            val run by lazy { entry?.let { SurvivorActions.run(view.history.report(it), it.sampled) } }
+            val result = ExplorerActionState.compute(
+                lastReport = { reports?.let { ExplorerLastReport.of(view.history, selected.target.path, view.reportRoot, it, selected.workspace) } },
+                exists = { Files.isRegularFile(it) },
+                rows = rows,
+            ) { row ->
+                val reconciled = run ?: return@compute emptyList()
+                SurvivorActions.tests(reconciled, row) { file -> runCatching { Files.isRegularFile(paths.resolve(file)) }.getOrDefault(false) }
+            }
+            ApplicationManager.getApplication().invokeLater { actionState.publish(gen, result) }
+        }
     }
 
     private fun openSurvivor(row: SurvivorRow): Boolean {
@@ -320,25 +349,11 @@ class ExplorerPanel(private val project: Project) : SimpleToolWindowPanel(true, 
         return opened
     }
 
-    /** The selected survivor's tests, resolved as the Run window's "Open Test" does. */
-    private fun survivorTests(): List<pl.rynasiewicz.mutationtesting.console.RelatedTest> {
-        val row = survivors.selectedValue ?: return emptyList()
-        val selected = selected() ?: return emptyList()
-        val view = loaded.views[selected.workspace] ?: return emptyList()
-        val entry = survivorList.entry ?: return emptyList()
-        val paths = pl.rynasiewicz.mutationtesting.report.ReportPaths(wsRoot(selected.workspace), view.reportRoot)
-        return runCatching {
-            SurvivorActions.tests(SurvivorActions.run(view.history.report(entry), entry.sampled), row) { file ->
-                runCatching { Files.isRegularFile(paths.resolve(file)) }.getOrDefault(false)
-            }
-        }.getOrDefault(emptyList())
-    }
-
     private fun openSurvivorTest(e: AnActionEvent) {
         val selected = selected() ?: return
         val view = loaded.views[selected.workspace] ?: return
         val paths = pl.rynasiewicz.mutationtesting.report.ReportPaths(wsRoot(selected.workspace), view.reportRoot)
-        val tests = survivorTests()
+        val tests = actionState.state.survivorTests(survivors.selectedValue)
         val open = { t: pl.rynasiewicz.mutationtesting.console.RelatedTest -> pl.rynasiewicz.mutationtesting.console.OpenRelatedTestAction.open(project, paths, t) }
         when (tests.size) {
             0 -> Unit
@@ -400,18 +415,9 @@ class ExplorerPanel(private val project: Project) : SimpleToolWindowPanel(true, 
         ExplorerNavigation.open(project, wsRoot(selected.workspace), selected.target.path)
     }
 
-    /** The selected target's stored report, from the run its score comes from; null disables the action. */
-    private fun lastReport(): LastReport? {
-        val selected = selected() ?: return null
-        val view = loaded.views[selected.workspace] ?: return null
-        val workspace = workspace(selected.workspace)
-        val reports = wsRoot(selected.workspace).resolve(workspace.storage!!.reports!!)
-        return runCatching { ExplorerLastReport.of(view.history, selected.target.path, view.reportRoot, reports, selected.workspace) }.getOrNull()
-    }
-
     private fun openLastReport() {
         val selected = selected() ?: return
-        val last = lastReport() ?: return
+        val last = actionState.state.lastReport ?: return
         val workspace = workspace(selected.workspace)
         pl.rynasiewicz.mutationtesting.console.OpenReportAction.open(project, last.file, workspace, wsRoot(selected.workspace)) {
             pl.rynasiewicz.mutationtesting.console.OpenReportAction.show(project, last.name, it)

@@ -1,6 +1,7 @@
 package pl.rynasiewicz.mutationtesting.toolwindow.explorer
 
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
@@ -67,5 +68,56 @@ class ExplorerLastReportTest {
         val workspace = Workspace(name = "app", storage = Storage(reports = "runs", reportName = "{runId}.json"))
         assertTrue(OpenReport.open(file, workspace, dir) is OpenedReport.Opened)
         assertEquals(before, Files.list(reports).use { it.toList() }.toSet())
+    }
+
+    @Test
+    fun `a resolved report whose file is missing disables the action instead of throwing`() {
+        val state = ExplorerActionState.compute({ LastReport(dir.resolve("gone.json"), "run r1") }, Files::exists, emptyList()) { emptyList() }
+        assertFalse(state.canOpenLastReport)
+    }
+
+    @Test
+    fun `a report that exists enables the action`() {
+        val file = Files.writeString(dir.resolve("r1.json"), "{}")
+        val state = ExplorerActionState.compute({ LastReport(file, "run r1") }, Files::exists, emptyList()) { emptyList() }
+        assertTrue(state.canOpenLastReport)
+    }
+
+    @Test
+    fun `a loader that throws disables the action`() {
+        val state = ExplorerActionState.compute({ error("unreadable history") }, { true }, emptyList()) { emptyList() }
+        assertFalse(state.canOpenLastReport)
+    }
+
+    @Test
+    fun `reading the cached state never calls the slow loader`() {
+        var calls = 0
+        val slowLoader = { calls++; Thread.sleep(50); LastReport(dir.resolve("r1.json"), "run r1") }
+        val cache = ExplorerActionStateCache()
+        val gen = cache.begin()
+        cache.publish(gen, ExplorerActionState.compute(slowLoader, { true }, emptyList()) { emptyList() })
+        assertEquals(1, calls)
+        repeat(100) { assertTrue(cache.state.canOpenLastReport) }
+        assertEquals(1, calls)
+    }
+
+    @Test
+    fun `a stale result is discarded when a newer recompute has started`() {
+        val cache = ExplorerActionStateCache()
+        val old = cache.begin()
+        val current = cache.begin()
+        val enabled = ExplorerActionState(LastReport(dir.resolve("r1.json"), "run r1"))
+        assertFalse(cache.publish(old, enabled))
+        assertFalse(cache.state.canOpenLastReport)
+        assertTrue(cache.publish(current, enabled))
+        assertTrue(cache.state.canOpenLastReport)
+    }
+
+    @Test
+    fun `starting a recompute clears the previous selection's state`() {
+        val cache = ExplorerActionStateCache()
+        cache.publish(cache.begin(), ExplorerActionState(LastReport(dir.resolve("r1.json"), "run r1")))
+        cache.begin()
+        assertEquals(ExplorerActionState.EMPTY, cache.state)
     }
 }
