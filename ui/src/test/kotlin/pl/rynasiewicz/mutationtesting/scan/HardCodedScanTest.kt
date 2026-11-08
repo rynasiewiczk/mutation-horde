@@ -37,8 +37,6 @@ class HardCodedScanTest {
         ("toolwindow/explorer/ExplorerPanel.kt" to "0.6f") to "initial splitter proportion; layout only, no effect on results",
         ("toolwindow/explorer/ExplorerPanel.kt" to "0.5f") to "initial split between related tests and survivors; layout only, no effect on results",
         ("toolwindow/explorer/ExplorerBadges.kt" to "\"\$it/\${files(folder).count(::runnable)} need a run\"") to "an \"N/M need a run\" badge label; the slash is a fraction, not a path",
-        ("controller/AdapterTreeHash.kt" to "\"/bundled-adapters/excluded-segments.json\"") to "bundled classpath resource the build's bundleAdapters task writes, not a workspace path",
-        ("controller/AdapterTreeHash.kt" to "\"bundled-adapters/excluded-segments.json is missing; the build's bundleAdapters task writes it\"") to "error message naming that bundled resource",
         ("wizard/AdapterDescriptor.kt" to "\"/schema/adapter-descriptor.schema.json\"") to "bundled descriptor schema resource",
         ("wizard/AdapterDescriptor.kt" to "\"\$RESOURCE_ROOT/index.json\"") to "bundled index of the descriptor resources",
         ("wizard/AdapterDescriptor.kt" to "\"\$RESOURCE_ROOT/\${id.asText()}.json\"") to "bundled descriptor resource by id",

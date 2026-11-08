@@ -55,7 +55,7 @@ class BundledAdaptersTest {
                 Files.createDirectories(target.parent)
                 Files.write(target, bytes)
             }
-            assertEquals(AdapterTreeHash.of(copy), BundledAdapters.version(descriptor), descriptor.id)
+            assertEquals(AdapterTreeHash.of(copy, descriptor.buildOutput), BundledAdapters.version(descriptor), descriptor.id)
         }
     }
 

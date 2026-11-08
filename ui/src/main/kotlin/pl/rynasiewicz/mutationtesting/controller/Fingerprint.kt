@@ -1,5 +1,6 @@
 package pl.rynasiewicz.mutationtesting.controller
 
+import pl.rynasiewicz.mutationtesting.wizard.AdapterDescriptors
 import pl.rynasiewicz.mutationtesting.config.ConfigJson
 import pl.rynasiewicz.mutationtesting.config.Os
 import pl.rynasiewicz.mutationtesting.config.Workspace
@@ -66,7 +67,7 @@ object Fingerprint {
         return when (val read = AdapterStamp.read(workspaceRoot, adapterId)) {
             AdapterStamp.Read.Absent -> emptyMap()
             AdapterStamp.Read.Malformed -> mapOf(ADAPTER_FILES to AdapterDescription.UNTRACKED)
-            is AdapterStamp.Read.Found -> mapOf(ADAPTER_FILES to AdapterTreeHash.of(AdapterStamp.path(workspaceRoot, adapterId).parent))
+            is AdapterStamp.Read.Found -> mapOf(ADAPTER_FILES to AdapterTreeHash.of(AdapterStamp.path(workspaceRoot, adapterId).parent, AdapterDescriptors.buildOutput(adapterId)))
         }
     }
 

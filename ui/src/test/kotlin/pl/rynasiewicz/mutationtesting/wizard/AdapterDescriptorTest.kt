@@ -20,7 +20,7 @@ class AdapterDescriptorTest {
           "displayName": "Sample tool",
           "adapter": "sample",
           "markers": ["build.sample"],
-          "extract": { "include": ["bin/**"], "exclude": ["bin/tmp/**"] },
+          "extract": { "include": ["bin/**"], "exclude": ["bin/tmp/**"], "buildOutput": ["**/obj/**", "build/**"] },
           "prerequisites": [
             { "id": "tool", "kind": "tool", "description": "The sample tool", "command": ["sample", "--version"],
               "versionPattern": "(\\d+\\.\\d+)", "minVersion": "1.2", "hint": "install sample" },
@@ -158,7 +158,36 @@ class AdapterDescriptorTest {
     fun `an extract pattern reaching into build output is rejected`() {
         val tree = valid()
         (tree["extract"]["include"] as ArrayNode).add("build/**")
-        assertTrue(errors(tree).any { it.pointer.startsWith("/extract/include") }, errors(tree).toString())
+        assertTrue(errors(tree).any { it.pointer == "/extract/include/1" && "build/**" in it.message }, errors(tree).toString())
+    }
+
+    @Test
+    fun `an include inside nested build output is rejected`() {
+        val tree = valid()
+        (tree["extract"]["include"] as ArrayNode).add("src/A/obj/**")
+        assertTrue(errors(tree).any { it.pointer == "/extract/include/1" }, errors(tree).toString())
+    }
+
+    @Test
+    fun `a root bin folder is extractable when the descriptor does not declare it build output`() {
+        val d = load(valid())
+        assertEquals(listOf("**/obj/**", "build/**"), d.buildOutput)
+        assertTrue(d.extracts("bin/run"))
+        assertTrue(!d.extracts("bin/x/obj/a.dll"))
+    }
+
+    @Test
+    fun `a descriptor without buildOutput is rejected naming it`() {
+        val tree = valid()
+        (tree["extract"] as ObjectNode).remove("buildOutput")
+        assertTrue(errors(tree).any { "buildOutput" in it.message }, errors(tree).toString())
+    }
+
+    @Test
+    fun `descriptors of one adapter with different build output conflict`() {
+        val a = load(valid())
+        val b = a.copy(id = "other", buildOutput = listOf("**/bin/**"))
+        assertEquals(1, AdapterDescriptors.extractConflicts(listOf(a, b)).size)
     }
 
     @Test

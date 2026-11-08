@@ -40,7 +40,7 @@ class AdapterExtractionTest {
         val result = extract()
 
         assertInstanceOf(ExtractionResult.Extracted::class.java, result)
-        assertEquals(listOf("bin/adapter.dart", "lib/src/run.dart", "pubspec.yaml"), AdapterTreeHash.files(dir))
+        assertEquals(listOf("bin/adapter.dart", "lib/src/run.dart", "pubspec.yaml"), AdapterTreeHash.files(dir, dart.buildOutput))
         assertEquals("void main() {}\n", dir.resolve("bin/adapter.dart").readText())
         assertTrue(Files.isRegularFile(dir.resolve(AdapterStamp.FILE_NAME)))
         assertFalse(Files.exists(dir.resolve("test")))
@@ -50,7 +50,7 @@ class AdapterExtractionTest {
     fun `the stamp hash covers every extracted file and records the bundled version`() {
         extract()
 
-        assertEquals(AdapterTreeHash.of(dir), stamp().hash)
+        assertEquals(AdapterTreeHash.of(dir, dart.buildOutput), stamp().hash)
         assertEquals(BundledAdapters.version(dart, bundle), stamp().version)
         assertFalse(AdapterStamp.modified(root, "dart_mutant"))
     }
@@ -58,7 +58,7 @@ class AdapterExtractionTest {
     @Test
     fun `changing one byte in any extracted file changes the hash`() {
         extract()
-        for (relative in AdapterTreeHash.files(dir)) {
+        for (relative in AdapterTreeHash.files(dir, dart.buildOutput)) {
             val file = dir.resolve(relative)
             val original = file.readBytes()
             file.writeBytes(original.copyOf().also { it[0] = (it[0] + 1).toByte() })
@@ -88,7 +88,7 @@ class AdapterExtractionTest {
         val result = extract(newer)
 
         assertInstanceOf(ExtractionResult.Extracted::class.java, result)
-        assertEquals(listOf("bin/adapter.dart", "lib/src/next.dart", "pubspec.yaml"), AdapterTreeHash.files(dir))
+        assertEquals(listOf("bin/adapter.dart", "lib/src/next.dart", "pubspec.yaml"), AdapterTreeHash.files(dir, dart.buildOutput))
         assertEquals("void main() { run(); }\n", dir.resolve("bin/adapter.dart").readText())
         assertEquals(BundledAdapters.version(dart, newer), stamp().version)
         assertFalse(AdapterStamp.modified(root, "dart_mutant"))

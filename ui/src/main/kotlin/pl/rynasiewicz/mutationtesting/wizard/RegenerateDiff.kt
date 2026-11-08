@@ -111,9 +111,9 @@ object RegenerateDiff {
         val adapter = target.descriptor.adapter
         val dir = AdapterStamp.path(target.workspaceRoot, adapter).parent
         val reason = when (val read = AdapterStamp.read(target.workspaceRoot, adapter)) {
-            AdapterStamp.Read.Absent -> if (AdapterTreeHash.files(dir).isNotEmpty()) "$dir holds files but no ${AdapterStamp.FILE_NAME}" else null
+            AdapterStamp.Read.Absent -> if (AdapterTreeHash.files(dir, target.descriptor.buildOutput).isNotEmpty()) "$dir holds files but no ${AdapterStamp.FILE_NAME}" else null
             AdapterStamp.Read.Malformed -> "${AdapterStamp.path(target.workspaceRoot, adapter)} cannot be read"
-            is AdapterStamp.Read.Found -> if (read.stamp.hash != AdapterTreeHash.of(dir)) "$dir was changed since it was extracted" else null
+            is AdapterStamp.Read.Found -> if (read.stamp.hash != AdapterTreeHash.of(dir, target.descriptor.buildOutput)) "$dir was changed since it was extracted" else null
         }
         return reason?.let { ManualMerge(adapter, dir, it) }
     }
@@ -121,7 +121,7 @@ object RegenerateDiff {
     private fun adapterChanges(target: AdapterTarget): List<FileChange> {
         val dir = AdapterStamp.path(target.workspaceRoot, target.descriptor.adapter).parent
         val wanted = target.contents.filterKeys(target.descriptor::extracts)
-        val existing = AdapterTreeHash.files(dir).toSet()
+        val existing = AdapterTreeHash.files(dir, target.descriptor.buildOutput).toSet()
         val updated = wanted.mapNotNull { (relative, bytes) ->
             val file = dir.resolve(relative)
             val before = if (relative in existing) Files.readAllBytes(file) else null

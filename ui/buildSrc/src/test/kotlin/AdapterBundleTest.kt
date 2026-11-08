@@ -9,6 +9,8 @@ class AdapterBundleTest {
     @TempDir
     lateinit var dir: Path
 
+    private val OUTPUT = listOf("**/build/**", "**/.dart_tool/**", "**/.gradle/**", "**/target/**")
+
     private fun write(relative: String, text: String = relative) {
         val file = dir.resolve(relative)
         Files.createDirectories(file.parent)
@@ -35,7 +37,7 @@ class AdapterBundleTest {
         tree()
         assertEquals(
             listOf("bin/adapter.dart", "lib/src/a.dart", "listener/build.gradle.kts", "listener/src/main/java/A.java", "pubspec.yaml"),
-            AdapterBundle.files(dir.toFile()),
+            AdapterBundle.files(dir.toFile(), OUTPUT),
         )
     }
 
@@ -49,7 +51,7 @@ class AdapterBundleTest {
                 "README.md", "bin/adapter.dart", "lib/src/a.dart", "listener/build.gradle.kts", "listener/src/main/java/A.java",
                 "presets/gradle/gradlew", "pubspec.yaml",
             ),
-            AdapterBundle.files(dir.toFile()),
+            AdapterBundle.files(dir.toFile(), OUTPUT),
         )
     }
 
@@ -68,7 +70,7 @@ class AdapterBundleTest {
         git("add", "bin/adapter.dart", "lib/src/a.dart", "pubspec.yaml", "listener/build.gradle.kts", "listener/src/main/java/A.java")
         assertEquals(
             listOf("bin/adapter.dart", "lib/src/a.dart", "listener/build.gradle.kts", "listener/src/main/java/A.java", "pubspec.yaml"),
-            AdapterBundle.files(dir.toFile()),
+            AdapterBundle.files(dir.toFile(), OUTPUT),
         )
     }
 
@@ -79,7 +81,7 @@ class AdapterBundleTest {
         git("init", "-q")
         git("add", ".")
         Files.delete(dir.resolve("bin/gone.dart"))
-        assertEquals(listOf("bin/adapter.dart"), AdapterBundle.files(dir.toFile()))
+        assertEquals(listOf("bin/adapter.dart"), AdapterBundle.files(dir.toFile(), OUTPUT))
     }
 
     @Test
@@ -89,7 +91,7 @@ class AdapterBundleTest {
         git("add", "-f", ".")
         assertEquals(
             listOf("bin/adapter.dart", "lib/src/a.dart", "listener/build.gradle.kts", "listener/src/main/java/A.java", "pubspec.yaml"),
-            AdapterBundle.files(dir.toFile()),
+            AdapterBundle.files(dir.toFile(), OUTPUT),
         )
     }
 
@@ -109,24 +111,65 @@ class AdapterBundleTest {
                 "docs/test/notes.md", "lib/src/test/helper.dart", "listener/build.gradle.kts",
                 "listener/src/main/java/a/test/Fixture.java", "presets/maven/pom.xml", "pubspec.yaml",
             ),
-            AdapterBundle.files(dir.toFile()),
+            AdapterBundle.files(dir.toFile(), OUTPUT),
         )
     }
 
     @Test
-    fun `the task inputs exclude no file the bundle ships`() {
+    fun `the task inputs exclude the declared build output and the root test folder only`() {
+        assertEquals(OUTPUT + "test/**", AdapterBundle.inputExcludes(OUTPUT))
+        assertTrue(AdapterBundle.inputExcludes(OUTPUT).none { "src/test" in it })
+    }
+
+    @Test
+    fun `nested bin and obj declared as build output are left out while a root bin of another adapter ships`() {
+        write("src/Adapter/Adapter.csproj")
+        write("src/Adapter/Run.cs")
+        write("src/Adapter/bin/Release/Adapter.dll")
+        write("src/Adapter/obj/project.assets.json")
+        write("Adapter.sln")
         assertEquals(
-            AdapterBundle.excludedSegments.map { "**/$it/**" }.toSet() + "test/**",
-            AdapterBundle.inputExcludes.toSet(),
+            listOf("Adapter.sln", "src/Adapter/Adapter.csproj", "src/Adapter/Run.cs"),
+            AdapterBundle.files(dir.toFile(), listOf("**/bin/**", "**/obj/**")),
         )
-        assertTrue(AdapterBundle.inputExcludes.none { "src/test" in it })
+        write("bin/adapter.dart")
+        assertTrue("bin/adapter.dart" in AdapterBundle.files(dir.toFile(), OUTPUT))
+    }
+
+    @Test
+    fun `a root-anchored glob leaves out only the root folder`() {
+        write("build/x")
+        write("lib/build/y.dart")
+        assertEquals(listOf("lib/build/y.dart"), AdapterBundle.files(dir.toFile(), listOf("build/**")))
+    }
+
+    private fun descriptor(name: String, adapter: String, output: String) =
+        write("descriptors/$name.json", """{ "id": "$name", "adapter": "$adapter", "extract": { "include": ["**"], "buildOutput": $output } }""")
+
+    @Test
+    fun `build output per adapter comes from the descriptors the index lists`() {
+        write("descriptors/index.json", """["a-one", "a-two", "b"]""")
+        descriptor("a-one", "a", """["**/bin/**"]""")
+        descriptor("a-two", "a", """["**/bin/**"]""")
+        descriptor("b", "b", """[]""")
+        descriptor("unlisted", "c", """["x/**"]""")
+        assertEquals(mapOf("a" to listOf("**/bin/**"), "b" to emptyList()), AdapterBundle.buildOutputByAdapter(dir.resolve("descriptors").toFile()))
+    }
+
+    @Test
+    fun `descriptors of one adapter declaring different build output fail naming the adapter`() {
+        write("descriptors/index.json", """["a-one", "a-two"]""")
+        descriptor("a-one", "a", """["**/bin/**"]""")
+        descriptor("a-two", "a", """["**/obj/**"]""")
+        val error = org.junit.jupiter.api.assertThrows<IllegalStateException> { AdapterBundle.buildOutputByAdapter(dir.resolve("descriptors").toFile()) }
+        assertTrue("a" in error.message!!, error.message)
     }
 
     @Test
     fun `an adapter with no tracked file fails, naming it and git add`() {
         write("bin/adapter.dart")
         git("init", "-q")
-        val error = org.junit.jupiter.api.assertThrows<IllegalStateException> { AdapterBundle.files(dir.toFile()) }
+        val error = org.junit.jupiter.api.assertThrows<IllegalStateException> { AdapterBundle.files(dir.toFile(), OUTPUT) }
         assertTrue(dir.fileName.toString() in error.message!! && "git add" in error.message!!, error.message)
     }
 
@@ -135,7 +178,7 @@ class AdapterBundleTest {
         write("bin/adapter.dart")
         write("scratch.txt")
         val warnings = mutableListOf<String>()
-        val files = AdapterBundle.files(dir.toFile(), git = "no-such-git-executable", warn = warnings::add)
+        val files = AdapterBundle.files(dir.toFile(), OUTPUT, git = "no-such-git-executable", warn = warnings::add)
         assertEquals(listOf("bin/adapter.dart", "scratch.txt"), files)
         assertEquals(1, warnings.size)
         assertTrue("untracked" in warnings.single(), warnings.single())
@@ -148,7 +191,7 @@ class AdapterBundleTest {
         write("bin/run.sh", "#!/usr/bin/env bash\n")
         write("README.md", "# not a shebang\n")
         write("empty.txt", "")
-        val files = AdapterBundle.files(dir.toFile())
+        val files = AdapterBundle.files(dir.toFile(), OUTPUT)
         assertEquals(listOf("bin/run.sh", "listener/gradlew"), AdapterBundle.executables(dir.toFile(), files))
     }
 }

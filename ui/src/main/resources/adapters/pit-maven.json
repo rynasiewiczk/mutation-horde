@@ -21,6 +21,7 @@
     }
   ],
   "extract": {
+    "buildOutput": ["**/build/**", "**/target/**", "**/.gradle/**", "**/.kotlin/**", "**/.intellijPlatform/**", "**/.idea/**"],
     "include": [
       "listener/**"
     ]

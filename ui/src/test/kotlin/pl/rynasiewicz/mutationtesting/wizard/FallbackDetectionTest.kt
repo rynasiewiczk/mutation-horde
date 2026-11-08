@@ -22,7 +22,7 @@ class FallbackDetectionTest {
               "fallbackMarkers": [${fallback.joinToString { "\"$it\"" }}],
               "suppressedBy": [${suppressedBy.joinToString { "\"$it\"" }}],
               "rootStrategy": "commonAncestor",
-              "extract": { "include": ["src/**"] }, "prerequisites": [], "questions": [],
+              "extract": { "include": ["src/**"], "buildOutput": [] }, "prerequisites": [], "questions": [],
               "workspace": { "tests": { "preset": "dart" }, "adapter": { "run": ["x"], "mutatesInPlace": false, "capabilities": [] } }
             }
             """,
@@ -99,7 +99,7 @@ class FallbackDetectionTest {
             """
             { "descriptorVersion": 1, "id": "d", "displayName": "d", "adapter": "d", "markers": ["*.sln"],
               "fallbackMarkers": ["*.csproj"],
-              "extract": { "include": ["src/**"] }, "prerequisites": [], "questions": [],
+              "extract": { "include": ["src/**"], "buildOutput": [] }, "prerequisites": [], "questions": [],
               "workspace": { "tests": { "preset": "dart" }, "adapter": { "run": ["x"], "mutatesInPlace": false, "capabilities": [] } } }
             """,
         ) as ObjectNode
@@ -112,7 +112,7 @@ class FallbackDetectionTest {
             """
             { "descriptorVersion": 1, "id": "d", "displayName": "d", "adapter": "d", "markers": ["*.sln"],
               "fallbackMarkers": ["*.csproj"], "rootStrategy": "each",
-              "extract": { "include": ["src/**"] }, "prerequisites": [], "questions": [],
+              "extract": { "include": ["src/**"], "buildOutput": [] }, "prerequisites": [], "questions": [],
               "workspace": { "tests": { "preset": "dart" }, "adapter": { "run": ["x"], "mutatesInPlace": false, "capabilities": [] } } }
             """,
         ) as ObjectNode

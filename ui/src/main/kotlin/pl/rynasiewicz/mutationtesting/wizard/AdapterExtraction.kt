@@ -40,11 +40,11 @@ object AdapterExtraction {
         val stampFile = AdapterStamp.path(workspaceRoot, descriptor.adapter)
         val dir = stampFile.parent
         recoverInterruptedSwap(dir)
-        val existing = AdapterTreeHash.files(dir)
+        val existing = AdapterTreeHash.files(dir, descriptor.buildOutput)
         when (val read = AdapterStamp.read(workspaceRoot, descriptor.adapter)) {
             AdapterStamp.Read.Absent -> if (existing.isNotEmpty()) return ExtractionResult.ManualMerge(dir, "$dir holds files but no ${AdapterStamp.FILE_NAME}")
             AdapterStamp.Read.Malformed -> return ExtractionResult.ManualMerge(dir, "$stampFile cannot be read")
-            is AdapterStamp.Read.Found -> if (read.stamp.hash != AdapterTreeHash.of(dir)) {
+            is AdapterStamp.Read.Found -> if (read.stamp.hash != AdapterTreeHash.of(dir, descriptor.buildOutput)) {
                 return ExtractionResult.ManualMerge(dir, "$dir was changed since it was extracted")
             }
         }

@@ -28,7 +28,7 @@ object AdapterUpdates {
                 }
                 if (read.stamp.version == bundledVersion(d)) return@mapNotNull null
                 val dir = AdapterStamp.path(root, d.adapter).parent
-                Update(root, d.adapter, manualMerge = read.stamp.hash != AdapterTreeHash.of(dir))
+                Update(root, d.adapter, manualMerge = read.stamp.hash != AdapterTreeHash.of(dir, d.buildOutput))
             }
         }
     }

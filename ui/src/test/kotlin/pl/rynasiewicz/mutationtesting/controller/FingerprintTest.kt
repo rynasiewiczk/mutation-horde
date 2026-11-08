@@ -181,7 +181,7 @@ class FingerprintTest {
         Files.writeString(adapterDir.resolve("run.dart"), "a")
         stamp(dir, "1.0.0", "h1")
         val before = stamped(dir)
-        assertEquals(AdapterTreeHash.of(adapterDir), before[Fingerprint.ADAPTER_FILES])
+        assertEquals(AdapterTreeHash.of(adapterDir, emptyList()), before[Fingerprint.ADAPTER_FILES])
         stamp(dir, "1.0.0", "h2")
         assertNull(configStaleness(before, stamped(dir)), "the stamp's own hash is not trusted")
         Files.writeString(adapterDir.resolve("run.dart"), "b")

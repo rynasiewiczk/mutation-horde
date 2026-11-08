@@ -80,11 +80,15 @@
     "extract": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["include"],
+      "required": ["include", "buildOutput"],
       "description": "Globs, relative to the adapter source tree, of the files copied into the project. Build output is never extracted.",
       "properties": {
         "include": { "$ref": "#/$defs/extractGlobs" },
-        "exclude": { "$ref": "#/$defs/extractGlobs" }
+        "exclude": { "$ref": "#/$defs/extractGlobs" },
+        "buildOutput": {
+          "$ref": "#/$defs/extractGlobs",
+          "description": "The adapter's build output and tool caches, e.g. **/bin/** for .NET: never bundled, extracted or hashed, and no include glob may lie inside it."
+        }
       }
     },
     "prerequisites": {
@@ -138,11 +142,7 @@
   "$defs": {
     "extractGlobs": {
       "type": "array",
-      "items": {
-        "type": "string",
-        "minLength": 1,
-        "not": { "pattern": "(^|/)(build|\\.dart_tool|\\.gradle|target)(/|$)" }
-      }
+      "items": { "type": "string", "minLength": 1 }
     },
     "argv": { "type": "array", "minItems": 1, "items": { "type": "string" } },
     "install": {

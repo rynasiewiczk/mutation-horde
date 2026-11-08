@@ -6,6 +6,7 @@
   "adapter": "dart_mutant",
   "markers": ["pubspec.yaml"],
   "extract": {
+    "buildOutput": ["**/build/**", "**/.dart_tool/**", "**/.idea/**"],
     "include": ["bin/**", "lib/**", "pubspec.yaml", "pubspec.lock", "analysis_options.yaml", "README.md", ".gitignore"]
   },
   "prerequisites": [

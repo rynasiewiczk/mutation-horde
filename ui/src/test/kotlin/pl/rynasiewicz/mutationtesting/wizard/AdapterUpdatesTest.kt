@@ -22,7 +22,7 @@ class AdapterUpdatesTest {
         val file = AdapterStamp.path(root, dart.adapter)
         Files.createDirectories(file.parent)
         Files.writeString(file.parent.resolve("README.md"), "old\n")
-        val hash = AdapterTreeHash.of(file.parent)
+        val hash = AdapterTreeHash.of(file.parent, dart.buildOutput)
         Files.writeString(file, ConfigJson.mapper.writeValueAsString(mapOf("version" to version, "hash" to hash)))
     }
 

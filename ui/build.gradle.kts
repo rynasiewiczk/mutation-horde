@@ -58,28 +58,30 @@ intellijPlatform {
 // The reference adapters under ../adapters, bundled as resources for the configuration wizard to
 // extract: bundled-adapters/index.json lists them, <adapter>/bundle.json lists each one's files and
 // executables, and <adapter>/files.zip holds them (a zip, because resource processing drops dotfiles
-// such as .gitignore). Build output, tool caches, project test folders and untracked files are left out (AdapterBundle).
+// such as .gitignore). The adapter set and each one's build output (extract.buildOutput) come from the
+// descriptors; that output, project test folders and untracked files are left out (AdapterBundle).
 val bundledAdaptersDir = layout.buildDirectory.dir("generated/bundled-adapters")
+val descriptorDir = layout.projectDirectory.dir("src/main/resources/adapters").asFile
 val bundleAdapters by tasks.registering {
     description = "Copies the reference adapters into the plugin's resources."
     val sources = layout.projectDirectory.dir("../adapters").asFile
-    val adapterNames = listOf("dart_mutant", "pit")
-    inputs.files(adapterNames.map { name -> fileTree(sources.resolve(name)) { exclude(AdapterBundle.inputExcludes) } })
+    val buildOutput = AdapterBundle.buildOutputByAdapter(descriptorDir)
+    inputs.files(fileTree(descriptorDir))
+    inputs.files(buildOutput.map { (name, output) -> fileTree(sources.resolve(name)) { exclude(AdapterBundle.inputExcludes(output)) } })
     outputs.dir(bundledAdaptersDir)
     doLast {
         val root = bundledAdaptersDir.get().asFile.resolve("bundled-adapters")
         root.deleteRecursively()
-        for (name in adapterNames) {
+        for ((name, output) in buildOutput) {
             val source = sources.resolve(name)
-            val files = AdapterBundle.files(source, warn = logger::warn)
+            val files = AdapterBundle.files(source, output, warn = logger::warn)
             val target = root.resolve(name)
             target.mkdirs()
             AdapterBundle.writeZip(source, files, target.resolve("files.zip"))
             val bundle = mapOf("files" to files, "executables" to AdapterBundle.executables(source, files))
             target.resolve("bundle.json").writeText(groovy.json.JsonOutput.toJson(bundle))
         }
-        root.resolve("index.json").writeText(groovy.json.JsonOutput.toJson(adapterNames))
-        root.resolve("excluded-segments.json").writeText(groovy.json.JsonOutput.toJson(AdapterBundle.excludedSegments.sorted()))
+        root.resolve("index.json").writeText(groovy.json.JsonOutput.toJson(buildOutput.keys.toList()))
     }
 }
 sourceSets.main {

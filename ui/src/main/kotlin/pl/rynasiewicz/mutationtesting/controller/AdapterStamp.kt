@@ -1,5 +1,6 @@
 package pl.rynasiewicz.mutationtesting.controller
 
+import pl.rynasiewicz.mutationtesting.wizard.AdapterDescriptors
 import pl.rynasiewicz.mutationtesting.config.ConfigJson
 import java.nio.file.Files
 import java.nio.file.Path
@@ -31,7 +32,7 @@ data class AdapterStamp(val version: String, val hash: String) {
          */
         fun modified(workspaceRoot: Path, adapterId: String): Boolean {
             val read = read(workspaceRoot, adapterId) as? Read.Found ?: return false
-            return read.stamp.hash != AdapterTreeHash.of(path(workspaceRoot, adapterId).parent)
+            return read.stamp.hash != AdapterTreeHash.of(path(workspaceRoot, adapterId).parent, AdapterDescriptors.buildOutput(adapterId))
         }
 
         fun read(workspaceRoot: Path, adapterId: String): Read {

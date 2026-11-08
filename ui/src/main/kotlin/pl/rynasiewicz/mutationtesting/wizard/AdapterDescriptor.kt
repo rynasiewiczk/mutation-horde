@@ -124,6 +124,8 @@ data class AdapterDescriptor(
     val fallbackMarkers: List<String> = emptyList(),
     /** Globs that, in a fallback candidate or any directory above it, withdraw the candidate. */
     val suppressedBy: List<String> = emptyList(),
+    /** Globs of the adapter's build output and tool caches: never bundled, extracted or hashed. */
+    val buildOutput: List<String> = emptyList(),
 ) {
     /** Whether [dir] holds a [fallbackMarkers] file. */
     fun isFallbackCandidate(dir: Path): Boolean = fallbackMarkers.any { hasFile(dir, it) }
@@ -148,9 +150,9 @@ data class AdapterDescriptor(
     fun installCommand(prerequisite: Prerequisite, workspaceRoot: Path, os: Os = Os.current()): List<String> =
         prerequisite.install?.argv(PrerequisiteCheck.generationValues(this, workspaceRoot), os).orEmpty()
 
-    /** Whether the bundled file at forward-slash [path] is extracted: matched by an include glob and no exclude glob. */
+    /** Whether the bundled file at forward-slash [path] is extracted: matched by an include glob and no exclude or [buildOutput] glob. */
     fun extracts(path: String): Boolean =
-        extractInclude.any { Glob.matches(it, path) } && extractExclude.none { Glob.matches(it, path) }
+        extractInclude.any { Glob.matches(it, path) } && (extractExclude + buildOutput).none { Glob.matches(it, path) }
 
     /** A marker in [dir] proposes it unless a [skip] rule matches; an unreadable file matches no rule. */
     fun detect(dir: Path): Detection {
@@ -228,13 +230,17 @@ object AdapterDescriptors {
      */
     fun extractConflicts(descriptors: List<AdapterDescriptor>): List<String> =
         descriptors.groupBy { it.adapter }.mapNotNull { (adapter, group) ->
-            val sets = group.map { it.extractInclude.toSet() to it.extractExclude.toSet() }
+            val sets = group.map { Triple(it.extractInclude.toSet(), it.extractExclude.toSet(), it.buildOutput.toSet()) }
             if (sets.distinct().size <= 1) {
                 null
             } else {
                 "Descriptors ${group.joinToString { it.id }} share adapter $adapter but extract different files"
             }
         }
+
+    /** The `extract.buildOutput` of the bundled descriptors for [adapter]; empty for an adapter none describes. */
+    fun buildOutput(adapter: String): List<String> =
+        bundled().firstOrNull { it.adapter == adapter }?.buildOutput.orEmpty()
 
     private fun resource(path: String): String =
         (AdapterDescriptors::class.java.getResource(path) ?: error("$path is not bundled")).readText()
@@ -255,6 +261,13 @@ object AdapterDescriptors {
         if (variableErrors.isNotEmpty()) return DescriptorLoad.Invalid(variableErrors)
         val patternErrors = tree["prerequisites"].flatMapIndexed { i, p -> p["versionPattern"]?.let { versionPatternError(it.asText(), "/prerequisites/$i/versionPattern") }.let(::listOfNotNull) }
         if (patternErrors.isNotEmpty()) return DescriptorLoad.Invalid(patternErrors)
+        val buildOutput = tree["extract"]["buildOutput"].map { it.asText() }
+        val outputErrors = tree["extract"]["include"].mapIndexedNotNull { i, include ->
+            buildOutput.firstOrNull { Glob.matches(it, include.asText()) }?.let {
+                ConfigError("/extract/include/$i", "include ${include.asText()} lies inside build output $it")
+            }
+        }
+        if (outputErrors.isNotEmpty()) return DescriptorLoad.Invalid(outputErrors)
         val setupErrors = if (tree.path("verifySetup").isEmpty) {
             tree["prerequisites"].mapIndexedNotNull { i, p ->
                 p["satisfiedBy"]?.let { ConfigError("/prerequisites/$i/satisfiedBy", "satisfiedBy setup needs a verifySetup command") }
@@ -287,6 +300,7 @@ object AdapterDescriptors {
                 },
                 fallbackMarkers = tree.path("fallbackMarkers").map { it.asText() },
                 suppressedBy = tree.path("suppressedBy").map { it.asText() },
+                buildOutput = buildOutput,
             ),
         )
     }
