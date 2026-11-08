@@ -218,8 +218,11 @@ class WizardFlowTest {
     fun `configs are written after the adapter and the gitignore`() {
         dartPackage()
         val order = mutableListOf<String>()
+        val adapter = project.resolve(".mutation/adapters/dart_mutant/.adapter-version")
+        var adapterBeforeConfig = false
         val flow = WizardFlow(project, AdapterDescriptors.bundled(), mainRoot = project, cores = 8, writeFile = { file, text ->
             order += file.fileName.toString()
+            if (file.fileName.toString() == ConfigFiles.COMMITTED) adapterBeforeConfig = Files.isRegularFile(adapter)
             WizardFlow.atomicWrite(file, text)
         })
         flow.next()
@@ -228,6 +231,7 @@ class WizardFlowTest {
         flow.finish()
 
         assertEquals(listOf(".gitignore", ConfigFiles.COMMITTED, ConfigFiles.LOCAL), order)
+        assertTrue(adapterBeforeConfig, "the adapter is extracted before the committed config is written")
     }
 
     @Test
