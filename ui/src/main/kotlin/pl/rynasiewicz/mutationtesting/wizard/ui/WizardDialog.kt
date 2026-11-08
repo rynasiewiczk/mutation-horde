@@ -32,6 +32,7 @@ import pl.rynasiewicz.mutationtesting.wizard.ConfigGenerator
 import pl.rynasiewicz.mutationtesting.wizard.FileChange
 import pl.rynasiewicz.mutationtesting.wizard.PostFinishCheck
 import pl.rynasiewicz.mutationtesting.wizard.PrerequisiteGuide
+import pl.rynasiewicz.mutationtesting.wizard.PrerequisiteProbe
 import pl.rynasiewicz.mutationtesting.wizard.RegenerateDiff
 import pl.rynasiewicz.mutationtesting.wizard.WizardFlow
 import pl.rynasiewicz.mutationtesting.wizard.WizardVerification
@@ -73,6 +74,12 @@ class WizardDialog(private val project: Project, private val flow: WizardFlow) :
     private val runCommand = javax.swing.JButton("Run...")
     private val recheck = javax.swing.JButton("Re-check")
     private var prereqBusy = false
+    private val probingIcon = com.intellij.util.ui.AsyncProcessIcon("Checking prerequisites")
+    private val probing = JPanel(java.awt.FlowLayout(java.awt.FlowLayout.LEFT, 4, 0)).apply {
+        add(probingIcon)
+        add(JBLabel("Checking prerequisites..."))
+        isVisible = false
+    }
 
     private val backAction = object : AbstractAction("Back") {
         override fun actionPerformed(e: ActionEvent) {
@@ -93,6 +100,7 @@ class WizardDialog(private val project: Project, private val flow: WizardFlow) :
     }
 
     init {
+        com.intellij.openapi.util.Disposer.register(disposable, probingIcon)
         title = "Set Up Mutation Testing"
         setOKButtonText("Finish")
         body.add(workspacesCard(), WizardFlow.Step.WORKSPACES.name)
@@ -292,7 +300,7 @@ class WizardDialog(private val project: Project, private val flow: WizardFlow) :
         return JPanel(BorderLayout()).apply {
             add(header, BorderLayout.NORTH)
             add(JBSplitter(true, 0.3f).apply { firstComponent = JBScrollPane(changes); secondComponent = sides }, BorderLayout.CENTER)
-            add(notes, BorderLayout.SOUTH)
+            add(JPanel(BorderLayout()).apply { add(probing, BorderLayout.NORTH); add(notes, BorderLayout.CENTER) }, BorderLayout.SOUTH)
         }
     }
 
@@ -300,21 +308,30 @@ class WizardDialog(private val project: Project, private val flow: WizardFlow) :
         val preview = flow.preview as? RegenerateDiff.Result.Preview
         changes.setListData(preview?.changes.orEmpty().toTypedArray())
         if (preview != null && preview.changes.isNotEmpty()) changes.selectedIndex = 0
-        showNotes(preview, listOf("Checking prerequisites..."))
+        showNotes(preview, emptyList())
+        showProbe(PrerequisiteProbe.PROBING)
         // Probing starts processes; keep it off the EDT and drop a result that arrives after Back.
         val check = flow.prerequisiteCheck()
         com.intellij.openapi.application.ApplicationManager.getApplication().executeOnPooledThread {
-            val warnings = check.run()
+            val outcome = runCatching { check.run() }
             com.intellij.openapi.application.ApplicationManager.getApplication().invokeLater({
-                if (flow.step == WizardFlow.Step.PREVIEW && flow.preview === preview) showNotes(preview, warnings)
+                if (flow.step == WizardFlow.Step.PREVIEW && flow.preview === preview) {
+                    showProbe(if (outcome.isSuccess) PrerequisiteProbe.DONE else PrerequisiteProbe.FAILED)
+                    showNotes(preview, outcome.getOrElse { listOf("Prerequisites could not be checked; they are checked again after Finish.") })
+                }
             }, com.intellij.openapi.application.ModalityState.any())
         }
+    }
+
+    private fun showProbe(state: PrerequisiteProbe) {
+        probing.isVisible = state.spinnerVisible
+        if (state.spinnerVisible) probingIcon.resume() else probingIcon.suspend()
     }
 
     private fun showNotes(preview: RegenerateDiff.Result.Preview?, prerequisites: List<String>) {
         notes.text = (
             preview?.warnings.orEmpty() +
-                preview?.manualMerges.orEmpty().map { "${it.adapter}: ${it.reason}; merge the bundled version by hand." } +
+                preview?.manualMerges.orEmpty().map { it.note() } +
                 prerequisites
             ).joinToString("\n")
     }

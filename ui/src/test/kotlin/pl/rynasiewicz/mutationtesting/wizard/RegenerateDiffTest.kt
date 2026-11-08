@@ -159,4 +159,37 @@ class RegenerateDiffTest {
         assertEquals(emptyList<FileChange>(), p.changes)
         assertEquals(emptyList<ManualMerge>(), p.manualMerges)
     }
+
+    @Test
+    fun `a manual-merge note names the bundled file and the local file to compare`() {
+        write(config())
+        root.resolve(".mutation/adapters/dart_mutant/pubspec.yaml").writeText("name: mine\n")
+        val newer = bundle + ("pubspec.yaml" to "name: newer\n".toByteArray())
+
+        val p = assertInstanceOf(RegenerateDiff.Result.Preview::class.java, RegenerateDiff.plan(root, config(), listOf(AdapterTarget(root, dart, newer))))
+
+        val note = p.manualMerges.single().note()
+        assertTrue("${BundledAdapters.ROOT}/dart_mutant/pubspec.yaml" in note, note)
+        assertTrue(root.resolve(".mutation/adapters/dart_mutant/pubspec.yaml").toString() in note, note)
+        assertTrue("bin/adapter.dart" !in note, note)
+    }
+
+    @Test
+    fun `warnings and manual-merge notes contain no template placeholders`() {
+        write(config(name = "app"))
+        root.resolve(".mutation/adapters/dart_mutant/pubspec.yaml").writeText("name: mine\n")
+
+        val p = preview(config(name = "mobile", wsRoot = "sub"))
+
+        val texts = p.warnings + p.manualMerges.map { it.note() }
+        assertTrue(texts.isNotEmpty())
+        assertTrue(texts.none { "\${" in it }, texts.toString())
+    }
+
+    @Test
+    fun `the spinner shows only while prerequisites are probing`() {
+        assertTrue(PrerequisiteProbe.PROBING.spinnerVisible)
+        assertTrue(!PrerequisiteProbe.DONE.spinnerVisible)
+        assertTrue(!PrerequisiteProbe.FAILED.spinnerVisible)
+    }
 }

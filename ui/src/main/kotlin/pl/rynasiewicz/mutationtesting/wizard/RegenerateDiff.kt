@@ -26,7 +26,22 @@ data class AdapterTarget(
 )
 
 /** An extracted adapter that no longer matches its stamp; the bundled version is merged by hand, never written. */
-data class ManualMerge(val adapter: String, val dir: Path, val reason: String)
+data class ManualMerge(val adapter: String, val dir: Path, val reason: String, val files: List<String> = emptyList()) {
+    /** How to merge: each local file to compare and the bundled resource it differs from. */
+    fun note(): String {
+        val head = "$adapter: $reason. Merge by hand"
+        if (files.isEmpty()) return "$head: compare $dir with the plugin's bundled ${BundledAdapters.ROOT}/$adapter/files.zip."
+        val pairs = files.joinToString("; ") { "compare ${dir.resolve(it)} with the bundled ${BundledAdapters.ROOT}/$adapter/$it" }
+        return "$head: $pairs."
+    }
+}
+
+/** Whether the Preview step is still probing prerequisites; the spinner shows only while [PROBING]. */
+enum class PrerequisiteProbe {
+    PROBING, DONE, FAILED;
+
+    val spinnerVisible: Boolean get() = this == PROBING
+}
 
 /**
  * What a re-run would change, computed before anything is written: the config files and extracted
@@ -115,8 +130,14 @@ object RegenerateDiff {
             AdapterStamp.Read.Malformed -> "${AdapterStamp.path(target.workspaceRoot, adapter)} cannot be read"
             is AdapterStamp.Read.Found -> if (read.stamp.hash != AdapterTreeHash.of(dir, target.descriptor.buildOutput)) "$dir was changed since it was extracted" else null
         }
-        return reason?.let { ManualMerge(adapter, dir, it) }
+        return reason?.let { ManualMerge(adapter, dir, it, differingFiles(target, dir)) }
     }
+
+    private fun differingFiles(target: AdapterTarget, dir: Path): List<String> =
+        target.contents.filterKeys(target.descriptor::extracts).filter { (relative, bytes) ->
+            val file = dir.resolve(relative)
+            !Files.isRegularFile(file) || !AdapterTreeHash.normalise(Files.readAllBytes(file)).contentEquals(AdapterTreeHash.normalise(bytes))
+        }.keys.sorted()
 
     private fun adapterChanges(target: AdapterTarget): List<FileChange> {
         val dir = AdapterStamp.path(target.workspaceRoot, target.descriptor.adapter).parent
