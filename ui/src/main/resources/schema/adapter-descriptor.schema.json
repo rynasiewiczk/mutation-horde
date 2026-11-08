@@ -19,8 +19,8 @@
     "markers": {
       "type": "array",
       "minItems": 1,
-      "items": { "type": "string", "pattern": "^[^/\\\\*]+$" },
-      "description": "File names whose presence in a directory proposes it as a workspace root."
+      "items": { "type": "string", "pattern": "^[^/\\\\]+$" },
+      "description": "File names, or single-segment globs such as *.sln, whose presence in a directory proposes it as a workspace root. Only regular files match."
     },
     "skip": {
       "type": "array",

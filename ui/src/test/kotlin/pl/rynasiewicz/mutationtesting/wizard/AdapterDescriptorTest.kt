@@ -6,6 +6,9 @@ import com.fasterxml.jackson.databind.node.TextNode
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.io.TempDir
+import java.nio.file.Files
+import java.nio.file.Path
 import pl.rynasiewicz.mutationtesting.config.ConfigJson
 
 class AdapterDescriptorTest {
@@ -331,5 +334,52 @@ class AdapterDescriptorTest {
         val tree = withSetup(valid())
         (tree["prerequisites"][1] as ObjectNode).put("satisfiedBy", "user")
         assertTrue(errors(tree).isNotEmpty())
+    }
+
+    @Test
+    fun `every bundled descriptor still validates and loads`() {
+        val ids = AdapterDescriptors.bundled().map { it.id }
+        assertTrue(ids.containsAll(listOf("dart_mutant", "pit-gradle", "pit-maven")), ids.toString())
+    }
+
+    private fun withMarkers(vararg markers: String) = valid().apply {
+        putArray("markers").apply { markers.forEach { add(it) } }
+    }
+
+    @Test
+    fun `a marker glob loads`() {
+        assertEquals(listOf("*.sln"), load(withMarkers("*.sln")).markers)
+    }
+
+    @Test
+    fun `a marker with a path separator is rejected`() {
+        assertTrue(errors(withMarkers("src/*.sln")).isNotEmpty())
+    }
+
+    @Test
+    fun `a marker glob detects a matching file but not one with a longer extension`(@TempDir dir: Path) {
+        val d = load(withMarkers("*.sln"))
+        val a = Files.createDirectories(dir.resolve("a"))
+        Files.writeString(a.resolve("Foo.sln"), "")
+        val b = Files.createDirectories(dir.resolve("b"))
+        Files.writeString(b.resolve("Foo.sln.bak"), "")
+        assertEquals(Detection.Match, d.detect(a))
+        assertEquals(Detection.NoMarker, d.detect(b))
+    }
+
+    @Test
+    fun `a marker glob does not match a directory`(@TempDir dir: Path) {
+        Files.createDirectories(dir.resolve("Foo.sln"))
+        assertEquals(Detection.NoMarker, load(withMarkers("*.sln")).detect(dir))
+    }
+
+    @Test
+    fun `an exact marker matches only its own name`(@TempDir dir: Path) {
+        val d = load(withMarkers("build.sample"))
+        assertEquals(Detection.NoMarker, d.detect(dir))
+        Files.writeString(dir.resolve("xbuild.sample"), "")
+        assertEquals(Detection.NoMarker, d.detect(dir))
+        Files.writeString(dir.resolve("build.sample"), "")
+        assertEquals(Detection.Match, d.detect(dir))
     }
 }

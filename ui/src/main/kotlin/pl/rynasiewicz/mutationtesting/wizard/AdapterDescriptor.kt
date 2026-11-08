@@ -103,6 +103,8 @@ sealed interface Detection {
     data class Skipped(val reason: String) : Detection
 }
 
+private val GLOB_CHARS = setOf('*', '?', '[', '{')
+
 /** One bundled adapter as data; see `schema/adapter-descriptor.schema.json`. */
 data class AdapterDescriptor(
     val id: String,
@@ -138,13 +140,25 @@ data class AdapterDescriptor(
 
     /** A marker in [dir] proposes it unless a [skip] rule matches; an unreadable file matches no rule. */
     fun detect(dir: Path): Detection {
-        if (markers.none { Files.isRegularFile(dir.resolve(it)) }) return Detection.NoMarker
+        if (markers.none { hasFile(dir, it) }) return Detection.NoMarker
         val hit = skip.firstOrNull { rule ->
             val regex = Regex(rule.pattern)
             val dirs = if (rule.ancestors) generateSequence(dir.toAbsolutePath()) { it.parent } else sequenceOf(dir)
             dirs.any { d -> rule.files.any { name -> read(d.resolve(name))?.let(regex::containsMatchIn) == true } }
         }
         return hit?.let { Detection.Skipped(it.reason) } ?: Detection.Match
+    }
+
+    /** An exact name is one lookup; a glob such as `*.sln` lists [dir] and matches regular files by name. */
+    private fun hasFile(dir: Path, nameOrGlob: String): Boolean {
+        if (nameOrGlob.none { it in GLOB_CHARS }) return Files.isRegularFile(dir.resolve(nameOrGlob))
+        return try {
+            Files.newDirectoryStream(dir).use { entries ->
+                entries.any { Files.isRegularFile(it) && Glob.matches(nameOrGlob, it.fileName.toString()) }
+            }
+        } catch (_: IOException) {
+            false
+        }
     }
 
     private fun read(file: Path): String? = try {
