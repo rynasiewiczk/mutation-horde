@@ -200,4 +200,35 @@ class PrerequisiteCheckTest {
         assertTrue(root.toString() !in hint, hint)
         assertEquals("a ${'$'}{x} " + root, PrerequisiteCheck.expand("a ${'$'}${'$'}{x} \${workspaceRoot}", mapOf("workspaceRoot" to root.toString())))
     }
+
+    private fun setupFile(satisfiedBy: SatisfiedBy?) = dart.copy(
+        prerequisites = listOf(Prerequisite.File("made", "made by setup", "run setup", "\${workspaceRoot}/made.txt", satisfiedBy = satisfiedBy)),
+    )
+
+    private fun statusOf(descriptor: AdapterDescriptor, beforeSetup: Boolean) =
+        PrerequisiteCheck.check(descriptor, root, Os.LINUX, probe(), beforeSetup = beforeSetup).single().status
+
+    @Test
+    fun `a missing prerequisite that setup creates will run in setup when probed before setup`() {
+        assertEquals(PrerequisiteCheck.Status.WILL_RUN_IN_SETUP, statusOf(setupFile(SatisfiedBy.SETUP), beforeSetup = true))
+    }
+
+    @Test
+    fun `a present prerequisite that setup creates is ok before setup`() {
+        root.resolve("made.txt").writeText("x")
+
+        assertEquals(PrerequisiteCheck.Status.OK, statusOf(setupFile(SatisfiedBy.SETUP), beforeSetup = true))
+    }
+
+    @Test
+    fun `a missing prerequisite that setup creates is missing once setup has run`() {
+        assertEquals(PrerequisiteCheck.Status.MISSING, statusOf(setupFile(SatisfiedBy.SETUP), beforeSetup = false))
+    }
+
+    @Test
+    fun `a missing prerequisite without satisfiedBy stays missing before setup`() {
+        assertEquals(PrerequisiteCheck.Status.MISSING, statusOf(setupFile(null), beforeSetup = true))
+        val r = PrerequisiteCheck.check(dart, root, Os.LINUX, probe(*dartTools), beforeSetup = true)
+        assertTrue(r.none { it.prerequisite.satisfiedBy == null && it.status == PrerequisiteCheck.Status.WILL_RUN_IN_SETUP })
+    }
 }

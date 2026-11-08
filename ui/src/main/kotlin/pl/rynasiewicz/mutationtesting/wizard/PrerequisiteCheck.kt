@@ -66,7 +66,8 @@ fun interface VersionProbe {
  * files and runs the descriptor's version commands; it never installs or fixes anything.
  */
 object PrerequisiteCheck {
-    enum class Status { OK, MISSING, TOO_OLD }
+    /** WILL_RUN_IN_SETUP: missing, but a `verifySetup` command creates it and setup has not run yet. */
+    enum class Status { OK, MISSING, TOO_OLD, WILL_RUN_IN_SETUP }
 
     /** [found] is the detected version; [detail] says why a check failed; [hint] has its variables expanded. */
     data class Result(val prerequisite: Prerequisite, val status: Status, val hint: String, val found: String? = null, val detail: String? = null)
@@ -79,12 +80,13 @@ object PrerequisiteCheck {
         os: Os = Os.current(),
         probe: VersionProbe = VersionProbe.process(),
         timeout: Duration = DEFAULT_TIMEOUT,
+        beforeSetup: Boolean = false,
     ): List<Result> {
         val values = generationValues(descriptor, workspaceRoot)
         fun expand(text: String) = expand(text, values)
         return descriptor.prerequisites.map { p ->
             val hint = expand(p.hint)
-            when (p) {
+            val result = when (p) {
                 is Prerequisite.Tool -> tool(p, hint, os, probe, p.timeout ?: timeout)
                 is Prerequisite.File -> {
                     val ok = Files.exists(Path.of(expand(p.path)))
@@ -97,6 +99,8 @@ object PrerequisiteCheck {
                     Result(p, if (ok) Status.OK else Status.MISSING, hint, detail = if (file == null) "none of ${p.files} exists" else null)
                 }
             }
+            val setupWillCreate = beforeSetup && p.satisfiedBy == SatisfiedBy.SETUP && result.status == Status.MISSING
+            if (setupWillCreate) result.copy(status = Status.WILL_RUN_IN_SETUP) else result
         }
     }
 
