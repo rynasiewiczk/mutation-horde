@@ -7,6 +7,7 @@ import pl.rynasiewicz.mutationtesting.config.ConfigJson
 import pl.rynasiewicz.mutationtesting.config.ConfigMerge
 import pl.rynasiewicz.mutationtesting.config.ConfigVersionGuard
 import pl.rynasiewicz.mutationtesting.config.Os
+import pl.rynasiewicz.mutationtesting.controller.AdapterStamp
 import java.nio.file.AtomicMoveNotSupportedException
 import java.nio.file.Files
 import java.nio.file.Path
@@ -25,6 +26,7 @@ class WizardFlow(
     private val writeFile: (Path, String) -> Unit = ::atomicWrite,
     private val probe: VersionProbe = VersionProbe.process(),
     private val os: Os = Os.current(),
+    private val extractAdapter: (AdapterTarget) -> ExtractionResult = { AdapterExtraction.extract(it.workspaceRoot, it.descriptor, it.contents) },
 ) {
     enum class Step { WORKSPACES, SETTINGS, PREVIEW }
 
@@ -247,23 +249,28 @@ class WizardFlow(
             projectRoot.resolve(ConfigFiles.COMMITTED) to RegenerateDiff.render(config.committed),
             projectRoot.resolve(ConfigFiles.LOCAL) to RegenerateDiff.render(config.local),
         )
+        val targets = adapterTargets().distinctBy { it.workspaceRoot to it.descriptor.adapter }
+        val handled = mutableSetOf<Path>()
         try {
-            for (target in adapterTargets().distinctBy { it.workspaceRoot to it.descriptor.adapter }) {
-                when (val result = AdapterExtraction.extract(target.workspaceRoot, target.descriptor, target.contents)) {
+            for (target in targets) {
+                when (val result = extractAdapter(target)) {
                     is ExtractionResult.Extracted -> written.add(result.dir)
                     is ExtractionResult.ManualMerge -> merges += ManualMerge(target.descriptor.adapter, result.dir, result.reason)
                 }
+                handled.add(adapterDir(target))
             }
             for ((file, text) in files) {
                 writeFile(file, text)
                 written.add(file)
             }
         } catch (e: Exception) {
-            val notWritten = files.map { it.first }.filter { it !in written }
+            val notWritten = targets.map(::adapterDir).filter { it !in handled } + files.map { it.first }.filter { it !in written }
             return Finished(written, merges, custom, workspaces, e.message ?: e.toString(), notWritten)
         }
         return Finished(written, merges, custom, workspaces)
     }
+
+    private fun adapterDir(target: AdapterTarget): Path = AdapterStamp.path(target.workspaceRoot, target.descriptor.adapter).parent
 
     companion object {
         const val REFUSED_CHANGED = "The project changed since the preview was shown; review the updated preview and finish again."

@@ -416,4 +416,25 @@ class WizardFlowTest {
         assertEquals(1, warnings.size, warnings.toString())
         assertTrue("probe exploded" in warnings.single(), warnings.toString())
     }
+    @Test
+    fun `a failed extraction lists every planned adapter and file not written`() {
+        dartPackage(project.resolve("a"))
+        mavenProject(project.resolve("b"))
+        var calls = 0
+        val flow = WizardFlow(project, AdapterDescriptors.bundled(), mainRoot = null, cores = 8, extractAdapter = { target ->
+            if (calls++ == 0) throw java.io.IOException("extraction failed")
+            AdapterExtraction.extract(target.workspaceRoot, target.descriptor, target.contents)
+        })
+        flow.rows.forEach { flow.setChecked(it, true) }
+        toPreview(flow)
+
+        val done = flow.finish()
+
+        assertTrue(done.failure!!.contains("extraction failed"), done.failure)
+        val expected = flow.rows.map { project.resolve(it.root).resolve(".mutation/adapters/${it.descriptor!!.adapter}") } +
+            listOf(project.resolve(".gitignore"), project.resolve(ConfigFiles.COMMITTED), project.resolve(ConfigFiles.LOCAL))
+        assertEquals(expected.toSet(), done.notWritten.toSet())
+        assertTrue(done.written.isEmpty())
+        assertFalse(Files.exists(project.resolve(ConfigFiles.COMMITTED)))
+    }
 }
