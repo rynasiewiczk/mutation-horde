@@ -1,15 +1,17 @@
 package pl.rynasiewicz.mutationtesting.wizard
 
 import pl.rynasiewicz.mutationtesting.controller.AdapterStamp
+import pl.rynasiewicz.mutationtesting.controller.AdapterTreeHash
 import java.nio.file.Path
 
 /**
  * Extracted adapters whose `.adapter-version` stamp names a version other than the one this plugin
  * bundles. The stamp is a content hash, not ordered, so any difference counts. A source-tree adapter
- * has no stamp and never gets an update.
+ * has no stamp and never gets an update. A copy edited since extraction (its files no longer hash to
+ * the stamp) is flagged [Update.manualMerge], since regenerating will not overwrite it.
  */
 object AdapterUpdates {
-    data class Update(val workspaceRoot: Path, val adapter: String)
+    data class Update(val workspaceRoot: Path, val adapter: String, val manualMerge: Boolean = false)
 
     fun find(
         workspaceRoots: List<Path>,
@@ -20,12 +22,15 @@ object AdapterUpdates {
         return workspaceRoots.distinct().flatMap { root ->
             byAdapter.mapNotNull { d ->
                 val read = AdapterStamp.read(root, d.adapter) as? AdapterStamp.Read.Found ?: return@mapNotNull null
-                if (read.stamp.version != bundledVersion(d)) Update(root, d.adapter) else null
+                if (read.stamp.version == bundledVersion(d)) return@mapNotNull null
+                val dir = AdapterStamp.path(root, d.adapter).parent
+                Update(root, d.adapter, manualMerge = read.stamp.hash != AdapterTreeHash.of(dir))
             }
         }
     }
 
     /** The Explorer's link text, or null when there is nothing to update. */
     fun notice(updates: List<Update>): String? =
-        updates.map { it.adapter }.distinct().takeIf { it.isNotEmpty() }?.let { "Adapter update available: ${it.joinToString(", ")}" }
+        updates.groupBy { it.adapter }.map { (adapter, us) -> if (us.any { it.manualMerge }) "$adapter (manual merge needed)" else adapter }
+            .takeIf { it.isNotEmpty() }?.let { "Adapter update available: ${it.joinToString(", ")}" }
 }

@@ -36,6 +36,21 @@ class AdapterUpdatesTest {
     }
 
     @Test
+    fun `an edited stamped copy with a different version needs a manual merge`() {
+        stamp("older")
+        Files.writeString(AdapterStamp.path(project, dart.adapter).parent.resolve("README.md"), "edited\n")
+        assertEquals(listOf(AdapterUpdates.Update(project, "dart_mutant", manualMerge = true)), updates(project))
+        assertEquals("Adapter update available: dart_mutant (manual merge needed)", AdapterUpdates.notice(updates(project)))
+    }
+
+    @Test
+    fun `an edited stamped copy at the bundled version is not an update`() {
+        stamp("bundled")
+        Files.writeString(AdapterStamp.path(project, dart.adapter).parent.resolve("README.md"), "edited\n")
+        assertEquals(emptyList<AdapterUpdates.Update>(), updates(project))
+    }
+
+    @Test
     fun `an equal stamp is not an update`() {
         stamp("bundled")
         assertEquals(emptyList<AdapterUpdates.Update>(), updates(project))
