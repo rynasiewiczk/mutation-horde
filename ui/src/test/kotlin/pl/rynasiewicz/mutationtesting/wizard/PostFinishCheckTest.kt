@@ -63,6 +63,7 @@ class PostFinishCheckTest {
         val flow = WizardFlow(project, AdapterDescriptors.bundled(), mainRoot = project, cores = 8)
         flow.next()
         flow.next()
+        flow.next()
         return flow.finish()
     }
 

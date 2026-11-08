@@ -14,7 +14,8 @@ import java.nio.file.Path
 import java.nio.file.StandardCopyOption
 
 /**
- * The wizard's state behind its dialog: workspaces, then settings, then a preview of every file. It
+ * The wizard's state behind its dialog: workspaces, then prerequisites, then settings, then a preview
+ * of every file. It
  * reads the project but writes nothing until [finish], so cancelling at any step leaves the project
  * as it was.
  */
@@ -27,8 +28,9 @@ class WizardFlow(
     private val probe: VersionProbe = VersionProbe.process(),
     private val os: Os = Os.current(),
     private val extractAdapter: (AdapterTarget) -> ExtractionResult = { AdapterExtraction.extract(it.workspaceRoot, it.descriptor, it.contents) },
+    private val trusted: () -> Boolean = { false },
 ) {
-    enum class Step { WORKSPACES, SETTINGS, PREVIEW }
+    enum class Step { WORKSPACES, PREREQUISITES, SETTINGS, PREVIEW }
 
     /** One workspace row; a null [descriptor] is a custom adapter finished by hand. */
     class Row internal constructor(val name: String, val root: String, val descriptor: AdapterDescriptor?, checked: Boolean) {
@@ -66,6 +68,18 @@ class WizardFlow(
     var step: Step = Step.WORKSPACES
         private set
     var jobs: Int = ConfigGenerator.defaultJobs(cores)
+
+    /**
+     * Built on entering [Step.PREREQUISITES] from the workspaces checked then; null before, or when the
+     * check threw (then [prerequisiteNote] says why). Warn only.
+     */
+    var prerequisites: PrerequisiteGuide? = null
+        private set
+
+    /** Shown on [Step.PREREQUISITES] when no checked workspace has a bundled descriptor. */
+    val prerequisiteNote: String?
+        get() = prerequisiteError ?: if (checked().none { it.descriptor != null }) NO_BUNDLED_DESCRIPTOR else null
+    private var prerequisiteError: String? = null
 
     /** Computed on entering [Step.PREVIEW]; null before. */
     var preview: RegenerateDiff.Result? = null
@@ -118,6 +132,7 @@ class WizardFlow(
     /** Why the current step cannot go on; empty when it can. */
     fun errors(): List<String> = when (step) {
         Step.WORKSPACES -> workspaceErrors()
+        Step.PREREQUISITES -> emptyList()
         Step.SETTINGS -> settingsErrors() + listOfNotNull(generationError)
         Step.PREVIEW -> when (val p = preview) {
             is RegenerateDiff.Result.Refused -> listOf(p.message)
@@ -150,7 +165,20 @@ class WizardFlow(
     fun next() {
         if (!canNext()) return
         when (step) {
-            Step.WORKSPACES -> step = Step.SETTINGS
+            Step.WORKSPACES -> {
+                val workspaces = checked().mapNotNull { row ->
+                    row.descriptor?.let { PrerequisiteGuide.Workspace(row.name, projectRoot.resolve(row.root), it) }
+                }
+                prerequisiteError = null
+                prerequisites = try {
+                    PrerequisiteGuide(workspaces, os, probe, trusted)
+                } catch (e: Exception) {
+                    prerequisiteError = "Prerequisites could not be checked: ${e.message ?: e}"
+                    null
+                }
+                step = Step.PREREQUISITES
+            }
+            Step.PREREQUISITES -> step = Step.SETTINGS
             Step.SETTINGS -> {
                 generationError = null
                 val config = when (val generation = ConfigGenerator.generate(model())) {
@@ -170,7 +198,8 @@ class WizardFlow(
 
     fun back() {
         step = when (step) {
-            Step.WORKSPACES, Step.SETTINGS -> Step.WORKSPACES
+            Step.WORKSPACES, Step.PREREQUISITES -> Step.WORKSPACES
+            Step.SETTINGS -> Step.PREREQUISITES
             Step.PREVIEW -> Step.SETTINGS
         }
         generationError = null
@@ -273,6 +302,8 @@ class WizardFlow(
     private fun adapterDir(target: AdapterTarget): Path = AdapterStamp.path(target.workspaceRoot, target.descriptor.adapter).parent
 
     companion object {
+        const val NO_BUNDLED_DESCRIPTOR = "No checked workspace has a bundled descriptor, so there are no prerequisites to check."
+
         const val REFUSED_CHANGED = "The project changed since the preview was shown; review the updated preview and finish again."
 
         /**

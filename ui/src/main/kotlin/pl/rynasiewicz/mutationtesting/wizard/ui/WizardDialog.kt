@@ -215,6 +215,7 @@ class WizardDialog(private val project: Project, private val flow: WizardFlow) :
             }
             WizardFlow.Step.PREVIEW -> showPreview()
             WizardFlow.Step.WORKSPACES -> (table.model as AbstractTableModel).fireTableDataChanged()
+            WizardFlow.Step.PREREQUISITES -> Unit
         }
         cards.show(body, flow.step.name)
         updateButtons()

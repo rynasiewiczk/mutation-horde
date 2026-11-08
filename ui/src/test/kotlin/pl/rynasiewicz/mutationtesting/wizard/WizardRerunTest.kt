@@ -26,6 +26,7 @@ class WizardRerunTest {
 
         flow.next()
         flow.next()
+        flow.next()
 
         assertFalse(flow.rows.any { it.name == "gone" }, flow.rows.map { it.name }.toString())
         val preview = assertInstanceOf(RegenerateDiff.Result.Preview::class.java, flow.preview)

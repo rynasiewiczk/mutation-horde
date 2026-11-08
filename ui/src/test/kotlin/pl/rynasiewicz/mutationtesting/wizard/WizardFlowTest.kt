@@ -33,13 +33,16 @@ class WizardFlowTest {
         val flow = flow()
         assertEquals(WizardFlow.Step.WORKSPACES, flow.step)
         flow.next()
+        flow.next()
         assertEquals(WizardFlow.Step.SETTINGS, flow.step)
         val row = flow.rows.single()
         assertEquals("demo", flow.answer(row, "package"))
         flow.setAnswer(row, "package", "renamed")
         flow.jobs = 5
         flow.back()
+        flow.back()
         assertEquals(WizardFlow.Step.WORKSPACES, flow.step)
+        flow.next()
         flow.next()
 
         assertEquals("renamed", flow.answer(row, "package"))
@@ -68,6 +71,7 @@ class WizardFlowTest {
         flow.setChecked(flow.rows.first(), false)
         assertTrue(flow.canNext())
         flow.next()
+        flow.next()
         assertFalse(flow.canFinish(), "settings step is not the last")
         flow.next()
         assertEquals(WizardFlow.Step.PREVIEW, flow.step)
@@ -78,6 +82,7 @@ class WizardFlowTest {
     fun `an emptied answer keeps the wizard on the settings step`() {
         dartPackage()
         val flow = flow()
+        flow.next()
         flow.next()
         flow.setAnswer(flow.rows.single(), "package", " ")
 
@@ -90,6 +95,7 @@ class WizardFlowTest {
     fun `an absolute path in an answer is shown as a step error and the wizard stays on settings`() {
         dartPackage()
         val flow = flow()
+        flow.next()
         flow.next()
         flow.setAnswer(flow.rows.single(), "package", "--x=C:\\pkg")
 
@@ -106,6 +112,7 @@ class WizardFlowTest {
         dartPackage()
         val before = tree()
         val flow = flow()
+        flow.next()
         flow.next()
         flow.next()
 
@@ -125,6 +132,7 @@ class WizardFlowTest {
         val flow = flow()
         flow.next()
         flow.next()
+        flow.next()
         flow.back()
         flow.next()
 
@@ -136,6 +144,7 @@ class WizardFlowTest {
     fun `finish writes both config files, the gitignore entry and the adapter`() {
         dartPackage()
         val flow = flow()
+        flow.next()
         flow.next()
         flow.next()
 
@@ -177,6 +186,7 @@ class WizardFlowTest {
         flow.addCustom("tool", ".")
         flow.next()
         flow.next()
+        flow.next()
 
         flow.finish()
 
@@ -205,6 +215,7 @@ class WizardFlowTest {
         })
         flow.next()
         flow.next()
+        flow.next()
 
         val done = flow.finish()
 
@@ -227,6 +238,7 @@ class WizardFlowTest {
         })
         flow.next()
         flow.next()
+        flow.next()
 
         flow.finish()
 
@@ -238,6 +250,7 @@ class WizardFlowTest {
     fun `a tree changed after the preview is refused and nothing written`() {
         dartPackage()
         val flow = flow()
+        flow.next()
         flow.next()
         flow.next()
         val edited = "{\"configVersion\": 1, \"workspaces\": []}"
@@ -259,6 +272,8 @@ class WizardFlowTest {
     }
 
     private fun toPreview(flow: WizardFlow): WizardFlow {
+        flow.next()
+        flow.next()
         flow.next()
         flow.next()
         return flow
@@ -286,6 +301,7 @@ class WizardFlowTest {
     fun `a set timeout lands in defaults timeout and below 1 blocks Next`() {
         dartPackage()
         val flow = flow()
+        flow.next()
         flow.next()
         val row = flow.rows.single()
 
@@ -411,6 +427,7 @@ class WizardFlowTest {
         val boom = VersionProbe { _, _ -> throw IllegalStateException("probe exploded") }
         val flow = toPreview(WizardFlow(project, AdapterDescriptors.bundled(), mainRoot = project, cores = 8, probe = boom))
 
+        assertTrue("probe exploded" in flow.prerequisiteNote.orEmpty(), flow.prerequisiteNote)
         val warnings = flow.prerequisiteCheck().run()
 
         assertEquals(1, warnings.size, warnings.toString())
@@ -436,5 +453,61 @@ class WizardFlowTest {
         assertEquals(expected.toSet(), done.notWritten.toSet())
         assertTrue(done.written.isEmpty())
         assertFalse(Files.exists(project.resolve(ConfigFiles.COMMITTED)))
+    }
+
+    @Test
+    fun `the prerequisites step sits between workspaces and settings, both ways`() {
+        dartPackage()
+        val flow = flow()
+        val forward = mutableListOf(flow.step)
+        repeat(3) { flow.next(); forward += flow.step }
+        val backward = mutableListOf(flow.step)
+        repeat(3) { flow.back(); backward += flow.step }
+
+        val order = listOf(WizardFlow.Step.WORKSPACES, WizardFlow.Step.PREREQUISITES, WizardFlow.Step.SETTINGS, WizardFlow.Step.PREVIEW)
+        assertEquals(order, forward)
+        assertEquals(order.reversed(), backward)
+    }
+
+    @Test
+    fun `Next stays enabled on the prerequisites step with MISSING rows`() {
+        dartPackage()
+        val flow = WizardFlow(project, AdapterDescriptors.bundled(), mainRoot = project, cores = 8, probe = missing)
+        flow.next()
+
+        val guide = flow.prerequisites!!
+        assertTrue(guide.rows.any { it.status == PrerequisiteCheck.Status.MISSING }, guide.rows.toString())
+        assertTrue(guide.warning != null)
+        assertTrue(flow.errors().isEmpty(), flow.errors().toString())
+        assertTrue(flow.canNext())
+        flow.next()
+        assertEquals(WizardFlow.Step.SETTINGS, flow.step)
+    }
+
+    @Test
+    fun `Preview warnings are unchanged by the prerequisites step`() {
+        dartPackage()
+        val flow = toPreview(WizardFlow(project, AdapterDescriptors.bundled(), mainRoot = project, cores = 8, probe = missing))
+
+        val warnings = flow.prerequisiteCheck().run()
+
+        assertTrue(warnings.isNotEmpty() && warnings.all { "MISSING" in it || "TOO_OLD" in it }, warnings.toString())
+        assertTrue(flow.canFinish())
+    }
+
+    @Test
+    fun `a custom-only selection shows an empty prerequisites step with a note and goes on`() {
+        val flow = flow()
+        flow.addCustom("tool", ".")
+        flow.next()
+
+        assertEquals(WizardFlow.Step.PREREQUISITES, flow.step)
+        assertTrue(flow.prerequisites!!.rows.isEmpty())
+        assertEquals(WizardFlow.NO_BUNDLED_DESCRIPTOR, flow.prerequisiteNote)
+        assertTrue(flow.canNext())
+        flow.next()
+        assertEquals(WizardFlow.Step.SETTINGS, flow.step)
+        flow.next()
+        assertEquals(WizardFlow.Step.PREVIEW, flow.step)
     }
 }

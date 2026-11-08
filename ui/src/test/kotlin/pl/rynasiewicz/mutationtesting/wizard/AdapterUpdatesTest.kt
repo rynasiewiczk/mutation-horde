@@ -102,6 +102,7 @@ class AdapterUpdatesTest {
         val flow = WizardFlow(project, AdapterDescriptors.bundled(), mainRoot = project, cores = 4)
         flow.next()
         flow.next()
+        flow.next()
 
         val preview = assertInstanceOf(RegenerateDiff.Result.Preview::class.java, flow.preview)
         assertTrue(preview.manualMerges.isEmpty(), preview.manualMerges.toString())
