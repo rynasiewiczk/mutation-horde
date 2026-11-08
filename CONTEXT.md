@@ -36,4 +36,7 @@ _Avoid_: Installer, install script, fix
 The Configuration wizard step that lists every prerequisite of every checked workspace with its
 status and offers Open docs, Copy command, Run (only for `runBy: wizard`, in a trusted project,
 after confirmation) and Re-check. It warns but never blocks Next or Finish.
+Its status words, shared with the setup summary through `PrerequisiteGuide.statusLabel`: "Installed
+<version>", "Not found", "Too old (need ≥ <min>)", "Created during setup". No rows reads "No
+prerequisites to check"; every row found reads "All prerequisites found".
 _Avoid_: Installer step, dependency check, setup step

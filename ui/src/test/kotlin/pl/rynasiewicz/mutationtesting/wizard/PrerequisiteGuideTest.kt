@@ -298,4 +298,52 @@ class PrerequisiteGuideTest {
         assertNotNull(message)
         assertTrue("exited 0" in message!! && row.result.prerequisite.description in message, message)
     }
+
+    @Test
+    fun `status labels read as plain words`() {
+        val s = PrerequisiteCheck.Status.OK
+        assertEquals("Installed 8.0.1", PrerequisiteGuide.statusLabel(s, "8.0.1", null))
+        assertEquals("Not found", PrerequisiteGuide.statusLabel(PrerequisiteCheck.Status.MISSING, null, "17"))
+        assertEquals("Too old (need ≥ 17)", PrerequisiteGuide.statusLabel(PrerequisiteCheck.Status.TOO_OLD, "11", "17"))
+        assertEquals("Created during setup", PrerequisiteGuide.statusLabel(PrerequisiteCheck.Status.WILL_RUN_IN_SETUP, null, null))
+    }
+
+    @Test
+    fun `no status label equals or contains an enum name`() {
+        PrerequisiteCheck.Status.entries.forEach { status ->
+            val label = PrerequisiteGuide.statusLabel(status, "1.0", "2.0")
+            assertFalse(PrerequisiteCheck.Status.entries.any { it.name in label }, label)
+        }
+    }
+
+    @Test
+    fun `the table row status uses the readable label with the found version`() {
+        val g = guide(ws("j", pit), probe = probe("java" to ok("", "openjdk version \"17.0.2\"")))
+        val row = g.row("java", "j")
+
+        assertTrue(PrerequisiteGuide.statusLabel(row.result).startsWith("Too old (need"))
+    }
+
+    @Test
+    fun `summary says no prerequisites when there are no rows`() {
+        assertEquals("No prerequisites to check", PrerequisiteGuide.summary(guide().rows))
+    }
+
+    @Test
+    fun `summary says all found when every row is ok and nothing otherwise`() {
+        val okRows = guide(ws()).rows.map { it.copy(result = it.result.copy(status = PrerequisiteCheck.Status.OK)) }
+
+        assertEquals("All prerequisites found", PrerequisiteGuide.summary(okRows))
+        assertNull(PrerequisiteGuide.summary(guide(ws()).rows))
+    }
+
+    @Test
+    fun `details label the run message, the detail and the hint`() {
+        val row = guide(ws()).row("adapterPubGet")
+
+        assertEquals("Last run: boom", PrerequisiteGuide.details(row.copy(runMessage = "boom")))
+        assertEquals("Details: x", PrerequisiteGuide.details(row.copy(result = row.result.copy(detail = "x"))))
+        assertEquals("How to fix: y", PrerequisiteGuide.details(row.copy(result = row.result.copy(detail = null, hint = "y"))))
+        assertEquals("", PrerequisiteGuide.details(row.copy(result = row.result.copy(detail = null, hint = ""))))
+    }
 }

@@ -123,6 +123,35 @@ class PrerequisiteGuide(
     }
 
     companion object {
+        const val HEADER = "Tools each workspace needs before mutation testing can run. Missing ones only warn: you can still finish."
+        const val NO_ROWS = "No prerequisites to check"
+        const val ALL_FOUND = "All prerequisites found"
+
+        /** The plain-words status shared by this step and the setup summary; never the enum name. */
+        fun statusLabel(status: PrerequisiteCheck.Status, version: String?, minVersion: String?): String = when (status) {
+            PrerequisiteCheck.Status.OK -> if (version != null) "Installed $version" else "Installed"
+            PrerequisiteCheck.Status.MISSING -> "Not found"
+            PrerequisiteCheck.Status.TOO_OLD -> if (minVersion != null) "Too old (need ≥ $minVersion)" else "Too old"
+            PrerequisiteCheck.Status.WILL_RUN_IN_SETUP -> "Created during setup"
+        }
+
+        fun statusLabel(result: PrerequisiteCheck.Result): String = statusLabel(result.status, result.found, (result.prerequisite as? Prerequisite.Tool)?.minVersion)
+
+        /** Text above the table: the empty state or the all-found note; null when some row needs attention. */
+        fun summary(rows: List<Row>): String? = when {
+            rows.isEmpty() -> NO_ROWS
+            rows.all { it.status == PrerequisiteCheck.Status.OK } -> ALL_FOUND
+            else -> null
+        }
+
+        /** The selected row's message with a label saying what it is; empty when there is nothing to say. */
+        fun details(row: Row): String = when {
+            row.runMessage != null -> "Last run: ${row.runMessage}"
+            row.result.detail != null -> "Details: ${row.result.detail}"
+            row.result.hint.isNotBlank() -> "How to fix: ${row.result.hint}"
+            else -> ""
+        }
+
         const val UNTRUSTED = "Trust this project to let the wizard run commands."
         private const val TIMEOUT_SECONDS = WizardVerification.SETUP_TIMEOUT_SECONDS
         private const val STDERR_SHOWN = 20

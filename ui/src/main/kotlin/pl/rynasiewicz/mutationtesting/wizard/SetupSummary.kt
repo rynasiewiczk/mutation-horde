@@ -26,7 +26,7 @@ data class SetupSummary(val ok: Boolean, val headline: String, val workspaces: L
             val out = mutableListOf<Line>()
             if (ws.descriptor == null) out += Line(Mark.WARNING, "Custom adapter: prerequisites were not checked")
             ws.prerequisites.filter { it.status != PrerequisiteCheck.Status.OK }.forEach {
-                out += Line(Mark.WARNING, "${it.prerequisite.description}: ${status(it.status)}. ${it.hint}".trim())
+                out += Line(Mark.WARNING, "${it.prerequisite.description}: ${PrerequisiteGuide.statusLabel(it)}. ${it.hint}".trim())
             }
             when (val r = ws.verification) {
                 is WizardVerification.Result.Skipped -> out += Line(Mark.WARNING, "Not verified: ${r.reason}")
@@ -37,13 +37,6 @@ data class SetupSummary(val ok: Boolean, val headline: String, val workspaces: L
                 }
             }
             return out
-        }
-
-        private fun status(s: PrerequisiteCheck.Status) = when (s) {
-            PrerequisiteCheck.Status.OK -> "found"
-            PrerequisiteCheck.Status.MISSING -> "not found"
-            PrerequisiteCheck.Status.TOO_OLD -> "version too old"
-            PrerequisiteCheck.Status.WILL_RUN_IN_SETUP -> "will be created on first run"
         }
 
         private fun step(s: WizardVerification.Step): Line = when (s.name) {

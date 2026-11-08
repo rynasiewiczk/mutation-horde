@@ -169,7 +169,7 @@ class WizardDialog(private val project: Project, private val flow: WizardFlow) :
         recheck.addActionListener { inBackground("Re-checking prerequisites") { it.recheck() } }
         val buttons = JPanel().apply { add(openDocs); add(copyCommand); add(runCommand); add(recheck) }
         return JPanel(BorderLayout()).apply {
-            add(prereqBanner, BorderLayout.NORTH)
+            add(JPanel(BorderLayout()).apply { add(JBLabel("<html>${PrerequisiteGuide.HEADER}</html>"), BorderLayout.NORTH); add(prereqBanner, BorderLayout.SOUTH) }, BorderLayout.NORTH)
             add(JBScrollPane(prereqTable), BorderLayout.CENTER)
             add(JPanel(BorderLayout()).apply { add(buttons, BorderLayout.NORTH); add(prereqMessage, BorderLayout.CENTER) }, BorderLayout.SOUTH)
         }
@@ -217,7 +217,7 @@ class WizardDialog(private val project: Project, private val flow: WizardFlow) :
         val selected = prereqTable.selectedRow
         prereqModel.fireTableDataChanged()
         if (selected >= 0 && selected < prereqModel.rowCount) prereqTable.selectionModel.setSelectionInterval(selected, selected)
-        val banner = flow.prerequisiteNote ?: guide?.warning
+        val banner = flow.prerequisiteNote ?: guide?.warning ?: guide?.let { PrerequisiteGuide.summary(it.rows) }
         prereqBanner.text = banner?.let { "<html>$it</html>" }.orEmpty()
         updatePrerequisiteButtons()
     }
@@ -231,7 +231,7 @@ class WizardDialog(private val project: Project, private val flow: WizardFlow) :
         runCommand.isEnabled = run?.enabled == true && !prereqBusy
         runCommand.toolTipText = run?.disabledReason
         recheck.isEnabled = flow.prerequisites != null && !prereqBusy
-        prereqMessage.text = row?.let { it.runMessage ?: it.result.detail ?: it.result.hint }.orEmpty()
+        prereqMessage.text = row?.let(PrerequisiteGuide::details).orEmpty()
     }
 
     private fun settingsCard(): JComponent {
@@ -405,7 +405,7 @@ class WizardDialog(private val project: Project, private val flow: WizardFlow) :
         private val columns: List<Pair<String, (PrerequisiteGuide.Row) -> String>> = listOf(
             "Workspace" to { r -> r.workspace.name },
             "Prerequisite" to { r -> r.result.prerequisite.description },
-            "Status" to { r -> r.status.name + (r.result.found?.let { " ($it)" } ?: "") },
+            "Status" to { r -> PrerequisiteGuide.statusLabel(r.result) },
             "Install" to { r -> if (r.run != null) "Run" else if (r.command.isNotEmpty()) "Copy command" else if (r.docs != null) "Docs" else "" },
         )
         private fun rows() = flow.prerequisites?.rows.orEmpty()

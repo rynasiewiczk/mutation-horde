@@ -82,12 +82,9 @@ class SetupSummaryTest {
     @Test
     fun `non-OK prerequisites read as words, never the enum name`() {
         val prereq = AdapterDescriptors.bundled().first { it.prerequisites.isNotEmpty() }.prerequisites.first()
-        val expected = mapOf(
-            PrerequisiteCheck.Status.TOO_OLD to "version too old",
-            PrerequisiteCheck.Status.MISSING to "not found",
-            PrerequisiteCheck.Status.WILL_RUN_IN_SETUP to "will be created on first run",
-        )
-        expected.forEach { (status, words) ->
+        val statuses = listOf(PrerequisiteCheck.Status.TOO_OLD, PrerequisiteCheck.Status.MISSING, PrerequisiteCheck.Status.WILL_RUN_IN_SETUP)
+        statuses.forEach { status ->
+            val words = PrerequisiteGuide.statusLabel(status, null, (prereq as? Prerequisite.Tool)?.minVersion)
             val report = PostFinishCheck.WorkspaceReport(
                 "A", bundled, listOf(PrerequisiteCheck.Result(prereq, status, "")), emptyList(),
                 WizardVerification.Result.Checked(emptyList()),
