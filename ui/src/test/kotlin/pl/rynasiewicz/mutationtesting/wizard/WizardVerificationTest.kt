@@ -317,6 +317,64 @@ class WizardVerificationTest {
         assertFalse(tree.alive)
     }
 
+    /** Trusted for the first [n] asks, then revoked; counts every ask. */
+    private class RevokedAfter(private val n: Int) : () -> Boolean {
+        var asked = 0
+        override fun invoke() = asked++ < n
+    }
+
+    private fun allOk() = Launcher(
+        mapOf("one" to ok(""), "two" to ok(""), "prepare" to ok(""), "describe" to ok(describeJson), "list" to ok(targetsJson)),
+    )
+
+    private val twoSetup = listOf(listOf("one"), listOf("two"))
+
+    @Test
+    fun `trust revoked before the second setup command stops there`() {
+        val launcher = allOk()
+
+        assertInstanceOf(WizardVerification.Result.Skipped::class.java, verify(launcher, preparing(), twoSetup, RevokedAfter(1)))
+        assertEquals(listOf("one"), launcher.started)
+    }
+
+    @Test
+    fun `trust revoked before prepare stops after setup`() {
+        val launcher = allOk()
+
+        assertInstanceOf(WizardVerification.Result.Skipped::class.java, verify(launcher, preparing(), listOf(listOf("one")), RevokedAfter(1)))
+        assertEquals(listOf("one"), launcher.started)
+    }
+
+    @Test
+    fun `trust revoked before describe stops after prepare`() {
+        val launcher = allOk()
+
+        assertInstanceOf(WizardVerification.Result.Skipped::class.java, verify(launcher, preparing(), trusted = RevokedAfter(1)))
+        assertEquals(listOf("prepare"), launcher.started)
+    }
+
+    @Test
+    fun `a trusted run asks trust exactly once per command`() {
+        val launcher = allOk()
+        val trust = RevokedAfter(Int.MAX_VALUE)
+
+        steps(verify(launcher, preparing(), twoSetup, trust))
+
+        assertEquals(listOf("one", "two", "prepare", "describe", "list"), launcher.started)
+        assertEquals(launcher.started.size, trust.asked)
+    }
+
+    @Test
+    fun `a failed second setup command names the one already run`() {
+        val launcher = Launcher(mapOf("one" to ok(""), "two" to Script(exit = 5), "prepare" to ok("")))
+
+        val s = steps(verify(launcher, preparing(), twoSetup)).getValue(WizardVerification.SETUP)
+
+        assertEquals(listOf("one", "two"), launcher.started)
+        assertFalse(s.ok)
+        assertTrue("two exited with 5" in s.message && "already ran: one" in s.message, s.message)
+    }
+
     @Test
     fun `an untrusted project runs neither setup nor prepare`() {
         val launcher = Launcher(emptyMap())

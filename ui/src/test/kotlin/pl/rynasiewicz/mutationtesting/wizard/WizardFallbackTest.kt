@@ -1,6 +1,7 @@
 package pl.rynasiewicz.mutationtesting.wizard
 
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertInstanceOf
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
@@ -8,6 +9,8 @@ import org.junit.jupiter.api.io.TempDir
 import pl.rynasiewicz.mutationtesting.config.ConfigFiles
 import pl.rynasiewicz.mutationtesting.config.ConfigJson
 import pl.rynasiewicz.mutationtesting.config.ConfigLoader
+import pl.rynasiewicz.mutationtesting.config.Os
+import pl.rynasiewicz.mutationtesting.config.Workspace
 import pl.rynasiewicz.mutationtesting.controller.AdapterProcess
 import pl.rynasiewicz.mutationtesting.controller.CommandRunner
 import pl.rynasiewicz.mutationtesting.controller.EditorLock
@@ -43,17 +46,53 @@ class WizardFallbackTest {
     fun `fallback - a missing prerequisite on a detected project is reported with its install hint`() {
         val project = WizardFixtures.materialize(dartFixture, scratch.resolve("plain")).toAbsolutePath().normalize()
         val proposal = WorkspaceDetection.detect(project, descriptors, project).proposals.single { it.checked }
-        val probed = mutableListOf<String>()
-        val nothingInstalled = VersionProbe { argv, _ -> probed += argv.first(); VersionProbe.Output.NotStarted }
+        val probed = mutableListOf<List<String>>()
+        val nothingInstalled = VersionProbe { argv, _ -> probed += argv; VersionProbe.Output.NotStarted }
 
-        val results = PrerequisiteCheck.check(proposal.descriptor, project.resolve(proposal.root), probe = nothingInstalled)
+        val results = PrerequisiteCheck.check(proposal.descriptor, project.resolve(proposal.root), Os.LINUX, probe = nothingInstalled)
             .associateBy { it.prerequisite.id }
 
         val dartMutant = results.getValue("dartMutant")
         assertEquals(PrerequisiteCheck.Status.MISSING, dartMutant.status)
         assertEquals("dart pub global activate dart_mutant", dartMutant.hint)
         assertEquals(PrerequisiteCheck.Status.MISSING, results.getValue("flutter").status)
-        assertTrue(probed.none { "install" in it || "activate" in it }, probed.toString())
+        // Exactly the descriptor's version commands, in order: nothing else (no install) is started.
+        assertEquals(listOf(listOf("dart_mutant", "--version"), listOf("flutter", "--version")), probed)
+    }
+
+    @Test
+    fun `fallback - verification with a missing tool reports a named failed step and runs nothing after it`() {
+        val project = WizardFixtures.materialize(dartFixture, scratch.resolve("plain")).toAbsolutePath().normalize()
+        val workspace = loadGenerated(project)
+        val descriptor = descriptors.single { it.id == dartFixture.descriptorId }
+        val root = project.resolve(workspace.root!!)
+        val started = mutableListOf<List<String>>()
+        val absent = ProcessLauncher { argv, _, _ ->
+            started += argv
+            throw java.io.IOException("Cannot run program \"${argv.first()}\": error=2, No such file or directory")
+        }
+
+        val result = WizardVerification(CommandRunner(absent, RunSlots(), noLock, Os.LINUX), { true })
+            .verify(workspace, root, descriptor.verifySetup(root, Os.LINUX))
+
+        val steps = assertInstanceOf(WizardVerification.Result.Checked::class.java, result).steps
+        assertEquals(1, started.size, started.toString())
+        val failed = steps.first()
+        assertFalse(failed.ok)
+        assertTrue("could not start" in failed.message && "No such file" in failed.message, failed.message)
+        assertTrue(steps.drop(1).all { !it.ok && it.message.startsWith("not run:") }, steps.toString())
+    }
+
+    private val noLock = object : EditorLock {
+        override fun lock(files: List<Path>) = Unit
+        override fun unlock(files: List<Path>) = Unit
+    }
+
+    private fun loadGenerated(project: Path): Workspace {
+        val generated = WizardFixtures.generate(dartFixture, project)
+        Files.writeString(project.resolve(ConfigFiles.COMMITTED), ConfigJson.mapper.writeValueAsString(generated.committed))
+        Files.writeString(project.resolve(ConfigFiles.LOCAL), ConfigJson.mapper.writeValueAsString(generated.local))
+        return ConfigLoader.load(project, emptyList()).config!!.workspaces!!.single()
     }
 
     @Test

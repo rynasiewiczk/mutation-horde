@@ -42,7 +42,11 @@ class WizardVerification(
             if (i > 0 && !isTrusted()) return Result.Skipped(UNTRUSTED)
             val stderr = Collector()
             val step = commandStep(SETUP, argv, runner.command(SETUP, workspace, argv, setupTimeoutSeconds, context, stderr), stderr.lines)
-            if (!step.ok) return Result.Checked(stopped(steps + step, SETUP, PREPARE, DESCRIBE, TARGETS, SAMPLE))
+            if (!step.ok) {
+                val ran = setup.take(i).joinToString("; ") { it.joinToString(" ") }
+                val reported = if (i == 0) step else step.copy(message = "${step.message}\nalready ran: $ran")
+                return Result.Checked(stopped(steps + reported, SETUP, PREPARE, DESCRIBE, TARGETS, SAMPLE))
+            }
         }
         if (setup.isNotEmpty()) steps += Step(SETUP, true, setup.joinToString("; ") { it.joinToString(" ") })
         if (workspace.adapter?.prepare != null) {
