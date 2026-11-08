@@ -460,4 +460,38 @@ public class RunTests
         var o = Execute(s, new FakeStryker(() => Report((Abs(s, "src/Lib/Thing.cs"), [Mutant("0", "Killed")]))), target: "src/Lib/Thing.cs");
         Assert.Equal([Abs(s, "tests/A.Tests/A.Tests.csproj"), Abs(s, "tests/B.Tests/B.Tests.csproj")], o.Stryker.Builds.Select(b => b.Args[1]));
     }
+
+    [Fact]
+    public void An_empty_target_list_ends_in_a_failed_run_not_a_crash()
+    {
+        using var s = Solution();
+        var o = Execute(s, new FakeStryker(() => Report()), target: "");
+        Assert.NotEqual(0, o.Code);
+        Assert.Equal("runFinished", (string?)o.Events.Last()["type"]);
+        Assert.Contains("target", (string?)o.Events.Last()["error"]);
+        Assert.DoesNotContain(o.Stryker.Calls, c => c.Args.Count > 0 && c.Args[0] == "stryker");
+    }
+
+    [Fact]
+    public void A_report_whose_files_is_not_an_object_ends_in_a_failed_run()
+    {
+        using var s = Solution();
+        var o = Execute(s, new FakeStryker(() => new JsonObject { ["schemaVersion"] = "2", ["files"] = new JsonArray() }));
+        Assert.NotEqual(0, o.Code);
+        Assert.Equal("runFinished", (string?)o.Events.Last()["type"]);
+        Assert.NotNull((string?)o.Events.Last()["error"]);
+        Assert.Empty(o.Report!["files"]!.AsObject());
+    }
+
+    [Fact]
+    public void A_null_mutant_ends_in_a_failed_run()
+    {
+        using var s = Solution();
+        var report = Report((Abs(s, "src/Core/Calculator.cs"), []));
+        report["files"]![Abs(s, "src/Core/Calculator.cs")]!["mutants"]!.AsArray().Add(null);
+        var o = Execute(s, new FakeStryker(() => report));
+        Assert.NotEqual(0, o.Code);
+        Assert.Equal("runFinished", (string?)o.Events.Last()["type"]);
+        Assert.NotNull((string?)o.Events.Last()["error"]);
+    }
 }

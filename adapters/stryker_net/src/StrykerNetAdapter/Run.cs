@@ -34,6 +34,7 @@ public static class Run
         var warnings = new List<string>();
         try
         {
+            if (targets.Count == 0) throw new AdapterException("run needs a --target");
             var model = SolutionModel.Load(root);
             var resolved = targets.Select(t => Resolution.Resolve(model, t, options.TargetFramework, options.Tests)).ToList();
             if (resolved.Select(r => r.Source.Path).Distinct().Count() > 1)
@@ -76,7 +77,8 @@ public static class Run
             events.Finished(options.ReportPath, error: null, warnings);
             return 0;
         }
-        catch (Exception e) when (e is AdapterException or IOException or System.Text.Json.JsonException)
+        // Any failure, a malformed report or a locked output folder included, still ends in runFinished.
+        catch (Exception e)
         {
             log.WriteLine($"stryker-net adapter: {e.Message}");
             WriteReport(options.ReportPath, FailedReport(targets, e.Message));
