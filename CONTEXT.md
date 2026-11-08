@@ -55,3 +55,8 @@ _Avoid_: Mutant timeout, timeout (s)
 **Parallel jobs**:
 How many mutants run at once on this machine.
 _Avoid_: Jobs, workers, concurrency
+
+**Nested**:
+Whether a run's target includes its subfolders (config `nested`; the adapter's recursive versus
+`--no-recursive`). Empty or Default uses the config files' value.
+_Avoid_: Higher-order mutation, mutants inside mutants, recursive

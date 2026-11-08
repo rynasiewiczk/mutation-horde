@@ -113,7 +113,7 @@ data class TargetChoices(val targets: List<String>, val error: String?, val deta
                 } catch (e: TargetsRejected) {
                     failed("The adapter listed targets in a form the plugin cannot read.", e.errors.joinToString(NL) + NL + NL + "Output:" + NL + outcome.output)
                 }
-                is CaptureOutcome.Failed -> failed("Listing targets failed.", "Exit code ${outcome.exitCode}" + NL + "Command:${outcome.argv.joinToString(" ")}")
+                is CaptureOutcome.Failed -> failed("Listing targets failed.", "Exit code ${outcome.exitCode}" + NL + "Command: ${outcome.argv.joinToString(" ")}")
                 is CaptureOutcome.TimedOut -> failed("Listing targets took too long and was stopped.", "Command: ${outcome.argv.joinToString(" ")}")
                 is CaptureOutcome.ConfigProblem -> failed("The listTargets command could not be built from the config.", outcome.message)
             }

@@ -137,7 +137,7 @@ class MutationRunEditor(private val project: Project) : SettingsEditor<MutationR
         val gates = selectedWorkspace()?.let(Gates::of)
         // A control stays visible while it holds a value, so checkConfiguration can name the conflict.
         show(sampleLabel, sample, gates?.sample == true || sample.text.isNotBlank(), sampleComment)
-        show(nestedLabel, nested, gates?.nested == true || (nested.selectedItem as? NestedChoice ?: NestedChoice.DEFAULT) != NestedChoice.DEFAULT, nestedComment)
+        show(nestedLabel, nested, NestedChoice.visible(gates?.nested == true, nested.selectedItem as? NestedChoice), nestedComment)
         show(testsLabel, tests, gates?.tests == true || tests.text.isNotBlank(), testsComment)
         show(timeoutLabel, timeout, gates?.timeout == true || timeout.text.isNotBlank())
         inPlaceNotice.isVisible = gates?.inPlaceNotice == true

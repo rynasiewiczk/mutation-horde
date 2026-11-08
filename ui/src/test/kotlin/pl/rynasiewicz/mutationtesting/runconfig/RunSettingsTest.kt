@@ -96,6 +96,15 @@ class RunSettingsTest {
     }
 
     @Test
+    fun `an empty sample field uses the config default sample`() {
+        writeConfig(local = """{"configVersion":1,"protocolVersion":1,"workspaces":[{"name":"app","defaults":{"sample":20}}]}""")
+        val load = ConfigLoader.load(root, listOfNotNull(RunSettings(workspace = "app", sample = null).layer()))
+        assertEquals(20, RunRequest.of(RunSettings(workspace = "app"), load.config!!, root) { null }.sampleSize)
+        assertTrue(RunEditorComments.SAMPLE.contains("config"), RunEditorComments.SAMPLE)
+        assertFalse(RunEditorComments.SAMPLE.contains("Empty runs them all"), RunEditorComments.SAMPLE)
+    }
+
+    @Test
     fun `a rerun never samples, even when the config sets a default sample`() {
         writeConfig()
         val load = ConfigLoader.load(root, emptyList())
@@ -231,6 +240,23 @@ class NestedChoiceTest {
     }
 
     @Test
+    fun `the nested comment means subfolders, not higher-order mutation`() {
+        assertTrue(RunEditorComments.NESTED.contains("subfolders"), RunEditorComments.NESTED)
+        assertFalse(RunEditorComments.NESTED.contains("mutated code"), RunEditorComments.NESTED)
+        val context = java.nio.file.Path.of("..", "CONTEXT.md").let { if (java.nio.file.Files.exists(it)) it else java.nio.file.Path.of("CONTEXT.md") }
+        assertTrue(java.nio.file.Files.readString(context).contains("**Nested**"))
+    }
+
+    @Test
+    fun `a stored yes or no keeps the nested field visible without the nested gate`() {
+        assertTrue(NestedChoice.visible(gate = false, choice = NestedChoice.YES))
+        assertTrue(NestedChoice.visible(gate = false, choice = NestedChoice.NO))
+        assertFalse(NestedChoice.visible(gate = false, choice = NestedChoice.DEFAULT))
+        assertTrue(NestedChoice.visible(gate = true, choice = NestedChoice.DEFAULT))
+        assertFalse(NestedChoice.visible(gate = false, choice = null))
+    }
+
+    @Test
     fun `labels are words, not booleans or blanks`() {
         assertEquals(listOf("Default", "Yes", "No"), NestedChoice.entries.map { it.toString() })
     }
@@ -264,7 +290,7 @@ class TargetChoicesErrorTest {
             assertFalse(choices.details.isNullOrBlank())
         }
         val details = outcomes.map { TargetChoices.of(workspace, { true }, { it }, { error("not called") }).details!! }
-        assertTrue(details[0].contains("3") && details[0].contains("dart run list_targets"))
+        assertTrue(details[0].contains("3") && details[0].contains("Command: dart run list_targets"), details[0])
         assertTrue(details[1].contains("dart run list_targets"))
         assertTrue(details[2].contains("RAWOUT"))
         assertTrue(details[3].contains("\${nope}"))

@@ -213,13 +213,16 @@ enum class NestedChoice(private val label: String, val stored: Boolean?) {
 
     companion object {
         fun of(stored: Boolean?): NestedChoice = entries.first { it.stored == stored }
+
+        /** A set Yes/No stays visible without the gate, so checkConfiguration can name the conflict. */
+        fun visible(gate: Boolean, choice: NestedChoice?): Boolean = gate || (choice != null && choice != DEFAULT)
     }
 }
 
 /** One-line help shown under the run-configuration editor's fields. */
 object RunEditorComments {
     const val TESTS = "Test files to run against each mutant, separated by ';'. Empty runs the tests related to the target."
-    const val SAMPLE = "Run only this many randomly chosen mutants. Empty runs them all."
-    const val NESTED = "Whether to mutate code nested inside other mutated code. Default uses the config files' value."
+    const val SAMPLE = "Run only this many randomly chosen mutants. Empty uses the config's value, if any; otherwise all mutants run."
+    const val NESTED = "Whether the target includes its subfolders. Default uses the config files' value."
     const val JOBS = "How many mutants run at the same time. Empty uses the config files' value."
 }
