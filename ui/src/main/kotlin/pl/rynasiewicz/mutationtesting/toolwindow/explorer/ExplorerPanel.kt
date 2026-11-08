@@ -207,6 +207,8 @@ class ExplorerPanel(private val project: Project) : SimpleToolWindowPanel(true, 
         }
         state.onChange { roots -> ApplicationManager.getApplication().invokeLater { show(roots) } }
         state.connect(project, this)
+        ApplicationManager.getApplication().messageBus.connect(this)
+            .subscribe(com.intellij.ide.trustedProjects.TrustedProjectsListener.TOPIC, ExplorerSetup.trustListener(project) { reload() })
         state.connectFiles(project, this, project.service<ProjectHashCache>().cache) { refresh ->
             ApplicationManager.getApplication().executeOnPooledThread(refresh)
         }
@@ -259,16 +261,25 @@ class ExplorerPanel(private val project: Project) : SimpleToolWindowPanel(true, 
         val query = search.text
         val shown = ExplorerModel.filter(if (staleOnly) ExplorerBadges.staleOnly(roots) else roots, query)
         tree.emptyText.text = ExplorerModel.emptyText(query) ?: com.intellij.util.ui.StatusText.getDefaultEmptyText()
-        val setupText = ExplorerSetup.emptyText(root, loadErrors)
-        if (query.isBlank() && setupText != null) {
+        val setup = ExplorerSetup.emptyState(root, loadErrors, project.isTrustedForMutationRuns())
+        if (query.isBlank() && setup != null) {
             val maxChars = (tree.visibleRect.width - 2 * com.intellij.util.ui.JBUI.scale(EMPTY_TEXT_INSET))
                 .div(tree.getFontMetrics(tree.font).charWidth('m').coerceAtLeast(1)).coerceAtLeast(MIN_WRAP_CHARS)
-            val lines = ExplorerSetup.wrap(setupText, maxChars)
+            val lines = ExplorerSetup.wrap(setup.text, maxChars)
             tree.emptyText.text = lines.firstOrNull().orEmpty()
             lines.drop(1).forEach { tree.emptyText.appendLine(it) }
-            tree.emptyText.appendSecondaryText(ExplorerSetup.LINK_TEXT, SimpleTextAttributes.LINK_PLAIN_ATTRIBUTES) {
-                pl.rynasiewicz.mutationtesting.wizard.ui.WizardDialog.show(project)
-                reload()
+            setup.links.forEachIndexed { i, link ->
+                if (i > 0) tree.emptyText.appendSecondaryText("  ", SimpleTextAttributes.REGULAR_ATTRIBUTES, null)
+                when (link) {
+                    ExplorerSetup.Link.WIZARD -> tree.emptyText.appendSecondaryText(ExplorerSetup.LINK_TEXT, SimpleTextAttributes.LINK_PLAIN_ATTRIBUTES) {
+                        pl.rynasiewicz.mutationtesting.wizard.ui.WizardDialog.show(project)
+                        reload()
+                    }
+                    ExplorerSetup.Link.TRUST -> tree.emptyText.appendSecondaryText(ExplorerSetup.TRUST_LINK_TEXT, SimpleTextAttributes.LINK_PLAIN_ATTRIBUTES) {
+                        ExplorerSetup.grantTrust(project)
+                        reload()
+                    }
+                }
             }
         }
         val top = DefaultMutableTreeNode()

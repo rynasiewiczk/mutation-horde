@@ -1,5 +1,8 @@
 package pl.rynasiewicz.mutationtesting.toolwindow.explorer
 
+import com.intellij.ide.trustedProjects.TrustedProjects
+import com.intellij.ide.trustedProjects.TrustedProjectsListener
+import com.intellij.openapi.project.Project
 import pl.rynasiewicz.mutationtesting.config.ConfigFiles
 import java.nio.file.Files
 import java.nio.file.Path
@@ -8,6 +11,40 @@ import java.nio.file.Path
 object ExplorerSetup {
     const val EMPTY_TEXT = "No mutation testing configuration"
     const val LINK_TEXT = "Set Up Mutation Testing..."
+    const val TRUST_LINK_TEXT = "Trust Project"
+    const val UNTRUSTED_TEXT = "Mutation runs and test discovery are off until you trust this project"
+
+    /** A link the empty state offers; the panel maps each to its action. */
+    enum class Link { WIZARD, TRUST }
+
+    /** The tree's empty text and the links shown under it, in order. */
+    data class EmptyState(val text: String, val links: List<Link>)
+
+    /**
+     * The empty state for [projectRoot]: the setup text with the wizard link when [offersSetup], plus
+     * the trust explanation and link when the project is not [trusted]; null when neither applies.
+     */
+    fun emptyState(projectRoot: Path, loadErrors: List<String>, trusted: Boolean): EmptyState? {
+        val setup = emptyText(projectRoot, loadErrors)
+        val parts = listOfNotNull(setup, UNTRUSTED_TEXT.takeIf { !trusted })
+        if (parts.isEmpty()) return null
+        val links = listOfNotNull(Link.WIZARD.takeIf { setup != null }, Link.TRUST.takeIf { !trusted })
+        return EmptyState(parts.joinToString(". "), links)
+    }
+
+    /** Marks [project] trusted through the platform API, or [setTrusted] in tests. */
+    fun grantTrust(project: Project, setTrusted: (Project, Boolean) -> Unit = TrustedProjects::setProjectTrusted) =
+        setTrusted(project, true)
+
+    /** A listener that calls [onTrusted] when [project] (and no other) becomes trusted. */
+    fun trustListener(project: Project, onTrusted: () -> Unit): TrustedProjectsListener {
+        val watched = project
+        return object : TrustedProjectsListener {
+            override fun onProjectTrusted(project: Project) {
+                if (project == watched) onTrusted()
+            }
+        }
+    }
 
     /**
      * Without the committed file (a local file alone configures nothing), or when the configuration

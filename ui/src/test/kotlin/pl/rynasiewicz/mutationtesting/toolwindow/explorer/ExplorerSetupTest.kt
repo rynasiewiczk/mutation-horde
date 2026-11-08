@@ -6,7 +6,9 @@ import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
+import com.intellij.openapi.project.Project
 import pl.rynasiewicz.mutationtesting.config.ConfigFiles
+import pl.rynasiewicz.mutationtesting.toolwindow.explorer.ExplorerSetup.Link
 import java.nio.file.Files
 import java.nio.file.Path
 
@@ -53,5 +55,66 @@ class ExplorerSetupTest {
         assertEquals(listOf("abcd", "ef"), ExplorerSetup.wrap("abcdef", 4))
         assertEquals(listOf("short"), ExplorerSetup.wrap("short", 40))
         assertEquals(emptyList<String>(), ExplorerSetup.wrap("  ", 4))
+    }
+
+    private fun fakeProject(): Project =
+        java.lang.reflect.Proxy.newProxyInstance(javaClass.classLoader, arrayOf(Project::class.java)) { proxy, method, args ->
+            when (method.name) {
+                "equals" -> proxy === args?.get(0)
+                "hashCode" -> System.identityHashCode(proxy)
+                "toString" -> "fake project"
+                else -> null
+            }
+        } as Project
+
+    @Test
+    fun `a valid config in an untrusted project explains runs are off and links trust`() {
+        Files.writeString(project.resolve(ConfigFiles.COMMITTED), "{}")
+        val state = ExplorerSetup.emptyState(project, emptyList(), trusted = false)!!
+
+        assertTrue(state.text.contains("trust this project"))
+        assertTrue(state.text.contains("runs") && state.text.contains("discovery"))
+        assertEquals(listOf(Link.TRUST), state.links)
+    }
+
+    @Test
+    fun `a valid config in a trusted project has no setup text`() {
+        Files.writeString(project.resolve(ConfigFiles.COMMITTED), "{}")
+        assertNull(ExplorerSetup.emptyState(project, emptyList(), trusted = true))
+    }
+
+    @Test
+    fun `a missing config in a trusted project still offers the wizard`() {
+        val state = ExplorerSetup.emptyState(project, emptyList(), trusted = true)!!
+        assertEquals(ExplorerSetup.EMPTY_TEXT, state.text)
+        assertEquals(listOf(Link.WIZARD), state.links)
+    }
+
+    @Test
+    fun `a missing config in an untrusted project offers the wizard and explains trust`() {
+        val state = ExplorerSetup.emptyState(project, emptyList(), trusted = false)!!
+        assertTrue(state.text.contains(ExplorerSetup.EMPTY_TEXT))
+        assertTrue(state.text.contains(ExplorerSetup.UNTRUSTED_TEXT))
+        assertEquals(listOf(Link.WIZARD, Link.TRUST), state.links)
+    }
+
+    @Test
+    fun `the trust link grants trust through the platform API`() {
+        val p = fakeProject()
+        val calls = mutableListOf<Pair<Project, Boolean>>()
+        ExplorerSetup.grantTrust(p) { proj, value -> calls += proj to value }
+        assertEquals(listOf(p to true), calls)
+    }
+
+    @Test
+    fun `a trust grant for this project refreshes the panel and one for another project does not`() {
+        val p = fakeProject()
+        var refreshes = 0
+        val listener = ExplorerSetup.trustListener(p) { refreshes++ }
+
+        listener.onProjectTrusted(fakeProject())
+        assertEquals(0, refreshes)
+        listener.onProjectTrusted(p)
+        assertEquals(1, refreshes)
     }
 }
