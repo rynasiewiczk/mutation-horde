@@ -38,6 +38,7 @@ class PostFinishCheck(
                 val lines = mutableListOf<String>()
                 for (ws in workspaces) {
                     lines += "${ws.name}:"
+                    if (ws.descriptor == null) lines += "  $NO_DESCRIPTOR"
                     ws.prerequisites.filter { it.status != PrerequisiteCheck.Status.OK }.forEach {
                         lines += "  ${it.prerequisite.description}: ${it.status}${it.detail?.let { d -> " ($d)" }.orEmpty()}. ${it.hint}"
                     }
@@ -66,5 +67,10 @@ class PostFinishCheck(
             WorkspaceReport(workspace.name.orEmpty(), descriptor, prerequisites, setup, verification.verify(workspace, root, setup))
         }
         return Report(emptyList(), reports)
+    }
+
+    private companion object {
+        /** A custom adapter has no descriptor, so an empty prerequisite list means "not checked", not "all OK". */
+        const val NO_DESCRIPTOR = "No bundled descriptor: prerequisites not checked."
     }
 }

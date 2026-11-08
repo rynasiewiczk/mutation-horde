@@ -80,6 +80,17 @@ class PostFinishCheckTest {
     }
 
     @Test
+    fun `a workspace without a bundled descriptor says its prerequisites were not checked`() {
+        val maven = finishMaven()
+        val finished = maven.copy(workspaces = maven.workspaces.map { it.copy(descriptor = null) })
+
+        val report = check(Launcher()).run(project, finished)
+
+        assertEquals(emptyList<List<String>>(), probed)
+        assertTrue("No bundled descriptor: prerequisites not checked" in report.text, report.text)
+    }
+
+    @Test
     fun `an untrusted project is skipped, reported, and launches nothing`() {
         val finished = finishMaven()
         val launcher = Launcher()
