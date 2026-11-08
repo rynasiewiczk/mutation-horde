@@ -79,4 +79,45 @@ class SetupSummaryTest {
         assertTrue("ready" in SetupSummary.of(PostFinishCheck.Report(emptyList(), listOf(allOk))).headline)
         assertFalse("ready" in SetupSummary.of(PostFinishCheck.Report(listOf("x"), emptyList())).headline)
     }
+    @Test
+    fun `non-OK prerequisites read as words, never the enum name`() {
+        val prereq = AdapterDescriptors.bundled().first { it.prerequisites.isNotEmpty() }.prerequisites.first()
+        val expected = mapOf(
+            PrerequisiteCheck.Status.TOO_OLD to "version too old",
+            PrerequisiteCheck.Status.MISSING to "not found",
+            PrerequisiteCheck.Status.WILL_RUN_IN_SETUP to "will be created on first run",
+        )
+        expected.forEach { (status, words) ->
+            val report = PostFinishCheck.WorkspaceReport(
+                "A", bundled, listOf(PrerequisiteCheck.Result(prereq, status, "")), emptyList(),
+                WizardVerification.Result.Checked(emptyList()),
+            )
+            val line = SetupSummary.of(PostFinishCheck.Report(emptyList(), listOf(report))).workspaces.single().lines.single()
+            assertEquals(Mark.WARNING, line.mark)
+            assertTrue(words in line.text, line.text)
+            assertFalse(status.name in line.text, line.text)
+        }
+    }
+
+    @Test
+    fun `a custom-adapter workspace gets exactly one prerequisites-not-checked warning`() {
+        val custom = PostFinishCheck.WorkspaceReport("C", null, emptyList(), emptyList(), WizardVerification.Result.Checked(emptyList()))
+        val lines = SetupSummary.of(PostFinishCheck.Report(emptyList(), listOf(custom))).workspaces.single().lines
+
+        assertEquals(1, lines.count { "prerequisites were not checked" in it.text })
+        assertEquals(Mark.WARNING, lines.single().mark)
+    }
+
+    @Test
+    fun `the headline never carries a placeholder or a command line`() {
+        val failed = ws(Step(WizardVerification.PREPARE, false, "dotnet build \${workspaceRoot}/x.csproj exited with 1"))
+        listOf(
+            PostFinishCheck.Report(emptyList(), listOf(allOk)),
+            PostFinishCheck.Report(emptyList(), listOf(failed)),
+            PostFinishCheck.Report(listOf("\${workspaceRoot} unresolved in dotnet build"), emptyList()),
+        ).map { SetupSummary.of(it).headline }.forEach { h ->
+            assertFalse("\${" in h, h)
+            assertFalse("dotnet" in h, h)
+        }
+    }
 }
