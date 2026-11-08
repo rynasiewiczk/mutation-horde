@@ -40,12 +40,14 @@ public static partial class StrykerVersion
 
     public static bool IsSupported(string version) => Version.TryParse(version, out var parsed) && parsed >= Floor;
 
-    /// <summary>Fails when the banner names a version below <see cref="Floor"/>.</summary>
-    public static void RequireSupportedBanner(string log)
+    /// <summary>Fails when the banner names a version below <see cref="Floor"/>; a missing banner returns a warning.</summary>
+    public static string? RequireSupportedBanner(string log)
     {
         var version = FromBanner(log);
-        if (version is not null && !IsSupported(version))
+        if (version is null) return "Stryker.NET logged no version banner; the run's version is unchecked";
+        if (!IsSupported(version))
             throw new AdapterException($"Stryker.NET {version} is older than the supported {Floor}: run `dotnet tool update {PackageId}`");
+        return null;
     }
 
     [GeneratedRegex(@"^dotnet-stryker\s+(\d+\.\d+\.\d+)", RegexOptions.Multiline | RegexOptions.IgnoreCase)]

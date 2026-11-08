@@ -32,6 +32,7 @@ public static class Run
         foreach (var stale in new[] { options.ReportPath, options.EventsFile })
             if (File.Exists(stale)) File.Delete(stale);
         var warnings = new List<string>();
+        var cleanupWarnings = new List<string>();
         try
         {
             if (targets.Count == 0) throw new AdapterException("run needs a --target");
@@ -53,13 +54,14 @@ public static class Run
             var result = runner.Run("dotnet", args, Resolution.WorkingDirectory(target, root), Cleanup.Environment);
             log.Write(result.Stdout);
             log.Write(result.Stderr);
+            // Logged here, before any run error, and joined to the run's warnings only once.
             if (Cleanup.Rebuild(root, runner) is { } cleanupWarning)
             {
-                warnings.Add(cleanupWarning);
+                cleanupWarnings.Add(cleanupWarning);
                 log.WriteLine($"stryker-net adapter: warning: {cleanupWarning}");
             }
-            StrykerVersion.RequireSupportedBanner(result.Stdout);
-            Resolution.RequirePickedFramework(result.Stdout, target.TargetFramework);
+            if (StrykerVersion.RequireSupportedBanner(result.Stdout) is { } bannerWarning) warnings.Add(bannerWarning);
+            if (Resolution.RequirePickedFramework(result.Stdout, target.TargetFramework) is { } pickWarning) warnings.Add(pickWarning);
 
             var reportFile = Path.Combine(output, ReportRelative);
             if (result.ExitCode != 0) throw new AdapterException(Failure.Reason(result.Stdout + "\n" + result.Stderr, result.ExitCode));
@@ -68,13 +70,12 @@ public static class Run
                 : throw new AdapterException($"Stryker.NET wrote no report to {reportFile} (exit code {result.ExitCode})");
             var report = Mapping.Map(stryker, root, targets, filtered: target.TestCaseFilter is not null, warn: warnings.Add,
                 droppedTestFolders: target.SkippedMtp.Select(p => p.Path[..Math.Max(0, p.Path.LastIndexOf('/'))]).ToList());
-            foreach (var w in warnings.Where(w => !w.StartsWith(Cleanup.FailedWarning, StringComparison.Ordinal)))
-                log.WriteLine($"stryker-net adapter: warning: {w}");
+            foreach (var w in warnings) log.WriteLine($"stryker-net adapter: warning: {w}");
 
             WriteReport(options.ReportPath, report);
             events.Plan(report);
             events.Results(report);
-            events.Finished(options.ReportPath, error: null, warnings);
+            events.Finished(options.ReportPath, error: null, [.. warnings, .. cleanupWarnings]);
             return 0;
         }
         // Any failure, a malformed report or a locked output folder included, still ends in runFinished.
@@ -82,7 +83,7 @@ public static class Run
         {
             log.WriteLine($"stryker-net adapter: {e.Message}");
             WriteReport(options.ReportPath, FailedReport(targets, e.Message));
-            events.Finished(options.ReportPath, error: e.Message, warnings);
+            events.Finished(options.ReportPath, error: e.Message, [.. warnings, .. cleanupWarnings]);
             return 1;
         }
     }
@@ -91,12 +92,12 @@ public static class Run
     public static string OutputDirectory(string reportPath) =>
         Path.Combine(Path.GetDirectoryName(Path.GetFullPath(reportPath))!, "stryker");
 
-    /// <summary>A `--mutate` glob from the target's path inside its project, never a `..` form.</summary>
+    /// <summary>A `--mutate` glob from the target's path inside its project, never a `..` form; Stryker.NET resolves it against the project folder, so a same-named file elsewhere is not mutated.</summary>
     private static string MutateGlob(ProjectInfo source, string target)
     {
         var folder = source.Path.Contains('/') ? source.Path[..source.Path.LastIndexOf('/')] : "";
         var inProject = folder.Length == 0 ? target : target[(folder.Length + 1)..];
-        return "**/" + inProject;
+        return inProject;
     }
 
     private static JsonObject FailedReport(IEnumerable<string> targets, string reason) => new()
@@ -177,7 +178,7 @@ public static class Mapping
             foreach (var mutant in file["mutants"]?.AsArray() ?? [])
             {
                 var m = mutant!.AsObject();
-                var id = (string?)m["id"] ?? "";
+                var id = (string?)m["id"] is { Length: > 0 } given ? given : throw new AdapterException($"Stryker.NET reported a mutant without an id in {target}");
                 if (!ids.Add(id)) throw new AdapterException($"Stryker.NET reported duplicate mutant id {id}");
                 MapStatus(m, filtered);
             }

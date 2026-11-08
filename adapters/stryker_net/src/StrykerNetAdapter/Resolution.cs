@@ -69,13 +69,18 @@ public static partial class Resolution
         return args;
     }
 
-    /// <summary>Stryker.NET falls back to another framework with only a warning; a differing `Picking` fails the run.</summary>
-    public static void RequirePickedFramework(string log, string? requested)
+    /// <summary>
+    /// Stryker.NET falls back to another framework with only a warning; a differing `Picking` fails the run.
+    /// A missing `Picking` line cannot confirm the framework, so it returns a warning.
+    /// </summary>
+    public static string? RequirePickedFramework(string log, string? requested)
     {
-        if (requested is null) return;
+        if (requested is null) return null;
         var picked = PickingPattern().Match(log);
+        if (!picked.Success) return $"Stryker.NET did not log which target framework it built; requested {requested}";
         if (picked.Success && !string.Equals(picked.Groups[1].Value, requested, StringComparison.OrdinalIgnoreCase))
             throw new AdapterException($"Stryker.NET built {picked.Groups[1].Value} instead of the requested target framework {requested}");
+        return null;
     }
 
     private static string? Framework(ProjectInfo source, IReadOnlyList<ProjectInfo> tests, string? answer)

@@ -142,13 +142,13 @@ public class RunTests
     }
 
     [Fact]
-    public void The_mutate_glob_never_uses_dot_dot()
+    public void The_mutate_glob_is_the_project_relative_path_without_dot_dot()
     {
         using var s = Solution();
         var args = Execute(s, new FakeStryker(() => Report())).Stryker.Args.ToList();
         var glob = args[args.IndexOf("-m") + 1];
         Assert.DoesNotContain("..", glob);
-        Assert.EndsWith("/Calculator.cs", glob);
+        Assert.Equal("Calculator.cs", glob);
     }
 
     [Fact]
@@ -493,5 +493,43 @@ public class RunTests
         Assert.NotEqual(0, o.Code);
         Assert.Equal("runFinished", (string?)o.Events.Last()["type"]);
         Assert.NotNull((string?)o.Events.Last()["error"]);
+    }
+
+    [Fact]
+    public void A_failing_cleanup_is_logged_once()
+    {
+        using var s = Solution();
+        var o = Execute(s, new FakeStryker(() => Report((Abs(s, "src/Core/Calculator.cs"), [Mutant("0", "Killed")])),
+            build: new ProcessResult(1, "error MSB3027: file is locked", "")));
+        Assert.Single(o.Stderr.Split('\n'), l => l.Contains(Cleanup.FailedWarning));
+    }
+
+    [Fact]
+    public void A_multi_target_run_without_a_Picking_line_warns()
+    {
+        using var s = Solution();
+        var o = Execute(s, new FakeStryker(() => Report(), log: "Version: 5.0.0\n"), target: "src/Multi/Greeter.cs", tfm: "net8.0");
+        Assert.Null(o.Events.Last()["error"]);
+        Assert.Contains(o.Events.Last()["warnings"]!.AsArray(), w => ((string)w!).Contains("net8.0"));
+    }
+
+    [Fact]
+    public void A_run_whose_log_has_no_version_banner_warns()
+    {
+        using var s = Solution();
+        var o = Execute(s, new FakeStryker(() => Report((Abs(s, "src/Core/Calculator.cs"), [Mutant("0", "Killed")])), log: "no banner\n"));
+        Assert.Equal(0, o.Code);
+        Assert.Contains(o.Events.Last()["warnings"]!.AsArray(), w => ((string)w!).Contains("version"));
+    }
+
+    [Fact]
+    public void A_mutant_without_an_id_fails_the_run_naming_the_missing_id()
+    {
+        using var s = Solution();
+        var noId = Mutant("0", "Killed");
+        noId.Remove("id");
+        var o = Execute(s, new FakeStryker(() => Report((Abs(s, "src/Core/Calculator.cs"), [noId, (JsonObject)noId.DeepClone()]))));
+        Assert.NotEqual(0, o.Code);
+        Assert.Contains("without an id", (string)o.Events.Last()["error"]!);
     }
 }

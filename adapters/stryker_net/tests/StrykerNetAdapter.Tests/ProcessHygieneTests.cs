@@ -27,10 +27,11 @@ public sealed class DotnetFactAttribute : FactAttribute
 /// spike's tool manifest): the build output it leaves behind and the processes that outlive a kill.
 /// </summary>
 [Trait("Category", "adapter")]
+[Collection(RealStryker.Collection)]
 public sealed class ProcessHygieneTests : IDisposable
 {
     private const string Marker = "ActiveMutantNotInitValue";
-    private static readonly string Spike = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "../../../../../../../spikes/stryker_net"));
+    internal static readonly string Spike = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "../../../../../../../spikes/stryker_net"));
     private readonly string _dir = Directory.CreateTempSubdirectory("stryker-net-hygiene-").FullName;
     private string Fixture => Path.Combine(_dir, "fixture");
 
@@ -137,7 +138,7 @@ public sealed class ProcessHygieneTests : IDisposable
         catch (Exception e) when (e is InvalidOperationException or System.ComponentModel.Win32Exception) { return false; }
     }
 
-    private static (int Code, string Output) Run(string file, string args, string cwd)
+    internal static (int Code, string Output) Run(string file, string args, string cwd)
     {
         var start = new ProcessStartInfo(file, args) { WorkingDirectory = cwd, RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false };
         start.Environment["MSBUILDDISABLENODEREUSE"] = "1";
@@ -148,13 +149,13 @@ public sealed class ProcessHygieneTests : IDisposable
         return (p.ExitCode, output + err.Result);
     }
 
-    private static void Must(string file, string args, string cwd)
+    internal static void Must(string file, string args, string cwd)
     {
         var (code, output) = Run(file, args, cwd);
         if (code != 0) throw new InvalidOperationException($"{file} {args} failed: {output}");
     }
 
-    private static void Copy(string from, string to)
+    internal static void Copy(string from, string to)
     {
         foreach (var dir in Directory.EnumerateDirectories(from, "*", SearchOption.AllDirectories))
         {
@@ -176,4 +177,10 @@ public sealed class ProcessHygieneTests : IDisposable
         Run("dotnet", "build-server shutdown", _dir);
         try { Directory.Delete(_dir, recursive: true); } catch (IOException) { } catch (UnauthorizedAccessException) { }
     }
+}
+
+/// <summary>Real Stryker.NET runs share one collection: run in parallel, one's processes read as another's survivors.</summary>
+public static class RealStryker
+{
+    public const string Collection = "real Stryker.NET";
 }
