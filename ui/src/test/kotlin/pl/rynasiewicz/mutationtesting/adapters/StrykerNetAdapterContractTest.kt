@@ -10,6 +10,7 @@ import org.junit.jupiter.api.Tag
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
 import pl.rynasiewicz.mutationtesting.config.Capability
+import pl.rynasiewicz.mutationtesting.config.ConfigFiles
 import pl.rynasiewicz.mutationtesting.config.ConfigJson
 import pl.rynasiewicz.mutationtesting.protocol.ContractSuite
 import java.nio.file.Files
@@ -78,7 +79,7 @@ class StrykerNetAdapterContractTest {
         val prepare = listOf("dotnet", "build", "\${workspaceRoot}/../adapter-src/StrykerNetAdapter.csproj", "-c", "Release", "-o", "\${workspaceRoot}/../adapter", "-nodeReuse:false")
             .joinToString(", ") { ConfigJson.mapper.writeValueAsString(it) }
         Files.writeString(
-            workspace.resolve(".mutation-controller.json"),
+            workspace.resolve(ConfigFiles.COMMITTED),
             """
             {
               "configVersion": 1,
