@@ -47,3 +47,8 @@ Appended by `tool/mutation/run.sh`, one row per folder run. Score = (killed + ti
 | 2026-11-09 10:54 | `lib/authoring/coordinate_parse.dart` | yes | e5c7e134 | 1 | 16 | 9 | 4 | 0 | 3 | 69% | - | ok | 2 | 215 |
 | 2026-11-09 10:58 | `lib/authoring/create_viewpoint_flow_screen.dart` | yes | 57b8c585 | 1 | 0 | 0 | 0 | 0 | 0 | - | - | failed:shards: ShardLockException: shard root C:/Users/alice/PyCharmMiscProject/.git is locked by pid 6356 (another mutation run); wait for it to finish or cancel it | 2 | 0 |
 | 2026-11-09 11:26 | `lib/authoring/city_picker_field.dart` | yes | 12846958 | 1 | 96 | 69 | 13 | 2 | 12 | 84% | - | ok | 1 | 1744 |
+| 2026-11-09 12:18 | `lib/authoring/city_picker_field.dart` | yes | 48dcb79b | 1 | 91 | 71 | 5 | 3 | 12 | 93% | - | ok | 1 | 1740 |
+| 2026-11-09 12:56 | `lib/authoring/city_picker_field.dart` | yes | ef0023c3 | 1 | 91 | 72 | 5 | 2 | 12 | 93% | - | ok | 2 | 1703 |
+| 2026-11-09 13:14 | `lib/authoring/create_viewpoint_flow_screen.dart` | yes | ef0023c3 | 1 | 68 | 4 | 62 | 0 | 2 | 6% | - | ok | 2 | 859 |
+| 2026-11-09 13:49 | `lib/authoring/edge_tuning_screen.dart` | yes | ef0023c3 | 1 | 57 | 13 | 25 | 10 | 9 | 47% | - | ok | 2 | 1740 |
+| 2026-11-09 17:32 | `lib/authoring/edit_viewpoint_screen.dart` | yes | ef0023c3 | 1 | 205 | 67 | 100 | 8 | 30 | 42% | - | ok | 2 | 12764 |
