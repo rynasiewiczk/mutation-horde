@@ -37,3 +37,8 @@ Appended by `tool/mutation/run.sh`, one row per folder run. Score = (killed + ti
 | 2026-11-08 12:12 | `lib/camera/camera_optics.dart` | yes | e262f4c5 | 1 | 29 | 14 | 11 | 0 | 4 | 56% | - | ok | 2 | 384 |
 | 2026-11-08 22:39 | `lib/camera/capture_lock.dart` | yes | e3d32ba8 | 1 | 3 | 3 | 0 | 0 | 0 | 100% | - | ok | 2 | 144 |
 | 2026-11-08 22:45 | `lib/camera/camera_optics_source.dart` | yes | 084ad364 | 1 | 21 | 13 | 2 | 0 | 6 | 86% | - | ok | 2 | 259 |
+| 2026-11-09 07:50 | `lib/camera/camera_optics.dart` | yes | 6938caca | 1 | 29 | 24 | 1 | 0 | 4 | 96% | - | ok | 2 | 320 |
+| 2026-11-09 08:45 | `lib/camera/camera_optics_source.dart` | yes | 6938caca | 1 | 21 | 15 | 0 | 0 | 6 | 100% | - | ok | 2 | 263 |
+| 2026-11-09 08:57 | `lib/cloud/firebase_auth_backend.dart` | yes | 6938caca | 1 | 42 | 2 | 21 | 0 | 19 | 8% | - | ok | 2 | 355 |
+| 2026-11-09 09:44 | `lib/account/account_screen.dart` | yes | 6938caca | 1 | 74 | 68 | 0 | 0 | 6 | 100% | - | ok | 2 | 1271 |
+| 2026-11-09 09:59 | `lib/authoring/city_id.dart` | yes | 6938caca+dirty | 1 | 11 | 11 | 0 | 0 | 0 | 100% | - | ok | 2 | 187 |
