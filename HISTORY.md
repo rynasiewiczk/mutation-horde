@@ -42,3 +42,7 @@ Appended by `tool/mutation/run.sh`, one row per folder run. Score = (killed + ti
 | 2026-11-09 08:57 | `lib/cloud/firebase_auth_backend.dart` | yes | 6938caca | 1 | 42 | 2 | 21 | 0 | 19 | 8% | - | ok | 2 | 355 |
 | 2026-11-09 09:44 | `lib/account/account_screen.dart` | yes | 6938caca | 1 | 74 | 68 | 0 | 0 | 6 | 100% | - | ok | 2 | 1271 |
 | 2026-11-09 09:59 | `lib/authoring/city_id.dart` | yes | 6938caca+dirty | 1 | 11 | 11 | 0 | 0 | 0 | 100% | - | ok | 2 | 187 |
+| 2026-11-09 10:25 | `lib/authoring/city_picker_field.dart` | yes | 50ea03b4 | 1 | 94 | 39 | 43 | 0 | 12 | 47% | - | ok | 2 | 1188 |
+| 2026-11-09 10:36 | `lib/design` | yes | 50ea03b4 | 2 | 6 | 5 | 1 | 0 | 0 | 83% | - | ok | 2 | 135 |
+| 2026-11-09 10:54 | `lib/authoring/coordinate_parse.dart` | yes | e5c7e134 | 1 | 16 | 9 | 4 | 0 | 3 | 69% | - | ok | 2 | 215 |
+| 2026-11-09 10:58 | `lib/authoring/create_viewpoint_flow_screen.dart` | yes | 57b8c585 | 1 | 0 | 0 | 0 | 0 | 0 | - | - | failed:shards: ShardLockException: shard root C:/Users/alice/PyCharmMiscProject/.git is locked by pid 6356 (another mutation run); wait for it to finish or cancel it | 2 | 0 |
