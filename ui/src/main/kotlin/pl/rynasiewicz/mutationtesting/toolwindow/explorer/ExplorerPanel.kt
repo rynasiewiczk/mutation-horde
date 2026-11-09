@@ -195,6 +195,11 @@ class ExplorerPanel(private val project: Project) : SimpleToolWindowPanel(true, 
                 action("Copy as Prompt", AllIcons.Actions.Copy, enabled = { selected() != null }) { copyPrompt() },
                 eventAction("Open Test", AllIcons.RunConfigurations.Junit, enabled = { canOpenTest() }) { openTestFor(it) },
                 action("Open Last Report", AllIcons.Actions.ListFiles, enabled = { actionState.state.canOpenLastReport }) { openLastReport() },
+                action(
+                    "Dismiss 'Tests Changed'", AllIcons.Actions.Close,
+                    enabled = { selected()?.let { TestsChangedDismissal.keys(it.target).isNotEmpty() } == true },
+                    description = "Hide the warning for the tests as they are now; it returns on their next change",
+                ) { dismissTestsChanged() },
             ),
             PLACE,
         )
@@ -268,10 +273,25 @@ class ExplorerPanel(private val project: Project) : SimpleToolWindowPanel(true, 
                 Fingerprint.of(workspace, root, described, ProtocolSchema.protocolVersion, Os.current(), wsRoot).keys,
                 Watch.fingerprint(wsRoot, workspace.tests?.manifests.orEmpty(), hashes),
                 WorkspaceDiscovery.deps(slots, workspace, wsRoot),
+                dismissed(workspace.name!!),
             )
         }
         loaded = Loaded(config, views.associate { it.name to it.discovery }, views.associateBy { it.name })
         return ExplorerModel.roots(views)
+    }
+
+    /** This workspace's dismissed "tests changed" keys, stored per project as `workspace|key`. */
+    private fun dismissed(workspace: String): Set<String> =
+        com.intellij.ide.util.PropertiesComponent.getInstance(project).getList(DISMISSED_KEY).orEmpty()
+            .filter { it.startsWith("$workspace|") }.map { it.removePrefix("$workspace|") }.toSet()
+
+    private fun dismissTestsChanged() {
+        val selected = selected() ?: return
+        val keys = TestsChangedDismissal.keys(selected.target).map { "${selected.workspace}|$it" }
+        if (keys.isEmpty()) return
+        val properties = com.intellij.ide.util.PropertiesComponent.getInstance(project)
+        properties.setList(DISMISSED_KEY, (properties.getList(DISMISSED_KEY).orEmpty() + keys).distinct().takeLast(MAX_DISMISSED))
+        reload()
     }
 
     private fun history(workspace: Workspace, wsRoot: Path) =
@@ -616,6 +636,8 @@ class ExplorerPanel(private val project: Project) : SimpleToolWindowPanel(true, 
 
     private companion object {
         const val PLACE = "MutationExplorer"
+        const val DISMISSED_KEY = "mutation.explorer.dismissedTestsChanged"
+        const val MAX_DISMISSED = 500
         const val SURVIVORS_PLACE = "MutationExplorerSurvivors"
         const val NOTIFICATION_GROUP = "Mutation Test Runner"
         const val COPY_TITLE = "Copy as Prompt"

@@ -71,6 +71,8 @@ data class WorkspaceView(
     val manifests: Map<String, String> = emptyMap(),
     /** The opt-in transitive-import check per target path; null when it is off. */
     val deps: ((String) -> DepsCheck)? = null,
+    /** "Tests changed" badges dismissed for the tests' current content ([TestsChangedDismissal]). */
+    val dismissed: Set<String> = emptySet(),
 ) {
     fun current() = CurrentInputs(fingerprint, runFingerprint, manifests, discovery.allTests, sourceHashes)
 }
@@ -97,6 +99,8 @@ data class ExplorerTarget(
     override val score: ScoreLabel,
     override val tests: List<RelatedTest>,
     override val testsNote: String?,
+    /** Set while the badge is "tests changed": dismissing it records this key ([TestsChangedDismissal]). */
+    val dismissKey: String? = null,
 ) : ExplorerNode
 
 /** A folder of targets; its score sums the counts of the files below it in the run that covers it. */
@@ -201,7 +205,10 @@ object ExplorerModel {
         } ?: ScoreLabel(NO_SCORE, null)
         val selected = view.discovery.select(path).tests
         val note = if (selected.isNotEmpty()) null else FALLBACK_NOTE
-        return ExplorerTarget(path, staleness(full, view.current(), view.running, partial, view.deps?.invoke(path), StaleScope(path, selected.toSet())), score, tests, note)
+        val computed = staleness(full, view.current(), view.running, partial, view.deps?.invoke(path), StaleScope(path, selected.toSet()))
+        val key = TestsChangedDismissal.key(path, computed, view.sourceHashes)
+        val shown = TestsChangedDismissal.apply(computed, key, view.dismissed)
+        return ExplorerTarget(path, shown, score, tests, note, key.takeIf { shown === computed })
     }
 
     /** The newest unscored run of [path] when it is newer than [scored]: the reason it has no score. */

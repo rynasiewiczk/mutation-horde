@@ -46,3 +46,4 @@ Appended by `tool/mutation/run.sh`, one row per folder run. Score = (killed + ti
 | 2026-11-09 10:36 | `lib/design` | yes | 50ea03b4 | 2 | 6 | 5 | 1 | 0 | 0 | 83% | - | ok | 2 | 135 |
 | 2026-11-09 10:54 | `lib/authoring/coordinate_parse.dart` | yes | e5c7e134 | 1 | 16 | 9 | 4 | 0 | 3 | 69% | - | ok | 2 | 215 |
 | 2026-11-09 10:58 | `lib/authoring/create_viewpoint_flow_screen.dart` | yes | 57b8c585 | 1 | 0 | 0 | 0 | 0 | 0 | - | - | failed:shards: ShardLockException: shard root C:/Users/alice/PyCharmMiscProject/.git is locked by pid 6356 (another mutation run); wait for it to finish or cancel it | 2 | 0 |
+| 2026-11-09 11:26 | `lib/authoring/city_picker_field.dart` | yes | 12846958 | 1 | 96 | 69 | 13 | 2 | 12 | 84% | - | ok | 1 | 1744 |

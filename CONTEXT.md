@@ -47,6 +47,12 @@ _Avoid_: Installer step, dependency check, setup step
 The Mutation Explorer action that opens the editor at a target or a surviving mutant.
 _Avoid_: Open Source, Go to source, Navigate
 
+**Dismiss 'Tests Changed'**:
+The Mutation Explorer action that hides a target's "tests changed" badge for the tests' current
+content, so the target reads as fresh. A further change to those tests brings the badge back. On a
+folder it dismisses every file below it.
+_Avoid_: Ignore, Acknowledge, Mark fresh, Snooze
+
 **Per-mutant timeout (seconds)**:
 How long one mutant's test run may take before it counts as timed out. The same words label the
 field in the Configuration wizard and in the run configuration.

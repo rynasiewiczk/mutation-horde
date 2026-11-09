@@ -6,6 +6,7 @@ import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.Assertions.assertNotEquals
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertThrows
 import org.junit.jupiter.api.io.TempDir
@@ -182,6 +183,27 @@ class ExplorerModelTest {
         val run = entry("1", "lib/a.dart").copy(tests = mapOf("test/a_test.dart" to UsedTest("h", listOf("import"))))
         val t = target(view(runs = listOf(run to report("lib/a.dart" to listOf("Killed"))), sourceHashes = { emptyMap() }))
         assertEquals(Staleness(StaleReason.TESTS_CHANGED, listOf("test/a_test.dart")), t.staleness)
+    }
+
+    @Test
+    fun `a dismissed TESTS_CHANGED is FRESH until the tests change again`() {
+        val run = entry("1", "lib/a.dart").copy(tests = mapOf("test/a_test.dart" to UsedTest("h", listOf("import"))))
+        val runs = listOf(run to report("lib/a.dart" to listOf("Killed")))
+        fun at(hash: String, dismissed: Set<String> = emptySet()) =
+            target(view(runs = runs, sourceHashes = { p -> p.associateWith { hash } }).copy(dismissed = dismissed))
+        val key = at("v2").dismissKey!!
+        val dismissed = at("v2", setOf(key))
+        assertEquals(Staleness.FRESH, dismissed.staleness)
+        assertNull(dismissed.dismissKey)
+        val changedAgain = at("v3", setOf(key))
+        assertEquals(StaleReason.TESTS_CHANGED, changedAgain.staleness.reason)
+        assertNotEquals(key, changedAgain.dismissKey)
+    }
+
+    @Test
+    fun `only a TESTS_CHANGED target has a dismiss key`() {
+        val full = entry("1", "lib/a.dart", watched = mapOf("lib/a.dart" to "old"))
+        assertNull(target(view(runs = listOf(full to report("lib/a.dart" to listOf("Killed"))))).dismissKey)
     }
 
     @Test
