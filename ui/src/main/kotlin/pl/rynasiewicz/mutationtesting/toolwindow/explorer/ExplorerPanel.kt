@@ -120,7 +120,22 @@ class ExplorerPanel(private val project: Project) : SimpleToolWindowPanel(true, 
         })
         tree.cellRenderer = Renderer()
         javax.swing.ToolTipManager.sharedInstance().registerComponent(tree)
-        tree.addTreeSelectionListener { showTests() }
+        tree.addTreeSelectionListener { if (!restoringFolds) showTests() }
+        tree.addTreeExpansionListener(object : javax.swing.event.TreeExpansionListener {
+            override fun treeExpanded(e: javax.swing.event.TreeExpansionEvent) = remember(e, true)
+            override fun treeCollapsed(e: javax.swing.event.TreeExpansionEvent) = remember(e, false)
+            private fun remember(e: javax.swing.event.TreeExpansionEvent, expanded: Boolean) {
+                if (restoringFolds) return
+                val key = (e.path.lastPathComponent as? DefaultMutableTreeNode)?.let(::foldKey) ?: return
+                if (!folding.initialized) {
+                    // First user fold: seed with the default (roots expanded) so other roots keep their state.
+                    (tree.model.root as? DefaultMutableTreeNode)?.children()?.toList()?.forEach { n ->
+                        (n as? DefaultMutableTreeNode)?.let(::foldKey)?.let { folding.set(it, tree.isExpanded(javax.swing.tree.TreePath(n.path))) }
+                    }
+                }
+                folding.set(key, expanded)
+            }
+        })
         tests.emptyText.text = "Select a target above to see its related tests"
         tests.setCheckBoxListListener { _, _ -> updateTestsHeader() }
         val testsPane = JPanel(BorderLayout()).apply {
@@ -294,11 +309,38 @@ class ExplorerPanel(private val project: Project) : SimpleToolWindowPanel(true, 
                 }
             }
         }
+        val selectedKey = (tree.lastSelectedPathComponent as? DefaultMutableTreeNode)?.let(::foldKey)
         val top = DefaultMutableTreeNode()
         shown.forEach { r -> top.add(DefaultMutableTreeNode(r).also { node -> add(node, r.workspace, r.nodes) }) }
-        tree.model = DefaultTreeModel(top)
-        for (row in 0 until tree.rowCount) tree.expandRow(row)
+        restoringFolds = true
+        try {
+            tree.model = DefaultTreeModel(top)
+            restoreFolds(top, selectedKey)
+        } finally {
+            restoringFolds = false
+        }
         showTests()
+    }
+
+    private val folding get() = project.service<ExplorerFolding>()
+    private var restoringFolds = false
+
+    private fun foldKey(node: DefaultMutableTreeNode): String? = when (val o = node.userObject) {
+        is ExplorerRoot -> ExplorerFolding.rootKey(o.workspace)
+        is Selected -> ExplorerFolding.nodeKey(o.workspace, o.target.path)
+        else -> null
+    }
+
+    /** Re-expands the remembered nodes (parents first) and re-selects [selectedKey] in the rebuilt tree. */
+    private fun restoreFolds(top: DefaultMutableTreeNode, selectedKey: String?) {
+        val folds = folding
+        val nodes = top.preorderEnumeration().toList().filterIsInstance<DefaultMutableTreeNode>().drop(1)
+        nodes.forEach { node ->
+            val key = foldKey(node) ?: return@forEach
+            val expand = if (folds.initialized) folds.isExpanded(key) else node.userObject is ExplorerRoot
+            if (expand && !node.isLeaf) tree.expandPath(javax.swing.tree.TreePath(node.path))
+        }
+        if (selectedKey != null) nodes.firstOrNull { foldKey(it) == selectedKey }?.let { tree.selectionPath = javax.swing.tree.TreePath(it.path) }
     }
 
     private fun add(parent: DefaultMutableTreeNode, workspace: String, nodes: List<ExplorerNode>): Unit = nodes.forEach { item ->
