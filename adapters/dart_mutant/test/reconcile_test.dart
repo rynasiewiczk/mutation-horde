@@ -298,4 +298,17 @@ void main() {
     );
     expect(() => jsonEncode(r.report), returnsNormally);
   });
+
+  test('non-ASCII mutator and description text is written as UTF-8', () {
+    final edit = _edit(_mutated(lt, lt + 1, '<='));
+    final mutant = _reportMutant(lt, lt + 1, '<=', mutator: 'Kraków: < → <=');
+    final r = _run([mutant], [_tested(edit, 'Killed')]);
+
+    final bytes = utf8.encode(jsonEncode(r.report));
+    final text = utf8.decode(bytes);
+    expect(text, contains('→'));
+    expect(text, contains('Kraków'));
+    expect(text, isNot(contains('â')));
+    expect(_only(r)['description'], 'Kraków: < → <=: detail');
+  });
 }
