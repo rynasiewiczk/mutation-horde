@@ -7,3 +7,6 @@ environment:
 
 dev_dependencies:
   test: ^1.25.0
+
+dependencies:
+  analyzer: ^10.1.0
