@@ -194,14 +194,22 @@ class SmEventConverter(workspace: Workspace, private val sink: (SmEvent) -> Unit
         val display = if (status == MutantStatus.Pending) Display.IGNORED else mapping.display(ReportStatus.valueOf(status.name))
         val reason = r.raw["statusReason"]?.asText()
         val loc = r.location
+        val ignore = if (status == MutantStatus.Ignored && reason != null) IgnoreReason.parse(reason) else null
         val output = buildString {
             appendLine("Status: $status" + if (lost) " ($LOST_NOTE)" else "")
-            if (reason != null) appendLine("Reason: $reason")
+            if (ignore != null) {
+                appendLine("Ignore reason: ${ignore.reason}")
+                ignore.source?.let { appendLine("Ignored by: $it") }
+            } else if (reason != null) appendLine("Reason: $reason")
             appendLine("Mutator: ${r.mutatorName}")
             appendLine("Replacement: ${r.replacement.orEmpty()}")
             appendLine("Location: ${m.file}:${loc.start.line}:${loc.start.column}-${loc.end.line}:${loc.end.column}")
         }
-        val message = if (lost) "$status (lost)" else "$status → ${r.replacement.orEmpty()}"
+        val message = when {
+            lost -> "$status (lost)"
+            ignore != null -> "Ignored: ${ignore.reason}" + (ignore.source?.let { " [$it]" } ?: "")
+            else -> "$status → ${r.replacement.orEmpty()}"
+        }
         return SmEvent.TestFinished(leafId(m), name(m), display, message, output)
     }
 

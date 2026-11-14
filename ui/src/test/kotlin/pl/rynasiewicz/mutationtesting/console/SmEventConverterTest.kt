@@ -115,6 +115,24 @@ class SmEventConverterTest {
     }
 
     @Test
+    fun `an Ignored leaf's message and output show the ignore's reason and source`() {
+        val reason = "dispose has no observable effect (ignored by lib/a.dart:1)"
+        converter().event(AdapterEvent.MutantTested(mutant("2", "Ignored", reason = reason)))
+        val leaf = of<SmEvent.TestFinished>().single()
+        assertEquals("Ignored: dispose has no observable effect [lib/a.dart:1]", leaf.message)
+        listOf("Ignore reason: dispose has no observable effect", "Ignored by: lib/a.dart:1")
+            .forEach { assertTrue(it in leaf.output, "$it in ${leaf.output}") }
+    }
+
+    @Test
+    fun `an Ignored leaf whose reason names no source shows the reason whole`() {
+        converter().event(AdapterEvent.MutantTested(mutant("2", "Ignored", reason = "generated code")))
+        val leaf = of<SmEvent.TestFinished>().single()
+        assertEquals("Ignored: generated code", leaf.message)
+        assertFalse("Ignored by:" in leaf.output)
+    }
+
+    @Test
     fun `the legend claims caught only when passed holds Killed and Timeout alone`() {
         assertTrue("(the tests caught the mutant)" in converter().legend())
         val remapped = Workspace(results = Results(statusMap = mapOf(ReportStatus.Survived to Display.PASSED)))
