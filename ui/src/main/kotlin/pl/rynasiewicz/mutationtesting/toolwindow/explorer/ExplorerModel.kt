@@ -101,6 +101,8 @@ data class ExplorerTarget(
     override val testsNote: String?,
     /** Set while the badge is "tests changed": dismissing it records this key ([TestsChangedDismissal]). */
     val dismissKey: String? = null,
+    /** Whether a tests-changed reason came only from added tests. */
+    val testChange: TestChange = TestChange.CHANGED,
 ) : ExplorerNode
 
 /** A folder of targets; its score sums the counts of the files below it in the run that covers it. */
@@ -208,7 +210,8 @@ object ExplorerModel {
         val computed = staleness(full, view.current(), view.running, partial, view.deps?.invoke(path), StaleScope(path, selected.toSet()))
         val key = TestsChangedDismissal.key(path, computed, view.sourceHashes)
         val shown = TestsChangedDismissal.apply(computed, key, view.dismissed)
-        return ExplorerTarget(path, shown, score, tests, note, key.takeIf { shown === computed })
+        val change = TestChange.of(shown.changedPaths, full?.tests?.keys.orEmpty(), full?.manifests?.keys.orEmpty())
+        return ExplorerTarget(path, shown, score, tests, note, key.takeIf { shown === computed }, change)
     }
 
     /** The newest unscored run of [path] when it is newer than [scored]: the reason it has no score. */

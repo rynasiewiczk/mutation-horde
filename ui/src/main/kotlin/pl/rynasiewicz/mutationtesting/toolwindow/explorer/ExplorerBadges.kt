@@ -6,44 +6,40 @@ import pl.rynasiewicz.mutationtesting.controller.Staleness
 /** What the Explorer shows of a node's [Staleness]: a short badge, a tooltip, a folder roll-up and the "Stale only" filter. */
 object ExplorerBadges {
     /** The badge after a row's name; null for FRESH, which shows none. */
-    fun badge(reason: StaleReason): String? = when (reason) {
-        StaleReason.NO_RUN -> "no run"
-        StaleReason.SOURCE_CHANGED -> "source changed"
-        StaleReason.CONFIG_CHANGED -> "config changed"
-        StaleReason.TESTS_CHANGED -> "tests changed"
-        StaleReason.PARTIAL_ONLY -> "partial run only"
-        StaleReason.DEPS_MAYBE -> "imports changed?"
-        StaleReason.FRESH -> null
-    }
+    fun badge(reason: StaleReason, testChange: TestChange = TestChange.CHANGED): String? =
+        ExplorerStatus.presentation(ExplorerStatus.state(reason, testChange == TestChange.ADDED)).label
 
     /**
-     * A file's badge: "no tests" when it has no related tests, since it cannot be run and so cannot
-     * leave NO_RUN; its reason's badge otherwise.
+     * A file's badge: "No related tests found" when it has no related tests, since it cannot be run and so
+     * cannot leave NO_RUN; its reason's badge otherwise.
      */
     fun badge(file: ExplorerTarget): String? = when {
-        runnable(file) -> badge(file.staleness.reason)
-        file.score.source != null -> "$NO_OWN_TESTS · scored by ${file.score.source}/ run"
-        else -> NO_TESTS
+        runnable(file) -> badge(file.staleness.reason, file.testChange)
+        file.score.source != null -> ExplorerStatus.parentScoredLabel(file.score.source)
+        else -> ExplorerStatus.presentation(RowStatus.NO_RELATED_TESTS).label
     }
 
     /** A file's tooltip: one with no related tests says it cannot run instead of naming a reason. */
     fun tooltip(file: ExplorerTarget, scoreTooltip: String?): String =
-        if (runnable(file)) tooltip(file.staleness, scoreTooltip)
-        else file.score.source?.let { source ->
-            (listOf("$CANNOT_RUN on its own", "Score is this file's slice of the $source/ run") + listOfNotNull(scoreTooltip)).joinToString("\n")
-        } ?: (listOf(CANNOT_RUN) + listOfNotNull(scoreTooltip)).joinToString("\n")
+        if (runnable(file)) tooltip(file.staleness, scoreTooltip, file.testChange)
+        else {
+            val action = ExplorerStatus.presentation(if (file.score.source != null) RowStatus.PARENT_SCORED else RowStatus.NO_RELATED_TESTS).tooltipAction
+            val what = file.score.source?.let { listOf("$CANNOT_RUN on its own", "Score is this file's slice of the $it/ run") } ?: listOf(CANNOT_RUN)
+            (listOf(action) + what + listOfNotNull(scoreTooltip)).joinToString("\n")
+        }
 
     /**
-     * The reason with its changed paths one per line, then [scoreTooltip]. FRESH says only that the inputs
-     * are unchanged: timeouts and flaky tests can still differ on a rerun.
+     * The action sentence, what changed, the changed paths one per line, then [scoreTooltip]. FRESH says
+     * only that the inputs are unchanged: timeouts and flaky tests can still differ on a rerun.
      */
-    fun tooltip(staleness: Staleness, scoreTooltip: String?): String {
-        val head = when (staleness.reason) {
+    fun tooltip(staleness: Staleness, scoreTooltip: String?, testChange: TestChange = TestChange.CHANGED): String {
+        val status = ExplorerStatus.presentation(ExplorerStatus.state(staleness.reason, testChange == TestChange.ADDED))
+        val what = when (staleness.reason) {
             StaleReason.FRESH -> "Inputs unchanged since the last full run (not re-verified)"
             StaleReason.NO_RUN -> "No full run yet"
-            else -> badge(staleness.reason)!!.replaceFirstChar(Char::uppercaseChar) + " since the last full run:"
+            else -> status.label + " since the last full run:"
         }
-        return (listOf(head) + staleness.changedPaths + listOfNotNull(scoreTooltip)).joinToString("\n")
+        return (listOf(status.tooltipAction, what) + staleness.changedPaths + listOfNotNull(scoreTooltip)).joinToString("\n")
     }
 
     /** The runnable files below [node] (or [node] itself) per reason, FRESH left out. */
@@ -75,8 +71,6 @@ object ExplorerBadges {
             .takeIf { it.isNotEmpty() }?.joinToString(TARGET_SEPARATOR)
 
     private const val TARGET_SEPARATOR = ","
-    private const val NO_TESTS = "no tests"
-    private const val NO_OWN_TESTS = "no tests of its own"
     private const val CANNOT_RUN = "No related tests, cannot run"
 
     private fun runnable(node: ExplorerNode) = node.tests.isNotEmpty()
