@@ -36,7 +36,6 @@ class HardCodedScanTest {
         ("toolwindow/explorer/ExplorerPanel.kt" to "20") to "minimum wrap width in chars for the setup text; layout only, no effect on results",
         ("toolwindow/explorer/ExplorerPanel.kt" to "0.6f") to "initial splitter proportion; layout only, no effect on results",
         ("toolwindow/explorer/ExplorerPanel.kt" to "0.5f") to "initial split between related tests and survivors; layout only, no effect on results",
-        ("toolwindow/explorer/ExplorerBadges.kt" to "\"\$it/\${files(folder).count(::runnable)} need a run\"") to "an \"N/M need a run\" badge label; the slash is a fraction, not a path",
         ("toolwindow/explorer/ExplorerStatus.kt" to "\"Write a test, or add a related-test pattern\"") to "a tooltip action sentence; \"test\" is prose, not a path",
         ("toolwindow/explorer/ExplorerLaunch.kt" to "\"The selection has no related tests; add a test that covers it, then Refresh\"") to "a disabled-Run reason; \"test\" is prose, not a path",
         ("toolwindow/explorer/ExplorerLaunch.kt" to "\"Tick at least one related test to run\"") to "a disabled-Run reason; \"test\" is prose, not a path",

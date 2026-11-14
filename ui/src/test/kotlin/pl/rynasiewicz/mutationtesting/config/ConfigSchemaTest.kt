@@ -192,4 +192,13 @@ class ConfigSchemaTest {
     fun `learning is on by default`() {
         assertEquals(true, BuiltInDefaults.workspace.tests!!.learn)
     }
+
+    @Test
+    fun `two workspaces with the same name are reported at the second one`() {
+        val tree = example()
+        val workspaces = tree["workspaces"] as ArrayNode
+        workspaces.add(workspaces[0].deepCopy<JsonNode>())
+        val errors = ConfigSchema.validate(tree).filter { it.message.contains("Duplicate workspace name") }
+        assertEquals(listOf("/workspaces/1"), errors.map { it.pointer })
+    }
 }

@@ -1,6 +1,7 @@
 package pl.rynasiewicz.mutationtesting.config
 
 import com.fasterxml.jackson.databind.JsonNode
+import java.nio.file.Path
 
 /** What the read-only settings page shows: every merged value with its source, or the errors. */
 sealed interface ConfigOverview {
@@ -30,6 +31,25 @@ sealed interface ConfigOverview {
     }
 
     companion object {
+        /**
+         * The grouped page for [result]. Errors keep [previous]'s values when it has any; with none,
+         * the page is an empty state naming the file to fix.
+         */
+        fun model(result: LoadResult, previous: OverviewModel?, projectRoot: Path?): OverviewModel =
+            when (val overview = of(result)) {
+                is Values -> OverviewModel.of(overview.rows, projectRoot)
+                is Errors -> {
+                    val kept = previous?.takeIf { it.workspaces.isNotEmpty() || it.global.isNotEmpty() }
+                    val emptyState = if (kept == null) {
+                        val file = overview.errors.firstNotNullOfOrNull { it.location?.file?.fileName?.toString() } ?: ConfigFiles.COMMITTED
+                        "No settings to show. Fix $file first."
+                    } else {
+                        null
+                    }
+                    (kept ?: OverviewModel.EMPTY).copy(errors = overview.errors, emptyState = emptyState)
+                }
+            }
+
         fun of(result: LoadResult): ConfigOverview {
             val merged = result.merged
             val sources = result.sources
@@ -56,6 +76,58 @@ sealed interface ConfigOverview {
             "/adapter/windows/" in pointer -> Os.WINDOWS
             "/adapter/unix/" in pointer -> Os.LINUX
             else -> null
+        }
+    }
+}
+
+/** A row with its catalogue entry; [label] is null for a key the catalogue does not know. */
+data class DisplayRow(val row: ConfigOverview.Row, val label: ConfigLabel?)
+
+data class GroupSection(val group: ConfigGroup, val rows: List<DisplayRow>)
+
+data class WorkspaceSection(val title: String, val groups: List<GroupSection>)
+
+/** The settings page as data: per-workspace groups, global groups, the raw rows and any errors. */
+data class OverviewModel(
+    val workspaces: List<WorkspaceSection>,
+    val global: List<GroupSection>,
+    val rawRows: List<ConfigOverview.Row>,
+    val errors: List<LocatedError> = emptyList(),
+    /** Set only when there are no values to show. */
+    val emptyState: String? = null,
+) {
+    companion object {
+        val EMPTY = OverviewModel(emptyList(), emptyList(), emptyList())
+
+        private val workspacePointer = Regex("^/workspaces/(\\d+)(/.*)$")
+
+        fun of(rows: List<ConfigOverview.Row>, projectRoot: Path?): OverviewModel {
+            val byWorkspace = rows.filter { workspacePointer.matches(it.pointer) }
+                .groupBy { workspacePointer.matchEntire(it.pointer)!!.groupValues[1].toInt() }
+            val workspaces = byWorkspace.toSortedMap().map { (index, workspaceRows) ->
+                fun text(key: String) = workspaceRows.firstOrNull { it.pointer == "/workspaces/$index/$key" }
+                    ?.let { ConfigJson.read(it.value).asText() }
+                WorkspaceSection(title(text("name") ?: "Workspace ${index + 1}", text("root"), projectRoot), groups(workspaceRows))
+            }
+            return OverviewModel(workspaces, groups(rows.filterNot { workspacePointer.matches(it.pointer) }), rows)
+        }
+
+        private fun title(name: String, root: String?, projectRoot: Path?): String =
+            if (root == null) name else "$name (${relative(root, projectRoot)})"
+
+        private fun relative(root: String, projectRoot: Path?): String {
+            val path = runCatching { Path.of(root) }.getOrNull() ?: return root
+            if (projectRoot == null || !path.isAbsolute) return root
+            val base = projectRoot.toAbsolutePath().normalize()
+            val absolute = path.normalize()
+            return if (absolute.startsWith(base) && absolute != base) base.relativize(absolute).toString().replace('\\', '/') else root
+        }
+
+        private fun groups(rows: List<ConfigOverview.Row>): List<GroupSection> {
+            val display = rows.map { DisplayRow(it, ConfigLabels.forPointer(it.pointer)) }
+            return display.groupBy { it.label?.group ?: ConfigGroup.ADVANCED }
+                .toSortedMap()
+                .map { (group, members) -> GroupSection(group, members.sortedBy { it.label?.order ?: Int.MAX_VALUE }) }
         }
     }
 }

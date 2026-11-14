@@ -49,7 +49,16 @@ object ConfigSchema {
 
     /** Rules JSON Schema cannot express. */
     private fun crossFieldErrors(tree: JsonNode): List<ConfigError> =
-        tree.path("workspaces").flatMapIndexed { i, workspace -> thresholdErrors(i, workspace) + namingErrors(i, workspace) }
+        tree.path("workspaces").flatMapIndexed { i, workspace -> thresholdErrors(i, workspace) + namingErrors(i, workspace) } +
+            duplicateNameErrors(tree.path("workspaces"))
+
+    private fun duplicateNameErrors(workspaces: JsonNode): List<ConfigError> {
+        val seen = mutableSetOf<String>()
+        return workspaces.mapIndexedNotNull { i, workspace ->
+            val name = workspace.path("name")
+            if (name.isTextual && !seen.add(name.asText())) ConfigError("/workspaces/$i", "Duplicate workspace name \"${name.asText()}\"") else null
+        }
+    }
 
     private fun thresholdErrors(i: Int, workspace: JsonNode): List<ConfigError> {
         val thresholds = workspace.path("results").path("thresholds")

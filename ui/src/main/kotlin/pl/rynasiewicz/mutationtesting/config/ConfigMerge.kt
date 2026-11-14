@@ -7,7 +7,8 @@ import com.fasterxml.jackson.databind.node.ObjectNode
 
 /**
  * Layers, later wins: objects merge deep, an array is replaced whole, an explicit null unsets the key,
- * and workspaces are matched by name. The built-in defaults are a workspace fragment applied under
+ * and workspaces are matched by name; a later layer's workspace with no match is dropped, and
+ * ConfigLoader reports it. The built-in defaults are a workspace fragment applied under
  * every workspace.
  */
 object ConfigMerge {
@@ -40,7 +41,7 @@ object ConfigMerge {
         val merged = base.map { it.deepCopy<JsonNode>() }.toMutableList()
         for (workspace in over) {
             val index = merged.indexOfFirst { it[NAME] != null && it[NAME] == workspace[NAME] }
-            if (index >= 0) merged[index] = mergeObjects(merged[index], workspace) else merged.add(withoutNulls(workspace))
+            if (index >= 0) merged[index] = mergeObjects(merged[index], workspace)
         }
         return merged.toArrayNode()
     }

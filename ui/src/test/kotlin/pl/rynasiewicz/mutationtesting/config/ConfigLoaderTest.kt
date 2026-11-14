@@ -183,4 +183,31 @@ class ConfigLoaderTest {
         assertTrue(!ConfigFiles.isConfigFile("mutation-controller.json"))
         assertTrue(!ConfigFiles.isConfigFile("package.json"))
     }
+
+    @Test
+    fun `a local workspace with an unknown name is an error at its line, and is not added`() {
+        write(committedPath, validCommitted)
+        write(
+            localPath,
+            """
+            {
+              'workspaces': [{ 'name': 'ghost', 'defaults': { 'timeout': 5 } }]
+            }
+            """,
+        )
+        val result = load()
+        assertNull(result.config)
+        val error = result.errors.single()
+        assertEquals("/workspaces/0", error.pointer)
+        assertTrue(error.message.contains("ghost"))
+        assertEquals(FileLocation(localPath, 2, 18), error.location)
+    }
+
+    @Test
+    fun `a local workspace without a name is an error`() {
+        write(committedPath, validCommitted)
+        write(localPath, "{ 'workspaces': [{ 'defaults': { 'timeout': 5 } }] }")
+        val error = load().errors.single()
+        assertTrue(error.message.contains("name"))
+    }
 }

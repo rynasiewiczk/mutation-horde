@@ -88,12 +88,12 @@ class ConfigMergeTest {
     }
 
     @Test
-    fun `workspaces merge by name and a local-only workspace is added`() {
+    fun `workspaces merge by name and a later workspace with an unknown name is not added`() {
         val result = merged(
             json("{'workspaces': [{'name': 'a', 'root': 'x'}, {'name': 'b', 'root': 'y'}]}"),
-            json("{'workspaces': [{'name': 'b', 'root': 'z'}, {'name': 'c', 'root': 'w'}]}"),
+            json("{'workspaces': [{'name': 'b', 'root': 'z'}, {'name': 'c', 'root': 'w'}, {'root': 'v'}]}"),
         )
-        assertEquals(listOf("a" to "x", "b" to "z", "c" to "w"), result["workspaces"].map { it["name"].asText() to it["root"].asText() })
+        assertEquals(listOf("a" to "x", "b" to "z"), result["workspaces"].map { it["name"].asText() to it["root"].asText() })
     }
 
     @Test

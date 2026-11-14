@@ -87,7 +87,7 @@ class ExplorerBadgesTest {
     }
 
     @Test
-    fun `stale only hides FRESH files and folders left empty`() {
+    fun `needs attention hides FRESH files and folders left empty`() {
         val roots = listOf(
             ExplorerRoot(
                 "app",
@@ -96,11 +96,37 @@ class ExplorerBadgesTest {
             ),
             ExplorerRoot("fresh", listOf(file("lib/f.dart", StaleReason.FRESH))),
         )
-        val shown = ExplorerBadges.staleOnly(roots)
+        val shown = ExplorerBadges.needsAttention(roots)
         assertEquals(listOf("app"), shown.map { it.workspace })
         assertEquals(listOf("lib/a.dart"), shown.single().targets.map { it.path })
         val lib = shown.single().nodes.single() as ExplorerFolder
         assertEquals(listOf("lib/a.dart"), lib.children.map { it.path })
+    }
+
+    @Test
+    fun `needs attention keeps not-run, outdated and no-related-tests files and drops fresh and dismissed ones`() {
+        val kept = listOf(file("lib/a.dart", StaleReason.NO_RUN), file("lib/b.dart", StaleReason.TESTS_CHANGED), untested("lib/c.dart"))
+        val dropped = listOf(file("lib/d.dart", StaleReason.FRESH), dismissed("lib/e.dart"), parentScored("lib/f.dart", StaleReason.FRESH))
+        val tree = folder("lib", *(kept + dropped).toTypedArray())
+        val shown = ExplorerBadges.needsAttention(listOf(ExplorerRoot("app", kept + dropped, nodes = listOf(tree)))).single()
+        assertEquals(listOf("lib/a.dart", "lib/b.dart", "lib/c.dart"), shown.targets.map { it.path })
+        assertEquals(listOf("lib/a.dart", "lib/b.dart", "lib/c.dart"), (shown.nodes.single() as ExplorerFolder).children.map { it.path })
+    }
+
+    @Test
+    fun `needs attention keeps a parent-scored file only while its parent run is outdated`() {
+        val outdated = parentScored("lib/a.dart", StaleReason.SOURCE_CHANGED)
+        val tree = folder("lib", outdated)
+        assertEquals(listOf("lib/a.dart"), ExplorerBadges.needsAttention(listOf(ExplorerRoot("app", listOf(outdated), nodes = listOf(tree)))).single().targets.map { it.path })
+    }
+
+    @Test
+    fun `needs attention keeps a folder when any descendant is kept`() {
+        val deep = file("lib/x/y/z.dart", StaleReason.NO_RUN)
+        val tree = folder("lib", file("lib/a.dart", StaleReason.FRESH), folder("lib/x", folder("lib/x/y", deep), file("lib/x/b.dart", StaleReason.FRESH)))
+        val shown = ExplorerBadges.needsAttention(listOf(ExplorerRoot("app", listOf(deep), nodes = listOf(tree)))).single()
+        val x = (shown.nodes.single() as ExplorerFolder).children.single() as ExplorerFolder
+        assertEquals(listOf("lib/x/y"), x.children.map { it.path })
     }
 
     @Test
@@ -128,10 +154,10 @@ class ExplorerBadgesTest {
     }
 
     @Test
-    fun `files with no related tests are not kept as needing a run`() {
+    fun `needs attention keeps files with no related tests`() {
         val tree = folder("lib", untested("lib/a.dart"), file("lib/b.dart", StaleReason.FRESH))
         assertEquals("1 no related tests", ExplorerBadges.rollUp(tree))
-        assertEquals(emptyList<ExplorerRoot>(), ExplorerBadges.staleOnly(listOf(ExplorerRoot("app", listOf(untested("lib/a.dart")), nodes = listOf(tree)))))
+        assertEquals(listOf("app"), ExplorerBadges.needsAttention(listOf(ExplorerRoot("app", listOf(untested("lib/a.dart")), nodes = listOf(tree)))).map { it.workspace })
     }
 
     @Test

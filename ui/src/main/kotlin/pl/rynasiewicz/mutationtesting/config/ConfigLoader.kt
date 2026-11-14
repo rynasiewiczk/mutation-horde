@@ -64,6 +64,7 @@ object ConfigLoader {
                 }
             }
         }
+        layerErrors += unknownWorkspaceErrors(layers)
         if (layerErrors.isNotEmpty()) return LoadResult(null, null, layerErrors, null)
 
         val defaults = ConfigLayer(LayerSource.DEFAULTS, null, BuiltInDefaults.tree)
@@ -101,6 +102,22 @@ object ConfigLoader {
             if (location != null) return FileLocation(file, location.lineNr, location.columnNr)
             if (current.isEmpty()) return null
             current = current.substringBeforeLast('/')
+        }
+    }
+
+    /** The local file may only override workspaces the committed file declares, matched by name. */
+    private fun unknownWorkspaceErrors(layers: List<ConfigLayer>): List<LocatedError> {
+        val committed = layers.firstOrNull { it.source == LayerSource.COMMITTED } ?: return emptyList()
+        val local = layers.firstOrNull { it.source == LayerSource.LOCAL } ?: return emptyList()
+        val known = committed.tree.path("workspaces").mapNotNull { it.path("name").takeIf(JsonNode::isTextual)?.asText() }.toSet()
+        return local.tree.path("workspaces").mapIndexedNotNull { i, workspace ->
+            val name = workspace.path("name")
+            val pointer = "/workspaces/$i"
+            when {
+                !name.isTextual -> LocatedError(pointer, "A workspace in ${ConfigFiles.LOCAL} needs a \"name\" that matches one in ${ConfigFiles.COMMITTED}", local.locate(pointer))
+                name.asText() !in known -> LocatedError(pointer, "Workspace \"${name.asText()}\" is not in ${ConfigFiles.COMMITTED}; ${ConfigFiles.LOCAL} can only override existing workspaces", local.locate(pointer))
+                else -> null
+            }
         }
     }
 

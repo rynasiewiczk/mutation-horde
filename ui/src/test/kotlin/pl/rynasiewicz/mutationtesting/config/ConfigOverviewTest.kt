@@ -125,4 +125,108 @@ class ConfigOverviewTest {
         val page = ConfigOverviewConfigurable(load = { ConfigLoader.load(root, emptyList()) })
         assertFalse(page.isModified)
     }
+
+    private fun row(pointer: String, value: String = "1") = ConfigOverview.Row(pointer, value, LayerSource.COMMITTED, null, null)
+
+    private fun nameAndRoot(i: Int, name: String, root: String) =
+        listOf(row("/workspaces/$i/name", "\"$name\""), row("/workspaces/$i/root", "\"$root\""))
+
+    private fun model(rows: List<ConfigOverview.Row>, project: Path? = null) = OverviewModel.of(rows, project)
+
+    @Test
+    fun `rows are grouped per workspace, titled by name and root`() {
+        val m = model(nameAndRoot(0, "app", "mobile/app") + nameAndRoot(1, "pkg", "mobile/pkg") + row("/workspaces/1/defaults/timeout"))
+        assertEquals(listOf("app (mobile/app)", "pkg (mobile/pkg)"), m.workspaces.map { it.title })
+        val pkgRuns = m.workspaces[1].groups.first { it.group == ConfigGroup.RUN_DEFAULTS }
+        assertEquals(listOf("/workspaces/1/defaults/timeout"), pkgRuns.rows.map { it.row.pointer })
+        assertTrue(m.workspaces[0].groups.none { it.group == ConfigGroup.RUN_DEFAULTS })
+    }
+
+    @Test
+    fun `groups and rows follow the catalogue order`() {
+        val m = model(
+            nameAndRoot(0, "a", "r") +
+                listOf(
+                    row("/workspaces/0/prompts/x"),
+                    row("/workspaces/0/adapter/run"),
+                    row("/workspaces/0/defaults/sample"),
+                    row("/workspaces/0/defaults/timeout"),
+                ),
+        )
+        val groups = m.workspaces.single().groups
+        assertEquals(
+            listOf(ConfigGroup.RUN_DEFAULTS, ConfigGroup.FILES, ConfigGroup.MUTATION_TOOL, ConfigGroup.AI_PROMPTS),
+            groups.map { it.group },
+        )
+        assertEquals(
+            listOf("/workspaces/0/defaults/timeout", "/workspaces/0/defaults/sample"),
+            groups.first().rows.map { it.row.pointer },
+        )
+    }
+
+    @Test
+    fun `global keys sit in Version info`() {
+        val m = model(listOf(row("/configVersion"), row("/protocolVersion")))
+        assertTrue(m.workspaces.isEmpty())
+        val group = m.global.single()
+        assertEquals(ConfigGroup.VERSION_INFO, group.group)
+        assertEquals(2, group.rows.size)
+    }
+
+    @Test
+    fun `a leaf without a catalogue entry lands in Advanced only`() {
+        val m = model(nameAndRoot(0, "a", "r") + row("/workspaces/0/mystery/key"))
+        val groups = m.workspaces.single().groups
+        assertEquals(ConfigGroup.ADVANCED, groups.last().group)
+        assertEquals(listOf("/workspaces/0/mystery/key"), groups.last().rows.map { it.row.pointer })
+        assertNull(groups.last().rows.single().label)
+        assertEquals(1, groups.sumOf { g -> g.rows.count { it.row.pointer == "/workspaces/0/mystery/key" } })
+    }
+
+    @Test
+    fun `the raw rows are the rows of the overview unchanged`() {
+        writeBoth()
+        val values = overview() as ConfigOverview.Values
+        assertEquals(values.rows, OverviewModel.of(values.rows, root).rawRows)
+    }
+
+    @Test
+    fun `two workspaces with the same name both carry their root`() {
+        val m = model(nameAndRoot(0, "app", "a") + nameAndRoot(1, "app", "b"))
+        assertEquals(listOf("app (a)", "app (b)"), m.workspaces.map { it.title })
+    }
+
+    @Test
+    fun `a workspace root is shown relative to the project`() {
+        val abs = root.resolve("mobile").resolve("app")
+        val m = model(nameAndRoot(0, "app", abs.toString().replace('\\', '/')), project = root)
+        assertEquals("app (mobile/app)", m.workspaces.single().title)
+    }
+
+    @Test
+    fun `errors keep the previous values and add the errors`() {
+        writeBoth()
+        val good = ConfigOverview.model(ConfigLoader.load(root, emptyList()), previous = null, projectRoot = root)
+        write(local, "{ 'workspaces': [")
+        val bad = ConfigOverview.model(ConfigLoader.load(root, emptyList()), previous = good, projectRoot = root)
+        assertEquals(good.workspaces, bad.workspaces)
+        assertFalse(bad.errors.isEmpty())
+        assertNull(bad.emptyState)
+    }
+
+    @Test
+    fun `errors with no previous values give an empty state naming the file`() {
+        write(committed, "{ 'configVersion': 1, 'protocolVersion': 1, 'workspaces': [")
+        val m = ConfigOverview.model(ConfigLoader.load(root, emptyList()), previous = null, projectRoot = root)
+        assertTrue(m.workspaces.isEmpty())
+        assertTrue(m.emptyState!!.contains(ConfigFiles.COMMITTED))
+    }
+
+    @Test
+    fun `a good load replaces the previous values and clears errors`() {
+        writeBoth()
+        val m = ConfigOverview.model(ConfigLoader.load(root, emptyList()), previous = null, projectRoot = root)
+        assertTrue(m.errors.isEmpty())
+        assertEquals("app (mobile/app)", m.workspaces.single().title)
+    }
 }

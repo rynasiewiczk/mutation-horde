@@ -3,7 +3,7 @@ package pl.rynasiewicz.mutationtesting.toolwindow.explorer
 import pl.rynasiewicz.mutationtesting.controller.StaleReason
 import pl.rynasiewicz.mutationtesting.controller.Staleness
 
-/** What the Explorer shows of a node's [Staleness]: a short badge, a tooltip, a folder roll-up and the "Stale only" filter. */
+/** What the Explorer shows of a node's [Staleness]: a short badge, a tooltip, a folder roll-up and the "Needs attention" filter. */
 object ExplorerBadges {
     /** The badge after a row's name; null for FRESH, which shows none. */
     fun badge(reason: StaleReason, testChange: TestChange = TestChange.CHANGED): String? =
@@ -89,10 +89,10 @@ object ExplorerBadges {
         is ExplorerFolder -> node.children.flatMap(::files)
     }
 
-    /** [roots] without FRESH files, folders left empty or roots left empty. */
-    fun staleOnly(roots: List<ExplorerRoot>): List<ExplorerRoot> = roots.mapNotNull { root ->
+    /** [roots] keeping only files that are not run, outdated or without related tests; folders or roots left empty are dropped. */
+    fun needsAttention(roots: List<ExplorerRoot>): List<ExplorerRoot> = roots.mapNotNull { root ->
         val nodes = prune(root.nodes)
-        if (nodes.isEmpty()) null else root.copy(targets = root.targets.filter { needsRun(it) }, nodes = nodes)
+        if (nodes.isEmpty()) null else root.copy(targets = root.targets.filter { kind(it) != null }, nodes = nodes)
     }
 
     /**
@@ -113,7 +113,7 @@ object ExplorerBadges {
 
     private fun prune(nodes: List<ExplorerNode>): List<ExplorerNode> = nodes.mapNotNull { node ->
         when (node) {
-            is ExplorerTarget -> node.takeIf(::needsRun)
+            is ExplorerTarget -> node.takeIf { kind(it) != null }
             is ExplorerFolder -> prune(node.children).takeIf { it.isNotEmpty() }?.let { node.copy(children = it) }
         }
     }
