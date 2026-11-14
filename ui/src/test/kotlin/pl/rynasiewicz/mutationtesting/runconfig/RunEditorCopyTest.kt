@@ -50,4 +50,16 @@ class RunEditorCopyTest {
     fun `the timeout comment names Timeout detected`() {
         assertTrue("Timeout (detected)" in RunEditorComments.TIMEOUT, RunEditorComments.TIMEOUT)
     }
+
+    @Test
+    fun `the timeout comment gives the unit and does not overstate the score effect`() {
+        assertTrue("seconds" in RunEditorComments.TIMEOUT, RunEditorComments.TIMEOUT)
+        assertTrue("can change the score" in RunEditorComments.TIMEOUT, RunEditorComments.TIMEOUT)
+    }
+
+    @Test
+    fun `the catalogue sample help says the score is an estimate`() {
+        val help = ConfigLabels.forPointer("/workspaces/0/defaults/sample")!!.help
+        assertTrue("estimate" in help && "can change between runs" in help, help)
+    }
 }

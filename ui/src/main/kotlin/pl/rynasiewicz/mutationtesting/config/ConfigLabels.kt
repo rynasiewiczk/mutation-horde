@@ -48,7 +48,7 @@ object ConfigLabels {
 
         add("defaults/timeout", MutationTerms.PER_MUTANT_TIMEOUT, "A mutant whose tests run longer than this is stopped and counted as Timeout (detected).", ConfigGroup.RUN_DEFAULTS, SECONDS)
         add("defaults/jobs", MutationTerms.PARALLEL_JOBS, "How many mutants run at the same time.", ConfigGroup.RUN_DEFAULTS)
-        add("defaults/sample", "Mutant sample", "Run only this many randomly chosen mutants. Empty runs all mutants.", ConfigGroup.RUN_DEFAULTS, "mutants")
+        add("defaults/sample", "Mutant sample", "Run only this many randomly chosen mutants. The selection can change between runs, so the score is an estimate. Empty runs all mutants.", ConfigGroup.RUN_DEFAULTS, "mutants")
         add("defaults/nested", "Include subfolders", "Also mutate the subfolders of the chosen folder.", ConfigGroup.RUN_DEFAULTS)
         add("results/thresholds/high", "High score threshold", "A score at or above this shows as good.", ConfigGroup.RUN_DEFAULTS, "%")
         add("results/thresholds/low", "Low score threshold", "A score below this shows as poor.", ConfigGroup.RUN_DEFAULTS, "%")

@@ -47,7 +47,7 @@ class MutationRunEditor(private val project: Project) : SettingsEditor<MutationR
     private val timeoutComment = comment(RunEditorComments.TIMEOUT)
     private val jobsComment = comment(RunEditorComments.JOBS)
     private val timeoutLabel = JBLabel(RunEditorLabels.TIMEOUT)
-    private val inPlaceNotice = JBLabel("This adapter rewrites source files during the run; one run per workspace at a time.")
+    private val inPlaceNotice = JBLabel("This tool rewrites source files during the run; one run per workspace at a time.")
 
     private val root: Path get() = Path.of(project.basePath!!)
     private val configError = JBLabel()

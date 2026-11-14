@@ -233,9 +233,9 @@ object RunEditorComments {
     const val TESTS = "Test files to run against each mutant, separated by ';'. Empty runs the tests related to the target."
     const val WORKSPACE = "The part of the project to mutate, as named in the config files."
     const val TARGET = "The file or folder to mutate. Load targets lists what the tool offers."
-    const val SAMPLE = "Run only this many randomly chosen mutants. The selection changes every run, so the score is an estimate. Empty uses the config's value, if any; otherwise all mutants run."
+    const val SAMPLE = "Run only this many randomly chosen mutants. The selection can change between runs, so the score is an estimate. Empty uses the config's value, if any; otherwise all mutants run."
     const val NESTED = "Whether the target includes its subfolders. Default uses the config files' value."
-    const val TIMEOUT = "A mutant whose tests run longer than this is stopped and counted as Timeout (detected). Changing this can move mutants between Timeout and Survived and changes the score."
+    const val TIMEOUT = "In seconds. A mutant whose tests run longer than this is stopped and counted as Timeout (detected). Changing this can move mutants between Timeout and Survived and can change the score. Empty uses the config files' value."
     const val JOBS = "How many mutants run at the same time. Empty uses the config files' value."
 }
 
