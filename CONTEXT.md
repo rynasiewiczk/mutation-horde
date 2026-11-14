@@ -58,6 +58,27 @@ content, so the target reads as fresh. A further change to those tests brings th
 folder it dismisses every file below it.
 _Avoid_: Ignore, Acknowledge, Mark fresh, Snooze
 
+**Ignore rule**:
+An entry of `mutation-ignore.json` that marks mutants as not worth killing, by `path` glob or
+`call` pattern, optionally only for some diff texts, always with a reason. A covered mutant is not
+tested and reports as Ignored, outside the score.
+_Avoid_: Exclusion, suppression, skip list
+
+**Inline marker**:
+A `// mutation-ignore next-line [<diff globs>] : <reason>` comment that ignores the mutants whose
+edit starts on the next code line.
+_Avoid_: Pragma, annotation, ignore comment
+
+**Stale ignore**:
+An ignore rule or inline marker that matched no mutant in the files a run covered. The run warns
+about it and does not fail.
+_Avoid_: Unused ignore, dead rule, Outdated (that word is for targets)
+
+**Audit run**:
+A run with every ignored mutant tested, to find the ignores that are no longer needed (the mutant
+is now killed). It never becomes the shown score, a staleness baseline or a run-to-run change.
+_Avoid_: Verify run, check ignores, dry run
+
 **Per-mutant timeout (seconds)**:
 How long one mutant's test run may take before it counts as timed out. The same words label the
 field in the Configuration wizard and in the run configuration.
