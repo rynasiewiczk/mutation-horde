@@ -93,6 +93,7 @@ class ExplorerPanel(private val project: Project) : SimpleToolWindowPanel(true, 
     private var loading = true
     private val survivors = com.intellij.ui.components.JBList<SurvivorRow>()
     private val survivorsHeader = header("Survivors", AllIcons.RunConfigurations.TestFailed)
+    private val runWarnings = JBLabel("", AllIcons.General.Warning, javax.swing.SwingConstants.LEFT).apply { isVisible = false }
     /** "Adapter update available", shown above the targets while a stamped adapter differs from the bundled one. */
     private val updateLink = com.intellij.ui.HyperlinkLabel().apply {
         isVisible = false
@@ -146,6 +147,7 @@ class ExplorerPanel(private val project: Project) : SimpleToolWindowPanel(true, 
         val survivorsPane = JPanel(BorderLayout()).apply {
             add(survivorsHeader, BorderLayout.NORTH)
             add(JBScrollPane(survivors).apply { border = com.intellij.util.ui.JBUI.Borders.empty() }, BorderLayout.CENTER)
+            add(runWarnings, BorderLayout.SOUTH)
         }
         val right = com.intellij.ui.OnePixelSplitter(true, SURVIVORS_SHARE).apply { firstComponent = testsPane; secondComponent = survivorsPane }
         search.addDocumentListener(object : DocumentAdapter() {
@@ -406,6 +408,8 @@ class ExplorerPanel(private val project: Project) : SimpleToolWindowPanel(true, 
             else -> survivorList.note ?: "no survivors"
         }
         survivorsHeader.text = if (selected == null) "Survivors" else SurvivorActions.title(survivorList)
+        runWarnings.isVisible = survivorList.warnings.isNotEmpty()
+        runWarnings.text = survivorList.warnings.joinToString("<br>", "<html>", "</html>") { com.intellij.openapi.util.text.StringUtil.escapeXmlEntities(it) }
         refreshActionState(selected)
     }
 

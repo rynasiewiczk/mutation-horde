@@ -6,6 +6,7 @@ import pl.rynasiewicz.mutationtesting.config.Storage
 import pl.rynasiewicz.mutationtesting.controller.FileMutant
 import pl.rynasiewicz.mutationtesting.controller.MutantStatus
 import pl.rynasiewicz.mutationtesting.controller.RunFingerprint
+import pl.rynasiewicz.mutationtesting.controller.RunWarning
 import pl.rynasiewicz.mutationtesting.controller.UsedTest
 import pl.rynasiewicz.mutationtesting.report.Metrics
 import pl.rynasiewicz.mutationtesting.report.MutationReport
@@ -60,6 +61,8 @@ data class HistoryEntry(
     val narrowed: Boolean? = null,
     /** When the run started; null for an older entry. An input modified after this may not be in the run. */
     val startedAtMillis: Long? = null,
+    /** The run's `warning` events in arrival order; null for an entry written before they were recorded. */
+    val warnings: List<RunWarning>? = null,
 ) {
     @get:JsonIgnore
     val finishedAt: Instant get() = Instant.ofEpochMilli(finishedAtMillis)
@@ -104,6 +107,7 @@ class HistoryStore(private val dir: Path, private val workspace: String, private
         manifests: Map<String, String>? = null,
         narrowed: Boolean = testsRestricted,
         startedAtMillis: Long? = null,
+        warnings: List<RunWarning> = emptyList(),
     ): RecordResult {
         when {
             run.partial -> return RecordResult.Skipped("the run ended without runFinished")
@@ -134,6 +138,7 @@ class HistoryStore(private val dir: Path, private val workspace: String, private
             manifests = manifests,
             narrowed = narrowed,
             startedAtMillis = startedAtMillis,
+            warnings = warnings,
         )
         Files.write(dir.resolve(name + ENTRY_SUFFIX), ConfigJson.mapper.writeValueAsBytes(entry))
         prune()

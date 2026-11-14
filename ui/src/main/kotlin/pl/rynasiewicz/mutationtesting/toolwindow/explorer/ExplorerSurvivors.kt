@@ -30,7 +30,8 @@ data class SurvivorRow(
 }
 
 /** The survivors of a target: [header] names the run they come from, [note] explains an empty list. */
-data class SurvivorList(val entry: HistoryEntry?, val header: String?, val note: String?, val rows: List<SurvivorRow>)
+/** [warnings] are the run's `warning` events as one line each, empty when it had none or predates them. */
+data class SurvivorList(val entry: HistoryEntry?, val header: String?, val note: String?, val rows: List<SurvivorRow>, val warnings: List<String> = emptyList())
 
 /**
  * The Survived and NoCoverage mutants of a target file, or of every file below a folder, from the run
@@ -65,7 +66,7 @@ object ExplorerSurvivors {
                 )
             }
         }.sortedWith(compareBy<SurvivorRow> { it.file }.thenBy { it.line }.thenBy { it.column })
-        return SurvivorList(entry, header(entry, zone), if (rows.isEmpty()) "no survivors" else null, rows)
+        return SurvivorList(entry, header(entry, zone), if (rows.isEmpty()) "no survivors" else null, rows, entry.warnings.orEmpty().map { it.text() })
     }
 
     /** The rows as a prompt's `{survivors}` value: one line per row, empty with none. */

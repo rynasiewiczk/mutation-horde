@@ -70,8 +70,8 @@ class MutationRunControllerTest {
 
     private fun controller(scripts: Map<String, Script>) = MutationRunController(CommandRunner(FakeLauncher(scripts), RunSlots(), NoLock))
 
-    private fun runScript(report: String = ProtocolFixtures.report().toString()) = Script(
-        stdout = "$prefix${ProtocolFixtures.mutantTested(ProtocolFixtures.mutant("1", 1, "Killed"))}\n$prefix${ProtocolFixtures.runFinished("out/report.json")}\n",
+    private fun runScript(report: String = ProtocolFixtures.report().toString(), extra: String = "") = Script(
+        stdout = "$prefix${ProtocolFixtures.mutantTested(ProtocolFixtures.mutant("1", 1, "Killed"))}\n$extra$prefix${ProtocolFixtures.runFinished("out/report.json")}\n",
         onStart = { root.resolve("out").also(Files::createDirectories).resolve("report.json").writeText(report) },
     )
 
@@ -89,6 +89,22 @@ class MutationRunControllerTest {
         assertEquals("lib", stored.target)
         assertEquals(setOf("lib/a.dart"), stored.watched.keys)
         assertEquals(2, result.reconciled!!.mutants.size)
+    }
+
+    @Test
+    fun `the run's warning events are stored on its history entry`() {
+        val extra = "$prefix${ProtocolFixtures.warning("rule matched nothing", "mutation-ignore.json#0")}\n$prefix${ProtocolFixtures.warning("bare")}\n"
+        val scripts = mapOf("prepare" to Script(), "run" to runScript(extra = extra), "cleanup" to Script())
+        val stored = (controller(scripts).run(workspace(), "lib", context, RecordingObserver(), history).record as RecordResult.Stored).entry
+        assertEquals(listOf(RunWarning("rule matched nothing", "mutation-ignore.json#0"), RunWarning("bare", null)), stored.warnings)
+        assertEquals(stored.warnings, history.load().entries.single().warnings)
+    }
+
+    @Test
+    fun `a run with no warning events stores an empty warning list`() {
+        val scripts = mapOf("prepare" to Script(), "run" to runScript(), "cleanup" to Script())
+        val stored = (controller(scripts).run(workspace(), "lib", context, RecordingObserver(), history).record as RecordResult.Stored).entry
+        assertEquals(emptyList<RunWarning>(), stored.warnings)
     }
 
     @Test

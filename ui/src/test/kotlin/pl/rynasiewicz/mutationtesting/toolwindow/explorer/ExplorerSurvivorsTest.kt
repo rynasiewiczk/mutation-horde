@@ -8,6 +8,7 @@ import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import pl.rynasiewicz.mutationtesting.config.Capability
+import pl.rynasiewicz.mutationtesting.controller.RunWarning
 import pl.rynasiewicz.mutationtesting.history.HistoryEntry
 import pl.rynasiewicz.mutationtesting.runconfig.RunSettings
 import pl.rynasiewicz.mutationtesting.protocol.ProtocolFixtures
@@ -136,6 +137,23 @@ class ExplorerSurvivorsTest {
         assertEquals("run r1 · 2026-11-05 10:30", rows("lib/a.dart", entry("r1", "lib/a.dart") to report("lib/a.dart" to emptyList())).header)
         val sampled = rows("lib/a.dart", entry("r1", "lib/a.dart", sampled = true) to report("lib/a.dart" to emptyList())).header!!
         assertTrue(sampled.contains("sampled, 20 mutants"), sampled)
+    }
+
+    @Test
+    fun `the resolved run's warnings are listed with their source`() {
+        val e = entry("r1", "lib/a.dart").copy(warnings = listOf(RunWarning("matched no mutant", "lib/a.dart:3"), RunWarning("bad rule", null)))
+        val list = rows("lib/a.dart", e to report("lib/a.dart" to listOf(mutant("1", 1, "Killed"))))
+        assertEquals(listOf("lib/a.dart:3: matched no mutant", "bad rule"), list.warnings)
+    }
+
+    @Test
+    fun `a run with no warnings, or one stored before warnings were recorded, lists none`() {
+        val none = entry("r1", "lib/a.dart").copy(warnings = emptyList())
+        assertTrue(rows("lib/a.dart", none to report("lib/a.dart" to listOf(mutant("1", 1, "Killed")))).warnings.isEmpty())
+        val old = entry("r1", "lib/a.dart")
+        assertNull(old.warnings)
+        assertTrue(rows("lib/a.dart", old to report("lib/a.dart" to listOf(mutant("1", 1, "Killed")))).warnings.isEmpty())
+        assertTrue(rows("lib/a.dart").warnings.isEmpty())
     }
 
     @Test

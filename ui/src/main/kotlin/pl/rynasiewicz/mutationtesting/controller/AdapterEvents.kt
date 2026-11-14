@@ -43,7 +43,9 @@ sealed interface AdapterEvent {
     data class MutantTested(val mutant: FileMutant) : AdapterEvent
 
     /** A problem the adapter reports without failing the run; [source] names where it is. */
-    data class Warning(val message: String, val source: String?) : AdapterEvent
+    data class Warning(val message: String, val source: String?) : AdapterEvent {
+        fun toRunWarning() = RunWarning(message, source)
+    }
     data class RunFinished(val report: String) : AdapterEvent
 }
 
@@ -82,4 +84,10 @@ class EventDecoder(private val listener: EventListener) {
     }
 
     private fun fileMutant(node: JsonNode) = FileMutant(node["file"].asText(), MutantResult.fromJson(node["mutant"]))
+}
+
+/** A `warning` event as kept on a run's history entry, so the tool window can show it after the run. */
+data class RunWarning(val message: String = "", val source: String? = null) {
+    /** One line: `source: message`, or the message alone. */
+    fun text(): String = listOfNotNull(source, message).joinToString(": ")
 }
