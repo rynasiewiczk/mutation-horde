@@ -198,7 +198,7 @@ class ConfigSchemaTest {
         val tree = example()
         val workspaces = tree["workspaces"] as ArrayNode
         workspaces.add(workspaces[0].deepCopy<JsonNode>())
-        val errors = ConfigSchema.validate(tree).filter { it.message.contains("Duplicate workspace name") }
+        val errors = ConfigSchema.validate(tree).filter { it.message.contains("is used twice") }
         assertEquals(listOf("/workspaces/1"), errors.map { it.pointer })
     }
 }

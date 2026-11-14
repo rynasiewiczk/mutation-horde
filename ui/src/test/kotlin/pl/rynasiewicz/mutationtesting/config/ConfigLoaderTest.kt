@@ -210,4 +210,13 @@ class ConfigLoaderTest {
         val error = load().errors.single()
         assertTrue(error.message.contains("name"))
     }
+
+    @Test
+    fun `two local workspaces with the same name are an error at the second`() {
+        write(committedPath, validCommitted)
+        write(localPath, "{ 'workspaces': [{ 'name': 'app' }, { 'name': 'app' }] }")
+        val error = load().errors.single()
+        assertEquals("/workspaces/1", error.pointer)
+        assertTrue(error.message.contains("is used twice"))
+    }
 }

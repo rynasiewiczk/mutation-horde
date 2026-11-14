@@ -118,7 +118,7 @@ object ConfigLoader {
             val pointer = "/workspaces/$i"
             when {
                 !name.isTextual -> LocatedError(pointer, "A workspace in ${ConfigFiles.LOCAL} needs a \"name\" that matches one in ${ConfigFiles.COMMITTED}", local.locate(pointer))
-                name.asText() !in known -> LocatedError(pointer, "Workspace \"${name.asText()}\" is not in ${ConfigFiles.COMMITTED}; ${ConfigFiles.LOCAL} can only override existing workspaces", local.locate(pointer))
+                name.asText() !in known -> LocatedError(pointer, "Local override for unknown workspace \"${name.asText()}\"", local.locate(pointer))
                 else -> null
             }
         }

@@ -32,7 +32,7 @@ object ConfigSchema {
     fun validate(tree: JsonNode): List<ConfigError> = errors(full, tree) + crossFieldErrors(tree)
 
     /** Validates one layer file, which may leave required keys to other layers. */
-    fun validateLayer(tree: JsonNode): List<ConfigError> = errors(layer, tree)
+    fun validateLayer(tree: JsonNode): List<ConfigError> = errors(layer, tree) + duplicateNameErrors(tree.path("workspaces"))
 
     private fun compile(text: String): JsonSchema {
         val config = SchemaValidatorsConfig.builder().pathType(PathType.JSON_POINTER).build()
@@ -56,7 +56,7 @@ object ConfigSchema {
         val seen = mutableSetOf<String>()
         return workspaces.mapIndexedNotNull { i, workspace ->
             val name = workspace.path("name")
-            if (name.isTextual && !seen.add(name.asText())) ConfigError("/workspaces/$i", "Duplicate workspace name \"${name.asText()}\"") else null
+            if (name.isTextual && !seen.add(name.asText())) ConfigError("/workspaces/$i", "Workspace name \"${name.asText()}\" is used twice") else null
         }
     }
 
