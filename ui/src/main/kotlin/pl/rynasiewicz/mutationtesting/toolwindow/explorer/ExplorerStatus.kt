@@ -90,3 +90,17 @@ object ExplorerStatus {
         StaleReason.FRESH -> RowStatus.FRESH
     }
 }
+
+/** Whether a tests-changed reason came only from new tests, which can only lower a score. */
+enum class TestChange {
+    ADDED, CHANGED;
+
+    companion object {
+        /**
+         * [ADDED] when every path in [changedPaths] is a test the last run did not record and no manifest;
+         * [CHANGED] for a modified or removed test, a manifest, or no paths at all (the conservative default).
+         */
+        fun of(changedPaths: List<String>, recordedTests: Set<String>, manifests: Set<String>): TestChange =
+            if (changedPaths.isNotEmpty() && changedPaths.none { it in recordedTests || it in manifests }) ADDED else CHANGED
+    }
+}
