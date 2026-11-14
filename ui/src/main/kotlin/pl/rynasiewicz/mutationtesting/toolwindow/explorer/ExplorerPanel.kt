@@ -161,7 +161,13 @@ class ExplorerPanel(private val project: Project) : SimpleToolWindowPanel(true, 
             add(
                 JPanel(BorderLayout()).apply {
                     add(updateLink, BorderLayout.NORTH)
-                    add(targetsHeader, BorderLayout.CENTER)
+                    add(
+                        JPanel(BorderLayout()).apply {
+                            add(targetsHeader, BorderLayout.CENTER)
+                            add(legendHelp(), BorderLayout.EAST)
+                        },
+                        BorderLayout.CENTER,
+                    )
                     add(search, BorderLayout.SOUTH)
                 },
                 BorderLayout.NORTH,
@@ -530,6 +536,12 @@ class ExplorerPanel(private val project: Project) : SimpleToolWindowPanel(true, 
             val ticked = total - unticked().size
             "<html><b>Related tests</b> &nbsp;<font color='gray'>for</font> <b>${target.name}</b> &nbsp;<font color='gray'>$ticked of $total selected</font></html>"
         }
+    }
+
+    /** The help icon beside the Targets header; hovering it lists every status ([ExplorerLegend]). */
+    private fun legendHelp() = JBLabel(AllIcons.General.ContextHelp).apply {
+        border = com.intellij.util.ui.JBUI.Borders.empty(0, 4)
+        toolTipText = ExplorerLegend.html()
     }
 
     private fun header(title: String, icon: javax.swing.Icon) = JBLabel(title, icon, javax.swing.SwingConstants.LEFT).apply {
