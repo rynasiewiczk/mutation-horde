@@ -491,7 +491,7 @@ class WizardDialog(private val project: Project, private val flow: WizardFlow) :
                 LocalFileSystem.getInstance().refreshAndFindFileByNioFile(committed)?.let { FileEditorManager.getInstance(project).openFile(it, true) }
                 val keys = CustomAdapterSkeleton.keysToFill()
                 finished.workspaces.filter { it.descriptor == null }.forEach { ws ->
-                    com.intellij.notification.NotificationGroupManager.getInstance().getNotificationGroup("Mutation Test Runner")
+                    com.intellij.notification.NotificationGroupManager.getInstance().getNotificationGroup(pl.rynasiewicz.mutationtesting.MutationTerms.NOTIFICATION_GROUP_ID)
                         .createNotification("Custom adapter", CustomAdapterSkeleton.finishNotice(ws.name, keys), com.intellij.notification.NotificationType.INFORMATION)
                         .notify(project)
                 }
