@@ -23,4 +23,16 @@ object ScoreText {
 
     /** The tooltip line explaining an empty score: [REPORT_MISSING] when an entry exists but its report cannot be read. */
     fun emptyTooltip(entryExists: Boolean, score: String?): String? = REPORT_MISSING.takeIf { entryExists && score == null }
+
+    private const val SAMPLED_MARKER = " (sampled"
+
+    /**
+     * The column text of [label] for a row in [status]: its percentage through [text], a message such as
+     * "no mutants generated" unchanged, and the "no score" placeholder as empty.
+     */
+    fun display(status: RowStatus, label: ScoreLabel): String {
+        if (label.level == null) return if (label.text == ExplorerModel.NO_SCORE) "" else label.text
+        val sampled = SAMPLED_MARKER in label.text
+        return text(status, label.text.substringBefore(SAMPLED_MARKER), sampled)
+    }
 }

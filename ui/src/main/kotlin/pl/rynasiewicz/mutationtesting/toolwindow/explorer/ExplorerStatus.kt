@@ -9,17 +9,18 @@ enum class StatusIcon { TEST_UNKNOWN, TEST_NOT_RAN, INFORMATION, WARNING, SCORE 
 enum class StatusTone { ERROR, WARNING, INFO, MUTED, NONE }
 
 /**
- * One row's status as shown: its [icon], [tone], [severity] (higher needs attention sooner), [label]
+ * One row's status as shown: its [icon], [tone], [severity], [label]
  * (null shows no badge) and the [tooltipAction] sentence that says what to do next.
  */
 data class StatusPresentation(
     val icon: StatusIcon,
     val tone: StatusTone,
-    val severity: Int,
     val label: String?,
     val tooltipAction: String,
     /** False for a file with no related tests: its name is not greyed, because it needs the user. */
     val greyName: Boolean = true,
+    /** Set from the severity order by [ExplorerStatus.presentation], higher needs attention sooner. */
+    val severity: Int = 0,
 )
 
 /**
@@ -33,46 +34,53 @@ enum class RowStatus {
 
 /** The presentation of each [RowStatus] and the mapping from a [StaleReason] to one. */
 object ExplorerStatus {
-    private const val FRESH_SEVERITY = 0
+    /** Highest need first: the order of decision 5. Statuses outside it (parent-scored, dismissed, running) sort as fresh. */
+    private val SEVERITY_ORDER = listOf(
+        RowStatus.FRESH, RowStatus.NOT_RUN, RowStatus.TESTS_ADDED, RowStatus.IMPORTS_MAYBE, RowStatus.PARTIAL_ONLY,
+        RowStatus.SETTINGS_CHANGED, RowStatus.TESTS_CHANGED, RowStatus.SOURCE_CHANGED, RowStatus.NO_RELATED_TESTS,
+    )
+
+    /** The presentation of [state], with its severity from [SEVERITY_ORDER]. */
+    fun presentation(state: RowStatus): StatusPresentation = table(state).copy(severity = maxOf(SEVERITY_ORDER.indexOf(state), 0))
 
     /** The `when` has no `else` branch: a new [RowStatus] fails compilation here. */
-    fun presentation(state: RowStatus): StatusPresentation = when (state) {
+    private fun table(state: RowStatus): StatusPresentation = when (state) {
         RowStatus.NO_RELATED_TESTS -> StatusPresentation(
-            StatusIcon.TEST_UNKNOWN, StatusTone.ERROR, 8, "No related tests found",
+            StatusIcon.TEST_UNKNOWN, StatusTone.ERROR, "No related tests found",
             "Write a test, or add a related-test pattern", greyName = false,
         )
         RowStatus.SOURCE_CHANGED -> StatusPresentation(
-            StatusIcon.WARNING, StatusTone.WARNING, 7, "Outdated: source changed", "Rerun to refresh the score",
+            StatusIcon.WARNING, StatusTone.WARNING, "Outdated: source changed", "Rerun to refresh the score",
         )
         RowStatus.TESTS_CHANGED -> StatusPresentation(
-            StatusIcon.WARNING, StatusTone.WARNING, 6, "Outdated: tests changed", "Rerun, or dismiss to accept the score",
+            StatusIcon.WARNING, StatusTone.WARNING, "Outdated: tests changed", "Rerun, or dismiss to accept the score",
         )
         RowStatus.SETTINGS_CHANGED -> StatusPresentation(
-            StatusIcon.INFORMATION, StatusTone.INFO, 5, "Outdated: settings changed", "Rerun to refresh the score",
+            StatusIcon.INFORMATION, StatusTone.INFO, "Outdated: settings changed", "Rerun to refresh the score",
         )
         RowStatus.PARTIAL_ONLY -> StatusPresentation(
-            StatusIcon.WARNING, StatusTone.WARNING, 4, "Partial run only", "Run the whole target for a full score",
+            StatusIcon.WARNING, StatusTone.WARNING, "Partial run only", "Run the whole target for a full score",
         )
         RowStatus.IMPORTS_MAYBE -> StatusPresentation(
-            StatusIcon.INFORMATION, StatusTone.INFO, 3, "Imports may have changed", "Rerun to refresh the score",
+            StatusIcon.INFORMATION, StatusTone.INFO, "Imports may have changed", "Rerun to refresh the score",
         )
         RowStatus.TESTS_ADDED -> StatusPresentation(
-            StatusIcon.INFORMATION, StatusTone.INFO, 2, "Outdated: tests added", "Rerun to include the new tests",
+            StatusIcon.INFORMATION, StatusTone.INFO, "Outdated: tests added", "Rerun to include the new tests",
         )
         RowStatus.NOT_RUN -> StatusPresentation(
-            StatusIcon.TEST_NOT_RAN, StatusTone.MUTED, 1, "Not run yet", "Run mutation testing on it",
+            StatusIcon.TEST_NOT_RAN, StatusTone.MUTED, "Not run yet", "Run mutation testing on it",
         )
         RowStatus.FRESH -> StatusPresentation(
-            StatusIcon.SCORE, StatusTone.NONE, FRESH_SEVERITY, null, "Nothing to do", greyName = false,
+            StatusIcon.SCORE, StatusTone.NONE, null, "Nothing to do", greyName = false,
         )
         RowStatus.PARENT_SCORED -> StatusPresentation(
-            StatusIcon.SCORE, StatusTone.MUTED, FRESH_SEVERITY, "No own tests", "Run the parent folder to refresh the score",
+            StatusIcon.SCORE, StatusTone.MUTED, "No own tests", "Run the parent folder to refresh the score",
         )
         RowStatus.DISMISSED -> StatusPresentation(
-            StatusIcon.SCORE, StatusTone.MUTED, FRESH_SEVERITY, "Test changes dismissed", "Rerun for an exact score",
+            StatusIcon.SCORE, StatusTone.MUTED, "Test changes dismissed", "Rerun for an exact score",
         )
         RowStatus.RUNNING -> StatusPresentation(
-            StatusIcon.SCORE, StatusTone.MUTED, FRESH_SEVERITY, "Running…", "Wait for the run to finish",
+            StatusIcon.SCORE, StatusTone.MUTED, "Running…", "Wait for the run to finish",
         )
     }
 

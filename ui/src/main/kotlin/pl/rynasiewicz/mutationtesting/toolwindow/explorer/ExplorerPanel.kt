@@ -41,7 +41,6 @@ import pl.rynasiewicz.mutationtesting.protocol.ProtocolSchema
 import pl.rynasiewicz.mutationtesting.discovery.Discovery
 import pl.rynasiewicz.mutationtesting.history.AttemptStore
 import pl.rynasiewicz.mutationtesting.history.HistoryStore
-import pl.rynasiewicz.mutationtesting.report.ScoreLevel
 import pl.rynasiewicz.mutationtesting.runconfig.MutationRuns
 import pl.rynasiewicz.mutationtesting.runconfig.RunRequest
 import pl.rynasiewicz.mutationtesting.runconfig.WorkspaceDiscovery
@@ -692,26 +691,28 @@ class ExplorerPanel(private val project: Project) : SimpleToolWindowPanel(true, 
                 }
                 is Selected -> {
                     val t = item.target
-                    icon = when {
-                        t.staleness.reason.stale -> AllIcons.General.Warning
-                        t.staleness.reason == StaleReason.FRESH -> AllIcons.RunConfigurations.TestPassed
-                        else -> AllIcons.RunConfigurations.TestNotRan
+                    val status = ExplorerBadges.status(t)
+                    val presentation = ExplorerStatus.presentation(status)
+                    icon = when (presentation.icon) {
+                        StatusIcon.TEST_UNKNOWN -> AllIcons.RunConfigurations.TestUnknown
+                        StatusIcon.TEST_NOT_RAN -> AllIcons.RunConfigurations.TestNotRan
+                        StatusIcon.INFORMATION -> AllIcons.General.Information
+                        StatusIcon.WARNING -> AllIcons.General.Warning
+                        StatusIcon.SCORE -> AllIcons.RunConfigurations.TestPassed
                     }
                     append(t.name, if (t is ExplorerFolder) SimpleTextAttributes.REGULAR_BOLD_ATTRIBUTES else SimpleTextAttributes.REGULAR_ATTRIBUTES)
                     if (t is ExplorerFolder) append("/", SimpleTextAttributes.GRAYED_ATTRIBUTES)
                     toolTipText = "<html>" + com.intellij.openapi.util.text.StringUtil.escapeXmlEntities(if (t is ExplorerTarget) ExplorerBadges.tooltip(t, t.score.tooltip) else ExplorerBadges.tooltip(t.staleness, t.score.tooltip)).replace("\n", "<br>") + "</html>"
-                    append("  " + t.score.text, t.score.level?.let { SimpleTextAttributes(SimpleTextAttributes.STYLE_PLAIN, colour(it)) } ?: SimpleTextAttributes.GRAYED_ATTRIBUTES)
+                    val score = ScoreText.display(status, t.score)
+                    if (score.isNotEmpty()) append("  $score", SimpleTextAttributes(SimpleTextAttributes.STYLE_PLAIN, themeColour(StatusStyle.scoreColor(t.score.level, StatusStyle.approximate(status)))))
                     val badge = if (t is ExplorerFolder) ExplorerBadges.rollUp(t) else ExplorerBadges.badge(t as ExplorerTarget)
-                    badge?.let { append("  $it", SimpleTextAttributes.GRAYED_ITALIC_ATTRIBUTES) }
+                    val tone = StatusStyle.badgeColor(presentation.tone)
+                    badge?.let { append("  $it", if (t is ExplorerFolder || tone == null) SimpleTextAttributes.GRAYED_ITALIC_ATTRIBUTES else SimpleTextAttributes(SimpleTextAttributes.STYLE_ITALIC, themeColour(tone))) }
                 }
             }
         }
 
-        private fun colour(level: ScoreLevel): JBColor = when (level) {
-            ScoreLevel.HIGH -> JBColor.GREEN
-            ScoreLevel.WARNING -> JBColor.ORANGE
-            ScoreLevel.LOW -> JBColor.RED
-        }
+        private fun themeColour(colour: ThemeColor): JBColor = JBColor.namedColor(colour.key, JBColor(colour.light, colour.dark))
     }
 
     private companion object {

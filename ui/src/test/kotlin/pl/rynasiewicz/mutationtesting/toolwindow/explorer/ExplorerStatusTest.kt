@@ -15,7 +15,7 @@ class ExplorerStatusTest {
     @Test
     fun `the presentation mapping has no else branch`() {
         val source = Files.readString(Path.of("src/main/kotlin/pl/rynasiewicz/mutationtesting/toolwindow/explorer/ExplorerStatus.kt"))
-        val block = source.substringAfter("fun presentation(").substringBefore("fun parentScoredLabel")
+        val block = source.substringAfter("fun table(").substringBefore("fun parentScoredLabel")
         assertTrue(block.contains("RowStatus.RUNNING ->"))
         assertFalse(Regex("""\belse\s*->""").containsMatchIn(block))
     }

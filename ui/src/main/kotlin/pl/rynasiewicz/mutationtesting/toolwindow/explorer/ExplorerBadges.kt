@@ -42,6 +42,13 @@ object ExplorerBadges {
         return (listOf(status.tooltipAction, what) + staleness.changedPaths + listOfNotNull(scoreTooltip)).joinToString("\n")
     }
 
+    /** The status a row shows. A folder follows its roll-up reason; a file with no related tests ignores its reason. */
+    fun status(node: ExplorerNode): RowStatus = when {
+        node is ExplorerTarget && !runnable(node) -> if (node.score.source != null) RowStatus.PARENT_SCORED else RowStatus.NO_RELATED_TESTS
+        node is ExplorerTarget -> ExplorerStatus.state(node.staleness.reason, node.testChange == TestChange.ADDED)
+        else -> ExplorerStatus.state(node.staleness.reason)
+    }
+
     /** The runnable files below [node] (or [node] itself) per reason, FRESH left out. */
     fun counts(node: ExplorerNode): Map<StaleReason, Int> =
         files(node).filter(::runnable).map { it.staleness.reason }.filter { it != StaleReason.FRESH }.groupingBy { it }.eachCount().toSortedMap()
