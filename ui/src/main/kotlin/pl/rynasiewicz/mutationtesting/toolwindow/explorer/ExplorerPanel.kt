@@ -188,10 +188,22 @@ class ExplorerPanel(private val project: Project) : SimpleToolWindowPanel(true, 
                 com.intellij.openapi.options.ShowSettingsUtil.getInstance().showSettingsDialog(project, pl.rynasiewicz.mutationtesting.config.ConfigOverviewConfigurable::class.java)
             },
         )
+        val runSurvivors = object : DumbAwareAction(SurvivorRun.TEXT, null, AllIcons.Actions.Rerun) {
+            override fun actionPerformed(e: AnActionEvent) {
+                ExplorerLaunch.launch(project, survivorRunPlan().settings ?: return)
+            }
+            override fun update(e: AnActionEvent) {
+                val plan = survivorRunPlan()
+                e.presentation.isEnabled = plan.settings != null
+                e.presentation.description = plan.description
+            }
+            override fun getActionUpdateThread() = ActionUpdateThread.EDT
+        }
         PopupHandler.installPopupMenu(
             tree,
             DefaultActionGroup(
                 action(MutationTerms.JUMP_TO_SOURCE, AllIcons.Actions.EditSource) { openSource() },
+                runSurvivors,
                 action("Copy as Prompt", AllIcons.Actions.Copy, enabled = { selected() != null }) { copyPrompt() },
                 eventAction("Open Test", AllIcons.RunConfigurations.Junit, enabled = { canOpenTest() }) { openTestFor(it) },
                 action("Open Last Report", AllIcons.Actions.ListFiles, enabled = { actionState.state.canOpenLastReport }) { openLastReport() },
@@ -224,6 +236,7 @@ class ExplorerPanel(private val project: Project) : SimpleToolWindowPanel(true, 
                 },
                 eventAction("Open Test", AllIcons.RunConfigurations.Junit, enabled = { actionState.state.survivorTests(survivors.selectedValue).isNotEmpty() }) { openSurvivorTest(it) },
                 action("Copy as Prompt", AllIcons.Actions.Copy) { copyPrompt() },
+                runSurvivors,
             ),
             SURVIVORS_PLACE,
         )
@@ -486,6 +499,19 @@ class ExplorerPanel(private val project: Project) : SimpleToolWindowPanel(true, 
         val selected = selected() ?: return ExplorerLaunch.RunState(selected = false, relatedTests = 0, keptTests = 0)
         val related = selected.target.tests.map { it.path }
         return ExplorerLaunch.RunState(selected = true, relatedTests = related.size, keptTests = (related - unticked()).size)
+    }
+
+    /** One plan behind both "Run Survivors" entries: the selection's pane rows, its Run state and settings. */
+    private fun survivorRunPlan(): SurvivorRun.Plan {
+        val selected = selected()
+        val adapter = selected?.let { s -> loaded.config?.workspaces.orEmpty().firstOrNull { it.name == s.workspace }?.adapter }
+        return SurvivorRun.plan(
+            survivorList,
+            ExplorerLaunch.disabledReason(runState()),
+            selected?.target?.staleness?.reason?.stale == true,
+            pl.rynasiewicz.mutationtesting.console.RerunPlan.capabilities(adapter),
+            runSettings(),
+        )
     }
 
     private fun staleSettings(): pl.rynasiewicz.mutationtesting.runconfig.RunSettings? =

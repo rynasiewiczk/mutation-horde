@@ -309,6 +309,23 @@ class ExplorerModelTest {
     }
 
     @Test
+    fun `run survivors keeps Run's target and ticked tests and resolves to an unsampled subset`() {
+        val base = ExplorerLaunch.settings("app", "lib/a.dart", ticked, unticked = setOf("test/b_test.dart"))
+        val rows = listOf(SurvivorRow("lib/a.dart", "lib/a.dart", "5", 1, 1, "M", "a", "b", noCoverage = false, reason = null))
+        val capabilities = setOf(
+            pl.rynasiewicz.mutationtesting.config.Capability.MUTANT_TARGET,
+            pl.rynasiewicz.mutationtesting.config.Capability.STABLE_IDS,
+        )
+        val plan = SurvivorRun.plan(SurvivorList(null, "run r1", null, rows), null, stale = false, capabilities, base)
+        val request = request(plan.settings!!)
+        assertEquals("lib/a.dart", request.target)
+        assertEquals("test/a_test.dart", request.tests)
+        assertTrue(request.subset)
+        assertNull(request.sampleSize)
+        assertEquals("5", request.variables["mutants"])
+    }
+
+    @Test
     fun `unticking every test, or a target without related tests, cannot run`() {
         assertNull(ExplorerLaunch.settings("app", "lib/a.dart", ticked, unticked = setOf("test/a_test.dart", "test/b_test.dart")))
         assertNull(ExplorerLaunch.settings("app", "lib/none.dart", ticked, unticked = emptySet()))
