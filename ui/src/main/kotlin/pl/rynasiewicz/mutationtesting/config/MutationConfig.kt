@@ -121,6 +121,8 @@ enum class Capability {
     @JsonProperty("mutantTarget") MUTANT_TARGET,
     @JsonProperty("mutantTimeout") MUTANT_TIMEOUT,
     @JsonProperty("stableIds") STABLE_IDS,
+    /** Honours `MUTATION_AUDIT=1`: tests ignored mutants and reports which ignores are no longer needed (ADR 0027). */
+    @JsonProperty("audit") AUDIT,
 }
 
 /** Final-report statuses of the Stryker mutation-testing-report-schema; Pending never reaches a final report. */

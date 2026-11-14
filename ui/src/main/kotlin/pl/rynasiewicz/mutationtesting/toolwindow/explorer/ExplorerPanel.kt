@@ -93,6 +93,7 @@ class ExplorerPanel(private val project: Project) : SimpleToolWindowPanel(true, 
     private var loading = true
     private val survivors = com.intellij.ui.components.JBList<SurvivorRow>()
     private val survivorsHeader = header("Survivors", AllIcons.RunConfigurations.TestFailed)
+    private val auditResults = JBLabel("", AllIcons.RunConfigurations.TestIgnored, javax.swing.SwingConstants.LEFT).apply { isVisible = false }
     private val runWarnings = JBLabel("", AllIcons.General.Warning, javax.swing.SwingConstants.LEFT).apply { isVisible = false }
     /** "Adapter update available", shown above the targets while a stamped adapter differs from the bundled one. */
     private val updateLink = com.intellij.ui.HyperlinkLabel().apply {
@@ -147,7 +148,7 @@ class ExplorerPanel(private val project: Project) : SimpleToolWindowPanel(true, 
         val survivorsPane = JPanel(BorderLayout()).apply {
             add(survivorsHeader, BorderLayout.NORTH)
             add(JBScrollPane(survivors).apply { border = com.intellij.util.ui.JBUI.Borders.empty() }, BorderLayout.CENTER)
-            add(runWarnings, BorderLayout.SOUTH)
+            add(JPanel(BorderLayout()).apply { add(runWarnings, BorderLayout.NORTH); add(auditResults, BorderLayout.SOUTH) }, BorderLayout.SOUTH)
         }
         val right = com.intellij.ui.OnePixelSplitter(true, SURVIVORS_SHARE).apply { firstComponent = testsPane; secondComponent = survivorsPane }
         search.addDocumentListener(object : DocumentAdapter() {
@@ -176,6 +177,17 @@ class ExplorerPanel(private val project: Project) : SimpleToolWindowPanel(true, 
                 override fun getActionUpdateThread() = ActionUpdateThread.EDT
             },
             toolbarAction("Run Stale", AllIcons.Actions.Rerun, enabled = { staleSettings() != null }) { ExplorerLaunch.launch(project, staleSettings() ?: return@toolbarAction) },
+            object : DumbAwareAction(AuditRun.TEXT, AuditRun.DESCRIPTION, AllIcons.RunConfigurations.TestIgnored) {
+                override fun actionPerformed(e: AnActionEvent) {
+                    ExplorerLaunch.launch(project, auditPlan().settings ?: return)
+                }
+                override fun update(e: AnActionEvent) {
+                    val plan = auditPlan()
+                    e.presentation.isEnabled = plan.settings != null
+                    e.presentation.description = plan.disabledReason ?: AuditRun.DESCRIPTION
+                }
+                override fun getActionUpdateThread() = ActionUpdateThread.EDT
+            },
             toolbarAction("Copy as Prompt", AllIcons.Actions.Copy) { copyPrompt() },
             object : com.intellij.openapi.actionSystem.ToggleAction("Stale Only", ExplorerLaunch.description("Stale Only"), AllIcons.General.Filter), DumbAware {
                 override fun getActionUpdateThread() = ActionUpdateThread.EDT
@@ -414,6 +426,13 @@ class ExplorerPanel(private val project: Project) : SimpleToolWindowPanel(true, 
         }
         survivorsHeader.text = if (selected == null) "Survivors" else SurvivorActions.title(survivorList)
         runWarnings.isVisible = survivorList.warnings.isNotEmpty()
+        val audit = if (view == null) null else runCatching { AuditRun.results(view.history, selected.target.path, view.reportRoot) }.getOrNull()
+        auditResults.isVisible = audit?.entry != null
+        auditResults.text = audit?.let { a ->
+            val head = "Audit " + ExplorerSurvivors.header(a.entry ?: return@let "") + ": " +
+                if (a.lines.isEmpty()) "every ignore is still needed" else "${a.lines.size} ignore(s) no longer needed"
+            (listOf(head) + a.lines).joinToString("<br>", "<html>", "</html>") { com.intellij.openapi.util.text.StringUtil.escapeXmlEntities(it) }
+        }.orEmpty()
         runWarnings.text = survivorList.warnings.joinToString("<br>", "<html>", "</html>") { com.intellij.openapi.util.text.StringUtil.escapeXmlEntities(it) }
         refreshActionState(selected)
     }
@@ -451,7 +470,7 @@ class ExplorerPanel(private val project: Project) : SimpleToolWindowPanel(true, 
         val file = com.intellij.openapi.vfs.LocalFileSystem.getInstance().refreshAndFindFileByNioFile(wsRoot(selected.workspace).resolve(row.file))
         val document = file?.let { com.intellij.openapi.fileEditor.FileDocumentManager.getInstance().getDocument(it) }
             ?: return Messages.showErrorDialog(project, "Cannot open ${row.file}", "Ignore Mutant")
-        val reason = Messages.showInputDialog(project, "Why is this mutant not worth killing?\n${row.label}", "Ignore Mutant", null, "",
+        val reason = Messages.showInputDialog(project, "Why is this mutant not worth killing?\n" + row.label, "Ignore Mutant", null, "",
             object : com.intellij.openapi.ui.InputValidator {
                 override fun checkInput(input: String?) = !input.isNullOrBlank()
                 override fun canClose(input: String?) = checkInput(input)
@@ -527,6 +546,13 @@ class ExplorerPanel(private val project: Project) : SimpleToolWindowPanel(true, 
         val selected = selected() ?: return ExplorerLaunch.RunState(selected = false, relatedTests = 0, keptTests = 0)
         val related = selected.target.tests.map { it.path }
         return ExplorerLaunch.RunState(selected = true, relatedTests = related.size, keptTests = (related - unticked()).size)
+    }
+
+    /** The "Audit Ignores" button's plan for the selection: its Run settings marked audit, when the adapter supports it. */
+    private fun auditPlan(): AuditRun.Plan {
+        val selected = selected()
+        val adapter = selected?.let { s -> loaded.config?.workspaces.orEmpty().firstOrNull { it.name == s.workspace }?.adapter }
+        return AuditRun.plan(runSettings(), ExplorerLaunch.disabledReason(runState()), adapter?.capabilities.orEmpty().toSet())
     }
 
     /** One plan behind both "Run Survivors" entries: the selection's pane rows, its Run state and settings. */

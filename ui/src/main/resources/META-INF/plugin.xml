@@ -12,14 +12,13 @@
         <runConfigurationProducer implementation="pl.rynasiewicz.mutationtesting.runconfig.MutationRunConfigurationProducer"/>
         <projectViewNodeDecorator implementation="pl.rynasiewicz.mutationtesting.decoration.MutationScoreDecorator"/>
         <postStartupActivity implementation="pl.rynasiewicz.mutationtesting.decoration.SurvivorHighlighterStartup"/>
-        <notificationGroup id="Mutation Test Runner" displayType="BALLOON"
-                           bundle="messages.MutationBundle" key="notification.group.name"/>
+        <notificationGroup id="Mutation Test Runner" displayType="BALLOON"/>
         <toolWindow id="Mutation Explorer" anchor="right" icon="AllIcons.RunConfigurations.TestState.Run"
                     factoryClass="pl.rynasiewicz.mutationtesting.toolwindow.explorer.ExplorerToolWindowFactory"/>
         <projectConfigurable parentId="tools"
                              instance="pl.rynasiewicz.mutationtesting.config.ConfigOverviewConfigurable"
                              id="pl.rynasiewicz.mutationtestrunner.config"
-                             displayName="Mutation Explorer"/>
+                             displayName="Mutation Test Runner"/>
     </extensions>
 
     <actions>

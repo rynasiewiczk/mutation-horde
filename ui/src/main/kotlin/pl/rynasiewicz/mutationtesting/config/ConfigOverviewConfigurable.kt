@@ -2,7 +2,7 @@ package pl.rynasiewicz.mutationtesting.config
 
 import com.intellij.openapi.Disposable
 import com.intellij.openapi.application.ApplicationManager
-import com.intellij.openapi.options.SearchableConfigurable
+import com.intellij.openapi.options.Configurable
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.util.Disposer
 import com.intellij.openapi.vfs.VirtualFileManager
@@ -10,7 +10,6 @@ import com.intellij.openapi.vfs.newvfs.BulkFileListener
 import com.intellij.openapi.vfs.newvfs.events.VFileEvent
 import com.intellij.ui.components.JBScrollPane
 import com.intellij.ui.table.JBTable
-import pl.rynasiewicz.mutationtesting.MutationTerms
 import java.awt.event.MouseAdapter
 import java.awt.event.MouseEvent
 import java.nio.file.Path
@@ -18,13 +17,13 @@ import javax.swing.JComponent
 import javax.swing.table.DefaultTableModel
 
 /**
- * Settings | Tools | Mutation Explorer: the merged config, read-only, with each value's source.
+ * Settings | Tools | Mutation Test Runner: the merged config, read-only, with each value's source.
  * The config files are the only source of truth, so nothing here can be edited.
  */
 class ConfigOverviewConfigurable(
     private val load: () -> LoadResult,
     private val project: Project? = null,
-) : SearchableConfigurable {
+) : Configurable {
     constructor(project: Project) : this({ ConfigLoader.load(Path.of(project.basePath!!), emptyList()) }, project)
 
     private var disposable: Disposable? = null
@@ -33,9 +32,7 @@ class ConfigOverviewConfigurable(
         override fun isCellEditable(row: Int, column: Int) = false
     }
 
-    override fun getId(): String = MutationTerms.CONFIGURABLE_ID
-
-    override fun getDisplayName(): String = MutationTerms.FEATURE_NAME
+    override fun getDisplayName(): String = "Mutation Test Runner"
 
     override fun isModified(): Boolean = false
 

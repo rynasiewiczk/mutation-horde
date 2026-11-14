@@ -1,6 +1,5 @@
 package pl.rynasiewicz.mutationtesting.console
 
-import pl.rynasiewicz.mutationtesting.MutationTerms
 import com.intellij.execution.Executor
 import com.intellij.execution.configurations.RunProfile
 import com.intellij.execution.configurations.RunProfileState
@@ -82,7 +81,7 @@ class OpenReportAction : DumbAwareAction() {
 
     companion object {
         private const val TITLE = "Open Mutation Report"
-        private const val GROUP = MutationTerms.NOTIFICATION_GROUP_ID
+        private const val GROUP = "Mutation Test Runner"
 
         fun open(project: Project, file: Path, workspace: Workspace, workspaceRoot: Path, show: (OpenedReport.Opened) -> Unit) {
             ExplorerPrompt.reportMissing(file)?.let { return notify(project, it) }

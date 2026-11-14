@@ -1,0 +1,98 @@
+package pl.rynasiewicz.mutationtesting.toolwindow.explorer
+
+import com.fasterxml.jackson.databind.node.ArrayNode
+import com.fasterxml.jackson.databind.node.ObjectNode
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertNull
+import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.io.TempDir
+import pl.rynasiewicz.mutationtesting.config.Capability
+import pl.rynasiewicz.mutationtesting.config.RunDefaults
+import pl.rynasiewicz.mutationtesting.config.MutationConfig
+import pl.rynasiewicz.mutationtesting.config.Workspace
+import pl.rynasiewicz.mutationtesting.history.HistoryEntry
+import pl.rynasiewicz.mutationtesting.protocol.ProtocolFixtures
+import pl.rynasiewicz.mutationtesting.report.MutationReport
+import pl.rynasiewicz.mutationtesting.runconfig.RunRequest
+import pl.rynasiewicz.mutationtesting.runconfig.RunSettings
+import java.nio.file.Path
+
+class AuditRunTest {
+    @TempDir
+    lateinit var root: Path
+
+    private fun mutant(id: String, line: Int, status: String, reason: String? = null): ObjectNode =
+        ProtocolFixtures.mutant(id, line, status).also { if (reason != null) it.put("statusReason", reason) }
+
+    private fun report(vararg mutants: ObjectNode): MutationReport {
+        val tree = ProtocolFixtures.report("2")
+        val file = tree["files"][ProtocolFixtures.FILE] as ObjectNode
+        (file.putArray("mutants") as ArrayNode).addAll(mutants.toList())
+        return MutationReport.read(tree)
+    }
+
+    private class FakeHistory(val runs: List<Pair<HistoryEntry, MutationReport>>) : RunHistory {
+        override val entries get() = runs.map { it.first }.sortedByDescending { it.finishedAtMillis }
+        override fun report(entry: HistoryEntry) = runs.first { it.first == entry }.second
+    }
+
+    private val file = ProtocolFixtures.FILE
+    private val normal = HistoryEntry(runId = "r1", target = file, finishedAtMillis = 1) to
+        report(mutant("1", 1, "Ignored", "log only (ignored by $file:1)"), mutant("2", 2, "Survived"))
+    private val audit = HistoryEntry(runId = "r2", target = file, finishedAtMillis = 2, audit = true) to
+        report(
+            mutant("1", 1, "Killed", "ignore $file:1 no longer needed"),
+            mutant("2", 2, "Survived"),
+            mutant("3", 3, "Survived", "ignore mutation-ignore.json#0 still needed"),
+        )
+
+    private val base = RunSettings(workspace = "app", target = file)
+    private val withAudit = setOf(Capability.FILE_TARGET, Capability.AUDIT)
+
+    @Test
+    fun `the button starts an audit run of the selected target`() {
+        val plan = AuditRun.plan(base, runReason = null, capabilities = withAudit)
+        assertNull(plan.disabledReason)
+        assertEquals(base.copy(audit = true), plan.settings)
+    }
+
+    @Test
+    fun `the button is disabled without the audit capability, a selection, or a runnable target`() {
+        assertTrue(AuditRun.plan(base, null, setOf(Capability.FILE_TARGET)).disabledReason!!.contains("audit"))
+        assertEquals("Select a folder or file to run", AuditRun.plan(null, null, withAudit).disabledReason)
+        assertEquals("no tests", AuditRun.plan(base, "no tests", withAudit).disabledReason)
+    }
+
+    @Test
+    fun `an audit request carries the flag, survives a settings round trip and is never sampled`() {
+        val settings = RunSettings.fromMap(base.copy(audit = true).toMap())
+        assertEquals(true, settings.audit)
+        val config = MutationConfig(workspaces = listOf(Workspace(name = "app", root = ".", defaults = RunDefaults(sample = 10))))
+        val request = RunRequest.of(settings, config, root, null) { null }
+        assertTrue(request.audit)
+        assertNull(request.sampleSize)
+    }
+
+    @Test
+    fun `the results list the mutants whose ignore is no longer needed, from the newest audit run`() {
+        val results = AuditRun.results(FakeHistory(listOf(normal, audit)), file, reportRoot = null)
+        assertEquals("r2", results.entry!!.runId)
+        assertEquals(listOf("$file:1 ignore $file:1 no longer needed"), results.lines)
+    }
+
+    @Test
+    fun `no audit run gives no results`() {
+        val results = AuditRun.results(FakeHistory(listOf(normal)), file, reportRoot = null)
+        assertNull(results.entry)
+        assertTrue(results.lines.isEmpty())
+    }
+
+    @Test
+    fun `the shown survivors and their run are unchanged by a newer audit run`() {
+        val before = ExplorerSurvivors.rows(FakeHistory(listOf(normal)), file, reportRoot = null)
+        val after = ExplorerSurvivors.rows(FakeHistory(listOf(normal, audit)), file, reportRoot = null)
+        assertEquals("r1", after.entry!!.runId)
+        assertEquals(before.rows, after.rows)
+    }
+}

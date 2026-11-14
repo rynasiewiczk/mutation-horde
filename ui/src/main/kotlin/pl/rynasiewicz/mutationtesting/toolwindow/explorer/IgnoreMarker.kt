@@ -39,7 +39,7 @@ object IgnoreMarker {
      * is blank, or when the line no longer reads [expectedLine] (the file changed since the run).
      */
     fun insertion(document: String, line: Int, expectedLine: String, filter: String?, reason: String): Insertion {
-        val oneLine = reason.trim().split(Regex("\\s+")).joinToString(" ")
+        val oneLine = reason.split(' ', '\n', '\r', '\t').filter { it.isNotEmpty() }.joinToString(" ")
         if (oneLine.isEmpty()) return Insertion.Refused("An ignore needs a reason")
         val lines = document.split('\n')
         if (line < 1 || line > lines.size || lines[line - 1].removeSuffix("\r") != expectedLine.removeSuffix("\r")) {
@@ -70,10 +70,14 @@ object IgnoreMarker {
         return "$before$original$after" to "$before$replacement$after"
     }
 
-    /** 1 for word characters, 2 for operator characters, null for anything that never joins a token. */
-    private fun charClass(c: Char): Int? = when {
-        c in 'A'..'Z' || c in 'a'..'z' || c in '0'..'9' || c == '_' || c == '$' -> 1
-        c in "<>=!&|+-*/%^~?" -> 2
+    /** Word or operator characters; null for anything that never joins a token. */
+    private fun charClass(c: Char): TokenClass? = when {
+        c in 'A'..'Z' || c in 'a'..'z' || c in DIGITS || c == '_' || c == '$' -> TokenClass.WORD
+        c in OPERATORS -> TokenClass.OPERATOR
         else -> null
     }
+
+    private enum class TokenClass { WORD, OPERATOR }
+    private const val DIGITS = "0123456789"
+    private const val OPERATORS = "<>=!&|+-*/%^~?"
 }

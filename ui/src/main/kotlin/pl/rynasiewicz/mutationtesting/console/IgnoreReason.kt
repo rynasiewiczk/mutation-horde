@@ -7,10 +7,14 @@ package pl.rynasiewicz.mutationtesting.console
  */
 data class IgnoreReason(val reason: String, val source: String?) {
     companion object {
-        private val SHAPE = Regex("""^(.*) \(ignored by (.+)\)$""", RegexOption.DOT_MATCHES_ALL)
+        private const val BY = " (ignored by "
+        private const val CLOSE = ")"
 
-        fun parse(statusReason: String): IgnoreReason =
-            SHAPE.matchEntire(statusReason)?.let { IgnoreReason(it.groupValues[1], it.groupValues[2]) }
-                ?: IgnoreReason(statusReason, null)
+        fun parse(statusReason: String): IgnoreReason {
+            val at = statusReason.lastIndexOf(BY)
+            if (at < 0 || !statusReason.endsWith(CLOSE)) return IgnoreReason(statusReason, null)
+            val source = statusReason.substring(at + BY.length, statusReason.length - CLOSE.length)
+            return if (source.isEmpty()) IgnoreReason(statusReason, null) else IgnoreReason(statusReason.substring(0, at), source)
+        }
     }
 }

@@ -30,6 +30,8 @@ data class RunSettings(
     val subset: Boolean? = null,
     /** Whether [tests] is a selection; unset, a run with tests set counts as restricted. */
     val testsRestricted: Boolean? = null,
+    /** An audit run: ignores are tested, and the run never becomes the shown score. */
+    val audit: Boolean? = null,
 ) {
     fun toMap(): Map<String, String> = listOfNotNull(
         workspace?.let { WORKSPACE to it },
@@ -42,6 +44,7 @@ data class RunSettings(
         mutants?.let { MUTANTS to it },
         subset?.let { SUBSET to it.toString() },
         testsRestricted?.let { TESTS_RESTRICTED to it.toString() },
+        audit?.let { AUDIT to it.toString() },
     ).toMap()
 
     /** The run-configuration merge layer, the last one; null without a workspace. */
@@ -70,6 +73,7 @@ data class RunSettings(
         const val MUTANTS = "mutants"
         const val SUBSET = "subset"
         const val TESTS_RESTRICTED = "testsRestricted"
+        const val AUDIT = "audit"
         private const val NAME = "name"
         private const val DEFAULTS = "defaults"
         private const val WORKSPACES = "workspaces"
@@ -85,6 +89,7 @@ data class RunSettings(
             mutants = map[MUTANTS],
             subset = map[SUBSET]?.toBooleanStrictOrNull(),
             testsRestricted = map[TESTS_RESTRICTED]?.toBooleanStrictOrNull(),
+            audit = map[AUDIT]?.toBooleanStrictOrNull(),
         )
     }
 }
@@ -108,6 +113,8 @@ data class RunRequest(
      * related-test selection is how a run is normally made, so it alone leaves this false.
      */
     val narrowed: Boolean = false,
+    /** Ask the adapter for an audit run; see [RunSettings.audit]. */
+    val audit: Boolean = false,
 ) {
     companion object {
         const val FROM_SETTINGS = "runConfiguration"
@@ -140,8 +147,8 @@ data class RunRequest(
             require(selections == null || !tests.isNullOrEmpty()) { "No related tests for ${target ?: workspace.name}: nothing to run" }
             val restricted = settings.testsRestricted ?: (settings.tests != null || selections?.all { it.restricted } == true)
             val defaults = workspace.defaults
-            // A subset run (Rerun Failed) never samples, whatever the config's default says.
-            val sample = defaults?.sample?.takeUnless { settings.subset == true }
+            // A subset run (Rerun Failed) or an audit run never samples, whatever the config's default says.
+            val sample = defaults?.sample?.takeUnless { settings.subset == true || settings.audit == true }
             val values = listOfNotNull(
                 target?.let { RunSettings.TARGET to it },
                 tests?.let { RunSettings.TESTS to it },
@@ -156,7 +163,7 @@ data class RunRequest(
                 selections.orEmpty().flatMap { it.provenance.entries }.groupBy({ it.key }, { it.value }).mapValues { (_, lists) -> lists.flatten().distinct() }
             }
             val narrowed = settings.testsRestricted ?: (settings.tests != null)
-            return RunRequest(workspace, root, target, tests, sample, values, settings.subset == true, restricted, provenance, narrowed)
+            return RunRequest(workspace, root, target, tests, sample, values, settings.subset == true, restricted, provenance, narrowed, settings.audit == true)
         }
 
         private const val TARGET_SEPARATOR = ","
