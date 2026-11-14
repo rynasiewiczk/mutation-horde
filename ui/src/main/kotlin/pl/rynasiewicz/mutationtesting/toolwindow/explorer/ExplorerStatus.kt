@@ -1,0 +1,92 @@
+package pl.rynasiewicz.mutationtesting.toolwindow.explorer
+
+import pl.rynasiewicz.mutationtesting.controller.StaleReason
+
+/** The icon a status row shows; the renderer maps each to a platform icon. [SCORE] keeps the score's own icon. */
+enum class StatusIcon { TEST_UNKNOWN, TEST_NOT_RAN, INFORMATION, WARNING, SCORE }
+
+/** How a status badge is coloured; the renderer maps each to a theme colour. */
+enum class StatusTone { ERROR, WARNING, INFO, MUTED, NONE }
+
+/**
+ * One row's status as shown: its [icon], [tone], [severity] (higher needs attention sooner), [label]
+ * (null shows no badge) and the [tooltipAction] sentence that says what to do next.
+ */
+data class StatusPresentation(
+    val icon: StatusIcon,
+    val tone: StatusTone,
+    val severity: Int,
+    val label: String?,
+    val tooltipAction: String,
+    /** False for a file with no related tests: its name is not greyed, because it needs the user. */
+    val greyName: Boolean = true,
+)
+
+/**
+ * Every state a row can show. Sorting and roll-ups use a row's underlying state, not [PARENT_SCORED] (which
+ * takes its parent's state when the parent run is outdated) or [RUNNING] (which overrides only label and tooltip).
+ */
+enum class RowStatus {
+    NO_RELATED_TESTS, SOURCE_CHANGED, TESTS_CHANGED, SETTINGS_CHANGED, PARTIAL_ONLY, IMPORTS_MAYBE, TESTS_ADDED, NOT_RUN, FRESH,
+    PARENT_SCORED, DISMISSED, RUNNING,
+}
+
+/** The presentation of each [RowStatus] and the mapping from a [StaleReason] to one. */
+object ExplorerStatus {
+    private const val FRESH_SEVERITY = 0
+
+    /** The `when` has no `else` branch: a new [RowStatus] fails compilation here. */
+    fun presentation(state: RowStatus): StatusPresentation = when (state) {
+        RowStatus.NO_RELATED_TESTS -> StatusPresentation(
+            StatusIcon.TEST_UNKNOWN, StatusTone.ERROR, 8, "No related tests found",
+            "Write a test, or add a related-test pattern", greyName = false,
+        )
+        RowStatus.SOURCE_CHANGED -> StatusPresentation(
+            StatusIcon.WARNING, StatusTone.WARNING, 7, "Outdated: source changed", "Rerun to refresh the score",
+        )
+        RowStatus.TESTS_CHANGED -> StatusPresentation(
+            StatusIcon.WARNING, StatusTone.WARNING, 6, "Outdated: tests changed", "Rerun, or dismiss to accept the score",
+        )
+        RowStatus.SETTINGS_CHANGED -> StatusPresentation(
+            StatusIcon.INFORMATION, StatusTone.INFO, 5, "Outdated: settings changed", "Rerun to refresh the score",
+        )
+        RowStatus.PARTIAL_ONLY -> StatusPresentation(
+            StatusIcon.WARNING, StatusTone.WARNING, 4, "Partial run only", "Run the whole target for a full score",
+        )
+        RowStatus.IMPORTS_MAYBE -> StatusPresentation(
+            StatusIcon.INFORMATION, StatusTone.INFO, 3, "Imports may have changed", "Rerun to refresh the score",
+        )
+        RowStatus.TESTS_ADDED -> StatusPresentation(
+            StatusIcon.INFORMATION, StatusTone.INFO, 2, "Outdated: tests added", "Rerun to include the new tests",
+        )
+        RowStatus.NOT_RUN -> StatusPresentation(
+            StatusIcon.TEST_NOT_RAN, StatusTone.MUTED, 1, "Not run yet", "Run mutation testing on it",
+        )
+        RowStatus.FRESH -> StatusPresentation(
+            StatusIcon.SCORE, StatusTone.NONE, FRESH_SEVERITY, null, "Nothing to do", greyName = false,
+        )
+        RowStatus.PARENT_SCORED -> StatusPresentation(
+            StatusIcon.SCORE, StatusTone.MUTED, FRESH_SEVERITY, "No own tests", "Run the parent folder to refresh the score",
+        )
+        RowStatus.DISMISSED -> StatusPresentation(
+            StatusIcon.SCORE, StatusTone.MUTED, FRESH_SEVERITY, "Test changes dismissed", "Rerun for an exact score",
+        )
+        RowStatus.RUNNING -> StatusPresentation(
+            StatusIcon.SCORE, StatusTone.MUTED, FRESH_SEVERITY, "Running…", "Wait for the run to finish",
+        )
+    }
+
+    /** The label of a parent-scored file: "No own tests · scored via X/". */
+    fun parentScoredLabel(parent: String): String = "${presentation(RowStatus.PARENT_SCORED).label} · scored via $parent/"
+
+    /** The state of a runnable file for [reason]; [testsAdded] only matters for [StaleReason.TESTS_CHANGED]. */
+    fun state(reason: StaleReason, testsAdded: Boolean = false): RowStatus = when (reason) {
+        StaleReason.NO_RUN -> RowStatus.NOT_RUN
+        StaleReason.SOURCE_CHANGED -> RowStatus.SOURCE_CHANGED
+        StaleReason.CONFIG_CHANGED -> RowStatus.SETTINGS_CHANGED
+        StaleReason.TESTS_CHANGED -> if (testsAdded) RowStatus.TESTS_ADDED else RowStatus.TESTS_CHANGED
+        StaleReason.PARTIAL_ONLY -> RowStatus.PARTIAL_ONLY
+        StaleReason.DEPS_MAYBE -> RowStatus.IMPORTS_MAYBE
+        StaleReason.FRESH -> RowStatus.FRESH
+    }
+}
