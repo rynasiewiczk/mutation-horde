@@ -328,9 +328,12 @@ class ExplorerPanel(private val project: Project) : SimpleToolWindowPanel(true, 
     }
 
     /** This workspace's dismissed "tests changed" keys, stored per project as `workspace|key`. */
-    private fun dismissed(workspace: String): Set<String> =
-        com.intellij.ide.util.PropertiesComponent.getInstance(project).getList(DISMISSED_KEY).orEmpty()
-            .filter { it.startsWith("$workspace|") }.map { it.removePrefix("$workspace|") }.toSet()
+    private fun dismissed(workspace: String): Set<String> = dismissedStore.forWorkspace(workspace)
+
+    private val dismissedStore = DismissedStore(
+        { com.intellij.ide.util.PropertiesComponent.getInstance(project).getList(DismissedStore.KEY).orEmpty() },
+        { com.intellij.ide.util.PropertiesComponent.getInstance(project).setList(DismissedStore.KEY, it) },
+    )
 
     /** Shows a Dismiss link on the hovered tests-changed row and handles a click on it. */
     private fun installHoverDismiss() {
@@ -364,8 +367,7 @@ class ExplorerPanel(private val project: Project) : SimpleToolWindowPanel(true, 
     private fun dismiss(selected: Selected) {
         val keys = ExplorerActions.dismissEntries(selected.workspace, selected.target)
         if (keys.isEmpty()) return
-        val properties = com.intellij.ide.util.PropertiesComponent.getInstance(project)
-        properties.setList(DISMISSED_KEY, (properties.getList(DISMISSED_KEY).orEmpty() + keys).distinct().takeLast(MAX_DISMISSED))
+        dismissedStore.add(keys)
         reload()
     }
 
@@ -712,9 +714,12 @@ class ExplorerPanel(private val project: Project) : SimpleToolWindowPanel(true, 
                 com.intellij.openapi.options.ShowSettingsUtil.getInstance().showSettingsDialog(project, pl.rynasiewicz.mutationtesting.config.ConfigOverviewConfigurable::class.java)
             },
             MutationTerms.RERUN_WIZARD to { rerunWizard(forUpdate = false) },
+            ExplorerActions.RESTORE_DISMISSED to { dismissedStore.clear(); reload() },
         )
         val group = DefaultActionGroup(
-            ExplorerActions.gear.mapNotNull { text -> behaviour[text]?.let { toolbarAction(text, ExplorerActions.spec(text).icon, perform = it) } },
+            ExplorerActions.gear.mapNotNull { text ->
+                behaviour[text]?.let { toolbarAction(text, ExplorerActions.spec(text).icon, enabled = { text != ExplorerActions.RESTORE_DISMISSED || !dismissedStore.isEmpty() }, perform = it) }
+            },
         )
         group.isPopup = true
         group.templatePresentation.icon = AllIcons.General.GearPlain
@@ -786,8 +791,6 @@ class ExplorerPanel(private val project: Project) : SimpleToolWindowPanel(true, 
 
     private companion object {
         const val PLACE = "MutationExplorer"
-        const val DISMISSED_KEY = "mutation.explorer.dismissedTestsChanged"
-        const val MAX_DISMISSED = 500
         const val DISMISS_TAG = "dismiss"
         const val SURVIVORS_PLACE = "MutationExplorerSurvivors"
         const val NOTIFICATION_GROUP = MutationTerms.NOTIFICATION_GROUP_ID

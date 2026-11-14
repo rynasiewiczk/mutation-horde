@@ -78,6 +78,7 @@ object ExplorerLaunch {
         "Sort by Status" to "Order targets by how urgently they need attention, then by name",
         "Refresh" to "Reload the configuration, discovery and last runs",
         "Settings" to "Open the mutation testing settings",
+        "Restore Dismissed Badges" to "Show every dismissed 'Outdated: tests changed' badge again",
         MutationTerms.RERUN_WIZARD to "Run the setup wizard again; finishing it rewrites the mutation configuration files",
     )
 
