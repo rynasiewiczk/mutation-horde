@@ -13,10 +13,10 @@ import 'dart:convert';
 import 'dart:io';
 
 import '../lib/src/dart_mutant_worker.dart';
-import '../lib/src/event_merge.dart';
 import '../lib/src/failed_run.dart';
 import '../lib/src/history_row.dart';
 import '../lib/src/ignore_rules.dart';
+import '../lib/src/ignore_warnings.dart';
 import '../lib/src/mutant_timeout.dart';
 import '../lib/src/options.dart';
 import '../lib/src/orphans.dart';
@@ -183,9 +183,9 @@ Future<void> main(List<String> args) async {
   );
   run.finish(
     jsonEncode({'type': 'runFinished', 'report': report.path}),
-    warnings: [
-      for (final p in rules.problems) warningEvent(p.message, source: p.source),
-    ],
+    // Warnings never change the outcome: an invalid or stale ignore is
+    // reported, the run still succeeds.
+    warnings: ignoreWarnings(report: run.report, rules: rules),
   );
   // The shards' timing sidecars live in scratch; keep them next to --events.
   final eventsOut = options.events;
