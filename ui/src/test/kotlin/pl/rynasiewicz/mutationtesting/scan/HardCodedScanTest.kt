@@ -79,6 +79,11 @@ class HardCodedScanTest {
         ("wizard/WizardVerification.kt" to "20") to "how many stderr lines a failure message shows",
         ("wizard/PrerequisiteGuide.kt" to "20") to "how many stderr lines a failed Run message shows",
         ("wizard/DescriptorWorkspace.kt" to "\"\"\"(?<!\\\$)\\\$\\{((?:\${AdapterDescriptors.ADAPTER_DIR}|\${AdapterDescriptors.ANSWER_PREFIX}[^}]*))}\"\"\"") to "the descriptor's generation-time variable syntax; protocol syntax, not configuration",
+        ("toolwindow/explorer/ExplorerPanel.kt" to "500") to "cap on remembered 'Tests Changed' dismissals; bounds the stored state, no effect on results",
+        ("wizard/ConfigGenerator.kt" to "\"Use a path relative to the workspace, for example tool/mutate.sh, or an environment variable such as \\\${env:DART_HOME}.\"") to "user-facing refusal message; the example path is prose, not configuration",
+        ("wizard/RegenerateDiff.kt" to "\"\$head: compare \$dir with the plugin's bundled \${BundledAdapters.ROOT}/\$adapter/files.zip.\"") to "user-facing message naming the bundled archive, not a configurable path",
+        ("wizard/WorkspaceDetection.kt" to "\"Choose the folders to mutation-test. Each checked row becomes one workspace in the generated config.\"") to "user-facing instruction; \"test\" is prose, not a path",
+        ("wizard/ui/WizardDialog.kt" to "4") to "probing row horizontal gap in px; Swing layout",
         ("report/Score.kt" to "100.0") to "a score is a percentage; Stryker's definition, which the spec fixes",
     )
 
@@ -89,6 +94,7 @@ class HardCodedScanTest {
     private val anchors = mapOf(
         ("wizard/ui/WizardDialog.kt" to "10") to "SpinnerNumberModel(t, 1, 86_400, 10)",
         ("wizard/ui/WizardDialog.kt" to "2") to "2 -> r.root",
+        ("wizard/ui/WizardDialog.kt" to "4") to "FlowLayout.LEFT, 4, 0",
     )
 
     private fun lineText(v: Violation): String = Files.readAllLines(sources.resolve(v.file))[v.line - 1]
@@ -99,7 +105,10 @@ class HardCodedScanTest {
         return anchors[key]?.let { it in line } ?: true
     }
 
-    private fun violations() = HardCodedScan.scanTree(sources, scanned).filter { !allowed(it, lineText(it)) }
+    /** Files directly in the root package, such as MutationTerms.kt. */
+    private fun rootFiles() = Files.list(sources).use { s -> s.filter { Files.isRegularFile(it) && it.toString().endsWith(".kt") }.toList() }
+
+    private fun violations() = (HardCodedScan.scanTree(sources, scanned) + rootFiles().flatMap { HardCodedScan.scan(sources.relativize(it).toString(), Files.readString(it)) }).filter { !allowed(it, lineText(it)) }
 
     @Test
     fun `controller sources hold no hard-coded values outside the allow-list`() {
@@ -203,7 +212,7 @@ class HardCodedScanTest {
     @Test
     fun `every package is scanned`() {
         val packages = Files.walk(sources).use { it.filter(Files::isRegularFile).toList() }
-            .map { sources.relativize(it.parent).joinToString("/") }.toSet()
+            .map { sources.relativize(it.parent).joinToString("/") }.filter { it.isNotEmpty() }.toSet()
         assertEquals(emptySet<String>(), packages.filter { p -> scanned.none { p == it || p.startsWith("$it/") } }.toSet())
     }
 }

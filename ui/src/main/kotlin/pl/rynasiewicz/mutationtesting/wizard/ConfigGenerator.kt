@@ -13,7 +13,7 @@ sealed interface Generation {
     data class Refused(val key: String, val element: String) : Generation {
         val message: String
             get() = "$key holds the absolute path $element, which only exists on this machine. " +
-                "Use a path relative to the workspace, for example tool/run.sh, or an environment variable such as \${env:DART_HOME}."
+                "Use a path relative to the workspace, for example tool/mutate.sh, or an environment variable such as \${env:DART_HOME}."
     }
 }
 
