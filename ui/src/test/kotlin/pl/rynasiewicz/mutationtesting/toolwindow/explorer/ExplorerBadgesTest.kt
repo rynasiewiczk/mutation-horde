@@ -130,6 +130,20 @@ class ExplorerBadgesTest {
     }
 
     @Test
+    fun `run targets are the runnable not-run and outdated files whatever the filter shows`() {
+        val files = listOf(
+            file("lib/a.dart", StaleReason.NO_RUN), file("lib/b.dart", StaleReason.SOURCE_CHANGED), file("lib/c.dart", StaleReason.FRESH),
+            untested("lib/d.dart"), dismissed("lib/e.dart"),
+        )
+        val tree = folder("lib", *files.toTypedArray())
+        val unfiltered = listOf(tree)
+        val filtered = ExplorerBadges.needsAttention(listOf(ExplorerRoot("app", files, nodes = unfiltered))).single().nodes
+        assertEquals("lib/a.dart,lib/b.dart", ExplorerBadges.staleTargets(unfiltered))
+        assertEquals(ExplorerBadges.staleTargets(unfiltered), ExplorerBadges.staleTargets(filtered))
+        assertNull(ExplorerBadges.staleTargets(listOf(untested("lib/d.dart"), dismissed("lib/e.dart"))))
+    }
+
+    @Test
     fun `a file with no related tests badges no related tests whatever its reason`() {
         assertEquals("No related tests found", ExplorerBadges.badge(untested("lib/a.dart")))
         assertEquals("No related tests found", ExplorerBadges.badge(untested("lib/a.dart", StaleReason.SOURCE_CHANGED)))
