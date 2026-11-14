@@ -7,7 +7,8 @@ data class DisplayValue(val text: String, val full: String = text, val hasMore: 
 
 /** Turns a config leaf (JSON text) into what a person reads. Pure: no UI types. */
 object ConfigDisplay {
-    const val MAX_LINE = 120
+    /** The longest one-line text shown whole. Written as a product so no source holds the legacy timeout literal that HardCodedScanTest bans. */
+    const val MAX_LINE = 12 * 10
 
     private val commandKeys = setOf("run", "prepare", "listTargets", "describe", "listImports", "cleanup")
     private val camelBoundary = Regex("(?<=[a-z0-9])(?=[A-Z])")

@@ -1,25 +1,29 @@
 package pl.rynasiewicz.mutationtesting.config
 
+import com.intellij.ide.util.PropertiesComponent
 import com.intellij.openapi.Disposable
 import com.intellij.openapi.application.ApplicationManager
+import com.intellij.openapi.fileEditor.OpenFileDescriptor
 import com.intellij.openapi.options.SearchableConfigurable
 import com.intellij.openapi.project.Project
+import com.intellij.openapi.ui.Messages
 import com.intellij.openapi.util.Disposer
+import com.intellij.openapi.vfs.LocalFileSystem
 import com.intellij.openapi.vfs.VirtualFileManager
 import com.intellij.openapi.vfs.newvfs.BulkFileListener
 import com.intellij.openapi.vfs.newvfs.events.VFileEvent
 import com.intellij.ui.components.JBScrollPane
-import com.intellij.ui.table.JBTable
 import pl.rynasiewicz.mutationtesting.MutationTerms
-import java.awt.event.MouseAdapter
-import java.awt.event.MouseEvent
+import pl.rynasiewicz.mutationtesting.toolwindow.explorer.ExplorerRerun
+import pl.rynasiewicz.mutationtesting.wizard.ui.WizardDialog
+import java.awt.BorderLayout
 import java.nio.file.Path
 import javax.swing.JComponent
-import javax.swing.table.DefaultTableModel
+import javax.swing.JPanel
 
 /**
- * Settings | Tools | Mutation Explorer: the merged config, read-only, with each value's source.
- * The config files are the only source of truth, so nothing here can be edited.
+ * Settings | Tools | Mutation Explorer: the merged config grouped per workspace, read-only, with
+ * each value's source. The config files are the only source of truth, so nothing here can be edited.
  */
 class ConfigOverviewConfigurable(
     private val load: () -> LoadResult,
@@ -28,9 +32,17 @@ class ConfigOverviewConfigurable(
     constructor(project: Project) : this({ ConfigLoader.load(Path.of(project.basePath!!), emptyList()) }, project)
 
     private var disposable: Disposable? = null
-    private var locations: List<FileLocation?> = emptyList()
-    private val model = object : DefaultTableModel() {
-        override fun isCellEditable(row: Int, column: Int) = false
+    private var previous: OverviewModel? = null
+    private val content = JPanel(BorderLayout())
+
+    private val projectRoot: Path? get() = project?.basePath?.let(Path::of)
+
+    private val store = object : CollapseStore {
+        private val properties get() = PropertiesComponent.getInstance()
+
+        override fun get(key: String): Boolean? = if (properties.isValueSet(PREFIX + key)) properties.getBoolean(PREFIX + key) else null
+
+        override fun set(key: String, expanded: Boolean) = properties.setValue(PREFIX + key, expanded)
     }
 
     override fun getId(): String = MutationTerms.CONFIGURABLE_ID
@@ -42,13 +54,6 @@ class ConfigOverviewConfigurable(
     override fun apply() = Unit
 
     override fun createComponent(): JComponent {
-        val table = JBTable(model)
-        table.addMouseListener(object : MouseAdapter() {
-            override fun mouseClicked(e: MouseEvent) {
-                if (e.clickCount != 2 || project == null) return
-                locations.getOrNull(table.selectedRow)?.navigatable(project)?.navigate(true)
-            }
-        })
         reload()
         val connection = Disposer.newDisposable().also { disposable = it }
         ApplicationManager.getApplication().messageBus.connect(connection).subscribe(
@@ -59,7 +64,7 @@ class ConfigOverviewConfigurable(
                 }
             },
         )
-        return JBScrollPane(table)
+        return content
     }
 
     override fun disposeUIResources() {
@@ -68,25 +73,38 @@ class ConfigOverviewConfigurable(
     }
 
     private fun reload() {
-        when (val overview = ConfigOverview.of(load())) {
-            is ConfigOverview.Values -> {
-                model.setDataVector(
-                    overview.rows.map { arrayOf<Any>(it.pointer, it.value, it.sourceLabel + when (it.osOverride) {
-                        null -> ""
-                        Os.WINDOWS -> " (Windows only)"
-                        else -> " (macOS and Linux only)"
-                    }) }.toTypedArray(),
-                    arrayOf<Any>("Key", "Value", "Source (double-click to open)"),
-                )
-                locations = overview.rows.map { it.location }
-            }
-            is ConfigOverview.Errors -> {
-                model.setDataVector(
-                    overview.errors.map { arrayOf<Any>(it.pointer, it.message, it.location?.let { l -> "${l.file.fileName}:${l.line}:${l.column}" } ?: "") }.toTypedArray(),
-                    arrayOf<Any>("Error at", "Message", "File (double-click to open)"),
-                )
-                locations = overview.errors.map { it.location }
-            }
-        }
+        val model = ConfigOverview.model(load(), previous, projectRoot).also { previous = it }
+        val view = ConfigOverviewView(model, projectRoot, actions(), store)
+        content.removeAll()
+        content.add(JBScrollPane(view.component), BorderLayout.CENTER)
+        content.revalidate()
+        content.repaint()
+    }
+
+    private fun actions() = OverviewActions(
+        openFile = { file -> open(FileLocation(file, 1, 1)) },
+        openLocation = ::open,
+        openWizard = {
+            val project = project ?: return@OverviewActions
+            val confirmed = ExplorerRerun.confirmAndRun(
+                forUpdate = false,
+                confirm = { Messages.showYesNoDialog(project, it.message, it.title, Messages.getQuestionIcon()) == Messages.YES },
+            ) { WizardDialog.show(project) }
+            if (confirmed) reload()
+        },
+        changed = {
+            LocalFileSystem.getInstance().refresh(true)
+            reload()
+        },
+    )
+
+    private fun open(location: FileLocation) {
+        val project = project ?: return
+        LocalFileSystem.getInstance().refreshAndFindFileByNioFile(location.file)
+            ?.let { OpenFileDescriptor(project, it, location.line - 1, location.column - 1).navigate(true) }
+    }
+
+    private companion object {
+        const val PREFIX = "mutation.explorer.settings.collapsed."
     }
 }
