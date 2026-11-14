@@ -52,6 +52,7 @@ String describeJson({
   required List<String> mutators,
   required List<String> inputs,
   Map<String, String> fingerprint = const {},
+  List<String> inputGlobs = const [],
 }) => jsonEncode({
   'adapter': {'id': adapterId, 'version': adapterVersion},
   if (toolVersion != null)
@@ -59,5 +60,6 @@ String describeJson({
   'sdk': {'name': 'dart', 'version': sdkVersion},
   'mutators': mutators,
   'inputs': inputs,
+  if (inputGlobs.isNotEmpty) 'inputGlobs': inputGlobs,
   if (fingerprint.isNotEmpty) 'fingerprint': fingerprint,
 });

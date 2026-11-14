@@ -93,7 +93,8 @@ class SmEventConverter(workspace: Workspace, private val sink: (SmEvent) -> Unit
             sink(finished(event.mutant, lost = false))
             results[event.mutant.mutant.id] = event.mutant.mutant.status
         }
-        is AdapterEvent.Warning, is AdapterEvent.RunFinished -> Unit
+        is AdapterEvent.Warning -> sink(SmEvent.Output("Warning: " + listOfNotNull(event.source, event.message).joinToString(": ")))
+        is AdapterEvent.RunFinished -> Unit
     }
 
     override fun output(line: String) = sink(SmEvent.Output(line))

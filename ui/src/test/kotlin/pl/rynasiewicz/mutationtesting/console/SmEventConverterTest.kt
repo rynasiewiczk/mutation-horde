@@ -143,6 +143,13 @@ class SmEventConverterTest {
     }
 
     @Test
+    fun `a warning event is printed to the run console with its source`() {
+        converter().event(AdapterEvent.Warning("rule matches no mutant", "mutation-ignore.json#0"))
+        converter().event(AdapterEvent.Warning("not valid JSON", null))
+        assertEquals(listOf("Warning: mutation-ignore.json#0: rule matches no mutant", "Warning: not valid JSON"), outputs())
+    }
+
+    @Test
     fun `an empty denominator prints no score`() {
         val report = report(ProtocolFixtures.mutant("1", 1, "CompileError"))
         converter().finish(RunEnd.Reconciled(Reconciler.reconcile(emptyList(), report, false), invalid = false, sampleSize = null))

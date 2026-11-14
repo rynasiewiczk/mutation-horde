@@ -27,6 +27,7 @@ import '../lib/src/shard_cancel.dart';
 import '../lib/src/shard_lock.dart';
 import '../lib/src/shard_session.dart';
 import '../lib/src/shards.dart';
+import '../lib/src/shim_ignore.dart';
 
 Future<void> main(List<String> args) async {
   final Options options;
@@ -70,8 +71,11 @@ Future<void> main(List<String> args) async {
     return;
   }
   final shimDir = await _compileShim();
-  final ignoreFile = '$packageRoot/$ignoreRulesFileName';
   final scratch = Directory.systemTemp.createTempSync('dart_mutant_adapter');
+  final ignoreFile = snapshotIgnoreFile(
+    '$packageRoot/$ignoreRulesFileName',
+    scratch.path,
+  );
   final events = File(
     options.events ?? '${scratch.path}/events.ndjson',
   ).absolute.path;

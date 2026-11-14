@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:test/test.dart';
 
@@ -134,6 +135,28 @@ void main() {
       final stripped = _baseline.replaceFirst('mutation-ignore', 'note');
       expect(ignoredEvent(edit, _baseline, _load(null)), isNotNull);
       expect(ignoredEvent(edit, stripped, _load(null)), isNull);
+    });
+  });
+
+  group('snapshotIgnoreFile', () {
+    late Directory dir;
+    setUp(() => dir = Directory.systemTemp.createTempSync('snapshot_ignore'));
+    tearDown(() => dir.deleteSync(recursive: true));
+
+    test('an edit to the real file after the snapshot changes nothing', () {
+      final real = File('${dir.path}/mutation-ignore.json')
+        ..writeAsStringSync('{"rules": []}');
+      final scratch = Directory('${dir.path}/scratch')..createSync();
+      final copy = snapshotIgnoreFile(real.path, scratch.path);
+      real.writeAsStringSync('{"rules": [{"path": "lib/**", "reason": "r"}]}');
+      expect(File(copy).readAsStringSync(), '{"rules": []}');
+      expect(copy, isNot(startsWith('mutation-ignore')));
+    });
+
+    test('a missing real file gives a path with no file', () {
+      final scratch = Directory('${dir.path}/scratch')..createSync();
+      final copy = snapshotIgnoreFile('${dir.path}/absent.json', scratch.path);
+      expect(File(copy).existsSync(), isFalse);
     });
   });
 }

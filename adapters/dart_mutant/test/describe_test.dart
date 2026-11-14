@@ -98,10 +98,13 @@ void main() {
                   mutators: const ['all'],
                   inputs: const [],
                   fingerprint: {ignoreFingerprintKey: 'none'},
+                  inputGlobs: const ['mutation-ignore.json'],
                 ),
               )
               as Map<String, Object?>;
       expect(json['fingerprint'], {ignoreFingerprintKey: 'none'});
+      // Listed so the controller's describe cache re-runs on an edit.
+      expect(json['inputGlobs'], ['mutation-ignore.json']);
     });
   });
 }

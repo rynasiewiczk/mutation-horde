@@ -414,6 +414,23 @@ void main() {
       },
     );
 
+    test(
+      'a shim that started the mutant but sent no result trips the guard',
+      () {
+        // The shim emits no mutantTested when it could not tie the run to
+        // one edit, or crashed; a covered mutant is then unverified.
+        final r = run(
+          [reportMutant()],
+          [
+            {'type': 'mutantStarted', 'id': edit().id},
+          ],
+          with_: ignores,
+        );
+        expect(all(r).single['status'], 'RuntimeError');
+        expect(r.ignoreGuardTripped, 1);
+      },
+    );
+
     test('an Ignored event wins over a non-Killed report status', () {
       // The shim exits non-zero without running tests, so a report status
       // other than Killed (e.g. dart_mutant's own Timeout) is not a result.

@@ -28,6 +28,9 @@ void main(List<String> args) {
       mutators: mutatorsFrom(extra),
       inputs: [Platform.resolvedExecutable, ?tool],
       // Run from the workspace root, where the rules file lives.
+      // The controller caches this output; a glob (unlike `inputs`) also
+      // sees the rules file appear or disappear, and re-describes then.
+      inputGlobs: const [ignoreRulesFileName],
       fingerprint: {
         ignoreFingerprintKey: ignoreFingerprint(_bytes(ignoreRulesFileName)),
       },

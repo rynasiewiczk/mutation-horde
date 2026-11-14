@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'diff.dart';
 import 'ignore_markers.dart';
 import 'ignore_match.dart';
@@ -57,3 +59,15 @@ Map<String, Object?>? ignoredEvent(
 /// An Ignored mutant's statusReason: the ignore's reason and where it is.
 String ignoredReason(IgnoreMatch match) =>
     '${match.reason} (ignored by ${match.source})';
+
+/// Copies the real tree's rules file [real] into [scratch] once, at run
+/// start, and returns the copy's absolute path: the shim, reconcile and the
+/// warnings all read it, so an edit to [real] during the run changes nothing.
+/// A missing [real] gives a path that does not exist (no rules; markers still
+/// apply).
+String snapshotIgnoreFile(String real, String scratch) {
+  final copy = File('$scratch/${real.replaceAll(r'\', '/').split('/').last}');
+  final source = File(real);
+  if (source.existsSync()) source.copySync(copy.path);
+  return copy.absolute.path.replaceAll(r'\', '/');
+}
