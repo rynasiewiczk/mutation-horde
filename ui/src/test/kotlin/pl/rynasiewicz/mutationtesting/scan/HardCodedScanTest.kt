@@ -84,6 +84,12 @@ class HardCodedScanTest {
         ("wizard/RegenerateDiff.kt" to "\"\$head: compare \$dir with the plugin's bundled \${BundledAdapters.ROOT}/\$adapter/files.zip.\"") to "user-facing message naming the bundled archive, not a configurable path",
         ("wizard/WorkspaceDetection.kt" to "\"Choose the folders to mutation-test. Each checked row becomes one workspace in the generated config.\"") to "user-facing instruction; \"test\" is prose, not a path",
         ("wizard/ui/WizardDialog.kt" to "4") to "probing row horizontal gap in px; Swing layout",
+        ("config/ConfigLabels.kt" to "\"Glob patterns for the test files.\"") to "settings-page help text; \"test\" is prose, not a path",
+        ("config/ConfigLabels.kt" to "\"Glob patterns for test files that are ignored.\"") to "settings-page help text; \"test\" is prose, not a path",
+        ("config/ConfigLabels.kt" to "\"tests/naming/*/test\"") to "a config key pattern from the schema, not a file path",
+        ("config/ConfigLabels.kt" to "\"Naming rule test\"") to "settings-page label; \"test\" is prose, not a path",
+        ("config/ConfigLabels.kt" to "\"The test-side pattern of one naming rule.\"") to "settings-page help text; \"test\" is prose, not a path",
+        ("config/ConfigLabels.kt" to "\"How a report status shows in the test tree. The score does not change.\"") to "settings-page help text; \"test\" is prose, not a path",
         ("report/Score.kt" to "100.0") to "a score is a percentage; Stryker's definition, which the spec fixes",
     )
 
