@@ -32,6 +32,24 @@ class MutationRunConfigurationPlatformTest : BasePlatformTestCase() {
         assertNull(element.getAttribute("mutation-sample"))
     }
 
+    fun `test the editor shows the catalogue labels`() {
+        val editor = MutationRunEditor(project)
+        try {
+            val texts = labelTexts(editor.component)
+            assertTrue(texts.toString(), "Include subfolders:" in texts)
+            assertTrue(texts.toString(), "Mutant sample:" in texts)
+            assertTrue(texts.toString(), RunEditorLabels.TIMEOUT in texts)
+            assertTrue(texts.toString(), RunEditorComments.TIMEOUT in texts)
+        } finally {
+            com.intellij.openapi.util.Disposer.dispose(editor)
+        }
+    }
+
+    private fun labelTexts(component: java.awt.Component): List<String> = buildList {
+        if (component is javax.swing.JLabel) add(component.text)
+        if (component is java.awt.Container) component.components.forEach { addAll(labelTexts(it)) }
+    }
+
     fun `test the editor round-trips settings`() {
         val settings = RunSettings(workspace = "app", target = "lib/a", sample = 5, nested = true, jobs = 2)
         val source = newConfiguration().apply { this.settings = settings }

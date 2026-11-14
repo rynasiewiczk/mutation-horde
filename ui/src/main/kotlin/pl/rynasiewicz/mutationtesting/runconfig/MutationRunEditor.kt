@@ -1,6 +1,5 @@
 package pl.rynasiewicz.mutationtesting.runconfig
 
-import pl.rynasiewicz.mutationtesting.MutationTerms
 import com.intellij.openapi.application.ApplicationManager
 import com.intellij.openapi.application.ModalityState
 import com.intellij.openapi.components.service
@@ -37,14 +36,17 @@ class MutationRunEditor(private val project: Project) : SettingsEditor<MutationR
     internal val nested = ComboBox(NestedChoice.entries.toTypedArray())
     internal val timeout = JBTextField()
     internal val jobs = JBTextField()
-    private val testsLabel = JBLabel("Tests:")
-    private val sampleLabel = JBLabel("Sample:")
-    private val nestedLabel = JBLabel("Nested:")
+    private val testsLabel = JBLabel(RunEditorLabels.TESTS)
+    private val sampleLabel = JBLabel(RunEditorLabels.SAMPLE)
+    private val nestedLabel = JBLabel(RunEditorLabels.NESTED)
     private val testsComment = comment(RunEditorComments.TESTS)
     private val sampleComment = comment(RunEditorComments.SAMPLE)
     private val nestedComment = comment(RunEditorComments.NESTED)
+    private val workspaceComment = comment(RunEditorComments.WORKSPACE)
+    private val targetComment = comment(RunEditorComments.TARGET)
+    private val timeoutComment = comment(RunEditorComments.TIMEOUT)
     private val jobsComment = comment(RunEditorComments.JOBS)
-    private val timeoutLabel = JBLabel(MutationTerms.label(MutationTerms.PER_MUTANT_TIMEOUT))
+    private val timeoutLabel = JBLabel(RunEditorLabels.TIMEOUT)
     private val inPlaceNotice = JBLabel("This adapter rewrites source files during the run; one run per workspace at a time.")
 
     private val root: Path get() = Path.of(project.basePath!!)
@@ -55,9 +57,11 @@ class MutationRunEditor(private val project: Project) : SettingsEditor<MutationR
     private var generation = 0
 
     private val panel: JComponent = FormBuilder.createFormBuilder()
-        .addLabeledComponent("Workspace:", workspace)
+        .addLabeledComponent(RunEditorLabels.WORKSPACE, workspace)
+        .addComponentToRightColumn(workspaceComment)
         .addComponentToRightColumn(configError)
-        .addLabeledComponent("Target:", target)
+        .addLabeledComponent(RunEditorLabels.TARGET, target)
+        .addComponentToRightColumn(targetComment)
         .addComponentToRightColumn(loadTargets)
         .addComponentToRightColumn(targetError)
         .addComponentToRightColumn(targetDetailsLink)
@@ -69,7 +73,8 @@ class MutationRunEditor(private val project: Project) : SettingsEditor<MutationR
         .addLabeledComponent(nestedLabel, nested)
         .addComponentToRightColumn(nestedComment)
         .addLabeledComponent(timeoutLabel, timeout)
-        .addLabeledComponent(MutationTerms.label(MutationTerms.PARALLEL_JOBS), jobs)
+        .addComponentToRightColumn(timeoutComment)
+        .addLabeledComponent(RunEditorLabels.JOBS, jobs)
         .addComponentToRightColumn(jobsComment)
         .addComponent(inPlaceNotice)
         .panel
@@ -139,7 +144,7 @@ class MutationRunEditor(private val project: Project) : SettingsEditor<MutationR
         show(sampleLabel, sample, gates?.sample == true || sample.text.isNotBlank(), sampleComment)
         show(nestedLabel, nested, NestedChoice.visible(gates?.nested == true, nested.selectedItem as? NestedChoice), nestedComment)
         show(testsLabel, tests, gates?.tests == true || tests.text.isNotBlank(), testsComment)
-        show(timeoutLabel, timeout, gates?.timeout == true || timeout.text.isNotBlank())
+        show(timeoutLabel, timeout, gates?.timeout == true || timeout.text.isNotBlank(), timeoutComment)
         inPlaceNotice.isVisible = gates?.inPlaceNotice == true
     }
 

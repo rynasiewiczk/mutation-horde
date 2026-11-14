@@ -2,6 +2,8 @@ package pl.rynasiewicz.mutationtesting.runconfig
 
 import com.fasterxml.jackson.databind.JsonNode
 import com.fasterxml.jackson.databind.node.JsonNodeFactory
+import pl.rynasiewicz.mutationtesting.MutationTerms
+import pl.rynasiewicz.mutationtesting.config.ConfigLabels
 import pl.rynasiewicz.mutationtesting.config.ConfigLayer
 import pl.rynasiewicz.mutationtesting.config.LayerSource
 import pl.rynasiewicz.mutationtesting.config.LoadResult
@@ -229,7 +231,23 @@ enum class NestedChoice(private val label: String, val stored: Boolean?) {
 /** One-line help shown under the run-configuration editor's fields. */
 object RunEditorComments {
     const val TESTS = "Test files to run against each mutant, separated by ';'. Empty runs the tests related to the target."
-    const val SAMPLE = "Run only this many randomly chosen mutants. Empty uses the config's value, if any; otherwise all mutants run."
+    const val WORKSPACE = "The part of the project to mutate, as named in the config files."
+    const val TARGET = "The file or folder to mutate. Load targets lists what the tool offers."
+    const val SAMPLE = "Run only this many randomly chosen mutants. The selection changes every run, so the score is an estimate. Empty uses the config's value, if any; otherwise all mutants run."
     const val NESTED = "Whether the target includes its subfolders. Default uses the config files' value."
+    const val TIMEOUT = "A mutant whose tests run longer than this is stopped and counted as Timeout (detected). Changing this can move mutants between Timeout and Survived and changes the score."
     const val JOBS = "How many mutants run at the same time. Empty uses the config files' value."
+}
+
+/** The run-configuration editor's field labels. They come from [ConfigLabels], so the settings page says the same. */
+object RunEditorLabels {
+    const val WORKSPACE = "Workspace:"
+    const val TARGET = "Target:"
+    const val TESTS = "Tests:"
+    val SAMPLE = fieldLabel("sample")
+    val NESTED = fieldLabel("nested")
+    val TIMEOUT = fieldLabel("timeout")
+    val JOBS = fieldLabel("jobs")
+
+    private fun fieldLabel(key: String) = MutationTerms.label(ConfigLabels.forPointer("/workspaces/0/defaults/$key")!!.label)
 }
