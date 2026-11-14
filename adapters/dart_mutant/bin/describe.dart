@@ -7,6 +7,7 @@
 import 'dart:io';
 
 import '../lib/src/describe.dart';
+import '../lib/src/ignore_rules.dart';
 import '../lib/src/tree_hash.dart';
 
 void main(List<String> args) {
@@ -26,8 +27,17 @@ void main(List<String> args) {
       sdkVersion: sdkVersionFrom(Platform.version),
       mutators: mutatorsFrom(extra),
       inputs: [Platform.resolvedExecutable, ?tool],
+      // Run from the workspace root, where the rules file lives.
+      fingerprint: {
+        ignoreFingerprintKey: ignoreFingerprint(_bytes(ignoreRulesFileName)),
+      },
     ),
   );
+}
+
+List<int>? _bytes(String path) {
+  final f = File(path);
+  return f.existsSync() ? f.readAsBytesSync() : null;
 }
 
 /// The first `dart_mutant` executable on PATH, or null.

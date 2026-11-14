@@ -68,4 +68,40 @@ void main() {
       expect(json.containsKey('tool'), isFalse);
     });
   });
+
+  group('ignoreFingerprint', () {
+    test('a missing rules file is a stable value', () {
+      expect(ignoreFingerprint(null), 'none');
+      expect(ignoreFingerprint(null), ignoreFingerprint(null));
+    });
+
+    test('an unchanged file keeps its value', () {
+      final text = utf8.encode('{"rules": []}');
+      expect(ignoreFingerprint(text), ignoreFingerprint(List.of(text)));
+      expect(ignoreFingerprint(text), isNot('none'));
+    });
+
+    test('an edited file changes it', () {
+      expect(
+        ignoreFingerprint(utf8.encode('{"rules": []}')),
+        isNot(ignoreFingerprint(utf8.encode('{"rules": [{}]}'))),
+      );
+    });
+
+    test('describe carries it as a fingerprint entry', () {
+      final json =
+          jsonDecode(
+                describeJson(
+                  adapterVersion: 'abc',
+                  toolVersion: null,
+                  sdkVersion: '3',
+                  mutators: const ['all'],
+                  inputs: const [],
+                  fingerprint: {ignoreFingerprintKey: 'none'},
+                ),
+              )
+              as Map<String, Object?>;
+      expect(json['fingerprint'], {ignoreFingerprintKey: 'none'});
+    });
+  });
 }

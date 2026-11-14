@@ -102,6 +102,9 @@ List<int> _normalise(List<int> bytes) {
   return out;
 }
 
+/// The hash of one file's [bytes], CRLF-insensitive like [treeHash].
+String contentHash(List<int> bytes) => _hashBytes(_normalise(bytes));
+
 String _hashBytes(List<int> bytes) {
   var h = _mix(_offset, '${bytes.length}'.codeUnits);
   h = _mix(h, const [0]);

@@ -1,5 +1,7 @@
 import 'dart:convert';
 
+import 'tree_hash.dart';
+
 /// The adapter's id in `describe` output.
 const adapterId = 'dart_mutant';
 
@@ -30,14 +32,26 @@ List<String> mutatorsFrom(List<String> extra) {
   return ['all'];
 }
 
+/// The `describe` fingerprint key for the ignore rules file; the controller
+/// records it as `describe.ignoreFile`, so editing the file reads as a
+/// config change.
+const ignoreFingerprintKey = 'ignoreFile';
+
+/// The fingerprint value of the rules file's [bytes]; `none` when it does
+/// not exist.
+String ignoreFingerprint(List<int>? bytes) =>
+    bytes == null ? 'none' : contentHash(bytes);
+
 /// The protocol's `describe` document. [inputs] are the files whose change
 /// makes it stale; the tool is left out when its version is unknown.
+/// [fingerprint] holds other resolved run inputs.
 String describeJson({
   required String adapterVersion,
   required String? toolVersion,
   required String sdkVersion,
   required List<String> mutators,
   required List<String> inputs,
+  Map<String, String> fingerprint = const {},
 }) => jsonEncode({
   'adapter': {'id': adapterId, 'version': adapterVersion},
   if (toolVersion != null)
@@ -45,4 +59,5 @@ String describeJson({
   'sdk': {'name': 'dart', 'version': sdkVersion},
   'mutators': mutators,
   'inputs': inputs,
+  if (fingerprint.isNotEmpty) 'fingerprint': fingerprint,
 });
