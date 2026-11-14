@@ -19,6 +19,10 @@ data class SurvivorRow(
     val replacement: String?,
     val noCoverage: Boolean,
     val reason: String?,
+    /** The "Ignore..." marker's mutator filter ([IgnoreMarker.filter]); null writes none. */
+    val ignoreFilter: String? = null,
+    /** The mutant's line as the run saw it, so "Ignore..." refuses once the file has changed. */
+    val lineText: String = "",
 ) {
     val label: String
         get() {
@@ -63,6 +67,8 @@ object ExplorerSurvivors {
                     replacement = m.replacement?.let(::oneLine),
                     noCoverage = m.status == MutantStatus.NoCoverage,
                     reason = m.raw["statusReason"]?.takeUnless { it.isNull }?.asText(),
+                    ignoreFilter = IgnoreMarker.filter(source, m.location, m.replacement.orEmpty()),
+                    lineText = source.split('\n').getOrElse(m.location.start.line - 1) { "" },
                 )
             }
         }.sortedWith(compareBy<SurvivorRow> { it.file }.thenBy { it.line }.thenBy { it.column })

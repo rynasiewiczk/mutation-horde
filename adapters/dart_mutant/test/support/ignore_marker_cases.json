@@ -1,0 +1,26 @@
+[
+  {
+    "name": "operator widened to the whole token",
+    "source": "bool f(int a, int b) {\n  return a < b;\n}\n",
+    "location": {"start": {"line": 2, "column": 12}, "end": {"line": 2, "column": 13}},
+    "replacement": "<=",
+    "reason": "boundary is irrelevant",
+    "expected": "bool f(int a, int b) {\n  // mutation-ignore next-line <→<= : boundary is irrelevant\n  return a < b;\n}\n"
+  },
+  {
+    "name": "minimal edit inside a word widened to the word",
+    "source": "void g() {\n    run(true);\n}\n",
+    "location": {"start": {"line": 2, "column": 9}, "end": {"line": 2, "column": 12}},
+    "replacement": "fals",
+    "reason": "flag is cosmetic",
+    "expected": "void g() {\n    // mutation-ignore next-line true→false : flag is cosmetic\n    run(true);\n}\n"
+  },
+  {
+    "name": "a side the marker syntax cannot hold becomes *",
+    "source": "void h() {\n  f(a, b);\n}\n",
+    "location": {"start": {"line": 2, "column": 6}, "end": {"line": 2, "column": 9}},
+    "replacement": "",
+    "reason": "argument is optional",
+    "expected": "void h() {\n  // mutation-ignore next-line *→ : argument is optional\n  f(a, b);\n}\n"
+  }
+]

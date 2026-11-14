@@ -238,6 +238,11 @@ class ExplorerPanel(private val project: Project) : SimpleToolWindowPanel(true, 
                 },
                 eventAction("Open Test", AllIcons.RunConfigurations.Junit, enabled = { actionState.state.survivorTests(survivors.selectedValue).isNotEmpty() }) { openSurvivorTest(it) },
                 action("Copy as Prompt", AllIcons.Actions.Copy) { copyPrompt() },
+                object : DumbAwareAction("Ignore…", "Insert a mutation-ignore marker above this mutant", AllIcons.RunConfigurations.TestIgnored) {
+                    override fun actionPerformed(e: AnActionEvent) { survivors.selectedValue?.let(::ignoreSurvivor) }
+                    override fun update(e: AnActionEvent) { e.presentation.isEnabledAndVisible = IgnoreMarker.offered(survivors.selectedValue) }
+                    override fun getActionUpdateThread() = ActionUpdateThread.EDT
+                },
                 runSurvivors,
             ),
             SURVIVORS_PLACE,
@@ -437,6 +442,25 @@ class ExplorerPanel(private val project: Project) : SimpleToolWindowPanel(true, 
                 SurvivorActions.tests(reconciled, row) { file -> runCatching { Files.isRegularFile(paths.resolve(file)) }.getOrDefault(false) }
             }
             ApplicationManager.getApplication().invokeLater { actionState.publish(gen, result) }
+        }
+    }
+
+    /** Asks for a reason and inserts the marker above [row]'s line in the open document, as one undoable edit. */
+    private fun ignoreSurvivor(row: SurvivorRow) {
+        val selected = selected() ?: return
+        val file = com.intellij.openapi.vfs.LocalFileSystem.getInstance().refreshAndFindFileByNioFile(wsRoot(selected.workspace).resolve(row.file))
+        val document = file?.let { com.intellij.openapi.fileEditor.FileDocumentManager.getInstance().getDocument(it) }
+            ?: return Messages.showErrorDialog(project, "Cannot open ${row.file}", "Ignore Mutant")
+        val reason = Messages.showInputDialog(project, "Why is this mutant not worth killing?\n${row.label}", "Ignore Mutant", null, "",
+            object : com.intellij.openapi.ui.InputValidator {
+                override fun checkInput(input: String?) = !input.isNullOrBlank()
+                override fun canClose(input: String?) = checkInput(input)
+            }) ?: return
+        when (val result = IgnoreMarker.insertion(document.text, row.line, row.lineText, row.ignoreFilter, reason)) {
+            is IgnoreMarker.Insertion.Refused -> Messages.showErrorDialog(project, result.message, "Ignore Mutant")
+            is IgnoreMarker.Insertion.Ok -> com.intellij.openapi.command.WriteCommandAction.runWriteCommandAction(project, "Ignore Mutant", null, {
+                document.insertString(result.offset, result.text)
+            })
         }
     }
 

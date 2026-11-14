@@ -1,0 +1,79 @@
+package pl.rynasiewicz.mutationtesting.toolwindow.explorer
+
+import pl.rynasiewicz.mutationtesting.controller.Location
+import pl.rynasiewicz.mutationtesting.decoration.DocumentRanges
+
+/**
+ * The "Ignore..." action's text: a `// mutation-ignore next-line <filter> : <reason>` marker above a
+ * survivor's line. The filter is written the way the dart_mutant adapter reads a mutant's diff
+ * (`ignore_match.dart` `tokenDiffParts`), so the marker matches the mutant it was written for;
+ * `test/support/ignore_marker_cases.json` holds cases both sides check.
+ */
+object IgnoreMarker {
+    private const val ARROW = "→"
+
+    sealed interface Insertion {
+        /** Insert [text] at [offset] of the document. */
+        data class Ok(val offset: Int, val text: String) : Insertion
+        data class Refused(val message: String) : Insertion
+    }
+
+    fun offered(row: SurvivorRow?): Boolean = row != null && !row.noCoverage
+
+    /**
+     * `original→replacement`, each side widened to whole tokens; a side the marker syntax cannot
+     * hold (a comma, colon, glob character, line break, arrow or edge whitespace) becomes `*`.
+     * Null when neither side can be written: the marker then has no filter.
+     */
+    fun filter(source: String, location: Location, replacement: String): String? {
+        val range = DocumentRanges.range(source, location)
+        val (original, widened) = tokenDiff(source, range.first, range.last + 1, replacement)
+        val left = original.takeIf(::writable)
+        val right = widened.takeIf(::writable)
+        if (left == null && right == null) return null
+        return "${left ?: "*"}$ARROW${right ?: "*"}"
+    }
+
+    /**
+     * The marker for [line] (1-based) of [document], indented like that line. Refused when [reason]
+     * is blank, or when the line no longer reads [expectedLine] (the file changed since the run).
+     */
+    fun insertion(document: String, line: Int, expectedLine: String, filter: String?, reason: String): Insertion {
+        val oneLine = reason.trim().split(Regex("\\s+")).joinToString(" ")
+        if (oneLine.isEmpty()) return Insertion.Refused("An ignore needs a reason")
+        val lines = document.split('\n')
+        if (line < 1 || line > lines.size || lines[line - 1].removeSuffix("\r") != expectedLine.removeSuffix("\r")) {
+            return Insertion.Refused("The file changed since the run; run it again before ignoring this mutant")
+        }
+        val offset = lines.take(line - 1).sumOf { it.length + 1 }
+        val indent = lines[line - 1].takeWhile { it == ' ' || it == '\t' }
+        val head = filter?.let { " $it" }.orEmpty()
+        return Insertion.Ok(offset, "$indent// mutation-ignore next-line$head : $oneLine\n")
+    }
+
+    private fun writable(side: String): Boolean =
+        side == side.trim() && side.none { it in ",:*?\n\r" } && ARROW !in side
+
+    private fun tokenDiff(source: String, editStart: Int, editEnd: Int, replacement: String): Pair<String, String> {
+        val original = source.substring(editStart, editEnd)
+        fun classAt(i: Int) = if (i < 0 || i >= source.length) null else charClass(source[i])
+        val lead = listOfNotNull(original.firstOrNull(), replacement.firstOrNull())
+        val leftClass = if (lead.isEmpty()) classAt(editStart) else charClass(lead.first())
+        var start = editStart
+        while (leftClass != null && classAt(start - 1) == leftClass) start--
+        val tail = listOfNotNull(original.lastOrNull(), replacement.lastOrNull())
+        val rightClass = if (tail.isEmpty()) classAt(editEnd - 1) else charClass(tail.first())
+        var end = editEnd
+        while (rightClass != null && classAt(end) == rightClass) end++
+        val before = source.substring(start, editStart)
+        val after = source.substring(editEnd, end)
+        return "$before$original$after" to "$before$replacement$after"
+    }
+
+    /** 1 for word characters, 2 for operator characters, null for anything that never joins a token. */
+    private fun charClass(c: Char): Int? = when {
+        c in 'A'..'Z' || c in 'a'..'z' || c in '0'..'9' || c == '_' || c == '$' -> 1
+        c in "<>=!&|+-*/%^~?" -> 2
+        else -> null
+    }
+}
