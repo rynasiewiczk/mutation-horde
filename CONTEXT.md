@@ -52,7 +52,7 @@ A Mutation Explorer target whose last full run no longer matches its inputs: sou
 or imports changed since. Its score is shown with a `~` prefix. Code identifiers keep `Stale*`.
 _Avoid_: Stale (in UI text)
 
-**Dismiss 'Tests Changed'**:
+**Dismiss 'Outdated: tests changed'**:
 The Mutation Explorer action that hides a target's "tests changed" badge for the tests' current
 content, so the target reads as fresh. A further change to those tests brings the badge back. On a
 folder it dismisses every file below it.

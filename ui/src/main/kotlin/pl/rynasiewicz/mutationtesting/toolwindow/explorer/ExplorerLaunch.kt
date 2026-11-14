@@ -72,7 +72,7 @@ object ExplorerLaunch {
 
     private val DESCRIPTIONS = mapOf(
         "Run" to "Run mutation testing on the selected folder or file",
-        "Run Stale" to "Run mutation testing on every file below the selection whose inputs changed",
+        "Run Outdated" to "Run mutation testing on every file below the selection whose inputs changed",
         "Copy as Prompt" to "Copy the selection's surviving mutants as a prompt for an AI assistant",
         "Needs Attention" to "Show only targets that are not run, outdated or have no related tests",
         "Sort by Status" to "Order targets by how urgently they need attention, then by name",

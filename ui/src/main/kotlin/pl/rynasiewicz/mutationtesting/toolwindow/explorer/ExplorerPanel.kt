@@ -185,7 +185,7 @@ class ExplorerPanel(private val project: Project) : SimpleToolWindowPanel(true, 
                 }
                 override fun getActionUpdateThread() = ActionUpdateThread.EDT
             },
-            toolbarAction("Run Stale", AllIcons.Actions.Rerun, enabled = { staleSettings() != null }) { ExplorerLaunch.launch(project, staleSettings() ?: return@toolbarAction) },
+            toolbarAction(ExplorerActions.RUN_OUTDATED, ExplorerActions.spec(ExplorerActions.RUN_OUTDATED).icon, enabled = { staleSettings() != null }) { ExplorerLaunch.launch(project, staleSettings() ?: return@toolbarAction) },
             object : DumbAwareAction(AuditRun.TEXT, AuditRun.DESCRIPTION, AllIcons.RunConfigurations.TestIgnored) {
                 override fun actionPerformed(e: AnActionEvent) {
                     ExplorerLaunch.launch(project, auditPlan().settings ?: return)
@@ -215,11 +215,9 @@ class ExplorerPanel(private val project: Project) : SimpleToolWindowPanel(true, 
                 }
             },
             toolbarAction("Refresh", AllIcons.Actions.Refresh) { reload() },
-            toolbarAction("Settings", AllIcons.General.Settings) {
-                com.intellij.openapi.options.ShowSettingsUtil.getInstance().showSettingsDialog(project, pl.rynasiewicz.mutationtesting.config.ConfigOverviewConfigurable::class.java)
-            },
+            gearMenu(),
         )
-        val runSurvivors = object : DumbAwareAction(SurvivorRun.TEXT, null, AllIcons.Actions.Rerun) {
+        val runSurvivors = object : DumbAwareAction(SurvivorRun.TEXT, null, ExplorerActions.spec(SurvivorRun.TEXT).icon) {
             override fun actionPerformed(e: AnActionEvent) {
                 ExplorerLaunch.launch(project, survivorRunPlan().settings ?: return)
             }
@@ -239,7 +237,7 @@ class ExplorerPanel(private val project: Project) : SimpleToolWindowPanel(true, 
                 eventAction("Open Test", AllIcons.RunConfigurations.Junit, enabled = { canOpenTest() }) { openTestFor(it) },
                 action("Open Last Report", AllIcons.Actions.ListFiles, enabled = { actionState.state.canOpenLastReport }) { openLastReport() },
                 action(
-                    "Dismiss 'Tests Changed'", AllIcons.Actions.Close,
+                    ExplorerActions.DISMISS, ExplorerActions.spec(ExplorerActions.DISMISS).icon,
                     enabled = { selected()?.let { TestsChangedDismissal.keys(it.target).isNotEmpty() } == true },
                     description = "Hide the warning for the tests as they are now; it returns on their next change",
                 ) { dismissTestsChanged() },
@@ -276,9 +274,7 @@ class ExplorerPanel(private val project: Project) : SimpleToolWindowPanel(true, 
             ),
             SURVIVORS_PLACE,
         )
-        val rightGroup = DefaultActionGroup(
-            toolbarAction(MutationTerms.RERUN_WIZARD, AllIcons.Actions.Lightning) { rerunWizard(forUpdate = false) },
-        )
+        val rightGroup = DefaultActionGroup()
         val manager = ActionManager.getInstance()
         toolbar = JPanel(BorderLayout()).apply {
             add(manager.createActionToolbar(PLACE, group, true).also { it.targetComponent = this@ExplorerPanel }.component, BorderLayout.CENTER)
@@ -677,6 +673,23 @@ class ExplorerPanel(private val project: Project) : SimpleToolWindowPanel(true, 
     /** Asks first: the wizard rewrites the mutation config files. */
     private fun rerunWizard(forUpdate: Boolean) {
         if (wizard.rerun(forUpdate)) reload()
+    }
+
+    /** The gear dropdown: [ExplorerActions.gear], in that order. */
+    private fun gearMenu(): DefaultActionGroup {
+        val behaviour = mapOf<String, () -> Unit>(
+            ExplorerActions.SETTINGS to {
+                com.intellij.openapi.options.ShowSettingsUtil.getInstance().showSettingsDialog(project, pl.rynasiewicz.mutationtesting.config.ConfigOverviewConfigurable::class.java)
+            },
+            MutationTerms.RERUN_WIZARD to { rerunWizard(forUpdate = false) },
+        )
+        val group = DefaultActionGroup(
+            ExplorerActions.gear.mapNotNull { text -> behaviour[text]?.let { toolbarAction(text, ExplorerActions.spec(text).icon, perform = it) } },
+        )
+        group.isPopup = true
+        group.templatePresentation.icon = AllIcons.General.GearPlain
+        group.templatePresentation.text = "More actions"
+        return group
     }
 
     private fun toolbarAction(text: String, icon: javax.swing.Icon, enabled: () -> Boolean = { true }, perform: () -> Unit) =
