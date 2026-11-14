@@ -27,4 +27,11 @@ object ExplorerActions {
     val gear: List<String> = listOf(SETTINGS, MutationTerms.RERUN_WIZARD, RESTORE_DISMISSED)
 
     fun spec(text: String): Spec = specs.getValue(text)
+
+    /** Whether the row's hover Dismiss shows: only a target whose badge reads tests changed or tests added. */
+    fun dismissOnHover(node: ExplorerNode?): Boolean = node is ExplorerTarget && node.dismissKey != null
+
+    /** The persisted `workspace|key` entries dismissing [node]; the hover and the menu action both use these. */
+    fun dismissEntries(workspace: String, node: ExplorerNode): List<String> =
+        TestsChangedDismissal.keys(node).map { "$workspace|$it" }
 }

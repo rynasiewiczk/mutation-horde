@@ -94,6 +94,7 @@ class ExplorerPanel(private val project: Project) : SimpleToolWindowPanel(true, 
         { key, value -> com.intellij.ide.util.PropertiesComponent.getInstance(project).setValue(key, value, false) },
     )
     private var loading = true
+    private var hoveredRow = -1
     private val survivors = com.intellij.ui.components.JBList<SurvivorRow>()
     private val survivorsHeader = header("Survivors", AllIcons.RunConfigurations.TestFailed)
     private val auditResults = JBLabel("", AllIcons.RunConfigurations.TestIgnored, javax.swing.SwingConstants.LEFT).apply { isVisible = false }
@@ -123,7 +124,8 @@ class ExplorerPanel(private val project: Project) : SimpleToolWindowPanel(true, 
         tree.addComponentListener(object : java.awt.event.ComponentAdapter() {
             override fun componentResized(e: java.awt.event.ComponentEvent) { if (!loading && tree.rowCount == 0) show(all) }
         })
-        tree.cellRenderer = Renderer()
+        tree.cellRenderer = Renderer { hoveredRow }
+        installHoverDismiss()
         javax.swing.ToolTipManager.sharedInstance().registerComponent(tree)
         tree.addTreeSelectionListener { if (!restoringFolds) showTests() }
         tree.addTreeExpansionListener(object : javax.swing.event.TreeExpansionListener {
@@ -330,9 +332,37 @@ class ExplorerPanel(private val project: Project) : SimpleToolWindowPanel(true, 
         com.intellij.ide.util.PropertiesComponent.getInstance(project).getList(DISMISSED_KEY).orEmpty()
             .filter { it.startsWith("$workspace|") }.map { it.removePrefix("$workspace|") }.toSet()
 
+    /** Shows a Dismiss link on the hovered tests-changed row and handles a click on it. */
+    private fun installHoverDismiss() {
+        tree.addMouseMotionListener(object : java.awt.event.MouseMotionAdapter() {
+            override fun mouseMoved(e: MouseEvent) = hover(tree.getRowForLocation(e.x, e.y))
+        })
+        tree.addMouseListener(object : java.awt.event.MouseAdapter() {
+            override fun mouseExited(e: MouseEvent) = hover(-1)
+            override fun mouseClicked(e: MouseEvent) {
+                val row = tree.getRowForLocation(e.x, e.y).takeIf { it >= 0 && it == hoveredRow } ?: return
+                val path = tree.getPathForRow(row) ?: return
+                val item = (path.lastPathComponent as? DefaultMutableTreeNode)?.userObject as? Selected ?: return
+                val bounds = tree.getRowBounds(row) ?: return
+                val cell = tree.cellRenderer.getTreeCellRendererComponent(tree, path.lastPathComponent, false, false, true, row, false) as? ColoredTreeCellRenderer ?: return
+                if (cell.getFragmentTagAt(e.x - bounds.x) == DISMISS_TAG) dismiss(item)
+            }
+        })
+    }
+
+    private fun hover(row: Int) {
+        if (row == hoveredRow) return
+        val old = hoveredRow
+        hoveredRow = row
+        listOf(old, row).filter { it >= 0 }.forEach { r -> tree.getRowBounds(r)?.let { b -> tree.repaint(0, b.y, tree.width, b.height) } }
+    }
+
     private fun dismissTestsChanged() {
-        val selected = selected() ?: return
-        val keys = TestsChangedDismissal.keys(selected.target).map { "${selected.workspace}|$it" }
+        dismiss(selected() ?: return)
+    }
+
+    private fun dismiss(selected: Selected) {
+        val keys = ExplorerActions.dismissEntries(selected.workspace, selected.target)
         if (keys.isEmpty()) return
         val properties = com.intellij.ide.util.PropertiesComponent.getInstance(project)
         properties.setList(DISMISSED_KEY, (properties.getList(DISMISSED_KEY).orEmpty() + keys).distinct().takeLast(MAX_DISMISSED))
@@ -720,7 +750,7 @@ class ExplorerPanel(private val project: Project) : SimpleToolWindowPanel(true, 
         }
     }
 
-    private class Renderer : ColoredTreeCellRenderer() {
+    private class Renderer(private val hovered: () -> Int) : ColoredTreeCellRenderer() {
         override fun customizeCellRenderer(tree: JTree, value: Any?, selected: Boolean, expanded: Boolean, leaf: Boolean, row: Int, hasFocus: Boolean) {
             when (val item = (value as? DefaultMutableTreeNode)?.userObject) {
                 is ExplorerRoot -> {
@@ -746,6 +776,7 @@ class ExplorerPanel(private val project: Project) : SimpleToolWindowPanel(true, 
                     val badge = if (t is ExplorerFolder) ExplorerBadges.rollUp(t) else ExplorerBadges.badge(t as ExplorerTarget)
                     val tone = StatusStyle.badgeColor(presentation.tone)
                     badge?.let { append("  $it", if (t is ExplorerFolder || tone == null) SimpleTextAttributes.GRAYED_ITALIC_ATTRIBUTES else SimpleTextAttributes(SimpleTextAttributes.STYLE_ITALIC, themeColour(tone))) }
+                    if (row == hovered() && ExplorerActions.dismissOnHover(t)) append("  Dismiss", SimpleTextAttributes.LINK_PLAIN_ATTRIBUTES, DISMISS_TAG)
                 }
             }
         }
@@ -757,6 +788,7 @@ class ExplorerPanel(private val project: Project) : SimpleToolWindowPanel(true, 
         const val PLACE = "MutationExplorer"
         const val DISMISSED_KEY = "mutation.explorer.dismissedTestsChanged"
         const val MAX_DISMISSED = 500
+        const val DISMISS_TAG = "dismiss"
         const val SURVIVORS_PLACE = "MutationExplorerSurvivors"
         const val NOTIFICATION_GROUP = MutationTerms.NOTIFICATION_GROUP_ID
         const val COPY_TITLE = "Copy as Prompt"
