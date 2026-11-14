@@ -40,10 +40,11 @@ void main() {
     }
   });
 
-  test('controller config passes \${jobs} on every platform', () {
+  test('controller config passes \${jobs} in its single argv', () {
+    // One argv serves every platform; only the executable is per OS.
     final config = File(
       '../../../../.mutation-controller.json',
     ).readAsStringSync();
-    expect(RegExp(r'"--jobs", "\$\{jobs\}"').allMatches(config).length, 2);
+    expect(RegExp(r'"--jobs", "\$\{jobs\}"').allMatches(config).length, 1);
   });
 }
