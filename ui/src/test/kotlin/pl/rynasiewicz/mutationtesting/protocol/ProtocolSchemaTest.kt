@@ -14,6 +14,7 @@ import pl.rynasiewicz.mutationtesting.protocol.ProtocolFixtures.mutantTested
 import pl.rynasiewicz.mutationtesting.protocol.ProtocolFixtures.planReady
 import pl.rynasiewicz.mutationtesting.protocol.ProtocolFixtures.report
 import pl.rynasiewicz.mutationtesting.protocol.ProtocolFixtures.runFinished
+import pl.rynasiewicz.mutationtesting.protocol.ProtocolFixtures.warning
 
 class ProtocolSchemaTest {
     private val schemaTree = ConfigJson.read(javaClass.getResource(ProtocolSchema.RESOURCE)!!.readText())
@@ -21,15 +22,15 @@ class ProtocolSchemaTest {
     @Test
     fun `one resource carries the protocol version, every event type, the report and the listTargets shape`() {
         assertEquals(schemaTree["protocolVersion"].asInt(), ProtocolSchema.protocolVersion)
-        assertEquals(setOf("planReady", "mutantStarted", "mutantTested", "runFinished"), ProtocolSchema.eventTypes)
-        listOf("planReady", "mutantStarted", "mutantTested", "runFinished", "adapterReport", "targets").forEach {
+        assertEquals(setOf("planReady", "mutantStarted", "mutantTested", "warning", "runFinished"), ProtocolSchema.eventTypes)
+        listOf("planReady", "mutantStarted", "mutantTested", "warning", "runFinished", "adapterReport", "targets").forEach {
             assertTrue(schemaTree.path("\$defs").has(it), it)
         }
     }
 
     @Test
     fun `a minimal valid example of each event is accepted`() {
-        listOf(planReady(mutant("1", 1, "Killed")), mutantStarted("1"), mutantTested(mutant("1", 1, "Killed")), runFinished("r.json"))
+        listOf(planReady(mutant("1", 1, "Killed")), mutantStarted("1"), mutantTested(mutant("1", 1, "Killed")), warning("w"), warning("w", "f.json#0"), runFinished("r.json"))
             .forEach { assertEquals(emptyList<ProtocolError>(), ProtocolSchema.validateEvent(it), it.toString()) }
     }
 
@@ -39,6 +40,12 @@ class ProtocolSchemaTest {
         val event = mutantTested(mutant("1", 1, "Killed"))
         (event["mutant"] as ObjectNode).remove(field)
         assertTrue(ProtocolSchema.validateEvent(event).isNotEmpty())
+    }
+
+    @Test
+    fun `warning needs a non-empty message`() {
+        assertTrue(ProtocolSchema.validateEvent(warning("")).isNotEmpty())
+        assertTrue(ProtocolSchema.validateEvent(warning("x").apply { remove("message") }).isNotEmpty())
     }
 
     @Test

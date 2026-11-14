@@ -62,6 +62,23 @@ void main() {
     expect(out, [_tested('a'), _tested('b'), finished]);
   });
 
+  test('warnings are emitted after shard events, before runFinished', () {
+    final finished = jsonEncode({'type': 'runFinished', 'report': 'r'});
+    append(0, '${_tested('a')}');
+    final w = warningEvent('rule matches nothing', source: 'x.json#0');
+    merge.finish(finished, warnings: [w]);
+    expect(out, [_tested('a'), w, finished]);
+    expect(jsonDecode(w), {
+      'type': 'warning',
+      'message': 'rule matches nothing',
+      'source': 'x.json#0',
+    });
+  });
+
+  test('a warning without a source omits it', () {
+    expect(jsonDecode(warningEvent('m')), {'type': 'warning', 'message': 'm'});
+  });
+
   test('events that disagree with the report surface as unmatched', () {
     const file = 'lib/f.dart', source = 'a < b';
     final evented = Edit(file, 2, 3, '<', '>').id;

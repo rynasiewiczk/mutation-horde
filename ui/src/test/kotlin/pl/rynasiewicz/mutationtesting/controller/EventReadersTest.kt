@@ -87,6 +87,23 @@ class EventReadersTest {
     }
 
     @Test
+    fun `a warning event is parsed with its message and source`() {
+        val observer = RecordingObserver()
+        val warning = ProtocolFixtures.warning("stale ignore", "mutation-ignore.json#0")
+        StdoutEventReader(prefix, emptyList(), observer).feed("$prefix$warning\n$prefix$finished\n")
+        assertEquals(AdapterEvent.Warning("stale ignore", "mutation-ignore.json#0"), observer.events.first())
+        assertTrue(observer.warnings.isEmpty())
+    }
+
+    @Test
+    fun `an adapter that sends no warning events still finishes cleanly`() {
+        val observer = RecordingObserver()
+        StdoutEventReader(prefix, emptyList(), observer).feed("$prefix$tested\n$prefix$finished\n")
+        assertTrue(observer.events.none { it is AdapterEvent.Warning })
+        assertTrue(observer.warnings.isEmpty())
+    }
+
+    @Test
     fun `an unknown event type is logged and ignored`() {
         val observer = RecordingObserver()
         StdoutEventReader(prefix, emptyList(), observer).feed("$prefix{\"type\":\"heartbeat\"}\n$prefix$tested\n")

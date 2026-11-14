@@ -59,6 +59,17 @@
         "mutant": { "properties": { "status": { "not": { "const": "Pending" } } } }
       }
     },
+    "warning": {
+      "description": "Optional: a problem the run reports without failing, such as an invalid or stale ignore. `source` names where it is (a rules-file entry or `<path>:<line>`). Sent before `runFinished`; a controller that predates it logs and ignores it as an unknown type.",
+      "type": "object",
+      "required": ["type", "message"],
+      "properties": {
+        "type": { "const": "warning" },
+        "protocolVersion": { "$ref": "#/$defs/protocolVersion" },
+        "message": { "type": "string", "minLength": 1 },
+        "source": { "type": "string", "minLength": 1 }
+      }
+    },
     "runFinished": {
       "description": "The run is over; `report` is the path of the final report-schema document, relative to the workspace root or absolute.",
       "type": "object",
@@ -74,6 +85,7 @@
         { "$ref": "#/$defs/planReady" },
         { "$ref": "#/$defs/mutantStarted" },
         { "$ref": "#/$defs/mutantTested" },
+        { "$ref": "#/$defs/warning" },
         { "$ref": "#/$defs/runFinished" }
       ]
     },

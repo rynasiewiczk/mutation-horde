@@ -40,5 +40,8 @@ object ProtocolFixtures {
     fun mutantTested(mutant: ObjectNode): ObjectNode =
         (ConfigJson.read("""{"type":"mutantTested","file":"$FILE"}""") as ObjectNode).also { it.set<ObjectNode>("mutant", mutant.deepCopy()) }
 
+    fun warning(message: String, source: String? = null): ObjectNode =
+        (ConfigJson.read("{\"type\":\"warning\"}") as ObjectNode).put("message", message).also { if (source != null) it.put("source", source) }
+
     fun runFinished(report: String): ObjectNode = ConfigJson.read("""{"type":"runFinished","report":"$report"}""") as ObjectNode
 }

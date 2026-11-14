@@ -61,7 +61,7 @@ class EventMerge {
 
   /// Drains every file, forwards an unterminated tail only when it is a
   /// complete JSON value, then emits [runFinishedLine] exactly once.
-  void finish(String runFinishedLine) {
+  void finish(String runFinishedLine, {List<String> warnings = const []}) {
     pump();
     for (var k = 0; k < _pending.length; k++) {
       final pending = _pending[k];
@@ -75,6 +75,7 @@ class EventMerge {
       }
       pending.clear();
     }
+    warnings.forEach(forward);
     forward(runFinishedLine);
   }
 
@@ -130,3 +131,11 @@ class EventMerge {
     }
   }
 }
+
+/// A protocol `warning` event line: a problem the run reports without
+/// failing, such as a stale or invalid ignore; [source] names where it is.
+String warningEvent(String message, {String? source}) => jsonEncode({
+  'type': 'warning',
+  'message': message,
+  if (source != null) 'source': source,
+});

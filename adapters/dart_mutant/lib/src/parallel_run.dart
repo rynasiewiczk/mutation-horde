@@ -15,7 +15,8 @@ class ParallelRun {
   final Map<String, dynamic> report;
   final EventMerge _merge;
 
-  void finish(String runFinishedLine) => _merge.finish(runFinishedLine);
+  void finish(String runFinishedLine, {List<String> warnings = const []}) =>
+      _merge.finish(runFinishedLine, warnings: warnings);
 }
 
 /// Drives [workers] (one per shard, indexed like [shardPackageRoots] and

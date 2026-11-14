@@ -41,6 +41,9 @@ sealed interface AdapterEvent {
     data class PlanReady(val mutants: List<FileMutant>) : AdapterEvent
     data class MutantStarted(val id: String) : AdapterEvent
     data class MutantTested(val mutant: FileMutant) : AdapterEvent
+
+    /** A problem the adapter reports without failing the run; [source] names where it is. */
+    data class Warning(val message: String, val source: String?) : AdapterEvent
     data class RunFinished(val report: String) : AdapterEvent
 }
 
@@ -72,6 +75,7 @@ class EventDecoder(private val listener: EventListener) {
             "planReady" -> AdapterEvent.PlanReady(node["mutants"].map(::fileMutant))
             "mutantStarted" -> AdapterEvent.MutantStarted(node["id"].asText())
             "mutantTested" -> AdapterEvent.MutantTested(fileMutant(node))
+            "warning" -> AdapterEvent.Warning(node["message"].asText(), node["source"]?.asText())
             else -> AdapterEvent.RunFinished(node["report"].asText()).also { finished = true }
         }
         listener.event(event)

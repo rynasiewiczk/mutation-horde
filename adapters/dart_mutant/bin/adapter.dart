@@ -13,6 +13,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import '../lib/src/dart_mutant_worker.dart';
+import '../lib/src/event_merge.dart';
 import '../lib/src/failed_run.dart';
 import '../lib/src/history_row.dart';
 import '../lib/src/ignore_rules.dart';
@@ -176,7 +177,16 @@ Future<void> main(List<String> args) async {
     'in ${DateTime.now().difference(_started).inSeconds}s; $outcome',
   );
   _history(options, scope, run.report, outcome);
-  run.finish(jsonEncode({'type': 'runFinished', 'report': report.path}));
+  final rulesFile = File(ignoreFile);
+  final rules = parseIgnoreRules(
+    rulesFile.existsSync() ? rulesFile.readAsStringSync() : null,
+  );
+  run.finish(
+    jsonEncode({'type': 'runFinished', 'report': report.path}),
+    warnings: [
+      for (final p in rules.problems) warningEvent(p.message, source: p.source),
+    ],
+  );
   // The shards' timing sidecars live in scratch; keep them next to --events.
   final eventsOut = options.events;
   if (eventsOut != null) {
