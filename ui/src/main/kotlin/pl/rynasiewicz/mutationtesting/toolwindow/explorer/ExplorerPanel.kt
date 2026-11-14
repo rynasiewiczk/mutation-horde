@@ -88,7 +88,7 @@ class ExplorerPanel(private val project: Project) : SimpleToolWindowPanel(true, 
     private val targetsHeader = header("Targets", AllIcons.Nodes.Folder)
     private val search = SearchTextField(false)
     private var all: List<ExplorerRoot> = emptyList()
-    private var staleOnly = false
+    private var needsAttention = false
     private var loading = true
     private val survivors = com.intellij.ui.components.JBList<SurvivorRow>()
     private val survivorsHeader = header("Survivors", AllIcons.RunConfigurations.TestFailed)
@@ -188,11 +188,11 @@ class ExplorerPanel(private val project: Project) : SimpleToolWindowPanel(true, 
                 override fun getActionUpdateThread() = ActionUpdateThread.EDT
             },
             toolbarAction("Copy as Prompt", AllIcons.Actions.Copy) { copyPrompt() },
-            object : com.intellij.openapi.actionSystem.ToggleAction("Stale Only", ExplorerLaunch.description("Stale Only"), AllIcons.General.Filter), DumbAware {
+            object : com.intellij.openapi.actionSystem.ToggleAction("Needs Attention", ExplorerLaunch.description("Needs Attention"), AllIcons.General.Filter), DumbAware {
                 override fun getActionUpdateThread() = ActionUpdateThread.EDT
-                override fun isSelected(e: AnActionEvent) = staleOnly
+                override fun isSelected(e: AnActionEvent) = needsAttention
                 override fun setSelected(e: AnActionEvent, state: Boolean) {
-                    staleOnly = state
+                    needsAttention = state
                     show(all)
                 }
             },
@@ -335,7 +335,7 @@ class ExplorerPanel(private val project: Project) : SimpleToolWindowPanel(true, 
         if (notice != null) updateLink.setTextWithHyperlink("<hyperlink>$notice</hyperlink>")
         if (loading) { loading = false; tree.setPaintBusy(false) }
         val query = search.text
-        val shown = ExplorerModel.filter(if (staleOnly) ExplorerBadges.staleOnly(roots) else roots, query)
+        val shown = ExplorerModel.filter(if (needsAttention) ExplorerBadges.needsAttention(roots) else roots, query)
         tree.emptyText.text = ExplorerModel.emptyText(query) ?: com.intellij.util.ui.StatusText.getDefaultEmptyText()
         val setup = ExplorerSetup.emptyState(root, loadErrors, project.isTrustedForMutationRuns())
         if (query.isBlank() && setup != null) {
@@ -474,7 +474,7 @@ class ExplorerPanel(private val project: Project) : SimpleToolWindowPanel(true, 
                 override fun checkInput(input: String?) = !input.isNullOrBlank()
                 override fun canClose(input: String?) = checkInput(input)
             }) ?: return
-        when (val result = IgnoreMarker.insertion(document.text, row.line, row.lineText, row.ignoreFilter, reason)) {
+        when (val result = IgnoreMarker.insertion(document.text, row.ignoreTarget.line, row.lineText, row.ignoreTarget.filter, reason)) {
             is IgnoreMarker.Insertion.Refused -> Messages.showErrorDialog(project, result.message, "Ignore Mutant")
             is IgnoreMarker.Insertion.Ok -> com.intellij.openapi.command.WriteCommandAction.runWriteCommandAction(project, "Ignore Mutant", null, {
                 document.insertString(result.offset, result.text)

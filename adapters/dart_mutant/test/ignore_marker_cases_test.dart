@@ -8,7 +8,9 @@ import '../lib/src/ignore_markers.dart';
 import '../lib/src/ignore_match.dart';
 
 /// The markers the IDE's "Ignore..." action writes (the Kotlin side reads the
-/// same file in IgnoreMarkerTest) must match the mutant they were written for.
+/// same file in IgnoreMarkerTest) must match the mutant they were written for,
+/// with the edit derived as reconcile derives it: `minimalEdit` of the report
+/// mutant applied to the source.
 void main() {
   const file = 'lib/a.dart';
   final cases =
@@ -20,26 +22,21 @@ void main() {
     test('the inserted marker matches its own mutant: ${c['name']}', () {
       final source = c['source'] as String;
       final marked = c['expected'] as String;
-      final location = c['location'] as Map<String, dynamic>;
-      final startPos = location['start'] as Map<String, dynamic>;
-      final endPos = location['end'] as Map<String, dynamic>;
-      Map<String, dynamic> below(Map<String, dynamic> p) => {
-        'line': (p['line'] as int) + 1,
-        'column': p['column'],
+      final mutant = {
+        'location': c['location'],
+        'replacement': c['replacement'],
       };
-      final start = offsetOf(marked, below(startPos));
-      final end = offsetOf(marked, below(endPos));
-      expect(
-        marked.substring(start, end),
-        source.substring(offsetOf(source, startPos), offsetOf(source, endPos)),
-      );
-      final edit = Edit(
-        file,
-        start,
-        end,
-        marked.substring(start, end),
-        c['replacement'] as String,
-      );
+      final mutated = applyMutant(source, mutant);
+      // The marker is the one line `marked` adds; add it to the mutated text
+      // at the same place, so the edit is found in the marked file.
+      final before = source.split('\n');
+      final after = marked.split('\n');
+      var at = 0;
+      while (before[at] == after[at]) {
+        at++;
+      }
+      final mutatedLines = mutated.split('\n')..insert(at, after[at]);
+      final edit = minimalEdit(file, marked, mutatedLines.join('\n'));
       final markers = parseIgnoreMarkers(file, marked);
       expect(markers.problems, isEmpty);
       final match = matchIgnore(

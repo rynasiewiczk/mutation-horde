@@ -30,9 +30,8 @@ class IgnoreMarkerTest {
         DynamicTest.dynamicTest(c["name"].asText()) {
             val source = c["source"].asText()
             val location = Location(pos(c["location"]["start"]), pos(c["location"]["end"]))
-            val filter = IgnoreMarker.filter(source, location, c["replacement"].asText())
-            val line = location.start.line
-            val result = IgnoreMarker.insertion(source, line, source.lines()[line - 1], filter, c["reason"].asText())
+            val target = IgnoreMarker.target(source, location, c["replacement"].asText())
+            val result = IgnoreMarker.insertion(source, target.line, source.lines()[target.line - 1], target.filter, c["reason"].asText())
             assertEquals(c["expected"].asText(), apply(source, result))
         }
     }
@@ -61,9 +60,9 @@ class IgnoreMarkerTest {
 
     @Test
     fun `both sides unwritable gives no filter`() {
-        val source = "f(a, b, c);\n"
-        // ", b" -> ", c": both sides hold a comma
-        assertEquals(null, IgnoreMarker.filter(source, Location(Position(1, 4), Position(1, 7)), ", c"))
+        val source = "x ? a : b;\n"
+        // "?" -> ":": neither side fits the marker grammar
+        assertEquals(null, IgnoreMarker.target(source, Location(Position(1, 3), Position(1, 4)), ":").filter)
     }
 
     @Test

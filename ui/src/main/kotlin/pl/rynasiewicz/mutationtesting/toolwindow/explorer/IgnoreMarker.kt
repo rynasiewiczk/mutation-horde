@@ -20,18 +20,34 @@ object IgnoreMarker {
 
     fun offered(row: SurvivorRow?): Boolean = row != null && !row.noCoverage
 
+    /** Where a marker for a mutant goes ([line], 1-based) and the mutator [filter] it carries. */
+    data class Target(val line: Int, val filter: String?)
+
     /**
-     * `original→replacement`, each side widened to whole tokens; a side the marker syntax cannot
-     * hold (a comma, colon, glob character, line break, arrow or edge whitespace) becomes `*`.
-     * Null when neither side can be written: the marker then has no filter.
+     * The marker target for the mutant replacing [location] of [source] with [replacement]. Like
+     * the adapter (`diff.dart` `minimalEdit`), the edit is first trimmed to its minimal span over the
+     * whole file, so a report location wider than the change still gives the adapter's line and diff.
+     * The filter is `original→replacement` widened to whole tokens; a side the marker syntax cannot
+     * hold (a comma, colon, glob character, line break, arrow or edge whitespace) becomes `*`, and
+     * with neither side writable there is no filter.
      */
-    fun filter(source: String, location: Location, replacement: String): String? {
+    fun target(source: String, location: Location, replacement: String): Target {
         val range = DocumentRanges.range(source, location)
-        val (original, widened) = tokenDiff(source, range.first, range.last + 1, replacement)
+        val after = source.substring(0, range.first) + replacement + source.substring(range.last + 1)
+        var prefix = 0
+        while (prefix < source.length && prefix < after.length && source[prefix] == after[prefix]) prefix++
+        var suffix = 0
+        while (suffix < source.length - prefix && suffix < after.length - prefix &&
+            source[source.length - 1 - suffix] == after[after.length - 1 - suffix]
+        ) suffix++
+        val start = prefix
+        val end = source.length - suffix
+        val minimal = after.substring(prefix, after.length - suffix)
+        val (original, widened) = tokenDiff(source, start, end, minimal)
         val left = original.takeIf(::writable)
         val right = widened.takeIf(::writable)
-        if (left == null && right == null) return null
-        return "${left ?: "*"}$ARROW${right ?: "*"}"
+        val filter = if (left == null && right == null) null else "${left ?: "*"}$ARROW${right ?: "*"}"
+        return Target(source.substring(0, start).count { it == '\n' } + 1, filter)
     }
 
     /**

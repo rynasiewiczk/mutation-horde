@@ -16,6 +16,22 @@
     "expected": "void g() {\n    // mutation-ignore next-line true→false : flag is cosmetic\n    run(true);\n}\n"
   },
   {
+    "name": "a location wider than the change is trimmed to the minimal edit",
+    "source": "bool f(int a, int b) {\n  return a < b;\n}\n",
+    "location": {"start": {"line": 2, "column": 10}, "end": {"line": 2, "column": 15}},
+    "replacement": "a <= b",
+    "reason": "boundary is irrelevant",
+    "expected": "bool f(int a, int b) {\n  // mutation-ignore next-line <→<= : boundary is irrelevant\n  return a < b;\n}\n"
+  },
+  {
+    "name": "a multi-line location marks the line the minimal edit starts on",
+    "source": "void f() {\n  g(1,\n    2);\n}\n",
+    "location": {"start": {"line": 2, "column": 3}, "end": {"line": 3, "column": 6}},
+    "replacement": "g(1,\n    3",
+    "reason": "value is arbitrary",
+    "expected": "void f() {\n  g(1,\n    // mutation-ignore next-line 2→3 : value is arbitrary\n    2);\n}\n"
+  },
+  {
     "name": "a side the marker syntax cannot hold becomes *",
     "source": "void h() {\n  f(a, b);\n}\n",
     "location": {"start": {"line": 2, "column": 6}, "end": {"line": 2, "column": 9}},

@@ -19,9 +19,9 @@ data class SurvivorRow(
     val replacement: String?,
     val noCoverage: Boolean,
     val reason: String?,
-    /** The "Ignore..." marker's mutator filter ([IgnoreMarker.filter]); null writes none. */
-    val ignoreFilter: String? = null,
-    /** The mutant's line as the run saw it, so "Ignore..." refuses once the file has changed. */
+    /** Where "Ignore..." writes its marker and the filter it carries ([IgnoreMarker.target]). */
+    val ignoreTarget: IgnoreMarker.Target = IgnoreMarker.Target(line, null),
+    /** The marked line as the run saw it, so "Ignore..." refuses once the file has changed. */
     val lineText: String = "",
 ) {
     val label: String
@@ -55,7 +55,9 @@ object ExplorerSurvivors {
             val workspacePath = ReportKeys.toWorkspace(key, reportRoot)
             if (!ReportKeys.encloses(path, workspacePath)) return@flatMap emptyList()
             val source = file.source.replace("\r\n", "\n")
+            val lines = source.split('\n')
             file.mutants.filter { it.status in UNDETECTED }.map { m ->
+                val target = IgnoreMarker.target(source, m.location, m.replacement.orEmpty())
                 SurvivorRow(
                     file = workspacePath,
                     reportKey = key,
@@ -67,8 +69,8 @@ object ExplorerSurvivors {
                     replacement = m.replacement?.let(::oneLine),
                     noCoverage = m.status == MutantStatus.NoCoverage,
                     reason = m.raw["statusReason"]?.takeUnless { it.isNull }?.asText(),
-                    ignoreFilter = IgnoreMarker.filter(source, m.location, m.replacement.orEmpty()),
-                    lineText = source.split('\n').getOrElse(m.location.start.line - 1) { "" },
+                    ignoreTarget = target,
+                    lineText = lines.getOrElse(target.line - 1) { "" },
                 )
             }
         }.sortedWith(compareBy<SurvivorRow> { it.file }.thenBy { it.line }.thenBy { it.column })
