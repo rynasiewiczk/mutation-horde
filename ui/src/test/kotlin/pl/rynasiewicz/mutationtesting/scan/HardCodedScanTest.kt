@@ -82,7 +82,7 @@ class HardCodedScanTest {
         ("wizard/WizardVerification.kt" to "20") to "how many stderr lines a failure message shows",
         ("wizard/PrerequisiteGuide.kt" to "20") to "how many stderr lines a failed Run message shows",
         ("wizard/DescriptorWorkspace.kt" to "\"\"\"(?<!\\\$)\\\$\\{((?:\${AdapterDescriptors.ADAPTER_DIR}|\${AdapterDescriptors.ANSWER_PREFIX}[^}]*))}\"\"\"") to "the descriptor's generation-time variable syntax; protocol syntax, not configuration",
-        ("toolwindow/explorer/ExplorerPanel.kt" to "500") to "cap on remembered 'Tests Changed' dismissals; bounds the stored state, no effect on results",
+        ("toolwindow/explorer/DismissedStore.kt" to "500") to "cap on remembered 'Tests Changed' dismissals; bounds the stored state, no effect on results",
         ("wizard/ConfigGenerator.kt" to "\"Use a path relative to the workspace, for example tool/mutate.sh, or an environment variable such as \\\${env:DART_HOME}.\"") to "user-facing refusal message; the example path is prose, not configuration",
         ("wizard/RegenerateDiff.kt" to "\"\$head: compare \$dir with the plugin's bundled \${BundledAdapters.ROOT}/\$adapter/files.zip.\"") to "user-facing message naming the bundled archive, not a configurable path",
         ("wizard/WorkspaceDetection.kt" to "\"Choose the folders to mutation-test. Each checked row becomes one workspace in the generated config.\"") to "user-facing instruction; \"test\" is prose, not a path",
