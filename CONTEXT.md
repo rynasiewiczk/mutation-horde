@@ -47,6 +47,11 @@ _Avoid_: Installer step, dependency check, setup step
 The Mutation Explorer action that opens the editor at a target or a surviving mutant.
 _Avoid_: Open Source, Go to source, Navigate
 
+**Outdated**:
+A Mutation Explorer target whose last full run no longer matches its inputs: source, tests, settings
+or imports changed since. Its score is shown with a `~` prefix. Code identifiers keep `Stale*`.
+_Avoid_: Stale (in UI text)
+
 **Dismiss 'Tests Changed'**:
 The Mutation Explorer action that hides a target's "tests changed" badge for the tests' current
 content, so the target reads as fresh. A further change to those tests brings the badge back. On a
