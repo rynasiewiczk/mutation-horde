@@ -89,6 +89,10 @@ class ExplorerPanel(private val project: Project) : SimpleToolWindowPanel(true, 
     private val search = SearchTextField(false)
     private var all: List<ExplorerRoot> = emptyList()
     private var needsAttention = false
+    private val sortByStatus = ExplorerSort.Preference(
+        { key, default -> com.intellij.ide.util.PropertiesComponent.getInstance(project).getBoolean(key, default) },
+        { key, value -> com.intellij.ide.util.PropertiesComponent.getInstance(project).setValue(key, value, false) },
+    )
     private var loading = true
     private val survivors = com.intellij.ui.components.JBList<SurvivorRow>()
     private val survivorsHeader = header("Survivors", AllIcons.RunConfigurations.TestFailed)
@@ -193,6 +197,14 @@ class ExplorerPanel(private val project: Project) : SimpleToolWindowPanel(true, 
                 override fun isSelected(e: AnActionEvent) = needsAttention
                 override fun setSelected(e: AnActionEvent, state: Boolean) {
                     needsAttention = state
+                    show(all)
+                }
+            },
+            object : com.intellij.openapi.actionSystem.ToggleAction("Sort by Status", ExplorerLaunch.description("Sort by Status"), AllIcons.ObjectBrowser.Sorted), DumbAware {
+                override fun getActionUpdateThread() = ActionUpdateThread.EDT
+                override fun isSelected(e: AnActionEvent) = sortByStatus.enabled
+                override fun setSelected(e: AnActionEvent, state: Boolean) {
+                    sortByStatus.enabled = state
                     show(all)
                 }
             },
@@ -335,7 +347,8 @@ class ExplorerPanel(private val project: Project) : SimpleToolWindowPanel(true, 
         if (notice != null) updateLink.setTextWithHyperlink("<hyperlink>$notice</hyperlink>")
         if (loading) { loading = false; tree.setPaintBusy(false) }
         val query = search.text
-        val shown = ExplorerModel.filter(if (needsAttention) ExplorerBadges.needsAttention(roots) else roots, query)
+        val filtered = ExplorerModel.filter(if (needsAttention) ExplorerBadges.needsAttention(roots) else roots, query)
+        val shown = if (sortByStatus.enabled) filtered.map { it.copy(nodes = ExplorerSort.byStatus(it.nodes)) } else filtered
         tree.emptyText.text = ExplorerModel.emptyText(query) ?: com.intellij.util.ui.StatusText.getDefaultEmptyText()
         val setup = ExplorerSetup.emptyState(root, loadErrors, project.isTrustedForMutationRuns())
         if (query.isBlank() && setup != null) {
