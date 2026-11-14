@@ -1,6 +1,9 @@
 package pl.rynasiewicz.mutationtesting.config
 
+import com.intellij.icons.AllIcons
 import com.intellij.openapi.ui.DialogPanel
+import pl.rynasiewicz.mutationtesting.toolwindow.explorer.ExplorerSetup
+import javax.swing.SwingConstants
 import com.intellij.ui.components.ActionLink
 import com.intellij.ui.components.JBLabel
 import com.intellij.ui.components.JBScrollPane
@@ -33,6 +36,8 @@ class OverviewActions(
     val openWizard: () -> Unit,
     /** Called after the view changed a file, so the page can reload. */
     val changed: () -> Unit,
+    /** Shows a long text read-only, under a title. */
+    val viewText: (title: String, text: String) -> Unit,
 )
 
 /** Creates the local overrides file. It never overwrites one. */
@@ -54,6 +59,9 @@ class ConfigOverviewView(
     private val actions: OverviewActions,
     private val store: CollapseStore,
 ) {
+    /** The error banner's text, or null when the config loaded cleanly. */
+    var bannerText: String? = null
+        private set
     val workspaceSections = mutableListOf<CollapsibleRow>()
     lateinit var advanced: CollapsibleRow
         private set
@@ -75,8 +83,8 @@ class ConfigOverviewView(
         rawTable = JBTable(rawModel).also(::wireNavigation)
         component = panel {
             header()
+            banner()
             model.emptyState?.let { row { label(it) } }
-            model.errors.forEach { error -> row { label(describe(error)) } }
             model.workspaces.forEachIndexed { index, workspace -> workspaceSection(index, workspace) }
             if (model.global.isNotEmpty()) model.global.forEach { groupSection(it) }
             advancedSection()
@@ -86,11 +94,12 @@ class ConfigOverviewView(
     private fun Panel.header() {
         row {
             if (projectRoot != null) {
-                fileLink(ConfigFiles.COMMITTED) { actions.openFile(projectRoot.resolve(ConfigFiles.COMMITTED)) }
+                val committed = projectRoot.resolve(ConfigFiles.COMMITTED)
+                if (Files.isRegularFile(committed)) fileLink(ConfigFiles.COMMITTED) { actions.openFile(committed) }
                 val local = projectRoot.resolve(ConfigFiles.LOCAL)
                 if (Files.isRegularFile(local)) {
                     fileLink(ConfigFiles.LOCAL) { actions.openFile(local) }
-                } else {
+                } else if (!model.noConfig) {
                     fileLink(CREATE_LOCAL) {
                         actions.openFile(LocalOverridesFile.create(projectRoot))
                         actions.changed()
@@ -101,6 +110,21 @@ class ConfigOverviewView(
         }
     }
 
+
+    private fun Panel.banner() {
+        val first = model.errors.firstOrNull() ?: return
+        val text = "${ExplorerSetup.errorSummary(model.errors.size)}: ${first.message}"
+        bannerText = text
+        row {
+            cell(JBLabel(text, AllIcons.General.Error, SwingConstants.LEFT))
+            if (first.location != null) fileLink(GO_TO_FIRST_ERROR) { goToFirstError() }
+        }
+    }
+
+    /** Opens the first error's file at its line and column. */
+    fun goToFirstError() {
+        model.errors.firstNotNullOfOrNull { it.location }?.let(actions.openLocation)
+    }
 
     private fun Row.fileLink(text: String, perform: () -> Unit) {
         cell(ActionLink(text) { perform() })
@@ -122,10 +146,26 @@ class ConfigOverviewView(
         group(section.group.title) {
             rows.forEach { display ->
                 val label = display.label!!
-                val value = ConfigDisplay.format(display.row.pointer, display.row.value, label.unit).text
+                val shown = ConfigDisplay.format(display.row.pointer, display.row.value, label.unit)
                 val os = ConfigDisplay.osNote(display.row.osOverride)?.let { " ($it)" }.orEmpty()
-                row("${label.label}:") { cell(JBLabel(value + os)) }
+                row("${label.label}:") {
+                    cell(JBLabel(shown.text + os))
+                    if (shown.hasMore) fileLink(viewLabel(display.row.pointer)) { actions.viewText(label.label, shown.full) }
+                    sourceCell(display.row)
+                }
             }
+        }
+    }
+
+    private fun viewLabel(pointer: String) = if ("/prompts/" in pointer) VIEW_PROMPT else VIEW
+
+    /** A committed or local value links to its line; any other layer is plain text that explains the order. */
+    private fun Row.sourceCell(row: ConfigOverview.Row) {
+        val location = row.location
+        if ((row.source == LayerSource.COMMITTED || row.source == LayerSource.LOCAL) && location != null) {
+            fileLink(row.sourceLabel) { actions.openLocation(location) }
+        } else if (row.sourceLabel.isNotEmpty()) {
+            cell(JBLabel(row.sourceLabel).apply { toolTipText = "Layers, later wins: $LAYER_ORDER" })
         }
     }
 
@@ -134,11 +174,6 @@ class ConfigOverviewView(
             row { cell(JBScrollPane(rawTable)).align(AlignX.FILL) }
         }
         advanced.expanded = false
-    }
-
-    private fun describe(error: LocatedError): String {
-        val where = error.location?.let { "${it.file.fileName}:${it.line}:${it.column}: " }.orEmpty()
-        return where + error.message
     }
 
     private fun wireNavigation(table: JBTable) {
@@ -158,6 +193,10 @@ class ConfigOverviewView(
     }
 
     companion object {
+        const val GO_TO_FIRST_ERROR = "Go to first error"
+        const val VIEW = "View"
+        const val VIEW_PROMPT = "View full prompt…"
+        const val LAYER_ORDER = "defaults → committed → local → run configuration"
         const val CREATE_LOCAL = "Create local overrides"
         const val RUN_WIZARD = "Run setup wizard…"
         const val OPEN = "mutation.openSource"

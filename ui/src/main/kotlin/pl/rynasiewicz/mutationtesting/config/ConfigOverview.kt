@@ -38,7 +38,9 @@ sealed interface ConfigOverview {
         fun model(result: LoadResult, previous: OverviewModel?, projectRoot: Path?): OverviewModel =
             when (val overview = of(result)) {
                 is Values -> OverviewModel.of(overview.rows, projectRoot)
-                is Errors -> {
+                is Errors -> if (isNoConfig(overview.errors)) {
+                    OverviewModel.EMPTY.copy(noConfig = true, emptyState = "No mutation config found. Run the setup wizard to create one.")
+                } else {
                     val kept = previous?.takeIf { it.workspaces.isNotEmpty() || it.global.isNotEmpty() }
                     val emptyState = if (kept == null) {
                         val file = overview.errors.firstNotNullOfOrNull { it.location?.file?.fileName?.toString() } ?: ConfigFiles.COMMITTED
@@ -49,6 +51,9 @@ sealed interface ConfigOverview {
                     (kept ?: OverviewModel.EMPTY).copy(errors = overview.errors, emptyState = emptyState)
                 }
             }
+
+        private fun isNoConfig(errors: List<LocatedError>) =
+            errors.size == 1 && errors[0].location == null && errors[0].message.startsWith(ConfigLoader.NO_CONFIG)
 
         fun of(result: LoadResult): ConfigOverview {
             val merged = result.merged
@@ -95,6 +100,8 @@ data class OverviewModel(
     val errors: List<LocatedError> = emptyList(),
     /** Set only when there are no values to show. */
     val emptyState: String? = null,
+    /** The project has no config file yet; that is a setup state, not an error. */
+    val noConfig: Boolean = false,
 ) {
     companion object {
         val EMPTY = OverviewModel(emptyList(), emptyList(), emptyList())

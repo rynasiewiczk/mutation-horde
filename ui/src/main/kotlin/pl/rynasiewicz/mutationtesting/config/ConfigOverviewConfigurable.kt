@@ -6,6 +6,7 @@ import com.intellij.openapi.application.ApplicationManager
 import com.intellij.openapi.fileEditor.OpenFileDescriptor
 import com.intellij.openapi.options.SearchableConfigurable
 import com.intellij.openapi.project.Project
+import com.intellij.openapi.ui.DialogWrapper
 import com.intellij.openapi.ui.Messages
 import com.intellij.openapi.util.Disposer
 import com.intellij.openapi.vfs.LocalFileSystem
@@ -13,6 +14,7 @@ import com.intellij.openapi.vfs.VirtualFileManager
 import com.intellij.openapi.vfs.newvfs.BulkFileListener
 import com.intellij.openapi.vfs.newvfs.events.VFileEvent
 import com.intellij.ui.components.JBScrollPane
+import com.intellij.ui.components.JBTextArea
 import pl.rynasiewicz.mutationtesting.MutationTerms
 import pl.rynasiewicz.mutationtesting.toolwindow.explorer.ExplorerRerun
 import pl.rynasiewicz.mutationtesting.wizard.ui.WizardDialog
@@ -96,7 +98,22 @@ class ConfigOverviewConfigurable(
             LocalFileSystem.getInstance().refresh(true)
             reload()
         },
+        viewText = { title, text -> showText(title, text) },
     )
+
+    private fun showText(title: String, text: String) {
+        object : DialogWrapper(project, true) {
+            init {
+                this.title = title
+                init()
+            }
+
+            override fun createCenterPanel(): JComponent =
+                JBScrollPane(JBTextArea(text).apply { isEditable = false; lineWrap = true; wrapStyleWord = true })
+
+            override fun createActions() = arrayOf(okAction)
+        }.show()
+    }
 
     private fun open(location: FileLocation) {
         val project = project ?: return

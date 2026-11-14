@@ -40,13 +40,16 @@ class LoadResult(
 )
 
 object ConfigLoader {
+    /** Starts the one error of a project that has no config file at all. */
+    const val NO_CONFIG = "No ${ConfigFiles.COMMITTED} in"
+
     private val reader = DefaultJsonNodeReader.builder().locationAware().build()
 
     /** Reads both config files under [projectRoot], merges them with the defaults and [extraLayers], and validates. */
     fun load(projectRoot: Path, extraLayers: List<ConfigLayer>): LoadResult {
         val committedFile = projectRoot.resolve(ConfigFiles.COMMITTED)
         if (!Files.isRegularFile(committedFile)) {
-            return LoadResult(null, null, listOf(LocatedError("", "No ${ConfigFiles.COMMITTED} in $projectRoot", null)), null)
+            return LoadResult(null, null, listOf(LocatedError("", "$NO_CONFIG $projectRoot", null)), null)
         }
         val localFile = projectRoot.resolve(ConfigFiles.LOCAL)
         val files = listOfNotNull(

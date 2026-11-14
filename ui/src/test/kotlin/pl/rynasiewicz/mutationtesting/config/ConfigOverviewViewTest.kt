@@ -16,6 +16,7 @@ class ConfigOverviewViewTest : BasePlatformTestCase() {
     private lateinit var root: Path
     private val opened = mutableListOf<Path>()
     private val located = mutableListOf<FileLocation>()
+    private val viewed = mutableListOf<Pair<String, String>>()
     private var wizard = 0
     private var changed = 0
     private val stored = mutableMapOf<String, Boolean>()
@@ -25,6 +26,7 @@ class ConfigOverviewViewTest : BasePlatformTestCase() {
         root = Files.createTempDirectory("overview-view")
         opened.clear()
         located.clear()
+        viewed.clear()
         wizard = 0
         changed = 0
         stored.clear()
@@ -32,14 +34,15 @@ class ConfigOverviewViewTest : BasePlatformTestCase() {
 
     private fun write(name: String, text: String) = Files.writeString(root.resolve(name), text.replace('\'', '"'))
 
-    private fun committed(workspaces: Int) = write(
+    private fun committed(workspaces: Int, extra: String = "") = write(
         ConfigFiles.COMMITTED,
         "{'configVersion': 1, 'protocolVersion': 1, 'workspaces': [" +
-            (0 until workspaces).joinToString(",") { "{'name': 'w$it', 'root': 'r$it', 'adapter': {'run': ['bash', 'run.sh']}}" } + "]}",
+            (0 until workspaces).joinToString(",") { "{'name': 'w$it', 'root': 'r$it', 'adapter': {'run': ['bash', 'run.sh']}$extra}" } + "]}",
     )
 
-    private fun view(): ConfigOverviewView {
-        val model = ConfigOverview.model(ConfigLoader.load(root, emptyList()), null, root)
+    private fun load() = ConfigLoader.load(root, emptyList())
+
+    private fun view(model: OverviewModel = ConfigOverview.model(load(), null, root)): ConfigOverviewView {
         val store = object : CollapseStore {
             override fun get(key: String) = stored[key]
 
@@ -47,7 +50,7 @@ class ConfigOverviewViewTest : BasePlatformTestCase() {
                 stored[key] = expanded
             }
         }
-        val actions = OverviewActions({ opened.add(it) }, { located.add(it) }, { wizard++ }, { changed++ })
+        val actions = OverviewActions({ opened.add(it) }, { located.add(it) }, { wizard++ }, { changed++ }, { title, text -> viewed.add(title to text) })
         return ConfigOverviewView(model, root, actions, store)
     }
 
@@ -150,5 +153,57 @@ class ConfigOverviewViewTest : BasePlatformTestCase() {
         assertEquals("{}", Files.readString(root.resolve(ConfigFiles.LOCAL)).trim())
         assertEquals(1, changed)
         assertEquals(listOf(root.resolve(ConfigFiles.LOCAL)), opened)
+    }
+
+    fun `test a broken file shows the banner with the count and first message`() {
+        committed(1)
+        write(ConfigFiles.LOCAL, "{ 'workspaces': [")
+        val v = view()
+        assertTrue(v.bannerText.toString(), v.bannerText!!.startsWith("Config file has 1 error: "))
+        v.goToFirstError()
+        assertEquals(1, located.size)
+        assertEquals(root.resolve(ConfigFiles.LOCAL), located.single().file)
+        assertTrue(located.single().line >= 1)
+    }
+
+    fun `test errors keep the last good values visible`() {
+        committed(1)
+        val good = ConfigOverview.model(load(), null, root)
+        write(ConfigFiles.LOCAL, "{ 'workspaces': [")
+        val v = view(ConfigOverview.model(load(), good, root))
+        assertNotNull(v.bannerText)
+        assertTrue(texts(v).toString(), "w0 (r0)" in texts(v))
+    }
+
+    fun `test a committed row's source is a link that navigates`() {
+        committed(1)
+        val link = links(view()).first { it.text.startsWith("${ConfigFiles.COMMITTED}:") }
+        link.doClick()
+        assertEquals(root.resolve(ConfigFiles.COMMITTED), located.last().file)
+    }
+
+    fun `test a built-in row is plain text and its tooltip names the layer order`() {
+        committed(1)
+        val v = view()
+        val label = all(v.component).filterIsInstance<JLabel>().first { it.text == "built-in default" }
+        assertTrue(label.toolTipText, label.toolTipText.contains(ConfigOverviewView.LAYER_ORDER))
+        assertEquals("defaults → committed → local → run configuration", ConfigOverviewView.LAYER_ORDER)
+        assertTrue(links(v).none { it.text == "built-in default" })
+    }
+
+    fun `test View on a prompt opens the full text`() {
+        committed(1, ", 'prompts': {'p': 'first line\\nsecond line'}")
+        val v = view()
+        assertTrue(texts(v).toString(), "first line…" in texts(v))
+        links(v).first { it.text == ConfigOverviewView.VIEW_PROMPT }.doClick()
+        assertEquals("first line\nsecond line", viewed.single().second)
+    }
+
+    fun `test with no config file the page offers the wizard and shows no banner`() {
+        val v = view()
+        assertNull(v.bannerText)
+        assertTrue(links(v).any { it.text == ConfigOverviewView.RUN_WIZARD })
+        assertTrue(links(v).none { it.text == ConfigFiles.COMMITTED })
+        assertTrue(texts(v).toString(), texts(v).any { it.contains("No mutation config") })
     }
 }

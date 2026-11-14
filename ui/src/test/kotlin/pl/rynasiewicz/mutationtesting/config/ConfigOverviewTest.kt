@@ -229,4 +229,20 @@ class ConfigOverviewTest {
         assertTrue(m.errors.isEmpty())
         assertEquals("app (mobile/app)", m.workspaces.single().title)
     }
+
+    @Test
+    fun `no config file is the no-config state, not an error`() {
+        val m = ConfigOverview.model(ConfigLoader.load(root, emptyList()), previous = null, projectRoot = root)
+        assertTrue(m.noConfig)
+        assertTrue(m.errors.isEmpty())
+        assertTrue(m.emptyState!!.contains("No mutation config"))
+    }
+
+    @Test
+    fun `a broken file is an error, not the no-config state`() {
+        write(committed, "{ 'configVersion': 1, ")
+        val m = ConfigOverview.model(ConfigLoader.load(root, emptyList()), previous = null, projectRoot = root)
+        assertFalse(m.noConfig)
+        assertFalse(m.errors.isEmpty())
+    }
 }
