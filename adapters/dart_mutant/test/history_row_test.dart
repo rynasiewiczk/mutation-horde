@@ -83,6 +83,25 @@ Appended by `tool/mutation/run.sh`, one row per folder run. Score = (killed + ti
     });
   });
 
+  test('an audit run marks its row in the Extra args cell', () {
+    String extra({required bool audit, String args = ''}) => historyRow(
+      at: DateTime.utc(2026),
+      folder: 'lib',
+      nested: false,
+      commit: 'c',
+      tests: 1,
+      report: _report(['Killed']),
+      extra: args,
+      outcome: 'ok',
+      shards: 1,
+      wall: Duration.zero,
+      audit: audit,
+    ).split(' | ')[12];
+    expect(extra(audit: true), auditMark);
+    expect(extra(audit: true, args: '--sample 5'), '$auditMark --sample 5');
+    expect(extra(audit: false), '-');
+  });
+
   test('a row counts statuses and scores (killed + timeout) / scored', () {
     final row = historyRow(
       at: DateTime.utc(2026, 10, 31, 9, 5),

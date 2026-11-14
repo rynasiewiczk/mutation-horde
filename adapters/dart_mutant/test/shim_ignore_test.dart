@@ -31,16 +31,29 @@ ShimIgnores _load(String? rules) => loadShimIgnores({
 
 void main() {
   group('shardEnvironment', () {
-    Map<String, String> env(String? ignoreFile) => shardEnvironment(
-      path: '/usr/bin',
-      shimDir: '/shim',
-      tests: const ['test/a_test.dart'],
-      eventsPath: '/tmp/shard0.ndjson',
-      lib: 'lib',
-      timeoutSeconds: 30,
-      testConcurrency: 2,
-      ignoreFile: ignoreFile,
-    );
+    Map<String, String> env(String? ignoreFile, {bool audit = false}) =>
+        shardEnvironment(
+          path: '/usr/bin',
+          shimDir: '/shim',
+          tests: const ['test/a_test.dart'],
+          eventsPath: '/tmp/shard0.ndjson',
+          lib: 'lib',
+          timeoutSeconds: 30,
+          testConcurrency: 2,
+          ignoreFile: ignoreFile,
+          audit: audit,
+        );
+
+    test('an audit run leaves the rules file out, so every test runs', () {
+      final e = env('C:/work/app/mutation-ignore.json', audit: true);
+      expect(e.containsKey(ignoreFileEnv), isFalse);
+    });
+
+    test('auditRequested reads MUTATION_AUDIT=1 only', () {
+      expect(auditRequested({auditEnv: '1'}), isTrue);
+      expect(auditRequested({auditEnv: '0'}), isFalse);
+      expect(auditRequested(const {}), isFalse);
+    });
 
     test('carries the rules file as an absolute path', () {
       expect(

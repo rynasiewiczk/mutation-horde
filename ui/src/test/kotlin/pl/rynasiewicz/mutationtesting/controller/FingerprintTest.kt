@@ -39,6 +39,14 @@ class FingerprintTest {
     private fun of(ws: Workspace, root: Path, os: Os = Os.WINDOWS) = Fingerprint.of(ws, root, described, protocolVersion = 1, os = os)
 
     @Test
+    fun `an audit run carries the audit key, an ordinary run does not`() {
+        val ws = workspace("/p")
+        val audit = Fingerprint.of(ws, Path.of("/p"), described, protocolVersion = 1, os = Os.LINUX, audit = true)
+        assertEquals("true", audit.keys[Fingerprint.AUDIT])
+        assertFalse(Fingerprint.AUDIT in of(ws, Path.of("/p"), Os.LINUX).keys)
+    }
+
+    @Test
     fun `the same project at two absolute paths has an equal fingerprint`() {
         val a = of(workspace("C:\\work\\one"), Path.of("C:\\work\\one"))
         val b = of(workspace("C:\\elsewhere\\two"), Path.of("C:\\elsewhere\\two"))

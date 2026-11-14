@@ -66,6 +66,8 @@ data class RunContext(
     val env: (String) -> String?,
     val targetFiles: List<Path> = emptyList(),
     val journal: Path? = null,
+    /** An audit run: the adapter gets [CommandRunner.AUDIT_ENV] and tests ignored mutants. */
+    val audit: Boolean = false,
 )
 
 enum class PartialReason { CANCELLED, TIMED_OUT, CRASHED }
@@ -363,7 +365,8 @@ class CommandRunner(
         )
         val variables = Variables(values, context.env)
         val nested = workspace.nestedRoots.takeIf { it.isNotEmpty() }?.let { mapOf(NESTED_ROOTS_ENV to it.joinToString("\n")) }.orEmpty()
-        return variables.expandArgv(argv) to nested + adapter.env.orEmpty().mapValues { variables.expand(it.value) }
+        val audit = if (context.audit) mapOf(AUDIT_ENV to "1") else emptyMap()
+        return variables.expandArgv(argv) to nested + audit + adapter.env.orEmpty().mapValues { variables.expand(it.value) }
     }
 
     private fun pump(stream: InputStream, sink: (String) -> Unit): Thread = thread(isDaemon = true) {
@@ -383,6 +386,8 @@ class CommandRunner(
          * this one; set only when there are any. An adapter that walks its root skips these trees.
          */
         const val NESTED_ROOTS_ENV = "MUTATION_NESTED_ROOTS"
+        /** Set to `1` for an audit run, only for an adapter with the `audit` capability (ADR 0027). */
+        const val AUDIT_ENV = "MUTATION_AUDIT"
 
         const val TIMEOUT = "timeout"
         const val EVENTS_FILE = "eventsFile"

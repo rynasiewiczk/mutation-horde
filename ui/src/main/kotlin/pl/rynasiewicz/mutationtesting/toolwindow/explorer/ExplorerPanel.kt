@@ -586,7 +586,7 @@ class ExplorerPanel(private val project: Project) : SimpleToolWindowPanel(true, 
         val wsRoot = wsRoot(selected.workspace)
         val path = selected.target.path
         val report = view?.let { v ->
-            RunResolver.resolve(v.history, v.history.entries.filter { !it.subset }, path, v.reportRoot)
+            RunResolver.resolve(v.history, v.history.entries.filter { it.scored }, path, v.reportRoot)
                 ?.let { runCatching { RelatedTests.forTarget(v.history.report(it), path, v.reportRoot) }.getOrNull() }
         }.orEmpty()
         return ExplorerTestLines.resolve(path, selected.target.tests.map { it.path }, report) { file ->

@@ -134,7 +134,7 @@ object ExplorerModel {
     const val FALLBACK_NOTE = "no related tests, cannot run"
 
     fun roots(workspaces: List<WorkspaceView>): List<ExplorerRoot> = workspaces.map { view ->
-        val entries = view.history.entries.filter { !it.subset }
+        val entries = view.history.entries.filter { it.scored }
         val targets = view.discovery.targets.sortedBy { it.path }.map { target(view, entries, it.path, it.tests) }
         ExplorerRoot(view.name, targets, view.discovery.problems, nest(view, "", targets))
     }
@@ -147,7 +147,7 @@ object ExplorerModel {
         val folders = nested.map { start + it.path.removePrefix(start).substringBefore('/') }.distinct().sorted().map { path ->
             val children = nest(view, path, nested)
             val all = nested.filter { it.path.startsWith("$path/") }
-            val newest = view.history.entries.filter { !it.subset }.firstOrNull { it.target == path || ReportKeys.encloses(it.target.orEmpty(), path) }
+            val newest = view.history.entries.filter { it.scored }.firstOrNull { it.target == path || ReportKeys.encloses(it.target.orEmpty(), path) }
             val score = attempted(view, path, newest) ?: FolderScores.label(path, view.history, view.reportRoot, view.thresholds) ?: ScoreLabel(NO_SCORE, null)
             val note = if (view.discovery.select(path).tests.isNotEmpty()) null else FALLBACK_NOTE
             ExplorerFolder(path, folderStaleness(all), score, all.flatMap { it.tests }.distinctBy { it.path }.sortedBy { it.path }, note, children)
@@ -197,7 +197,7 @@ object ExplorerModel {
     private fun target(view: WorkspaceView, entries: List<HistoryEntry>, path: String, tests: List<RelatedTest>): ExplorerTarget {
         val scored = RunResolver.resolve(view.history, entries, path, view.reportRoot)
         val full = RunResolver.resolve(view.history, entries.filter { !it.partial }, path, view.reportRoot)
-        val partial = RunResolver.resolve(view.history, view.history.entries.filter { it.partial }, path, view.reportRoot)
+        val partial = RunResolver.resolve(view.history, view.history.entries.filter { it.partial && !it.audit }, path, view.reportRoot)
         val score = attempted(view, path, scored) ?: scored?.let { entry ->
             val statuses = view.history.report(entry).mutants.filter { ReportKeys.encloses(path, ReportKeys.toWorkspace(it.file, view.reportRoot)) }.map { it.mutant.status }
             val from = entry.target.orEmpty().split(',').takeIf { path !in it }?.firstOrNull { ReportKeys.encloses(it, path) }

@@ -25,6 +25,7 @@ class DartMutantWorker implements ShardWorker {
     required this.resync,
     required this.processes,
     this.ignoreFile,
+    this.audit = false,
     SharedBaseline? baselines,
   }) : baselines = baselines ?? SharedBaseline();
 
@@ -49,6 +50,9 @@ class DartMutantWorker implements ShardWorker {
 
   /// Absolute path of the real tree's rules file; null disables ignores.
   final String? ignoreFile;
+
+  /// An audit run: the shim tests every mutant, reconcile relabels matches.
+  final bool audit;
   var _runs = 0;
 
   /// Shared by every shard of a run; see [SharedBaseline].
@@ -144,6 +148,7 @@ class DartMutantWorker implements ShardWorker {
         timeoutSeconds: timeoutSeconds,
         testConcurrency: testConcurrency,
         ignoreFile: ignoreFile,
+        audit: audit,
       ),
     );
     processes.started(process.pid);
@@ -188,6 +193,7 @@ class DartMutantWorker implements ShardWorker {
       workspaceRoot: packageRoot,
       readSource: (path) => File('$packageRoot/$path').readAsStringSync(),
       ignores: _ignores(),
+      audit: audit,
     );
     stdout.writeln(
       '${prefix}$file: ${r.matched} matched, ${r.reclassified} CompileError, '
@@ -237,7 +243,9 @@ class DartMutantWorker implements ShardWorker {
 
 /// The environment a shard's dart_mutant (and so its shim) runs with.
 /// [ignoreFile] is the real tree's rules file, the same absolute path for
-/// every shard; null leaves [ignoreFileEnv] out, which disables ignores.
+/// every shard; null leaves [ignoreFileEnv] out, which disables ignores. An
+/// [audit] run leaves it out too, so the shim tests every mutant; reconcile
+/// still matches the ignores to report which are no longer needed.
 Map<String, String> shardEnvironment({
   required String path,
   required String shimDir,
@@ -247,6 +255,7 @@ Map<String, String> shardEnvironment({
   required int timeoutSeconds,
   required int testConcurrency,
   required String? ignoreFile,
+  bool audit = false,
 }) {
   if (ignoreFile != null && !_isAbsolute(ignoreFile)) {
     throw ArgumentError.value(ignoreFile, 'ignoreFile', 'must be absolute');
@@ -259,7 +268,7 @@ Map<String, String> shardEnvironment({
     'MUTATION_LIB': lib,
     'MUTATION_TIMEOUT': '$timeoutSeconds',
     'MUTATION_TEST_CONCURRENCY': '$testConcurrency',
-    if (ignoreFile != null) ignoreFileEnv: ignoreFile,
+    if (ignoreFile != null && !audit) ignoreFileEnv: ignoreFile,
   };
 }
 

@@ -63,6 +63,8 @@ data class HistoryEntry(
     val startedAtMillis: Long? = null,
     /** The run's `warning` events in arrival order; null for an entry written before they were recorded. */
     val warnings: List<RunWarning>? = null,
+    /** Run with ignores tested rather than skipped (ADR 0027): its results are not the target's real ones. */
+    val audit: Boolean = false,
 ) {
     @get:JsonIgnore
     val finishedAt: Instant get() = Instant.ofEpochMilli(finishedAtMillis)
@@ -70,6 +72,10 @@ data class HistoryEntry(
     /** Sampled, user-narrowed or a subset rerun: it never clears staleness. */
     @get:JsonIgnore
     val partial: Boolean get() = sampled || (narrowed ?: testsRestricted) || subset
+
+    /** May give a shown score: neither a subset rerun nor an audit run. */
+    @get:JsonIgnore
+    val scored: Boolean get() = !subset && !audit
 }
 
 sealed interface RecordResult {
@@ -108,6 +114,7 @@ class HistoryStore(private val dir: Path, private val workspace: String, private
         narrowed: Boolean = testsRestricted,
         startedAtMillis: Long? = null,
         warnings: List<RunWarning> = emptyList(),
+        audit: Boolean = false,
     ): RecordResult {
         when {
             run.partial -> return RecordResult.Skipped("the run ended without runFinished")
@@ -139,6 +146,7 @@ class HistoryStore(private val dir: Path, private val workspace: String, private
             narrowed = narrowed,
             startedAtMillis = startedAtMillis,
             warnings = warnings,
+            audit = audit,
         )
         Files.write(dir.resolve(name + ENTRY_SUFFIX), ConfigJson.mapper.writeValueAsBytes(entry))
         prune()
@@ -158,13 +166,13 @@ class HistoryStore(private val dir: Path, private val workspace: String, private
     }
 
     /** The run whose score is shown: the newest one that is not a subset rerun, so a sampled run never hides a newer full run. */
-    fun lastScore(): HistoryEntry? = load().entries.firstOrNull { !it.subset }
+    fun lastScore(): HistoryEntry? = load().entries.firstOrNull { it.scored }
 
     /** The newest stored run for [target], subset reruns aside. */
-    fun lastFor(target: String): HistoryEntry? = load().entries.firstOrNull { it.target == target && !it.subset }
+    fun lastFor(target: String): HistoryEntry? = load().entries.firstOrNull { it.target == target && it.scored }
 
     /** The newest full run for [target], not [HistoryEntry.partial], the one [staleness] judges; a partial run never clears a stale badge. */
-    fun lastFullFor(target: String): HistoryEntry? = load().entries.firstOrNull { it.target == target && !it.partial }
+    fun lastFullFor(target: String): HistoryEntry? = load().entries.firstOrNull { it.target == target && !it.partial && !it.audit }
 
     /** The reconciled report stored with [entry]. */
     fun report(entry: HistoryEntry): MutationReport = MutationReport.read(Files.readString(dir.resolve(entry.report)))
@@ -202,9 +210,9 @@ class HistoryStore(private val dir: Path, private val workspace: String, private
         /** UTC to the millisecond, so run ids sort in time order. */
         private val ID_FORMAT: DateTimeFormatter = DateTimeFormatter.ofPattern("yyyyMMdd'T'HHmmssSSS'Z'").withZone(ZoneOffset.UTC)
 
-        /** Per-mutant status changes between two runs, for keys present in both. */
+        /** Per-mutant status changes between two runs, for keys present in both; none across an audit run. */
         fun changes(older: HistoryEntry, newer: HistoryEntry): Map<String, Change> =
-            newer.statuses.mapNotNull { (key, status) ->
+            if (older.audit || newer.audit) emptyMap() else newer.statuses.mapNotNull { (key, status) ->
                 val before = older.statuses[key] ?: return@mapNotNull null
                 when {
                     !before.detected() && status.detected() -> key to Change.NEWLY_KILLED

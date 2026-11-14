@@ -9,6 +9,13 @@ import 'ignore_rules.dart';
 /// means ignores are disabled for the run: no rules, no markers, no guard.
 const ignoreFileEnv = 'MUTATION_IGNORE_FILE';
 
+/// Set to `1` by the controller for an audit run (ADR 0027, `audit`
+/// capability): ignores are still matched, but every mutant is tested.
+const auditEnv = 'MUTATION_AUDIT';
+
+/// Whether [env] asks for an audit run.
+bool auditRequested(Map<String, String> env) => env[auditEnv] == '1';
+
 /// The ignores a shim applies: the parsed rules file (markers are read per
 /// mutant from the baseline snapshot).
 class ShimIgnores {

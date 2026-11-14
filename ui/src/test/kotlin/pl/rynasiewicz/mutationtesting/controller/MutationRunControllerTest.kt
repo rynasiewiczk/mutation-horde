@@ -1,6 +1,7 @@
 package pl.rynasiewicz.mutationtesting.controller
 
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
@@ -31,6 +32,7 @@ class MutationRunControllerTest {
 
     private val prefix = "@@ "
     private val steps = mutableListOf<String>()
+    private val envs = mutableMapOf<String, Map<String, String>>()
 
     private class Script(val stdout: String = "", val exit: Int? = 0, val onStart: () -> Unit = {})
 
@@ -39,6 +41,7 @@ class MutationRunControllerTest {
             val script = scripts.getValue(argv.first())
             script.onStart()
             steps += argv.first()
+            envs[argv.first()] = env
             val node = FakeNode(argv.first())
             return object : AdapterProcess {
                 override val stdout: InputStream = ByteArrayInputStream(script.stdout.toByteArray())
@@ -89,6 +92,22 @@ class MutationRunControllerTest {
         assertEquals("lib", stored.target)
         assertEquals(setOf("lib/a.dart"), stored.watched.keys)
         assertEquals(2, result.reconciled!!.mutants.size)
+    }
+
+    @Test
+    fun `an audit run asks the adapter with MUTATION_AUDIT and is stored flagged audit`() {
+        val scripts = mapOf("prepare" to Script(), "run" to runScript(), "cleanup" to Script())
+        val stored = (controller(scripts).run(workspace(), "lib", context.copy(audit = true), RecordingObserver(), history).record as RecordResult.Stored).entry
+        assertEquals("1", envs.getValue("run")[CommandRunner.AUDIT_ENV])
+        assertTrue(stored.audit)
+    }
+
+    @Test
+    fun `an ordinary run sets no audit variable and is not flagged`() {
+        val scripts = mapOf("prepare" to Script(), "run" to runScript(), "cleanup" to Script())
+        val stored = (controller(scripts).run(workspace(), "lib", context, RecordingObserver(), history).record as RecordResult.Stored).entry
+        assertFalse(CommandRunner.AUDIT_ENV in envs.getValue("run"))
+        assertFalse(stored.audit)
     }
 
     @Test

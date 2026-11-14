@@ -2,6 +2,7 @@ package pl.rynasiewicz.mutationtesting.history
 
 import com.fasterxml.jackson.databind.node.ObjectNode
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNotEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
@@ -38,6 +39,25 @@ class HistoryStoreTest {
     private fun record(store: HistoryStore, report: MutationReport = report("Killed", "Survived"), sampled: Boolean = false, stableIds: Boolean = true) =
         store.record(Reconciler.reconcile(emptyList(), report, sampled), report, invalid = false, stableIds = stableIds, sampleSize = if (sampled) 30 else null)
             .also { now = now.plus(Duration.ofMinutes(1)) }
+
+    private fun recordFor(store: HistoryStore, report: MutationReport, audit: Boolean) =
+        (store.record(Reconciler.reconcile(emptyList(), report, false), report, invalid = false, stableIds = true, sampleSize = null, target = "lib/a.dart", audit = audit) as RecordResult.Stored).entry
+            .also { now = now.plus(Duration.ofMinutes(1)) }
+
+    @Test
+    fun `an audit run round-trips and is never the shown score, a staleness baseline or a run-to-run change`() {
+        val store = store()
+        val normal = recordFor(store, report("Survived", "Survived"), audit = false)
+        val audit = recordFor(store, report("Killed", "Killed"), audit = true)
+        assertTrue(store.load().entries.single { it.runId == audit.runId }.audit)
+        assertFalse(store.load().entries.single { it.runId == normal.runId }.audit)
+        assertEquals(normal.runId, store.lastScore()!!.runId)
+        assertEquals(normal.runId, store.lastFor("lib/a.dart")!!.runId)
+        assertEquals(normal.runId, store.lastFullFor("lib/a.dart")!!.runId)
+        assertTrue(HistoryStore.changes(normal, audit).isEmpty())
+        assertTrue(HistoryStore.changes(audit, normal).isEmpty())
+        assertFalse(HistoryStore.changes(normal, audit.copy(audit = false)).isEmpty())
+    }
 
     private fun fm(id: String, line: Int, replacement: String = "x") =
         FileMutant(ProtocolFixtures.FILE, MutantResult.fromJson(ProtocolFixtures.mutant(id, line, "Killed", replacement)))

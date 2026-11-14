@@ -53,12 +53,14 @@ Reconciled _run(
   List<Map<String, dynamic>> events, {
   ShimIgnores? ignores,
   String source = _source,
+  bool audit = false,
 }) => reconcile(
   report: _report(mutants),
   events: events,
   workspaceRoot: r'C:\work\app',
   readSource: (path) => path == _file ? source : throw StateError(path),
   ignores: ignores,
+  audit: audit,
 );
 
 Map<String, dynamic> _only(Reconciled r) =>
@@ -440,6 +442,47 @@ void main() {
         with_: ignores,
       );
       expect(all(r).single['status'], 'Ignored');
+    });
+
+    test(
+      'audit: a matched Killed mutant says its ignore is no longer needed',
+      () {
+        final r = _run(
+          [reportMutant()],
+          [tested(edit(), 'Killed')],
+          ignores: ignores,
+          source: marked,
+          audit: true,
+        );
+        final m = all(r).single;
+        expect(m['status'], 'Killed');
+        expect(m['statusReason'], 'ignore $_file:2 no longer needed');
+        expect(r.ignoreGuardTripped, 0);
+      },
+    );
+
+    test('audit: a matched Survived mutant stays Survived, still needed', () {
+      final r = _run(
+        [reportMutant(status: 'Survived')],
+        [tested(edit(), 'Survived')],
+        ignores: ignores,
+        source: marked,
+        audit: true,
+      );
+      final m = all(r).single;
+      expect(m['status'], 'Survived');
+      expect(m['statusReason'], 'ignore $_file:2 still needed');
+      expect(r.ignoreGuardTripped, 0);
+    });
+
+    test('audit: an unmatched mutant is left alone', () {
+      final r = _run(
+        [_reportMutant(lt, lt + 1, '<=')],
+        [_tested(_edit(_mutated(lt, lt + 1, '<=')), 'Killed')],
+        ignores: ignores,
+        audit: true,
+      );
+      expect(_only(r)['statusReason'], isNull);
     });
 
     test('ignores disabled: no guard and no override', () {

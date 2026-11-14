@@ -149,6 +149,7 @@ Future<void> main(List<String> args) async {
                 resync: () => sync.sync(shards[k]),
                 processes: processes,
                 ignoreFile: ignoreFile,
+                audit: auditRequested(Platform.environment),
                 baselines: baselines,
               ),
           ],
@@ -300,6 +301,7 @@ void _history(
     outcome: outcome,
     shards: options.jobs,
     wall: DateTime.now().difference(_started),
+    audit: auditRequested(Platform.environment),
   );
   file.writeAsStringSync('$row\n', mode: FileMode.append);
 }

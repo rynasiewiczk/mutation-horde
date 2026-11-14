@@ -41,6 +41,10 @@ String migrateHistory(String text) {
   return out;
 }
 
+/// The Extra args cell's prefix on an audit run's row; `history.dart` skips
+/// such rows when it picks a folder's latest run.
+const auditMark = '[audit]';
+
 /// One HISTORY.md row for a reconciled [report]. Errors are CompileError and RuntimeError.
 String historyRow({
   required DateTime at,
@@ -53,6 +57,7 @@ String historyRow({
   required String outcome,
   required int shards,
   required Duration wall,
+  bool audit = false,
 }) {
   final counts = <String, int>{};
   for (final file in (report['files'] as Map).values) {
@@ -87,7 +92,11 @@ String historyRow({
     n('Ignored'),
     n('CompileError') + n('RuntimeError'),
     score,
-    extra.isEmpty ? '-' : extra,
+    audit
+        ? [auditMark, if (extra.isNotEmpty) extra].join(' ')
+        : extra.isEmpty
+        ? '-'
+        : extra,
     outcome,
     shards,
     wall.inSeconds,

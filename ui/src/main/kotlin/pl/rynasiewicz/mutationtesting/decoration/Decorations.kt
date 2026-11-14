@@ -82,7 +82,7 @@ object SurvivorHighlights {
     fun of(workspacePath: String, text: CharSequence, contentHash: String, runs: RunHistory, reportRoot: String?): List<Highlight> {
         val documentText = text.toString().replace("\r\n", "\n")
         val key = ReportKeys.toReport(workspacePath, reportRoot) ?: return emptyList()
-        val entry = RunResolver.resolve(runs, runs.entries.filter { !it.subset }, workspacePath, reportRoot) ?: return emptyList()
+        val entry = RunResolver.resolve(runs, runs.entries.filter { it.scored }, workspacePath, reportRoot) ?: return emptyList()
         val report = runs.report(entry).takeIf { key in it.files } ?: return emptyList()
         val recorded = entry.sources[workspacePath] ?: entry.watched[workspacePath]
         if (recorded != null && recorded != contentHash) return emptyList()
@@ -99,7 +99,7 @@ object SurvivorHighlights {
 /** A Project-view score: the counts of the run [RunResolver] picks for a path, summed over every file at or below it. */
 object FolderScores {
     fun label(path: String, runs: RunHistory, reportRoot: String?, thresholds: Thresholds): ScoreLabel? {
-        val entry = RunResolver.resolve(runs, runs.entries.filter { !it.subset }, path, reportRoot) ?: return null
+        val entry = RunResolver.resolve(runs, runs.entries.filter { it.scored }, path, reportRoot) ?: return null
         val metrics = metrics(path, runs.report(entry), reportRoot)
         if (metrics.mutationScore == null) return null
         return ExplorerModel.label(metrics, entry, thresholds)

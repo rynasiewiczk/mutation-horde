@@ -50,13 +50,16 @@ class Reconciled {
 /// With [ignores] (null when the run disabled them) an Ignored event wins
 /// over any report status, since the shim exited without running tests, and
 /// a mutant an ignore covers that ends up anything but Ignored becomes
-/// RuntimeError (see [ignoreGuardReason]).
+/// RuntimeError (see [ignoreGuardReason]). In an [audit] run the shim tested
+/// every mutant, so there is no guard: a covered mutant keeps its status and
+/// its statusReason says whether the ignore is still needed.
 Reconciled reconcile({
   required Map<String, dynamic> report,
   required List<Map<String, dynamic>> events,
   required String workspaceRoot,
   required String Function(String path) readSource,
   ShimIgnores? ignores,
+  bool audit = false,
 }) {
   // dart_mutant can emit one edit twice; the shim tests each copy under the
   // same id, so an id holds one attempt per copy, in the order they ran.
@@ -194,7 +197,14 @@ Reconciled reconcile({
           markers: markers,
           rules: ignores!.rules,
         );
-        if (match != null) {
+        if (match != null && audit) {
+          final status = mutant['status'];
+          if (status == 'Killed') {
+            mutant['statusReason'] = 'ignore ${match.source} no longer needed';
+          } else if (status == 'Survived' || status == 'NoCoverage') {
+            mutant['statusReason'] = 'ignore ${match.source} still needed';
+          }
+        } else if (match != null) {
           guarded++;
           mutant
             ..['status'] = 'RuntimeError'

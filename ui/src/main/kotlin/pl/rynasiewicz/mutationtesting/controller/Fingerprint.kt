@@ -29,6 +29,8 @@ object Fingerprint {
     const val TIMEOUT = "timeout"
     const val EXCLUDES = "excludes"
     const val MANIFEST_GLOBS = "tests.manifests"
+    /** Present, as `true`, only on an audit run, so an ordinary run's fingerprint is unchanged. */
+    const val AUDIT = "run.audit"
 
     /**
      * [AdapterTreeHash] of the extracted adapter, recomputed rather than read from its stamp so a
@@ -47,7 +49,7 @@ object Fingerprint {
     private const val JOBS = "\${jobs}"
 
     /** [workspaceRoot] expands `${workspaceRoot}`; the config file sits in [projectRoot], which also expands `${configDir}`. */
-    fun of(workspace: Workspace, projectRoot: Path, described: Map<String, String>, protocolVersion: Int?, os: Os, workspaceRoot: Path = projectRoot): RunFingerprint {
+    fun of(workspace: Workspace, projectRoot: Path, described: Map<String, String>, protocolVersion: Int?, os: Os, workspaceRoot: Path = projectRoot, audit: Boolean = false): RunFingerprint {
         val adapter = workspace.adapter?.forOs(os)
         val roots = mapOf("projectRoot" to root(projectRoot), "configDir" to root(projectRoot), "workspaceRoot" to root(workspaceRoot))
         val keys = described + mapOf(
@@ -59,7 +61,8 @@ object Fingerprint {
             MANIFEST_GLOBS to ConfigJson.mapper.writeValueAsString(workspace.tests?.manifests.orEmpty()),
             EXCLUDES to sha256(ConfigJson.mapper.writeValueAsString(listOf(workspace.sources?.exclude.orEmpty(), workspace.tests?.exclude.orEmpty()))),
         )
-        return RunFingerprint((keys + adapterFiles(workspaceRoot, described[AdapterDescription.ADAPTER_ID])).toSortedMap(), os.variableValue)
+        val auditKey = if (audit) mapOf(AUDIT to "true") else emptyMap()
+        return RunFingerprint((keys + auditKey + adapterFiles(workspaceRoot, described[AdapterDescription.ADAPTER_ID])).toSortedMap(), os.variableValue)
     }
 
     private fun adapterFiles(workspaceRoot: Path, adapterId: String?): Map<String, String> {

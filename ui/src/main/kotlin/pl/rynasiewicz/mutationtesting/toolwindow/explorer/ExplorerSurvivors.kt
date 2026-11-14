@@ -48,7 +48,7 @@ object ExplorerSurvivors {
     private val DATE: DateTimeFormatter = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm")
 
     fun rows(history: RunHistory, path: String, reportRoot: String?, zone: ZoneId = ZoneId.systemDefault()): SurvivorList {
-        val entry = RunResolver.resolve(history, history.entries.filter { !it.subset }, path, reportRoot)
+        val entry = RunResolver.resolve(history, history.entries.filter { it.scored }, path, reportRoot)
             ?: return SurvivorList(null, null, NO_RUN, emptyList())
         val report = history.report(entry)
         val rows = report.files.flatMap { (key, file) ->
