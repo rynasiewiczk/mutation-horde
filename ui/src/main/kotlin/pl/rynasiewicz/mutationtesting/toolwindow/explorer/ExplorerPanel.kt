@@ -511,7 +511,7 @@ class ExplorerPanel(private val project: Project) : SimpleToolWindowPanel(true, 
             selected?.target?.staleness?.reason?.stale == true,
             pl.rynasiewicz.mutationtesting.console.RerunPlan.capabilities(adapter),
             runSettings(),
-        )
+        ) { file -> selected == null || java.nio.file.Files.exists(wsRoot(selected.workspace).resolve(file)) }
     }
 
     private fun staleSettings(): pl.rynasiewicz.mutationtesting.runconfig.RunSettings? =

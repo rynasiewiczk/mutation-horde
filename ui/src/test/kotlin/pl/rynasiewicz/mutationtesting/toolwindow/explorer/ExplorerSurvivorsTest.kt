@@ -7,7 +7,9 @@ import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
+import pl.rynasiewicz.mutationtesting.config.Capability
 import pl.rynasiewicz.mutationtesting.history.HistoryEntry
+import pl.rynasiewicz.mutationtesting.runconfig.RunSettings
 import pl.rynasiewicz.mutationtesting.protocol.ProtocolFixtures
 import pl.rynasiewicz.mutationtesting.report.MutationReport
 import java.time.Instant
@@ -57,6 +59,15 @@ class ExplorerSurvivorsTest {
         val list = rows("lib/a.dart", entry("r1", "lib/a.dart") to report("lib/a.dart" to statuses.mapIndexed { i, s -> mutant("$i", 1, s, column = i + 1) }))
         assertEquals(listOf("5", "6"), list.rows.map { it.mutantId })
         assertEquals(listOf(false, true), list.rows.map { it.noCoverage })
+    }
+
+    @Test
+    fun `Run Survivors reruns only the Survived and NoCoverage ids of a mixed-status report`() {
+        val statuses = listOf("Killed", "Timeout", "CompileError", "Ignored", "RuntimeError", "Survived", "NoCoverage")
+        val list = rows("lib/a.dart", entry("r1", "lib/a.dart") to report("lib/a.dart" to statuses.mapIndexed { i, s -> mutant("$i", 1, s, column = i + 1) }))
+        val caps = setOf(Capability.MUTANT_TARGET, Capability.STABLE_IDS)
+        val plan = SurvivorRun.plan(list, null, false, caps, RunSettings(workspace = "ws", target = "lib/a.dart"))
+        assertEquals("5,6", plan.settings?.mutants)
     }
 
     @Test
