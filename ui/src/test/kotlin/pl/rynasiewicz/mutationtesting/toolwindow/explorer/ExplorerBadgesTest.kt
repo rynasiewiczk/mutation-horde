@@ -40,17 +40,50 @@ class ExplorerBadgesTest {
         assertEquals("Nothing to do\nInputs unchanged since the last full run (not re-verified)\n3 killed / 1 survived / 0 excluded", tip)
     }
 
+    private fun parentScored(path: String, reason: StaleReason) =
+        ExplorerTarget(path, Staleness(reason), ScoreLabel("50.00%", null, source = "lib"), emptyList(), ExplorerModel.FALLBACK_NOTE)
+
+    private fun dismissed(path: String) =
+        ExplorerTarget(path, Staleness.FRESH, ScoreLabel("-", null), listOf(test), null, dismissed = true)
+
     @Test
-    fun `a folder rolls up its descendant files by reason, FRESH left out`() {
+    fun `a mixed folder rolls up per kind, zero counts omitted`() {
         val tree = folder(
             "lib",
-            file("lib/a.dart", StaleReason.SOURCE_CHANGED),
-            file("lib/b.dart", StaleReason.FRESH),
-            folder("lib/x", file("lib/x/c.dart", StaleReason.SOURCE_CHANGED), file("lib/x/d.dart", StaleReason.NO_RUN)),
+            file("lib/a.dart", StaleReason.NO_RUN), file("lib/b.dart", StaleReason.NO_RUN), file("lib/c.dart", StaleReason.NO_RUN),
+            file("lib/d.dart", StaleReason.SOURCE_CHANGED), file("lib/e.dart", StaleReason.TESTS_CHANGED),
+            untested("lib/f.dart"),
+            file("lib/g.dart", StaleReason.FRESH),
         )
-        assertEquals(mapOf(StaleReason.NO_RUN to 1, StaleReason.SOURCE_CHANGED to 2), ExplorerBadges.counts(tree))
-        assertEquals("3/4 need a run", ExplorerBadges.rollUp(tree))
-        assertNull(ExplorerBadges.rollUp(folder("lib", file("lib/b.dart", StaleReason.FRESH))))
+        assertEquals("3 not run · 2 outdated · 1 no related tests", ExplorerBadges.rollUp(tree))
+        assertEquals("2 outdated", ExplorerBadges.rollUp(folder("lib", file("lib/a.dart", StaleReason.PARTIAL_ONLY), file("lib/b.dart", StaleReason.DEPS_MAYBE))))
+        assertEquals("1 not run", ExplorerBadges.rollUp(folder("lib", file("lib/a.dart", StaleReason.NO_RUN), file("lib/b.dart", StaleReason.FRESH))))
+    }
+
+    @Test
+    fun `an all-fresh folder has no roll-up`() {
+        assertNull(ExplorerBadges.rollUp(folder("lib", file("lib/b.dart", StaleReason.FRESH), dismissed("lib/c.dart"))))
+    }
+
+    @Test
+    fun `nested folders sum their counts`() {
+        val tree = folder(
+            "lib",
+            file("lib/a.dart", StaleReason.NO_RUN),
+            folder("lib/x", file("lib/x/c.dart", StaleReason.NO_RUN), file("lib/x/d.dart", StaleReason.SOURCE_CHANGED), folder("lib/x/y", untested("lib/x/y/e.dart"))),
+        )
+        assertEquals("2 not run · 1 outdated · 1 no related tests", ExplorerBadges.rollUp(tree))
+    }
+
+    @Test
+    fun `a parent-scored file is not no related tests, and is outdated only with its parent run`() {
+        assertNull(ExplorerBadges.rollUp(folder("lib", parentScored("lib/a.dart", StaleReason.FRESH))))
+        assertEquals("1 outdated", ExplorerBadges.rollUp(folder("lib", parentScored("lib/a.dart", StaleReason.SOURCE_CHANGED))))
+    }
+
+    @Test
+    fun `a dismissed file counts as up to date`() {
+        assertEquals("1 not run", ExplorerBadges.rollUp(folder("lib", dismissed("lib/a.dart"), file("lib/b.dart", StaleReason.NO_RUN))))
     }
 
     @Test
@@ -95,10 +128,9 @@ class ExplorerBadgesTest {
     }
 
     @Test
-    fun `files with no related tests are not counted or kept as needing a run`() {
+    fun `files with no related tests are not kept as needing a run`() {
         val tree = folder("lib", untested("lib/a.dart"), file("lib/b.dart", StaleReason.FRESH))
-        assertEquals(emptyMap<StaleReason, Int>(), ExplorerBadges.counts(tree))
-        assertNull(ExplorerBadges.rollUp(tree))
+        assertEquals("1 no related tests", ExplorerBadges.rollUp(tree))
         assertEquals(emptyList<ExplorerRoot>(), ExplorerBadges.staleOnly(listOf(ExplorerRoot("app", listOf(untested("lib/a.dart")), nodes = listOf(tree)))))
     }
 

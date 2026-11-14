@@ -249,6 +249,20 @@ class ExplorerModelTest {
     }
 
     @Test
+    fun `a folder run rolls up per file scope`() {
+        val t = { n: String -> DiscoveredTarget("lib/$n.dart", listOf(RelatedTest("test/${n}_test.dart", listOf("naming:dart")))) }
+        val run = entry("1", "lib", watched = mapOf("lib/a.dart" to "old", "lib/b.dart" to "h2"), tests = ran("test/a_test.dart", "test/b_test.dart"))
+        val v = view(
+            sourceHashes = unchangedTests,
+            discovery = discovery(t("a"), t("b")),
+            runs = listOf(run to report("lib/a.dart" to listOf("Killed"), "lib/b.dart" to listOf("Killed"))),
+            fingerprint = mapOf("lib/a.dart" to "h1", "lib/b.dart" to "h2"),
+        )
+        val lib = ExplorerModel.roots(listOf(v)).single().nodes.single() as ExplorerFolder
+        assertEquals("1 outdated", ExplorerBadges.rollUp(lib))
+    }
+
+    @Test
     fun `only a TESTS_CHANGED target has a dismiss key`() {
         val full = entry("1", "lib/a.dart", watched = mapOf("lib/a.dart" to "old"))
         assertNull(target(view(runs = listOf(full to report("lib/a.dart" to listOf("Killed"))))).dismissKey)
@@ -550,7 +564,7 @@ class ExplorerModelTest {
         assertEquals(StaleReason.NO_RUN, folder.children.single { it.path == "lib/a/y.dart" }.staleness.reason)
         assertEquals(StaleReason.FRESH, folder.children.single { it.path == "lib/a/x.dart" }.staleness.reason)
         assertEquals(StaleReason.NO_RUN, folder.staleness.reason)
-        assertEquals("1/2 need a run", ExplorerBadges.rollUp(folder), "z.dart has no related tests, so it cannot need a run")
+        assertEquals("1 not run · 1 no related tests", ExplorerBadges.rollUp(folder))
     }
 
     @Test

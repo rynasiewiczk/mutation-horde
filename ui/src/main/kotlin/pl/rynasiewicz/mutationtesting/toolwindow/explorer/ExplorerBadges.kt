@@ -54,13 +54,34 @@ object ExplorerBadges {
         else -> ExplorerStatus.state(node.staleness.reason)
     }
 
-    /** The runnable files below [node] (or [node] itself) per reason, FRESH left out. */
-    fun counts(node: ExplorerNode): Map<StaleReason, Int> =
-        files(node).filter(::runnable).map { it.staleness.reason }.filter { it != StaleReason.FRESH }.groupingBy { it }.eachCount().toSortedMap()
+    /** How many files below a folder are not run, outdated, or have no related tests. */
+    data class Kinds(val notRun: Int, val outdated: Int, val noTests: Int)
 
-    /** A folder's "N/M need a run" (M = its runnable files), or null when every file below it is FRESH. */
-    fun rollUp(folder: ExplorerFolder): String? =
-        counts(folder).values.sum().takeIf { it > 0 }?.let { "$it/${files(folder).count(::runnable)} need a run" }
+    /** The per-kind counts of the files below [node]; a fresh, dismissed or fresh parent-scored file is in none. */
+    fun kinds(node: ExplorerNode): Kinds {
+        val kinds = files(node).mapNotNull(::kind)
+        return Kinds(kinds.count { it == RollKind.NOT_RUN }, kinds.count { it == RollKind.OUTDATED }, kinds.count { it == RollKind.NO_TESTS })
+    }
+
+    /** A folder's "3 not run · 2 outdated · 1 no related tests", zero counts omitted; null when every file is up to date. */
+    fun rollUp(folder: ExplorerFolder): String? {
+        val k = kinds(folder)
+        return listOfNotNull(
+            "${k.notRun} not run".takeIf { k.notRun > 0 },
+            "${k.outdated} outdated".takeIf { k.outdated > 0 },
+            "${k.noTests} no related tests".takeIf { k.noTests > 0 },
+        ).takeIf { it.isNotEmpty() }?.joinToString(" · ")
+    }
+
+    private enum class RollKind { NOT_RUN, OUTDATED, NO_TESTS }
+
+    private fun kind(file: ExplorerTarget): RollKind? = when {
+        !runnable(file) -> if (file.score.source != null) RollKind.OUTDATED.takeIf { file.staleness.reason.stale } else RollKind.NO_TESTS
+        file.dismissed -> null
+        file.staleness.reason == StaleReason.NO_RUN -> RollKind.NOT_RUN
+        file.staleness.reason.stale -> RollKind.OUTDATED
+        else -> null
+    }
 
     /** Every file target that needs a run below [node], in tree order. */
     fun files(node: ExplorerNode): List<ExplorerTarget> = when (node) {
