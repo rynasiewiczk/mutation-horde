@@ -80,7 +80,10 @@ class ExplorerModelTest {
         running: Boolean = false,
         sourceHashes: (Set<String>) -> Map<String, String> = { emptyMap() },
         attempts: Map<String, Attempt> = emptyMap(),
-    ) = WorkspaceView(name, discovery, FakeHistory(runs), fingerprint, running, thresholds, reportRoot = null, sourceHashes = sourceHashes, attempts = attempts)
+        runFingerprint: Map<String, String> = emptyMap(),
+    ) = WorkspaceView(name, discovery, FakeHistory(runs), fingerprint, running, thresholds, reportRoot = null, sourceHashes = sourceHashes, attempts = attempts, runFingerprint = runFingerprint)
+
+    private val withTest = discovery(DiscoveredTarget("lib/a.dart", listOf(RelatedTest("test/a_test.dart", listOf("naming:dart")))))
 
     private fun target(view: WorkspaceView, path: String = "lib/a.dart") =
         ExplorerModel.roots(listOf(view)).single().targets.single { it.path == path }
@@ -198,6 +201,51 @@ class ExplorerModelTest {
         val changedAgain = at("v3", setOf(key))
         assertEquals(StaleReason.TESTS_CHANGED, changedAgain.staleness.reason)
         assertNotEquals(key, changedAgain.dismissKey)
+    }
+
+    @Test
+    fun `a dismissed target is presented as dismissed with an approximate score`() {
+        val run = entry("1", "lib/a.dart").copy(tests = mapOf("test/a_test.dart" to UsedTest("h", listOf("import"))))
+        val runs = listOf(run to report("lib/a.dart" to listOf("Killed")))
+        fun at(hash: String, dismissed: Set<String> = emptySet()) =
+            target(view(discovery = withTest, runs = runs, sourceHashes = { p -> p.associateWith { hash } }).copy(dismissed = dismissed))
+        val key = at("v2").dismissKey!!
+        val t = at("v2", setOf(key))
+        assertTrue(t.dismissed)
+        assertEquals(RowStatus.DISMISSED, ExplorerBadges.status(t))
+        assertEquals("Test changes dismissed", ExplorerBadges.badge(t))
+        assertEquals("~100.00%", ScoreText.display(ExplorerBadges.status(t), t.score))
+    }
+
+    @Test
+    fun `a dismissed target whose tests are edited again shows tests changed`() {
+        val run = entry("1", "lib/a.dart").copy(tests = mapOf("test/a_test.dart" to UsedTest("h", listOf("import"))))
+        val runs = listOf(run to report("lib/a.dart" to listOf("Killed")))
+        val key = target(view(discovery = withTest, runs = runs, sourceHashes = { p -> p.associateWith { "v2" } })).dismissKey!!
+        val t = target(view(discovery = withTest, runs = runs, sourceHashes = { p -> p.associateWith { "v3" } }).copy(dismissed = setOf(key)))
+        assertFalse(t.dismissed)
+        assertEquals(RowStatus.TESTS_CHANGED, ExplorerBadges.status(t))
+        assertEquals("Outdated: tests changed", ExplorerBadges.badge(t))
+    }
+
+    @Test
+    fun `a dismissed target whose source changes shows source changed`() {
+        val run = entry("1", "lib/a.dart", watched = mapOf("lib/a.dart" to "old")).copy(tests = mapOf("test/a_test.dart" to UsedTest("h", listOf("import"))))
+        val runs = listOf(run to report("lib/a.dart" to listOf("Killed")))
+        val key = target(view(discovery = withTest, runs = runs, fingerprint = mapOf("lib/a.dart" to "old"), sourceHashes = { p -> p.associateWith { "v2" } })).dismissKey!!
+        val t = target(view(discovery = withTest, runs = runs, sourceHashes = { p -> p.associateWith { "v2" } }).copy(dismissed = setOf(key)))
+        assertFalse(t.dismissed)
+        assertEquals("Outdated: source changed", ExplorerBadges.badge(t))
+    }
+
+    @Test
+    fun `a dismissed target whose settings change shows settings changed`() {
+        val run = entry("1", "lib/a.dart").copy(tests = mapOf("test/a_test.dart" to UsedTest("h", listOf("import"))), fingerprint = RunFingerprint(mapOf("k" to "1")))
+        val runs = listOf(run to report("lib/a.dart" to listOf("Killed")))
+        val key = target(view(discovery = withTest, runs = runs, runFingerprint = mapOf("k" to "1"), sourceHashes = { p -> p.associateWith { "v2" } })).dismissKey!!
+        val t = target(view(discovery = withTest, runs = runs, runFingerprint = mapOf("k" to "2"), sourceHashes = { p -> p.associateWith { "v2" } }).copy(dismissed = setOf(key)))
+        assertFalse(t.dismissed)
+        assertEquals("Outdated: settings changed", ExplorerBadges.badge(t))
     }
 
     @Test

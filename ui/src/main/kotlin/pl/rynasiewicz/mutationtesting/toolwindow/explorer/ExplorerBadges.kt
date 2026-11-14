@@ -14,6 +14,7 @@ object ExplorerBadges {
      * cannot leave NO_RUN; its reason's badge otherwise.
      */
     fun badge(file: ExplorerTarget): String? = when {
+        runnable(file) && file.dismissed -> ExplorerStatus.presentation(RowStatus.DISMISSED).label
         runnable(file) -> badge(file.staleness.reason, file.testChange)
         file.score.source != null -> ExplorerStatus.parentScoredLabel(file.score.source)
         else -> ExplorerStatus.presentation(RowStatus.NO_RELATED_TESTS).label
@@ -21,7 +22,10 @@ object ExplorerBadges {
 
     /** A file's tooltip: one with no related tests says it cannot run instead of naming a reason. */
     fun tooltip(file: ExplorerTarget, scoreTooltip: String?): String =
-        if (runnable(file)) tooltip(file.staleness, scoreTooltip, file.testChange)
+        if (runnable(file) && file.dismissed) {
+            val dismissed = ExplorerStatus.presentation(RowStatus.DISMISSED)
+            listOfNotNull(dismissed.tooltipAction, "${dismissed.label}: the score may be optimistic", scoreTooltip).joinToString("\n")
+        } else if (runnable(file)) tooltip(file.staleness, scoreTooltip, file.testChange)
         else {
             val action = ExplorerStatus.presentation(if (file.score.source != null) RowStatus.PARENT_SCORED else RowStatus.NO_RELATED_TESTS).tooltipAction
             val what = file.score.source?.let { listOf("$CANNOT_RUN on its own", "Score is this file's slice of the $it/ run") } ?: listOf(CANNOT_RUN)
@@ -45,6 +49,7 @@ object ExplorerBadges {
     /** The status a row shows. A folder follows its roll-up reason; a file with no related tests ignores its reason. */
     fun status(node: ExplorerNode): RowStatus = when {
         node is ExplorerTarget && !runnable(node) -> if (node.score.source != null) RowStatus.PARENT_SCORED else RowStatus.NO_RELATED_TESTS
+        node is ExplorerTarget && node.dismissed -> RowStatus.DISMISSED
         node is ExplorerTarget -> ExplorerStatus.state(node.staleness.reason, node.testChange == TestChange.ADDED)
         else -> ExplorerStatus.state(node.staleness.reason)
     }
