@@ -15,6 +15,7 @@ import 'dart:io';
 import '../lib/src/dart_mutant_worker.dart';
 import '../lib/src/failed_run.dart';
 import '../lib/src/history_row.dart';
+import '../lib/src/ignore_rules.dart';
 import '../lib/src/mutant_timeout.dart';
 import '../lib/src/options.dart';
 import '../lib/src/orphans.dart';
@@ -67,6 +68,7 @@ Future<void> main(List<String> args) async {
     return;
   }
   final shimDir = await _compileShim();
+  final ignoreFile = '$packageRoot/$ignoreRulesFileName';
   final scratch = Directory.systemTemp.createTempSync('dart_mutant_adapter');
   final events = File(
     options.events ?? '${scratch.path}/events.ndjson',
@@ -140,6 +142,7 @@ Future<void> main(List<String> args) async {
                 testConcurrency: concurrency,
                 resync: () => sync.sync(shards[k]),
                 processes: processes,
+                ignoreFile: ignoreFile,
                 baselines: baselines,
               ),
           ],

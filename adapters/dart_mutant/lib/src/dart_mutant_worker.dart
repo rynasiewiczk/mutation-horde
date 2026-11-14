@@ -8,6 +8,7 @@ import 'options.dart';
 import 'reconcile.dart';
 import 'scope.dart';
 import 'shard_cancel.dart';
+import 'shim_ignore.dart';
 
 /// One shard as a real dart_mutant process: each [run] mutates one target
 /// file inside the shard's package root, never the real tree.
@@ -23,6 +24,7 @@ class DartMutantWorker implements ShardWorker {
     required this.testConcurrency,
     required this.resync,
     required this.processes,
+    this.ignoreFile,
     SharedBaseline? baselines,
   }) : baselines = baselines ?? SharedBaseline();
 
@@ -44,6 +46,9 @@ class DartMutantWorker implements ShardWorker {
   /// Resets the shard to the real tree and verifies it; throws when it can't.
   final Future<void> Function() resync;
   final ShardProcesses processes;
+
+  /// Absolute path of the real tree's rules file; null disables ignores.
+  final String? ignoreFile;
   var _runs = 0;
 
   /// Shared by every shard of a run; see [SharedBaseline].
@@ -125,20 +130,21 @@ class DartMutantWorker implements ShardWorker {
       '--json',
       ...options.extra,
     ];
-    final separator = Platform.isWindows ? ';' : ':';
     final process = await Process.start(
       'dart_mutant',
       cmd,
       workingDirectory: packageRoot,
       runInShell: true,
-      environment: {
-        'PATH': '$shimDir$separator${Platform.environment['PATH']}',
-        'DART_MUTANT_TESTS': options.tests.join(';'),
-        'MUTATION_EVENTS_FILE': eventsPath,
-        'MUTATION_LIB': options.lib,
-        'MUTATION_TIMEOUT': '$timeoutSeconds',
-        'MUTATION_TEST_CONCURRENCY': '$testConcurrency',
-      },
+      environment: shardEnvironment(
+        path: Platform.environment['PATH'] ?? '',
+        shimDir: shimDir,
+        tests: options.tests,
+        eventsPath: eventsPath,
+        lib: options.lib,
+        timeoutSeconds: timeoutSeconds,
+        testConcurrency: testConcurrency,
+        ignoreFile: ignoreFile,
+      ),
     );
     processes.started(process.pid);
     final prefix = 'shard $index | ';
@@ -217,6 +223,39 @@ class DartMutantWorker implements ShardWorker {
     }
   }
 }
+
+/// The environment a shard's dart_mutant (and so its shim) runs with.
+/// [ignoreFile] is the real tree's rules file, the same absolute path for
+/// every shard; null leaves [ignoreFileEnv] out, which disables ignores.
+Map<String, String> shardEnvironment({
+  required String path,
+  required String shimDir,
+  required List<String> tests,
+  required String eventsPath,
+  required String lib,
+  required int timeoutSeconds,
+  required int testConcurrency,
+  required String? ignoreFile,
+}) {
+  if (ignoreFile != null && !_isAbsolute(ignoreFile)) {
+    throw ArgumentError.value(ignoreFile, 'ignoreFile', 'must be absolute');
+  }
+  final separator = Platform.isWindows ? ';' : ':';
+  return {
+    'PATH': '$shimDir$separator$path',
+    'DART_MUTANT_TESTS': tests.join(';'),
+    'MUTATION_EVENTS_FILE': eventsPath,
+    'MUTATION_LIB': lib,
+    'MUTATION_TIMEOUT': '$timeoutSeconds',
+    'MUTATION_TEST_CONCURRENCY': '$testConcurrency',
+    if (ignoreFile != null) ignoreFileEnv: ignoreFile,
+  };
+}
+
+bool _isAbsolute(String p) =>
+    p.startsWith('/') ||
+    p.startsWith(r'\') ||
+    RegExp(r'^[A-Za-z]:').hasMatch(p);
 
 /// Every Dart file under [dir] of [root], as a root-relative `/` path.
 List<String> dartFilesUnder(String root, String dir) {

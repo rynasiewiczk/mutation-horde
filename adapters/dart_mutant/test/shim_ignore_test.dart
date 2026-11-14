@@ -1,0 +1,139 @@
+import 'dart:convert';
+
+import 'package:test/test.dart';
+
+import '../lib/src/dart_mutant_worker.dart';
+import '../lib/src/diff.dart';
+import '../lib/src/shim_ignore.dart';
+
+const _file = 'lib/a.dart';
+const _baseline = '''
+void f(int a, int b) {
+  // mutation-ignore next-line : log only
+  log(a < b);
+  g(a > b);
+}
+''';
+
+Edit _edit(String source, String from, String to) {
+  final at = source.indexOf(from);
+  return minimalEdit(
+    _file,
+    source,
+    source.substring(0, at) + to + source.substring(at + from.length),
+  );
+}
+
+ShimIgnores _load(String? rules) => loadShimIgnores({
+  ignoreFileEnv: '/abs/mutation-ignore.json',
+}, read: (path) => rules)!;
+
+void main() {
+  group('shardEnvironment', () {
+    Map<String, String> env(String? ignoreFile) => shardEnvironment(
+      path: '/usr/bin',
+      shimDir: '/shim',
+      tests: const ['test/a_test.dart'],
+      eventsPath: '/tmp/shard0.ndjson',
+      lib: 'lib',
+      timeoutSeconds: 30,
+      testConcurrency: 2,
+      ignoreFile: ignoreFile,
+    );
+
+    test('carries the rules file as an absolute path', () {
+      expect(
+        env('C:/work/app/mutation-ignore.json')[ignoreFileEnv],
+        'C:/work/app/mutation-ignore.json',
+      );
+    });
+
+    test('a relative rules path is rejected', () {
+      expect(() => env('mutation-ignore.json'), throwsArgumentError);
+    });
+
+    test('no rules file leaves the variable out', () {
+      expect(env(null).containsKey(ignoreFileEnv), isFalse);
+    });
+
+    test('every shard copy gets the same real-tree path', () {
+      String? forShard(int k) => shardEnvironment(
+        path: '',
+        shimDir: '/shim',
+        tests: const [],
+        eventsPath: '/tmp/shard$k.ndjson',
+        lib: 'lib',
+        timeoutSeconds: 30,
+        testConcurrency: 1,
+        ignoreFile: '/work/app/mutation-ignore.json',
+      )[ignoreFileEnv];
+      expect([
+        forShard(0),
+        forShard(1),
+      ], everyElement('/work/app/mutation-ignore.json'));
+    });
+  });
+
+  group('loadShimIgnores', () {
+    test('variable absent: ignores disabled', () {
+      expect(loadShimIgnores(const {}, read: (_) => '{}'), isNull);
+    });
+
+    test('variable set but file missing: no rules, markers still apply', () {
+      final s = loadShimIgnores({
+        ignoreFileEnv: '/abs/mutation-ignore.json',
+      }, read: (_) => null)!;
+      expect(s.rules, isEmpty);
+    });
+  });
+
+  group('ignoredEvent', () {
+    test(
+      'a marked mutant yields mutantTested Ignored with reason and source',
+      () {
+        final edit = _edit(_baseline, 'a < b', 'a <= b');
+        final e = ignoredEvent(edit, _baseline, _load(null))!;
+        expect(e['type'], 'mutantTested');
+        expect(e['file'], _file);
+        expect(e['source'], '$_file:2');
+        final m = e['mutant'] as Map<String, Object?>;
+        expect(m['id'], edit.id);
+        expect(m['status'], 'Ignored');
+        expect(m['statusReason'], 'log only (ignored by $_file:2)');
+        expect(jsonDecode(jsonEncode(e)), isA<Map<String, dynamic>>());
+      },
+    );
+
+    test('a rule-matched mutant names the rule', () {
+      final edit = _edit(_baseline, 'a > b', 'a >= b');
+      final s = _load(
+        jsonEncode({
+          'rules': [
+            {'path': 'lib/**', 'reason': 'whole lib'},
+          ],
+        }),
+      );
+      final e = ignoredEvent(edit, _baseline, s)!;
+      expect(e['source'], 'mutation-ignore.json#0');
+    });
+
+    test('an unmatched mutant yields no event, so its tests run', () {
+      final edit = _edit(_baseline, 'a > b', 'a >= b');
+      expect(ignoredEvent(edit, _baseline, _load(null)), isNull);
+    });
+
+    test('ignores disabled: no event even on a marked line', () {
+      final edit = _edit(_baseline, 'a < b', 'a <= b');
+      expect(ignoredEvent(edit, _baseline, null), isNull);
+    });
+
+    test('markers come from the baseline, not the mutated text', () {
+      // A mutant that rewrites the marker comment (the shim sees the file
+      // on disk mid-mutation) must not change which ignore applies.
+      final edit = _edit(_baseline, 'a < b', 'a <= b');
+      final stripped = _baseline.replaceFirst('mutation-ignore', 'note');
+      expect(ignoredEvent(edit, _baseline, _load(null)), isNotNull);
+      expect(ignoredEvent(edit, stripped, _load(null)), isNull);
+    });
+  });
+}

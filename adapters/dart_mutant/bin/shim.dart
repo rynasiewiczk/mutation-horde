@@ -16,6 +16,7 @@ import '../lib/src/classify.dart';
 import '../lib/src/diff.dart';
 import '../lib/src/orphans.dart';
 import '../lib/src/shard_cancel.dart';
+import '../lib/src/shim_ignore.dart';
 import '../lib/src/shim_args.dart';
 import '../lib/src/timed_run.dart';
 
@@ -54,6 +55,18 @@ Future<void> main(List<String> args) async {
         mutated = now[file]!;
         edit = minimalEdit(file, before, mutated);
         _emit(eventsPath, {'type': 'mutantStarted', 'id': edit.id});
+        final ignored = ignoredEvent(
+          edit,
+          before,
+          loadShimIgnores(env, read: _readIfExists),
+        );
+        if (ignored != null) {
+          // dart_mutant records the non-zero exit as Killed; reconcile turns
+          // it into Ignored from this event.
+          _emit(eventsPath, ignored);
+          _timing(eventsPath, edit.id, Duration.zero, null, 'Ignored');
+          exit(1);
+        }
       }
       killOrphans(baselineFile.lastModifiedSync().toUtc(), who: 'shim');
     }
@@ -114,6 +127,11 @@ Future<void> main(List<String> args) async {
     _timing(eventsPath, edit.id, elapsed, limit, status);
   }
   exit(code);
+}
+
+String? _readIfExists(String path) {
+  final f = File(path);
+  return f.existsSync() ? f.readAsStringSync() : null;
 }
 
 void _emit(String path, Map<String, Object?> event) => File(
