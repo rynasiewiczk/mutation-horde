@@ -693,7 +693,7 @@ class ExplorerPanel(private val project: Project) : SimpleToolWindowPanel(true, 
         const val DISMISSED_KEY = "mutation.explorer.dismissedTestsChanged"
         const val MAX_DISMISSED = 500
         const val SURVIVORS_PLACE = "MutationExplorerSurvivors"
-        const val NOTIFICATION_GROUP = "Mutation Test Runner"
+        const val NOTIFICATION_GROUP = MutationTerms.NOTIFICATION_GROUP_ID
         const val COPY_TITLE = "Copy as Prompt"
         private val LOG = com.intellij.openapi.diagnostic.Logger.getInstance(ExplorerPanel::class.java)
         const val GAP_S = 2

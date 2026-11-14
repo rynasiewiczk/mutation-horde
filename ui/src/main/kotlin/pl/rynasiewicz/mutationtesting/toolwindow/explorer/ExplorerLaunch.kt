@@ -80,6 +80,6 @@ object ExplorerLaunch {
         MutationTerms.RERUN_WIZARD to "Run the setup wizard again; finishing it rewrites the mutation configuration files",
     )
 
-    private const val NOTIFICATION_GROUP = "Mutation Test Runner"
+    private const val NOTIFICATION_GROUP = MutationTerms.NOTIFICATION_GROUP_ID
     private const val NAME_PREFIX = "Mutate "
 }

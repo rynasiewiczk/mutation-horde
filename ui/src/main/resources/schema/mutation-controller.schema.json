@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://github.com/rynasiewiecz/mutation-test-runner/schema/mutation-controller.schema.json",
-  "title": "Mutation Test Runner configuration",
+  "title": "Mutation Explorer configuration",
   "description": "One layer of the controller configuration: .mutation-controller.json (committed, relative paths only) or .mutation-controller.local.json (gitignored, machine paths). Later layers override earlier ones; objects merge deep, arrays are replaced whole, null unsets a key, workspaces match by name.",
   "type": "object",
   "additionalProperties": false,
