@@ -1,4 +1,11 @@
 import 'diff.dart';
+import 'ignore_markers.dart';
+import 'ignore_match.dart';
+import 'shim_ignore.dart';
+
+/// The statusReason prefix of a mutant an ignore covers that was tested
+/// anyway; the run outcome is then not `ok`.
+const ignoreGuardReason = 'tested despite matching ignore';
 
 class Reconciled {
   Reconciled(
@@ -6,8 +13,9 @@ class Reconciled {
     this.matched,
     this.reclassified,
     this.unmatchedEvents,
-    this.unmatchedMutants,
-  );
+    this.unmatchedMutants, {
+    this.ignoreGuardTripped = 0,
+  });
 
   final Map<String, Object?> report;
   final int matched;
@@ -19,6 +27,10 @@ class Reconciled {
   /// Ids of report mutants no shim event matched; their status is
   /// dart_mutant's own, so a Killed one may hide a compile error.
   final List<String> unmatchedMutants;
+
+  /// Mutants an ignore covers that carry no Ignored event: the shim tested
+  /// them, so the skip did not happen.
+  final int ignoreGuardTripped;
 }
 
 /// Rewrites dart_mutant's [report] so it validates and agrees with the shim's
@@ -34,17 +46,24 @@ class Reconciled {
 /// overrides that. Report mutants sharing one edit take that id's attempts in
 /// report order; the second and later get `#2`, `#3`, ... ids. Unmatched
 /// mutants keep their values and get unique ids.
+///
+/// With [ignores] (null when the run disabled them) an Ignored event wins
+/// over any report status, since the shim exited without running tests, and
+/// a mutant an ignore covers that ends up anything but Ignored becomes
+/// RuntimeError (see [ignoreGuardReason]).
 Reconciled reconcile({
   required Map<String, dynamic> report,
   required List<Map<String, dynamic>> events,
   required String workspaceRoot,
   required String Function(String path) readSource,
+  ShimIgnores? ignores,
 }) {
   // dart_mutant can emit one edit twice; the shim tests each copy under the
   // same id, so an id holds one attempt per copy, in the order they ran.
   final edits = <String, Edit>{};
   final started = <String, int>{};
   final tested = <String, List<String?>>{};
+  final reasons = <String, List<String?>>{};
   for (final e in events) {
     switch (e['type']) {
       case 'mutantTested':
@@ -54,6 +73,7 @@ Reconciled reconcile({
         if (edit == null) continue;
         edits[id] = edit;
         (tested[id] ??= []).add(mutant['status'] as String?);
+        (reasons[id] ??= []).add(mutant['statusReason'] as String?);
       case 'mutantStarted':
         final id = e['id'] as String;
         final edit = Edit.fromId(id);
@@ -74,12 +94,13 @@ Reconciled reconcile({
   final taken = <String>{};
   final files = <String, Object?>{};
   final unmatchedMutants = <String>[];
-  var matched = 0, reclassified = 0;
+  var matched = 0, reclassified = 0, guarded = 0;
   for (final MapEntry(key: rawKey, value: rawFile)
       in (report['files'] as Map<String, dynamic>).entries) {
     final path = _relative(rawKey, workspaceRoot);
     final source = readSource(path);
     final file = rawFile as Map<String, dynamic>;
+    final markers = ignores == null ? null : parseIgnoreMarkers(path, source);
     final mutants = <Map<String, Object?>>[];
     for (final raw in file['mutants'] as List<dynamic>) {
       final mutant = Map<String, dynamic>.of(raw as Map<String, dynamic>);
@@ -126,8 +147,12 @@ Reconciled reconcile({
         // the shim stopped at its timeout, and records Killed.
         final n = consumed[hit.key]!;
         consumed[hit.key] = n + 1;
-        final shim = status == 'Killed' ? attempts[hit.key]![n] : null;
-        final override = shim == 'CompileError' || shim == 'Timeout'
+        final attempt = attempts[hit.key]![n];
+        final ignored = attempt == 'Ignored';
+        final shim = status == 'Killed' ? attempt : null;
+        final override = ignored
+            ? 'Ignored'
+            : shim == 'CompileError' || shim == 'Timeout'
             ? shim
             : null;
         if (override != null) reclassified++;
@@ -135,7 +160,10 @@ Reconciled reconcile({
           ..['description'] ??= mutant['mutatorName']
           ..addAll(edit.mutant(source, override ?? status))
           ..['id'] = n == 0 ? hit.key : '${hit.key}#${n + 1}';
-        if (override == 'CompileError') {
+        if (ignored) {
+          final rs = reasons[hit.key]!;
+          mutant['statusReason'] = n < rs.length ? rs[n] : null;
+        } else if (override == 'CompileError') {
           mutant['statusReason'] = 'compile error in the test output';
         } else if (override == 'Timeout') {
           mutant['statusReason'] = 'stopped at the per-mutant timeout';
@@ -159,6 +187,20 @@ Reconciled reconcile({
               'no end location in the dart_mutant report';
         }
       }
+      if (markers != null && mutant['status'] != 'Ignored') {
+        final match = matchIgnore(
+          want,
+          source: source,
+          markers: markers,
+          rules: ignores!.rules,
+        );
+        if (match != null) {
+          guarded++;
+          mutant
+            ..['status'] = 'RuntimeError'
+            ..['statusReason'] = '$ignoreGuardReason ${match.source}';
+        }
+      }
       taken.add(mutant['id'] as String);
       mutants.add(mutant);
     }
@@ -173,7 +215,24 @@ Reconciled reconcile({
         if (open(id)) id,
     ],
     unmatchedMutants,
+    ignoreGuardTripped: guarded,
   );
+}
+
+/// How many mutants of a merged [report] tripped the ignore guard.
+int ignoreGuardCount(Map<String, Object?> report) {
+  var n = 0;
+  for (final f in (report['files'] as Map? ?? const {}).values) {
+    for (final m in (f as Map)['mutants'] as List? ?? const []) {
+      final reason = (m as Map)['statusReason'];
+      if (m['status'] == 'RuntimeError' &&
+          reason is String &&
+          reason.startsWith(ignoreGuardReason)) {
+        n++;
+      }
+    }
+  }
+  return n;
 }
 
 /// The end of a report mutant that lacks one: the end at which replacing

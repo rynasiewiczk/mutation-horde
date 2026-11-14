@@ -187,13 +187,24 @@ class DartMutantWorker implements ShardWorker {
       events: _eventsSince(events, from),
       workspaceRoot: packageRoot,
       readSource: (path) => File('$packageRoot/$path').readAsStringSync(),
+      ignores: _ignores(),
     );
     stdout.writeln(
       '${prefix}$file: ${r.matched} matched, ${r.reclassified} CompileError, '
       '${r.unmatchedEvents.length} unmatched events, '
-      '${r.unmatchedMutants.length} unmatched mutants',
+      '${r.unmatchedMutants.length} unmatched mutants, '
+      '${r.ignoreGuardTripped} ignored but tested',
     );
     return r.report.cast<String, dynamic>();
+  }
+
+  /// The ignores the shim applied, so reconcile can guard them; null when
+  /// the run has them disabled.
+  ShimIgnores? _ignores() {
+    final path = ignoreFile;
+    return loadShimIgnores({
+      if (path != null) ignoreFileEnv: path,
+    }, read: (p) => File(p).existsSync() ? File(p).readAsStringSync() : null);
   }
 
   static List<Map<String, dynamic>> _eventsSince(File events, int from) {

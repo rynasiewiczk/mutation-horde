@@ -5,6 +5,7 @@ import 'package:test/test.dart';
 
 import '../lib/src/diff.dart';
 import '../lib/src/reconcile.dart';
+import '../lib/src/shim_ignore.dart';
 
 const _file = 'lib/a.dart';
 const _source = 'bool f(int x) => (x < 1) && g();\n';
@@ -49,12 +50,15 @@ String _mutated(int start, int end, String replacement) =>
 
 Reconciled _run(
   List<Map<String, dynamic>> mutants,
-  List<Map<String, dynamic>> events,
-) => reconcile(
+  List<Map<String, dynamic>> events, {
+  ShimIgnores? ignores,
+  String source = _source,
+}) => reconcile(
   report: _report(mutants),
   events: events,
   workspaceRoot: r'C:\work\app',
-  readSource: (path) => path == _file ? _source : throw StateError(path),
+  readSource: (path) => path == _file ? source : throw StateError(path),
+  ignores: ignores,
 );
 
 Map<String, dynamic> _only(Reconciled r) =>
@@ -326,5 +330,145 @@ void main() {
     expect(has([0xC3, 0xB3]), isTrue, reason: 'U+00F3 as UTF-8');
     expect(has([0xC3, 0xA2, 0xE2, 0x80]), isFalse, reason: 'no mojibake');
     expect(_only(r)['description'], 'Kraków: < → <=: detail');
+  });
+
+  group('ignored mutants', () {
+    // The marker covers line 2, the `<` comparison.
+    const marked =
+        'void f(int x) {\n  // mutation-ignore next-line : log only\n  g(x < 1);\n}\n';
+    final at = marked.indexOf('<');
+    final ignores = ShimIgnores(const []);
+    Edit edit() => minimalEdit(
+      _file,
+      marked,
+      marked.substring(0, at) + '<=' + marked.substring(at + 1),
+    );
+    Map<String, dynamic> reportMutant({String status = 'Killed'}) => {
+      'id': 'same',
+      'mutatorName': 'Comparison: < → <=',
+      'replacement': '<=',
+      'status': status,
+      'location': {
+        'start': position(marked, at),
+        'end': position(marked, at + 1),
+      },
+    };
+    Map<String, dynamic> ignoredEventFor(Edit e) =>
+        ignoredEvent(e, marked, ignores)!.cast<String, dynamic>();
+    Map<String, dynamic> tested(Edit e, String status) => {
+      'type': 'mutantTested',
+      'file': e.file,
+      'mutant': e.mutant(marked, status),
+    };
+    Reconciled run(
+      List<Map<String, dynamic>> mutants,
+      List<Map<String, dynamic>> events, {
+      ShimIgnores? with_,
+    }) => _run(mutants, events, ignores: with_, source: marked);
+    List<Map<String, dynamic>> all(Reconciled r) => [
+      for (final m
+          in ((r.report['files'] as Map)[_file] as Map)['mutants'] as List)
+        m as Map<String, dynamic>,
+    ];
+
+    test('Killed with an Ignored event becomes Ignored with its reason', () {
+      final r = run(
+        [reportMutant()],
+        [ignoredEventFor(edit())],
+        with_: ignores,
+      );
+      final m = all(r).single;
+      expect(m['status'], 'Ignored');
+      expect(m['statusReason'], 'log only (ignored by $_file:2)');
+      expect(r.ignoreGuardTripped, 0);
+    });
+
+    test('a duplicate edit takes Ignored for both copies', () {
+      final e = ignoredEventFor(edit());
+      final r = run([reportMutant(), reportMutant()], [e, e], with_: ignores);
+      expect(all(r).map((m) => m['status']), ['Ignored', 'Ignored']);
+      expect(all(r).map((m) => m['id']), [edit().id, '${edit().id}#2']);
+    });
+
+    test('a matched ignore with no Ignored event trips the guard', () {
+      final r = run(
+        [reportMutant(status: 'Survived')],
+        [tested(edit(), 'Survived')],
+        with_: ignores,
+      );
+      final m = all(r).single;
+      expect(m['status'], 'RuntimeError');
+      expect(m['statusReason'], startsWith(ignoreGuardReason));
+      expect(m['statusReason'], contains('$_file:2'));
+      expect(r.ignoreGuardTripped, 1);
+    });
+
+    test(
+      'an unmatched report mutant that matches an ignore trips the guard',
+      () {
+        final r = run([reportMutant()], const [], with_: ignores);
+        final m = all(r).single;
+        expect(r.unmatchedMutants, hasLength(1));
+        expect(m['status'], 'RuntimeError');
+        expect(r.ignoreGuardTripped, 1);
+      },
+    );
+
+    test('an Ignored event wins over a non-Killed report status', () {
+      // The shim exits non-zero without running tests, so a report status
+      // other than Killed (e.g. dart_mutant's own Timeout) is not a result.
+      final r = run(
+        [reportMutant(status: 'Timeout')],
+        [ignoredEventFor(edit())],
+        with_: ignores,
+      );
+      expect(all(r).single['status'], 'Ignored');
+    });
+
+    test('ignores disabled: no guard and no override', () {
+      final r = run(
+        [reportMutant(status: 'Survived')],
+        [tested(edit(), 'Survived')],
+      );
+      expect(all(r).single['status'], 'Survived');
+      expect(r.ignoreGuardTripped, 0);
+    });
+
+    test('CompileError and Timeout overrides are unchanged', () {
+      final r = run(
+        [reportMutant()],
+        [tested(edit(), 'CompileError')],
+        with_: ShimIgnores(const []),
+      );
+      // Matched by the marker but carries a CompileError event: still the
+      // guard, since an ignored mutant must never reach the tests.
+      expect(all(r).single['status'], 'RuntimeError');
+      final plain = _run(
+        [_reportMutant(lt, lt + 1, '<=')],
+        [_tested(_edit(_mutated(lt, lt + 1, '<=')), 'CompileError')],
+        ignores: ShimIgnores(const []),
+      );
+      expect(_only(plain)['status'], 'CompileError');
+    });
+  });
+
+  test('ignoreGuardCount counts only guard RuntimeErrors', () {
+    expect(
+      ignoreGuardCount({
+        'files': {
+          'a': {
+            'mutants': [
+              {
+                'status': 'RuntimeError',
+                'statusReason': '$ignoreGuardReason x:1',
+              },
+              {'status': 'RuntimeError', 'statusReason': 'other'},
+              {'status': 'Ignored', 'statusReason': 'r'},
+            ],
+          },
+        },
+      }),
+      1,
+    );
   });
 }

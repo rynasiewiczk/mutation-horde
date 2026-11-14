@@ -20,6 +20,7 @@ import '../lib/src/mutant_timeout.dart';
 import '../lib/src/options.dart';
 import '../lib/src/orphans.dart';
 import '../lib/src/parallel_run.dart';
+import '../lib/src/reconcile.dart';
 import '../lib/src/scope.dart';
 import '../lib/src/shard_cancel.dart';
 import '../lib/src/shard_lock.dart';
@@ -167,6 +168,7 @@ Future<void> main(List<String> args) async {
   final outcome = runOutcome(
     failedShards: [...q.redBaselines, ...q.retired],
     failedFiles: (run.report['failedFiles'] as Map).length,
+    ignoreGuardTripped: ignoreGuardCount(run.report),
   );
   stdout.writeln(
     'adapter: ${q.done.length} files done, ${q.failed.length} failed, '

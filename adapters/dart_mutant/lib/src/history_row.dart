@@ -64,10 +64,17 @@ String historyRow({
 
 /// A run's outcome: any failed shard (red baseline or retired) fails the
 /// whole run, so a partial score is never labelled ok.
-String runOutcome({required List<int> failedShards, required int failedFiles}) {
+String runOutcome({
+  required List<int> failedShards,
+  required int failedFiles,
+  int ignoreGuardTripped = 0,
+}) {
   if (failedShards.isNotEmpty) {
     final ids = failedShards.toSet().toList()..sort();
     return 'failed:shard ${ids.join(',')}';
   }
-  return failedFiles > 0 ? 'failed:$failedFiles files' : 'ok';
+  if (failedFiles > 0) return 'failed:$failedFiles files';
+  return ignoreGuardTripped > 0
+      ? 'failed:$ignoreGuardTripped ignored mutants tested'
+      : 'ok';
 }
