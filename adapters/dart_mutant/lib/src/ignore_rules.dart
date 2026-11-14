@@ -16,7 +16,13 @@ class IgnoreRule {
     required this.source,
   });
 
+  /// Workspace-relative glob (from the folder holding the rules file); `**`
+  /// spans folders, `*` stays within one.
   final String? path;
+
+  /// `<method>` matches the method name on any target, including none;
+  /// `<target glob>.<method>` (e.g. `*.dispose`) needs a target, so it does
+  /// not match a bare `dispose()` call.
   final String? call;
 
   /// Globs over the diff text `original→replacement`; empty means any.

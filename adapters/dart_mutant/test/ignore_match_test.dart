@@ -134,6 +134,22 @@ void f(Controller c, int a, int b) {
       expect(_match(src, _edit(src, 'a < b', 'a > b'), rules: rules), isNull);
     });
 
+    test('a filter glob never spans the arrow', () {
+      final edit = _edit(src, 'a < b', 'a <= b');
+      List<IgnoreRule> filter(String glob) => _rules([
+        {
+          'path': 'lib/**',
+          'mutators': [glob],
+          'reason': 'r',
+        },
+      ]);
+      expect(_match(src, edit, rules: filter('<*→<=')), isNotNull);
+      // Without an arrow the glob covers the whole text, so `*=` matches it;
+      // with one, each side must match on its own.
+      expect(_match(src, edit, rules: filter('*→*=')), isNotNull);
+      expect(_match(src, edit, rules: filter('<=*→*')), isNull);
+    });
+
     test('* spans any text, including newlines', () {
       final rules = _rules([
         {
@@ -174,28 +190,67 @@ void f(Controller c) {
       expect(_match(marked, edit), isNotNull);
     });
 
-    test(
-      'an edit whose minimal start moves to the next line matches there',
-      () {
-        const twice = '''
-void f(Controller c) {
-  // mutation-ignore next-line : second
+    test('an edit is judged on the line its minimal start moves to', () {
+      const twice = '''
+void f() {
+  // mutation-ignore next-line : first call only
   g();
-  // mutation-ignore next-line : first
   g();
 }
 ''';
-        // Deleting the first `g();` trims to an edit that starts on the second.
-        final edit = _edit(
-          twice,
-          'g();\n  // mutation-ignore next-line : first\n  ',
-          '',
-          after: '  g();',
-        );
-        expect(edit.start, greaterThan(twice.indexOf('g();')));
-        expect(_match(twice, edit), isNotNull);
-      },
-    );
+      // Deleting the first `g();` and its newline trims to an edit that
+      // starts on the second call's line, where the report puts it too.
+      final at = twice.indexOf('g();');
+      final edit = minimalEdit(
+        _file,
+        twice,
+        twice.substring(0, at) + twice.substring(at + 'g();\n  '.length),
+      );
+      expect(edit.start, greaterThan(twice.indexOf('\n', at)));
+      expect(_match(twice, edit), isNull);
+    });
+
+    test('an edit starting above the marked line does not match', () {
+      const block = '''
+void f(bool b) {
+  if (b) {
+    // mutation-ignore next-line : only this call
+    c.dispose();
+  }
+}
+''';
+      final from = block.indexOf('{\n    //');
+      final to = block.indexOf('}', from) + 1;
+      final edit = minimalEdit(
+        _file,
+        block,
+        block.substring(0, from) + '{}' + block.substring(to),
+      );
+      expect(_match(block, edit), isNull);
+    });
+
+    test('every covering ignore is listed, the applied one first', () {
+      final rules = _rules([
+        {'call': '*.dispose', 'reason': 'rule'},
+      ]);
+      final all = matchIgnores(
+        _edit(marked, 'c.dispose();', ''),
+        source: marked,
+        markers: parseIgnoreMarkers(_file, marked),
+        rules: rules,
+      );
+      expect(all.map((m) => m.source), ['$_file:2', 'mutation-ignore.json#0']);
+      expect(all.first.marker?.line, 2);
+      expect(all.last.rule, same(rules.single));
+    });
+
+    test('a call rule still applies when the deletion takes its newline', () {
+      final rules = _rules([
+        {'call': '*.dispose', 'reason': 'r'},
+      ]);
+      final edit = _edit(src, 'c.dispose();\n  ', '');
+      expect(_match(src, edit, rules: rules), isNotNull);
+    });
 
     test('a marker mutator filter restricts it', () {
       const filtered = '''

@@ -92,4 +92,11 @@ void main() {
     final span = enclosingStatement(src, start, start + 'c.dispose();'.length);
     expect(src.substring(span!.start, span.end), 'c.dispose();');
   });
+
+  test('whitespace around the edit is trimmed first', () {
+    const src = 'void f() {\n  c.dispose();\n  d();\n}\n';
+    final start = src.indexOf('c.dispose();');
+    final span = enclosingStatement(src, start, src.indexOf('d();'));
+    expect(src.substring(span!.start, span.end), 'c.dispose();');
+  });
 }

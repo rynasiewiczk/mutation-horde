@@ -16,12 +16,21 @@ class StatementSpan {
 }
 
 /// The innermost expression, return or variable declaration statement (or
-/// arrow-body expression) containing the edit `[start, end)` of [source], or
+/// arrow-body expression) containing the edit `[start, end)` of [source]
+/// (surrounding whitespace trimmed off the edit), or
 /// null when the edit sits in a compound statement's own syntax (an `if`
 /// condition, a loop header) or outside any function body. Never widens to a
 /// block, `if`, `for`, `while` or other compound statement, so a mutant in an
 /// `if` condition is never matched by a call inside its body.
 StatementSpan? enclosingStatement(String source, int start, int end) {
+  // A statement deletion often takes the newline or indentation around it,
+  // which would otherwise put the edit in the enclosing block.
+  while (start < end && _isSpace(source.codeUnitAt(start))) {
+    start++;
+  }
+  while (end > start && _isSpace(source.codeUnitAt(end - 1))) {
+    end--;
+  }
   final unit = parseString(content: source, throwIfDiagnostics: false).unit;
   final finder = _Innermost(start, end);
   unit.accept(finder);
@@ -56,3 +65,5 @@ class _Innermost extends GeneralizingAstVisitor<void> {
     }
   }
 }
+
+bool _isSpace(int c) => c == 0x20 || c == 0x09 || c == 0x0A || c == 0x0D;

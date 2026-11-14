@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:test/test.dart';
 
@@ -304,11 +305,26 @@ void main() {
     final mutant = _reportMutant(lt, lt + 1, '<=', mutator: 'Kraków: < → <=');
     final r = _run([mutant], [_tested(edit, 'Killed')]);
 
-    final bytes = utf8.encode(jsonEncode(r.report));
-    final text = utf8.decode(bytes);
-    expect(text, contains('→'));
-    expect(text, contains('Kraków'));
-    expect(text, isNot(contains('â')));
+    // Written the way bin/adapter.dart writes the report file.
+    final dir = Directory.systemTemp.createTempSync('reconcile_utf8');
+    addTearDown(() => dir.deleteSync(recursive: true));
+    final file = File('${dir.path}/report.json')
+      ..writeAsStringSync(const JsonEncoder.withIndent('  ').convert(r.report));
+    final bytes = file.readAsBytesSync();
+    bool has(List<int> seq) {
+      for (var i = 0; i + seq.length <= bytes.length; i++) {
+        var all = true;
+        for (var j = 0; j < seq.length && all; j++) {
+          all = bytes[i + j] == seq[j];
+        }
+        if (all) return true;
+      }
+      return false;
+    }
+
+    expect(has([0xE2, 0x86, 0x92]), isTrue, reason: 'U+2192 as UTF-8');
+    expect(has([0xC3, 0xB3]), isTrue, reason: 'U+00F3 as UTF-8');
+    expect(has([0xC3, 0xA2, 0xE2, 0x80]), isFalse, reason: 'no mojibake');
     expect(_only(r)['description'], 'Kraków: < → <=: detail');
   });
 }

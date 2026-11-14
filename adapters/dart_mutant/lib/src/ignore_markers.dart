@@ -15,8 +15,8 @@ class IgnoreMarker {
   /// 1-based line of the marker comment.
   final int line;
 
-  /// 1-based line the marker applies to: the next line that is neither blank
-  /// nor another marker. Null when the file ends first.
+  /// 1-based line the marker applies to: the next code line (not blank, not a
+  /// marker, not only a comment). Null when the file ends first.
   final int? targetLine;
 
   /// Globs over the diff text `original→replacement`; empty means any.
@@ -81,6 +81,11 @@ IgnoreMarkers parseIgnoreMarkers(String path, String source) {
         final (mutators, reason) = parsed as (List<String>, String);
         pending.add((line: number, mutators: mutators, reason: reason));
       }
+      continue;
+    }
+    // A marker applies to the next code line, so a comment between a marker
+    // and its code (or a line inside a block comment) is skipped.
+    if (!startsInCode[i] || text.startsWith('//') || text.startsWith('/*')) {
       continue;
     }
     flush(number);
@@ -176,6 +181,8 @@ List<bool> _linesStartingInCode(List<String> lines) {
           i += 3;
           continue;
         }
+        // `${...}` is not followed: a single-line string cannot leak across
+        // lines, so a mis-scanned interpolation never makes a false marker.
         i++;
         while (i < line.length && line[i] != c) {
           i += (!raw && line[i] == r'\') ? 2 : 1;

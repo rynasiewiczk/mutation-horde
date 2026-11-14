@@ -123,4 +123,31 @@ void main() {
     expect(m.markers.single.reason, 'r');
     expect(m.markers.single.targetLine, 2);
   });
+
+  test('comment lines between a marker and its code are skipped', () {
+    final m = _parse([
+      '// mutation-ignore next-line : r',
+      '// why: the controller is owned elsewhere',
+      '/* more */',
+      'x();',
+    ]);
+    expect(m.markers.single.targetLine, 4);
+  });
+
+  test('a marker inside single-line and raw strings is not a marker', () {
+    for (final line in [
+      "final s = '// mutation-ignore next-line : r';",
+      r"final s = r'\' // mutation-ignore next-line : r';",
+      r"final s = 'it\'s // mutation-ignore next-line : r';",
+    ]) {
+      final m = _parse([line, 'x();']);
+      expect(m.markers, isEmpty, reason: line);
+      expect(m.problems, isEmpty, reason: line);
+    }
+  });
+
+  test('a marker inside a nested block comment on one line is not one', () {
+    final m = _parse(['/* /* */ // mutation-ignore next-line : r */', 'x();']);
+    expect(m.markers, isEmpty);
+  });
 }
