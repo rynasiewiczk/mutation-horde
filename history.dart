@@ -14,6 +14,7 @@ class HistoryRow {
     required this.survived,
     required this.timeout,
     required this.errors,
+    this.ignored = 0,
     required this.score,
     required this.extraArgs,
     required this.outcome,
@@ -35,6 +36,10 @@ class HistoryRow {
   final int timeout;
   final int errors;
 
+  /// Mutants an ignore rule or marker skipped; counted in [mutants], never
+  /// in [score]. 0 on rows written before the column existed.
+  final int ignored;
+
   /// Percent, or null when nothing was scored.
   final int? score;
 
@@ -52,10 +57,60 @@ class HistoryRow {
 
 final _dateRe = RegExp(r'^(\d{4})-(\d\d)-(\d\d) (\d\d):(\d\d)$');
 
-/// Every well-formed data row in [markdown]; anything else is skipped.
-List<HistoryRow> parseHistory(String markdown) => [
-  for (final line in markdown.split('\n')) ?_parseRow(line.trim()),
+const _base = [
+  'Date (UTC)',
+  'Folder',
+  'Nested',
+  'Commit',
+  'Tests',
+  'Mutants',
+  'Killed',
+  'Survived',
+  'Timeout',
+  'Errors',
+  'Score',
+  'Extra args',
+  'Outcome',
 ];
+
+/// Row layouts by width for rows whose width differs from the header above
+/// them: a file keeps the rows written before a column was added.
+final _legacy = <int, List<String>>{
+  13: _base,
+  15: [..._base, 'Shards', 'Wall (s)'],
+  16: [
+    ..._base.sublist(0, 9),
+    'Ignored',
+    ..._base.sublist(9),
+    'Shards',
+    'Wall (s)',
+  ],
+};
+
+/// Every well-formed data row in [markdown]; anything else is skipped. A row
+/// is read by the names of the header row above it when the widths agree,
+/// otherwise by the known layout of its width.
+List<HistoryRow> parseHistory(String markdown) {
+  List<String>? header;
+  final rows = <HistoryRow>[];
+  for (final raw in markdown.split('\n')) {
+    final cells = _cells(raw.trim());
+    if (cells == null) continue;
+    if (cells.first == 'Date (UTC)') {
+      header = cells;
+      continue;
+    }
+    final names = header != null && header.length == cells.length
+        ? header
+        : _legacy[cells.length];
+    if (names == null) continue;
+    final row = _parseRow({
+      for (var i = 0; i < cells.length; i++) names[i]: cells[i],
+    });
+    if (row != null) rows.add(row);
+  }
+  return rows;
+}
 
 /// The newest row per folder; on equal dates the later line wins.
 Map<String, HistoryRow> latestPerFolder(Iterable<HistoryRow> rows) {
@@ -67,20 +122,30 @@ Map<String, HistoryRow> latestPerFolder(Iterable<HistoryRow> rows) {
   return latest;
 }
 
-HistoryRow? _parseRow(String line) {
+List<String>? _cells(String line) {
   if (!line.startsWith('|') || !line.endsWith('|')) return null;
-  final cells = line
+  return line
       .substring(1, line.length - 1)
       .split('|')
       .map((c) => c.trim())
       .toList();
-  if (cells.length != 13 && cells.length != 15) return null;
-  final date = _dateRe.firstMatch(cells[0]);
-  final ints = [for (final c in cells.sublist(4, 10)) int.tryParse(c)];
-  if (date == null || ints.contains(null)) return null;
-  final folder = cells[1].replaceAll('`', '');
-  final commit = cells[3];
-  final score = cells[10];
+}
+
+HistoryRow? _parseRow(Map<String, String> c) {
+  final date = _dateRe.firstMatch(c['Date (UTC)'] ?? '');
+  const counts = [
+    'Tests',
+    'Mutants',
+    'Killed',
+    'Survived',
+    'Timeout',
+    'Errors',
+  ];
+  final ints = {for (final k in counts) k: int.tryParse(c[k] ?? '')};
+  if (date == null || ints.values.contains(null)) return null;
+  final commit = c['Commit'] ?? '';
+  final score = c['Score'] ?? '';
+  final extra = c['Extra args'] ?? '-';
   return HistoryRow(
     date: DateTime.utc(
       int.parse(date[1]!),
@@ -89,22 +154,23 @@ HistoryRow? _parseRow(String line) {
       int.parse(date[4]!),
       int.parse(date[5]!),
     ),
-    folder: folder,
-    nested: cells[2] == 'yes',
+    folder: (c['Folder'] ?? '').replaceAll('`', ''),
+    nested: c['Nested'] == 'yes',
     commit: commit.replaceFirst('+dirty', ''),
     dirty: commit.endsWith('+dirty'),
-    tests: ints[0]!,
-    mutants: ints[1]!,
-    killed: ints[2]!,
-    survived: ints[3]!,
-    timeout: ints[4]!,
-    errors: ints[5]!,
+    tests: ints['Tests']!,
+    mutants: ints['Mutants']!,
+    killed: ints['Killed']!,
+    survived: ints['Survived']!,
+    timeout: ints['Timeout']!,
+    errors: ints['Errors']!,
+    ignored: int.tryParse(c['Ignored'] ?? '') ?? 0,
     score: score.endsWith('%')
         ? int.tryParse(score.substring(0, score.length - 1))
         : null,
-    extraArgs: cells[11] == '-' ? null : cells[11],
-    outcome: cells[12],
-    shards: cells.length == 15 ? int.tryParse(cells[13]) : null,
-    wallSeconds: cells.length == 15 ? int.tryParse(cells[14]) : null,
+    extraArgs: extra == '-' ? null : extra,
+    outcome: c['Outcome'] ?? '',
+    shards: int.tryParse(c['Shards'] ?? ''),
+    wallSeconds: int.tryParse(c['Wall (s)'] ?? ''),
   );
 }

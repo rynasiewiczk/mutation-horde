@@ -18,10 +18,69 @@ void main() {
       historyHeader,
       contains(
         '| Date (UTC) | Folder | Nested | Commit | Tests | Mutants | Killed | '
-        'Survived | Timeout | Errors | Score | Extra args | Outcome | '
+        'Survived | Timeout | Ignored | Errors | Score | Extra args | Outcome | '
         'Shards | Wall (s) |',
       ),
     );
+  });
+
+  test('the header prose says Ignored is excluded from the score', () {
+    expect(
+      historyHeader,
+      contains('Ignored counts in Mutants but not in the score'),
+    );
+  });
+
+  test('an ignored mutant leaves the score unchanged', () {
+    String score(List<String> statuses) => historyRow(
+      at: DateTime.utc(2026),
+      folder: 'lib',
+      nested: false,
+      commit: 'c',
+      tests: 1,
+      report: _report(statuses),
+      extra: '',
+      outcome: 'ok',
+      shards: 1,
+      wall: Duration.zero,
+    ).split(' | ')[11];
+    expect(score(['Killed', 'Survived', 'Ignored']), '50%');
+    expect(score(['Killed', 'Survived']), '50%');
+  });
+
+  group('migrateHistory', () {
+    const old = '''
+# Mutation testing history
+
+Appended by `tool/mutation/run.sh`, one row per folder run. Score = (killed + timeout) /
+(killed + survived + timeout). Commit gets `+dirty` when the folder had uncommitted changes.
+
+| Date (UTC) | Folder | Nested | Commit | Tests | Mutants | Killed | Survived | Timeout | Errors | Score | Extra args | Outcome |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| 2026-10-26 21:05 | `lib/account` | yes | bdad2f5 | 4 | 50 | 40 | 10 | 0 | 0 | 80% | - | ok |
+''';
+
+    test('replaces the header row and prose in place, keeping rows', () {
+      final out = migrateHistory(old);
+      expect(out, contains(historyHeaderRow));
+      expect(out, contains('Ignored counts in Mutants but not in the score'));
+      expect(
+        out,
+        contains(
+          '| 2026-10-26 21:05 | `lib/account` | yes | bdad2f5 | 4 | 50 | 40 | 10 | 0 | 0 | 80% | - | ok |',
+        ),
+      );
+      expect(
+        out.split('\n').where((l) => l.startsWith('| Date (UTC)')),
+        hasLength(1),
+      );
+    });
+
+    test('is idempotent', () {
+      final once = migrateHistory(old);
+      expect(migrateHistory(once), once);
+      expect(migrateHistory(historyHeader), historyHeader);
+    });
   });
 
   test('a row counts statuses and scores (killed + timeout) / scored', () {
@@ -38,6 +97,7 @@ void main() {
         'Timeout',
         'CompileError',
         'NoCoverage',
+        'Ignored',
       ]),
       extra: '',
       outcome: 'ok',
@@ -46,7 +106,7 @@ void main() {
     );
     expect(
       row,
-      '| 2026-10-31 09:05 | `lib/navigation` | no | abc1234+dirty | 2 | 6 | 2 | 2 | 1 | 1 | 60% | - | ok | 4 | 312 |',
+      '| 2026-10-31 09:05 | `lib/navigation` | no | abc1234+dirty | 2 | 7 | 2 | 2 | 1 | 1 | 1 | 60% | - | ok | 4 | 312 |',
     );
   });
 
@@ -65,7 +125,7 @@ void main() {
     );
     expect(
       row,
-      contains('| 0 | 0 | 0 | 0 | 0 | - | --sample 1 | ok | 1 | 0 |'),
+      contains('| 0 | 0 | 0 | 0 | 0 | 0 | - | --sample 1 | ok | 1 | 0 |'),
     );
   });
 

@@ -278,4 +278,19 @@ void main() {
       throwsA(isA<ReportMergeException>()),
     );
   });
+
+  test('metricsOf counts ignored mutants apart from the score', () {
+    Map<String, Object?> files(List<String> statuses) => {
+      'lib/a.dart': {
+        'mutants': [
+          for (final st in statuses) {'status': st},
+        ],
+      },
+    };
+    final with_ = metricsOf(files(['Killed', 'Survived', 'Ignored']));
+    final without = metricsOf(files(['Killed', 'Survived']));
+    expect(with_['ignored'], 1);
+    expect(with_['totalMutants'], 3);
+    expect(with_['mutationScore'], without['mutationScore']);
+  });
 }

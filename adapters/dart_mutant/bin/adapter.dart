@@ -267,7 +267,13 @@ void _history(
   final path = options.history;
   if (path == null) return;
   final file = File(path);
-  if (!file.existsSync()) file.writeAsStringSync(historyHeader);
+  if (!file.existsSync()) {
+    file.writeAsStringSync(historyHeader);
+  } else {
+    final text = file.readAsStringSync();
+    final migrated = migrateHistory(text);
+    if (migrated != text) file.writeAsStringSync(migrated);
+  }
   String git(List<String> args) =>
       (Process.runSync('git', args).stdout as String).trim();
   var commit = git(['rev-parse', '--short', 'HEAD']);

@@ -1,13 +1,45 @@
-/// The HISTORY.md preamble and table header; `tool/mutation/history.dart` reads these columns.
-const historyHeader = '''
+/// The HISTORY.md table header row and its separator; `tool/mutation/history.dart`
+/// reads the columns by these names.
+const historyHeaderRow =
+    '| Date (UTC) | Folder | Nested | Commit | Tests | Mutants | Killed | Survived | Timeout | '
+    'Ignored | Errors | Score | Extra args | Outcome | Shards | Wall (s) |\n'
+    '|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|';
+
+/// The sentence of the preamble that defines Ignored; its presence marks a
+/// migrated file.
+const _ignoredProse = 'Ignored counts in Mutants but not in the score.';
+
+/// The HISTORY.md preamble and table header.
+const historyHeader =
+    '''
 # Mutation testing history
 
 Appended by the dart_mutant adapter, one row per run. Survived includes NoCoverage. Score = (killed + timeout) /
-(killed + survived + timeout). Commit gets `+dirty` when the folder had uncommitted changes.
+(killed + survived + timeout). $_ignoredProse Commit gets `+dirty` when the folder had uncommitted changes.
 
-| Date (UTC) | Folder | Nested | Commit | Tests | Mutants | Killed | Survived | Timeout | Errors | Score | Extra args | Outcome | Shards | Wall (s) |
-|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+$historyHeaderRow
 ''';
+
+/// [text] (a HISTORY.md) with its table header row replaced by
+/// [historyHeaderRow] and the Ignored sentence added to its preamble. Data
+/// rows are kept as written: history.dart reads older widths by position.
+String migrateHistory(String text) {
+  final lines = text.split('\n');
+  final at = lines.indexWhere((l) => l.startsWith('| Date (UTC) |'));
+  if (at < 0) return text;
+  final header = historyHeaderRow.split('\n');
+  final hasSeparator =
+      at + 1 < lines.length && lines[at + 1].startsWith('|---');
+  lines.replaceRange(at, hasSeparator ? at + 2 : at + 1, header);
+  var out = lines.join('\n');
+  if (!out.contains(_ignoredProse)) {
+    const anchor = '(killed + survived + timeout).';
+    out = out.contains(anchor)
+        ? out.replaceFirst(anchor, '$anchor $_ignoredProse')
+        : out;
+  }
+  return out;
+}
 
 /// One HISTORY.md row for a reconciled [report]. Errors are CompileError and RuntimeError.
 String historyRow({
@@ -52,6 +84,7 @@ String historyRow({
     killed,
     survived,
     timeout,
+    n('Ignored'),
     n('CompileError') + n('RuntimeError'),
     score,
     extra.isEmpty ? '-' : extra,

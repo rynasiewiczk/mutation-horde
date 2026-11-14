@@ -193,6 +193,8 @@ Map<String, Object?> metricsOf(Map<String, Object?> files) {
     'timeout': timeout,
     'compileErrors': n('CompileError'),
     'runtimeErrors': n('RuntimeError'),
+    // Counted in totalMutants, never in the score.
+    'ignored': n('Ignored'),
     'totalMutants': counts.values.fold<int>(0, (a, b) => a + b),
     // Null, not NaN: jsonEncode rejects NaN, and no score exists here.
     'mutationScore': scored == 0 ? null : (killed + timeout) * 100 / scored,
