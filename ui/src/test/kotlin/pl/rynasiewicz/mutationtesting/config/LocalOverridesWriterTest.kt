@@ -133,4 +133,41 @@ class LocalOverridesWriterTest {
         assertEquals(Result.Unchanged, LocalOverridesWriter.reset(committed, null, "app", Field.JOBS))
         assertNull((LocalOverridesWriter.reset(committed, q("{}"), "app", Field.JOBS) as? Result.Written))
     }
+
+    @Test
+    fun `applyAll threads several changes into one text and treats blank as reset`() {
+        val local = q("{'workspaces': [{'name': 'app', 'defaults': {'jobs': 2}}]}")
+        val text = written(
+            LocalOverridesWriter.applyAll(
+                committed, local,
+                listOf(
+                    LocalOverridesWriter.Change("app", Field.TIMEOUT, "300"),
+                    LocalOverridesWriter.Change("app", Field.JOBS, " "),
+                    LocalOverridesWriter.Change("app", Field.SAMPLE, "5"),
+                ),
+            ),
+        )
+        val defaults = tree(text).at("/workspaces/0/defaults")
+        assertEquals(300, defaults.path("timeout").asInt())
+        assertEquals(5, defaults.path("sample").asInt())
+        assertTrue(defaults.path("jobs").isMissingNode)
+    }
+
+    @Test
+    fun `applyAll stops at the first invalid change and is unchanged when nothing differs`() {
+        val bad = LocalOverridesWriter.applyAll(committed, null, listOf(LocalOverridesWriter.Change("app", Field.JOBS, "0")))
+        assertTrue(bad is Result.Invalid)
+        assertEquals(Result.Unchanged, LocalOverridesWriter.applyAll(committed, null, listOf(LocalOverridesWriter.Change("app", Field.TIMEOUT, "160"))))
+    }
+
+    @Test
+    fun `hasOverride sees a value and a null, projectValue gives the committed value`() {
+        val local = q("{'workspaces': [{'name': 'app', 'defaults': {'timeout': null, 'jobs': 2}}]}")
+        assertTrue(LocalOverridesWriter.hasOverride(local, "app", Field.TIMEOUT))
+        assertTrue(LocalOverridesWriter.hasOverride(local, "app", Field.JOBS))
+        assertTrue(!LocalOverridesWriter.hasOverride(local, "app", Field.SAMPLE))
+        assertTrue(!LocalOverridesWriter.hasOverride(null, "app", Field.JOBS))
+        assertEquals(160, LocalOverridesWriter.projectValue(committed, "app", Field.TIMEOUT))
+        assertNull(LocalOverridesWriter.projectValue(committed, "lib", Field.SAMPLE))
+    }
 }

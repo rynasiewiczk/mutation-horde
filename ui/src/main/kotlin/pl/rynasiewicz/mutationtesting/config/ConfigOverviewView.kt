@@ -7,10 +7,12 @@ import javax.swing.SwingConstants
 import com.intellij.ui.components.ActionLink
 import com.intellij.ui.components.JBLabel
 import com.intellij.ui.components.JBScrollPane
+import com.intellij.ui.components.JBTextField
 import com.intellij.ui.dsl.builder.AlignX
 import com.intellij.ui.dsl.builder.CollapsibleRow
 import com.intellij.ui.dsl.builder.Panel
 import com.intellij.ui.dsl.builder.Row
+import com.intellij.ui.dsl.builder.columns
 import com.intellij.ui.dsl.builder.panel
 import com.intellij.ui.table.JBTable
 import java.awt.event.ActionEvent
@@ -58,6 +60,8 @@ class ConfigOverviewView(
     private val projectRoot: Path?,
     private val actions: OverviewActions,
     private val store: CollapseStore,
+    /** Null leaves the page read-only. */
+    private val overrides: LocalOverridesIo? = null,
 ) {
     /** The error banner's text, or null when the config loaded cleanly. */
     var bannerText: String? = null
@@ -67,6 +71,19 @@ class ConfigOverviewView(
         private set
     val rawTable: JBTable
     val component: DialogPanel
+
+    private class Editable(
+        val workspace: String,
+        val field: LocalOverridesWriter.Field,
+        val original: String,
+        val input: JBTextField,
+    ) {
+        var resetRequested = false
+
+        val modified get() = resetRequested || input.text.trim() != original
+    }
+
+    private val editables = mutableListOf<Editable>()
 
     private val rawLocations = model.rawRows.map { it.location }
     private val rawModel = object : DefaultTableModel() {
@@ -132,18 +149,26 @@ class ConfigOverviewView(
 
     private fun Panel.workspaceSection(index: Int, workspace: WorkspaceSection) {
         val key = "workspace.${workspace.title}"
+        val groups = if (overrides != null && workspace.groups.none { it.group == ConfigGroup.RUN_DEFAULTS }) {
+            listOf(GroupSection(ConfigGroup.RUN_DEFAULTS, emptyList())) + workspace.groups
+        } else {
+            workspace.groups
+        }
         val section = collapsibleGroup(workspace.title) {
-            workspace.groups.forEach { groupSection(it) }
+            groups.forEach { groupSection(it, workspace) }
         }
         section.expanded = initiallyExpanded(index, store.get(key))
         section.addExpandedListener { store.set(key, it) }
         workspaceSections += section
     }
 
-    private fun Panel.groupSection(section: GroupSection) {
+    private fun Panel.groupSection(section: GroupSection, workspace: WorkspaceSection? = null) {
+        val editing = overrides != null && workspace != null && section.group == ConfigGroup.RUN_DEFAULTS
         val rows = section.rows.filter { it.label != null }
-        if (rows.isEmpty()) return
+            .filterNot { editing && it.isRunDefault() && workspace?.name != null }
+        if (rows.isEmpty() && !editing) return
         group(section.group.title) {
+            if (editing) editableRows(workspace!!, section)
             rows.forEach { display ->
                 val label = display.label!!
                 val shown = ConfigDisplay.format(display.row.pointer, display.row.value, label.unit)
@@ -154,6 +179,73 @@ class ConfigOverviewView(
                     sourceCell(display.row)
                 }
             }
+        }
+    }
+
+    private fun DisplayRow.isRunDefault() =
+        LocalOverridesWriter.Field.entries.any { row.pointer.endsWith("/defaults/${it.key}") }
+
+    private fun Panel.editableRows(workspace: WorkspaceSection, section: GroupSection) {
+        val name = workspace.name
+        if (name == null) {
+            row { comment(LocalOverridesWriter.NEEDS_NAME) }
+            return
+        }
+        val committed = overrides?.readCommitted().orEmpty()
+        val local = overrides?.readLocal()
+        LocalOverridesWriter.Field.entries.forEach { field ->
+            val display = section.rows.firstOrNull { it.row.pointer.endsWith("/defaults/${field.key}") }
+            val label = ConfigLabels.forPointer("/workspaces/0/defaults/${field.key}")!!
+            val original = display?.row?.value?.takeIf { it != "null" }?.let { ConfigJson.read(it).asText() }.orEmpty()
+            row("${label.label}:") {
+                val input = JBTextField(original)
+                val editable = Editable(name, field, original, input)
+                editables += editable
+                cell(input).columns(8).enabled(model.errors.isEmpty())
+                    .comment("${label.help} $PRECEDENCE")
+                    .validationOnInput { box ->
+                        box.text.takeIf { it.isNotBlank() }?.let { LocalOverridesWriter.validate(field, it) }?.let { error(it) }
+                    }
+                label.unit?.takeIf { it !in label.label }?.let { label(it) }
+                if (LocalOverridesWriter.hasOverride(local, name, field)) {
+                    val link = ActionLink(RESET_TO_PROJECT) {}
+                    link.addActionListener {
+                        editable.resetRequested = true
+                        input.text = LocalOverridesWriter.projectValue(committed, name, field)?.toString().orEmpty()
+                        link.isVisible = false
+                    }
+                    cell(link)
+                }
+                display?.let { sourceCell(it.row) }
+            }
+        }
+    }
+
+    /** True when a Run defaults field was edited or its override was reset. */
+    fun isModified(): Boolean = editables.any { it.modified }
+
+    /** Puts every field back to the loaded value. */
+    fun reset() {
+        editables.forEach {
+            it.input.text = it.original
+            it.resetRequested = false
+        }
+    }
+
+    /** Writes the edited fields to the local overrides file. Returns a message instead when one is invalid. */
+    fun apply(): String? {
+        val io = overrides ?: return null
+        val changes = editables.filter { it.modified }
+            .map { LocalOverridesWriter.Change(it.workspace, it.field, it.input.text.trim().takeIf { text -> text.isNotEmpty() }) }
+        if (changes.isEmpty()) return null
+        return when (val result = LocalOverridesWriter.applyAll(io.readCommitted().orEmpty(), io.readLocal(), changes)) {
+            is LocalOverridesWriter.Result.Invalid -> result.message
+            is LocalOverridesWriter.Result.Written -> {
+                io.writeLocal(result.text)
+                actions.changed()
+                null
+            }
+            LocalOverridesWriter.Result.Unchanged -> null
         }
     }
 
@@ -197,6 +289,8 @@ class ConfigOverviewView(
         const val VIEW = "View"
         const val VIEW_PROMPT = "View full prompt…"
         const val LAYER_ORDER = "defaults → committed → local → run configuration"
+        const val RESET_TO_PROJECT = "Reset to project value"
+        const val PRECEDENCE = "A run configuration's own value takes precedence."
         const val CREATE_LOCAL = "Create local overrides"
         const val RUN_WIZARD = "Run setup wizard…"
         const val OPEN = "mutation.openSource"

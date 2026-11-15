@@ -90,7 +90,8 @@ data class DisplayRow(val row: ConfigOverview.Row, val label: ConfigLabel?)
 
 data class GroupSection(val group: ConfigGroup, val rows: List<DisplayRow>)
 
-data class WorkspaceSection(val title: String, val groups: List<GroupSection>)
+/** [name] is null for a workspace without one, which cannot be overridden locally. */
+data class WorkspaceSection(val title: String, val groups: List<GroupSection>, val name: String? = null)
 
 /** The settings page as data: per-workspace groups, global groups, the raw rows and any errors. */
 data class OverviewModel(
@@ -114,7 +115,7 @@ data class OverviewModel(
             val workspaces = byWorkspace.toSortedMap().map { (index, workspaceRows) ->
                 fun text(key: String) = workspaceRows.firstOrNull { it.pointer == "/workspaces/$index/$key" }
                     ?.let { ConfigJson.read(it.value).asText() }
-                WorkspaceSection(title(text("name") ?: "Workspace ${index + 1}", text("root"), projectRoot), groups(workspaceRows))
+                WorkspaceSection(title(text("name") ?: "Workspace ${index + 1}", text("root"), projectRoot), groups(workspaceRows), text("name"))
             }
             return OverviewModel(workspaces, groups(rows.filterNot { workspacePointer.matches(it.pointer) }), rows)
         }

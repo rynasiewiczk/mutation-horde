@@ -4,6 +4,7 @@ import com.intellij.ide.util.PropertiesComponent
 import com.intellij.openapi.Disposable
 import com.intellij.openapi.application.ApplicationManager
 import com.intellij.openapi.fileEditor.OpenFileDescriptor
+import com.intellij.openapi.options.ConfigurationException
 import com.intellij.openapi.options.SearchableConfigurable
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.ui.DialogWrapper
@@ -24,8 +25,9 @@ import javax.swing.JComponent
 import javax.swing.JPanel
 
 /**
- * Settings | Tools | Mutation Explorer: the merged config grouped per workspace, read-only, with
- * each value's source. The config files are the only source of truth, so nothing here can be edited.
+ * Settings | Tools | Mutation Explorer: the merged config grouped per workspace, with each value's
+ * source. Only a workspace's timeout, jobs and sample are editable; they are written to the local
+ * overrides file and never to the committed one (ADR 0027).
  */
 class ConfigOverviewConfigurable(
     private val load: () -> LoadResult,
@@ -35,6 +37,7 @@ class ConfigOverviewConfigurable(
 
     private var disposable: Disposable? = null
     private var previous: OverviewModel? = null
+    private var view: ConfigOverviewView? = null
     private val content = JPanel(BorderLayout())
 
     private val projectRoot: Path? get() = project?.basePath?.let(Path::of)
@@ -51,9 +54,15 @@ class ConfigOverviewConfigurable(
 
     override fun getDisplayName(): String = MutationTerms.FEATURE_NAME
 
-    override fun isModified(): Boolean = false
+    override fun isModified(): Boolean = view?.isModified() == true
 
-    override fun apply() = Unit
+    override fun apply() {
+        view?.apply()?.let { throw ConfigurationException(it) }
+    }
+
+    override fun reset() {
+        view?.reset()
+    }
 
     override fun createComponent(): JComponent {
         reload()
@@ -76,7 +85,8 @@ class ConfigOverviewConfigurable(
 
     private fun reload() {
         val model = ConfigOverview.model(load(), previous, projectRoot).also { previous = it }
-        val view = ConfigOverviewView(model, projectRoot, actions(), store)
+        val io = project?.let { p -> projectRoot?.let { DocumentLocalOverridesIo(it, p) } }
+        val view = ConfigOverviewView(model, projectRoot, actions(), store, io).also { this.view = it }
         content.removeAll()
         content.add(JBScrollPane(view.component), BorderLayout.CENTER)
         content.revalidate()

@@ -36,10 +36,46 @@ object LocalOverridesWriter {
 
     fun set(committed: String, local: String?, workspace: String?, field: Field, value: String): Result =
         edit(committed, local, workspace, field) { effective ->
-            val number = value.trim().toIntOrNull()?.takeIf { it >= 1 }
-                ?: return@edit Edit.Reject("${field.label} must be a whole number of 1 or more")
+            validate(field, value)?.let { return@edit Edit.Reject(it) }
+            val number = value.trim().toInt()
             if (number == effective) Edit.Remove else Edit.Put(number)
         }
+
+    /** One edit of the page: [value] blank or null means "back to the project value". */
+    data class Change(val workspace: String?, val field: Field, val value: String?)
+
+    /** Why [text] is not a valid [field] value, or null when it is. */
+    fun validate(field: Field, text: String): String? =
+        if (text.trim().toIntOrNull()?.let { it >= 1 } == true) null else "${field.label} must be a whole number of 1 or more"
+
+    /** Applies [changes] in order to [local] and returns the one resulting text. */
+    fun applyAll(committed: String, local: String?, changes: List<Change>): Result {
+        var current = local
+        for (change in changes) {
+            val result = if (change.value.isNullOrBlank()) reset(committed, current, change.workspace, change.field)
+            else set(committed, current, change.workspace, change.field, change.value)
+            when (result) {
+                is Result.Invalid -> return result
+                is Result.Written -> current = result.text
+                Result.Unchanged -> Unit
+            }
+        }
+        return if (current == local) Result.Unchanged else Result.Written(current!!)
+    }
+
+    /** True when [local] has a key for the field, a null included. */
+    fun hasOverride(local: String?, workspace: String?, field: Field): Boolean {
+        if (local.isNullOrBlank() || workspace.isNullOrBlank()) return false
+        val root = parse(local) as? ObjectNode ?: return false
+        return entry(root, workspace)?.path(DEFAULTS)?.has(field.key) == true
+    }
+
+    /** The value the committed file and the built-in defaults give the field, or null when none does. */
+    fun projectValue(committed: String, workspace: String?, field: Field): Int? {
+        val tree = parse(committed) ?: return null
+        val workspaceNode = tree.path(WORKSPACES).firstOrNull { it.path(NAME).asText(null) == workspace } ?: return null
+        return (workspaceNode.path(DEFAULTS).path(field.key).takeIf(JsonNode::isInt) ?: BuiltInDefaults.tree.path(DEFAULTS).path(field.key).takeIf(JsonNode::isInt))?.asInt()
+    }
 
     fun reset(committed: String, local: String?, workspace: String?, field: Field): Result =
         edit(committed, local, workspace, field) { Edit.Remove }
@@ -53,10 +89,9 @@ object LocalOverridesWriter {
     private fun edit(committed: String, local: String?, workspace: String?, field: Field, decide: (Int?) -> Edit): Result {
         if (workspace.isNullOrBlank()) return Result.Invalid(NEEDS_NAME)
         val committedTree = parse(committed) ?: return Result.Invalid("${ConfigFiles.COMMITTED} is not valid JSON")
-        val committedWorkspace = committedTree.path(WORKSPACES).firstOrNull { it.path(NAME).asText(null) == workspace }
+        committedTree.path(WORKSPACES).firstOrNull { it.path(NAME).asText(null) == workspace }
             ?: return Result.Invalid("Workspace \"$workspace\" is not in ${ConfigFiles.COMMITTED}")
-        val effective = (committedWorkspace.path(DEFAULTS).path(field.key).takeIf(JsonNode::isInt)
-            ?: BuiltInDefaults.tree.path(DEFAULTS).path(field.key).takeIf(JsonNode::isInt))?.asInt()
+        val effective = projectValue(committed, workspace, field)
 
         val root = if (local.isNullOrBlank()) JsonNodeFactory.instance.objectNode() else
             parse(local) as? ObjectNode ?: return Result.Invalid("${ConfigFiles.LOCAL} is not a valid JSON object")
