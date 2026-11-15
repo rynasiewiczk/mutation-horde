@@ -102,13 +102,9 @@ class ExplorerPanel(private val project: Project) : SimpleToolWindowPanel(true, 
     }
     private val survivorsHeader = header("Survivors", AllIcons.RunConfigurations.TestFailed)
     private val auditResults = JBLabel("", AllIcons.RunConfigurations.TestIgnored, javax.swing.SwingConstants.LEFT).apply { isVisible = false }
-    private val runWarnings = JBLabel("", AllIcons.General.Warning, javax.swing.SwingConstants.LEFT).apply { isVisible = false }
-    /** "Adapter update available", shown above the targets while a stamped adapter differs from the bundled one. */
-    private val updateLink = com.intellij.ui.HyperlinkLabel().apply {
-        isVisible = false
-        border = com.intellij.util.ui.JBUI.Borders.empty(GAP_S, GAP_L)
-        addHyperlinkListener { rerunWizard(forUpdate = true) }
-    }
+    /** Run warnings and the adapter-update notice, one banner above the survivors list ([SurvivorBanner]). */
+    private val bannerHost = JPanel(BorderLayout()).apply { isVisible = false }
+    private var warningsExpanded = false
     @Volatile private var updateNotice: String? = null
     @Volatile private var loadErrors: List<pl.rynasiewicz.mutationtesting.config.LocatedError> = emptyList()
     private var survivorList = SurvivorList(null, null, ExplorerSurvivors.NO_RUN, emptyList())
@@ -155,9 +151,9 @@ class ExplorerPanel(private val project: Project) : SimpleToolWindowPanel(true, 
         }
         survivors.cellRenderer = SurvivorRenderer()
         val survivorsPane = JPanel(BorderLayout()).apply {
-            add(survivorsHeader, BorderLayout.NORTH)
+            add(JPanel(BorderLayout()).apply { add(survivorsHeader, BorderLayout.NORTH); add(bannerHost, BorderLayout.CENTER) }, BorderLayout.NORTH)
             add(JBScrollPane(survivors).apply { border = com.intellij.util.ui.JBUI.Borders.empty() }, BorderLayout.CENTER)
-            add(JPanel(BorderLayout()).apply { add(runWarnings, BorderLayout.NORTH); add(auditResults, BorderLayout.SOUTH) }, BorderLayout.SOUTH)
+            add(auditResults, BorderLayout.SOUTH)
         }
         val right = com.intellij.ui.OnePixelSplitter(true, SURVIVORS_SHARE).apply { firstComponent = testsPane; secondComponent = survivorsPane }
         search.addDocumentListener(object : DocumentAdapter() {
@@ -166,7 +162,6 @@ class ExplorerPanel(private val project: Project) : SimpleToolWindowPanel(true, 
         val left = JPanel(BorderLayout()).apply {
             add(
                 JPanel(BorderLayout()).apply {
-                    add(updateLink, BorderLayout.NORTH)
                     add(
                         JPanel(BorderLayout()).apply {
                             add(targetsHeader, BorderLayout.CENTER)
@@ -381,8 +376,7 @@ class ExplorerPanel(private val project: Project) : SimpleToolWindowPanel(true, 
     private fun show(roots: List<ExplorerRoot>) {
         all = roots
         val notice = updateNotice
-        updateLink.isVisible = notice != null
-        if (notice != null) updateLink.setTextWithHyperlink("<hyperlink>$notice</hyperlink>")
+        showBanner()
         if (loading) { loading = false; tree.setPaintBusy(false) }
         val query = search.text
         val filtered = ExplorerModel.filter(if (needsAttention) ExplorerBadges.needsAttention(roots) else roots, query)
@@ -478,7 +472,6 @@ class ExplorerPanel(private val project: Project) : SimpleToolWindowPanel(true, 
             RunLink.DISABLED -> survivors.emptyText.appendText(" Run", SimpleTextAttributes.GRAYED_ATTRIBUTES)
         }
         survivorsHeader.text = if (selected == null) "Survivors" else SurvivorActions.title(survivorList)
-        runWarnings.isVisible = survivorList.warnings.isNotEmpty()
         val audit = if (view == null) null else runCatching { AuditRun.results(view.history, selected.target.path, view.reportRoot) }.getOrNull()
         auditResults.isVisible = audit?.entry != null
         auditResults.text = audit?.let { a ->
@@ -486,8 +479,26 @@ class ExplorerPanel(private val project: Project) : SimpleToolWindowPanel(true, 
                 if (a.lines.isEmpty()) "every ignore is still needed" else "${a.lines.size} ignore(s) no longer needed"
             (listOf(head) + a.lines).joinToString("<br>", "<html>", "</html>") { com.intellij.openapi.util.text.StringUtil.escapeXmlEntities(it) }
         }.orEmpty()
-        runWarnings.text = survivorList.warnings.joinToString("<br>", "<html>", "</html>") { com.intellij.openapi.util.text.StringUtil.escapeXmlEntities(it) }
+        showBanner()
         refreshActionState(selected)
+    }
+
+    private fun showBanner() {
+        bannerHost.removeAll()
+        val model = SurvivorBanner.of(survivorList.warnings, updateNotice, warningsExpanded)
+        bannerHost.isVisible = model != null
+        if (model != null) {
+            val esc = com.intellij.openapi.util.text.StringUtil::escapeXmlEntities
+            val banner = com.intellij.ui.InlineBanner(com.intellij.ui.EditorNotificationPanel.Status.Warning)
+            banner.setMessage((listOfNotNull(model.updateNotice) + model.details).joinToString("<br>", "<html>", "</html>") { esc(it) })
+            if (model.updateNotice != null) banner.addAction("Update") { rerunWizard(forUpdate = true) }
+            model.headline?.let { head ->
+                banner.addAction(head) { warningsExpanded = !warningsExpanded; showBanner() }
+            }
+            bannerHost.add(banner, BorderLayout.CENTER)
+        }
+        bannerHost.revalidate()
+        bannerHost.repaint()
     }
 
     /**

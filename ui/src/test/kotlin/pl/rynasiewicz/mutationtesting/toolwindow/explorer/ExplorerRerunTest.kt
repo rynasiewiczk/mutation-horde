@@ -39,7 +39,7 @@ class ExplorerRerunTest {
     fun `update link and re-run button reach one confirmation call site`() {
         val panel = File("src/main/kotlin/pl/rynasiewicz/mutationtesting/toolwindow/explorer/ExplorerPanel.kt").readText()
         assertEquals(1, Regex("""ExplorerRerun\.Launcher\(""").findAll(panel).count())
-        assertTrue("addHyperlinkListener { rerunWizard(forUpdate = true) }" in panel)
+        assertTrue("""addAction("Update") { rerunWizard(forUpdate = true) }""" in panel)
         assertTrue("{ rerunWizard(forUpdate = false) }" in panel)
     }
 
