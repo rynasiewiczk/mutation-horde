@@ -95,7 +95,11 @@ class ExplorerPanel(private val project: Project) : SimpleToolWindowPanel(true, 
     )
     private var loading = true
     private var hoveredRow = -1
-    private val survivors = com.intellij.ui.components.JBList<SurvivorRow>()
+    private val survivors = object : com.intellij.ui.components.JBList<SurvivorRow>() {
+        override fun getToolTipText(event: MouseEvent): String? =
+            locationToIndex(event.point).takeIf { it >= 0 && getCellBounds(it, it)?.contains(event.point) == true }
+                ?.let { "<html>" + com.intellij.openapi.util.text.StringUtil.escapeXmlEntities(model.getElementAt(it).tooltip).replace("\n", "<br>") + "</html>" }
+    }
     private val survivorsHeader = header("Survivors", AllIcons.RunConfigurations.TestFailed)
     private val auditResults = JBLabel("", AllIcons.RunConfigurations.TestIgnored, javax.swing.SwingConstants.LEFT).apply { isVisible = false }
     private val runWarnings = JBLabel("", AllIcons.General.Warning, javax.swing.SwingConstants.LEFT).apply { isVisible = false }
@@ -516,7 +520,7 @@ class ExplorerPanel(private val project: Project) : SimpleToolWindowPanel(true, 
         val file = com.intellij.openapi.vfs.LocalFileSystem.getInstance().refreshAndFindFileByNioFile(wsRoot(selected.workspace).resolve(row.file))
         val document = file?.let { com.intellij.openapi.fileEditor.FileDocumentManager.getInstance().getDocument(it) }
             ?: return Messages.showErrorDialog(project, "Cannot open ${row.file}", "Ignore Mutant")
-        val reason = Messages.showInputDialog(project, "Why is this mutant not worth killing?\n" + row.label, "Ignore Mutant", null, "",
+        val reason = Messages.showInputDialog(project, "Why is this mutant not worth killing?\n" + row.text, "Ignore Mutant", null, "",
             object : com.intellij.openapi.ui.InputValidator {
                 override fun checkInput(input: String?) = !input.isNullOrBlank()
                 override fun canClose(input: String?) = checkInput(input)
@@ -749,9 +753,12 @@ class ExplorerPanel(private val project: Project) : SimpleToolWindowPanel(true, 
     private class SurvivorRenderer : com.intellij.ui.ColoredListCellRenderer<SurvivorRow>() {
         override fun customizeCellRenderer(list: javax.swing.JList<out SurvivorRow>, value: SurvivorRow?, index: Int, selected: Boolean, hasFocus: Boolean) {
             value ?: return
-            icon = if (value.noCoverage) AllIcons.RunConfigurations.TestIgnored else AllIcons.RunConfigurations.TestFailed
-            append(value.file.substringAfterLast('/') + ":", SimpleTextAttributes.GRAYED_ATTRIBUTES)
-            append(value.label)
+            icon = when (value.icon) {
+                SurvivorIcon.NOT_REACHED -> AllIcons.RunConfigurations.TestIgnored
+                SurvivorIcon.SURVIVED -> AllIcons.RunConfigurations.TestFailed
+            }
+            append(value.file.substringAfterLast('/') + "  ", SimpleTextAttributes.GRAYED_ATTRIBUTES)
+            append(value.text)
         }
     }
 

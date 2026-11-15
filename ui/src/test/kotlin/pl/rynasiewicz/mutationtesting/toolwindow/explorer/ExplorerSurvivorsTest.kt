@@ -81,7 +81,46 @@ class ExplorerSurvivorsTest {
         assertEquals("int", row.original)
         assertEquals("x", row.replacement)
         assertEquals("no assertion", row.reason)
-        assertEquals("1:1  ArithmeticOperator  int → x — no assertion", row.label)
+    }
+
+    private fun one(status: String = "Survived", reason: String? = null) =
+        rows("lib/a.dart", entry("r1", "lib/a.dart") to report("lib/a.dart" to listOf(mutant("1", 1, status, reason = reason)))).rows.single()
+
+    @Test
+    fun `a row reads line plus mutation description with no raw status tag`() {
+        val row = one()
+        assertEquals("line 1 · Replaced `int` with `x`", row.text)
+        assertFalse(row.text.contains("NoCoverage"))
+        assertFalse(row.text.contains("ArithmeticOperator"))
+    }
+
+    @Test
+    fun `the tooltip carries the mutator id and the status reason`() {
+        val tip = one(reason = "no assertion").tooltip
+        assertTrue(tip.contains("ArithmeticOperator"), tip)
+        assertTrue(tip.contains("no assertion"), tip)
+        assertFalse(one().tooltip.contains("null"))
+    }
+
+    @Test
+    fun `a NoCoverage survivor reads not reached by the selected tests`() {
+        val row = one("NoCoverage")
+        assertEquals("line 1 · Not reached by the selected tests", row.text)
+        assertEquals(SurvivorIcon.NOT_REACHED, row.icon)
+    }
+
+    @Test
+    fun `the NoCoverage icon differs from the no related tests icon`() {
+        assertEquals(SurvivorIcon.SURVIVED, one().icon)
+        assertTrue(one("NoCoverage").icon != one().icon)
+        // Discovery ("no related tests") and runtime ("not reached") facts never share an icon.
+        assertTrue(StatusIcon.values().none { it.name == "TEST_IGNORED" })
+    }
+
+    @Test
+    fun `a missing replacement falls back to the mutator id`() {
+        val row = SurvivorRow("lib/a.dart", "lib/a.dart", "1", 7, 1, "BooleanLiteral", "a", null, false, null)
+        assertEquals("line 7 · BooleanLiteral", row.text)
     }
 
     @Test

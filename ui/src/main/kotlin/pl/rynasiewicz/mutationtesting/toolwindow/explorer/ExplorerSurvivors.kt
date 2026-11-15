@@ -24,14 +24,27 @@ data class SurvivorRow(
     /** The marked line as the run saw it, so "Ignore..." refuses once the file has changed. */
     val lineText: String = "",
 ) {
-    val label: String
-        get() {
-            val change = "$original → ${replacement ?: "?"}"
-            val kind = if (noCoverage) " [NoCoverage]" else ""
-            val why = reason?.let { " — $it" }.orEmpty()
-            return "$line:$column  $mutator  $change$kind$why"
-        }
+    /** "line 12 · Replaced `>` with `>=`"; a NoCoverage mutant never ran, so it says that instead. */
+    val text: String
+        get() = "line $line · " + if (noCoverage) NOT_REACHED else description
+
+    /** What the mutation did, or the mutator id when the report carries no replacement. */
+    val description: String
+        get() = replacement?.let { "Replaced `$original` with `$it`" } ?: mutator
+
+    val icon: SurvivorIcon get() = if (noCoverage) SurvivorIcon.NOT_REACHED else SurvivorIcon.SURVIVED
+
+    /** The mutator id, the column and the report's status reason. */
+    val tooltip: String
+        get() = listOfNotNull("$mutator · line $line, column $column", reason).joinToString("\n")
+
+    companion object {
+        const val NOT_REACHED = "Not reached by the selected tests"
+    }
 }
+
+/** A survivor row's icon. Distinct from [StatusIcon]: "not reached" is a runtime fact, not a discovery one. */
+enum class SurvivorIcon { SURVIVED, NOT_REACHED }
 
 /** The survivors of a target: [header] names the run they come from, [note] explains an empty list. */
 /** [warnings] are the run's `warning` events as one line each, empty when it had none or predates them. */
