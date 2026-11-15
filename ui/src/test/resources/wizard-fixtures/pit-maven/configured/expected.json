@@ -34,6 +34,6 @@
   "local": {
     "configVersion": 1,
     "protocolVersion": 1,
-    "workspaces": [{ "name": "configured", "defaults": { "jobs": 1 } }]
+    "workspaces": [{ "name": "configured" }]
   }
 }

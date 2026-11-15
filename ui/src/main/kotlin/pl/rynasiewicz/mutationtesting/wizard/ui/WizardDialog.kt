@@ -263,10 +263,12 @@ class WizardDialog(private val project: Project, private val flow: WizardFlow) :
 
     private fun settingsCard(): JComponent {
         val form = FormBuilder.createFormBuilder()
-        val jobs = JSpinner(SpinnerNumberModel(flow.jobs, 1, Int.MAX_VALUE, 1)).apply {
-            addChangeListener { flow.jobs = value as Int; updateButtons() }
+        if (flow.asksJobs()) {
+            val jobs = JSpinner(SpinnerNumberModel(flow.jobs, 1, Int.MAX_VALUE, 1)).apply {
+                addChangeListener { flow.jobs = value as Int; updateButtons() }
+            }
+            form.addLabeledComponent("${MutationTerms.PARALLEL_JOBS} (this machine only):", jobs)
         }
-        form.addLabeledComponent("${MutationTerms.PARALLEL_JOBS} (this machine only):", jobs)
         for (row in flow.checked()) {
             form.addSeparator().addComponent(JBLabel("${row.name} (${row.root})"))
             val descriptor = row.descriptor

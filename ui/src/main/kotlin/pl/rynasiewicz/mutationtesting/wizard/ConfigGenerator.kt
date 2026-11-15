@@ -30,6 +30,7 @@ data class GeneratedConfig(val committed: ObjectNode, val local: ObjectNode) : G
  */
 object ConfigGenerator {
     private const val MUTANT_TIMEOUT = "mutantTimeout"
+    private const val PARALLEL_JOBS = "parallelJobs"
     private const val DEFAULTS = "defaults"
     private const val JOBS = "jobs"
     private const val TIMEOUT = "timeout"
@@ -54,6 +55,9 @@ object ConfigGenerator {
 
     /** `timeout` is asked only when the adapter enforces it; PIT applies its own baseline-relative timeout. */
     fun asksTimeout(descriptor: AdapterDescriptor): Boolean = claimsMutantTimeout(descriptor.workspace)
+
+    /** `jobs` is asked only when the adapter can run jobs in parallel safely. */
+    fun asksJobs(descriptor: AdapterDescriptor): Boolean = claims(descriptor.workspace, PARALLEL_JOBS)
 
     /** Step errors, one per line. */
     fun errorList(errors: List<String>): String = errors.joinToString("\n")
@@ -84,7 +88,7 @@ object ConfigGenerator {
             val workspace = source.deepCopy<ObjectNode>()
             val machine = workspace.objectNode().put(NAME, workspace[NAME].asText())
             if (!claimsMutantTimeout(workspace)) remove(workspace, listOf(DEFAULTS, TIMEOUT))
-            move(workspace, machine, listOf(DEFAULTS, JOBS))
+            if (claims(workspace, PARALLEL_JOBS)) move(workspace, machine, listOf(DEFAULTS, JOBS)) else remove(workspace, listOf(DEFAULTS, JOBS))
             absolutePaths(workspace, emptyList()).forEach { move(workspace, machine, it) }
             trim(workspace, BuiltInDefaults.tree)
             committedWorkspaces.add(workspace)
@@ -97,8 +101,10 @@ object ConfigGenerator {
         .put("configVersion", ConfigVersionGuard.CURRENT)
         .put("protocolVersion", model["protocolVersion"].asInt())
 
-    private fun claimsMutantTimeout(workspace: JsonNode): Boolean =
-        workspace.path("adapter").path("capabilities").any { it.asText() == MUTANT_TIMEOUT }
+    private fun claimsMutantTimeout(workspace: JsonNode): Boolean = claims(workspace, MUTANT_TIMEOUT)
+
+    private fun claims(workspace: JsonNode, capability: String): Boolean =
+        workspace.path("adapter").path("capabilities").any { it.asText() == capability }
 
     /** Key paths whose scalar value is an absolute path; `${...}` references are not paths. */
     private fun absolutePaths(node: JsonNode, at: List<String>): List<List<String>> = node.properties().flatMap { (key, value) ->

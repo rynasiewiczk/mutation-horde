@@ -127,6 +127,9 @@ class WizardFlow(
         answers.getOrPut(row) { mutableMapOf() }[id] = value
     }
 
+    /** Whether any checked workspace's adapter declares parallel jobs, so the jobs question is shown. */
+    fun asksJobs(): Boolean = checked().any { row -> row.descriptor?.let(ConfigGenerator::asksJobs) == true }
+
     /** The timeout asked for [row], or null when its adapter does not enforce one. */
     fun timeout(row: Row): Int? = row.descriptor?.takeIf(ConfigGenerator::asksTimeout)?.let { timeouts[row] }
 
@@ -159,7 +162,7 @@ class WizardFlow(
 
     private fun settingsErrors(): List<String> {
         val errors = mutableListOf<String>()
-        if (jobs < 1) errors += "Jobs must be at least 1."
+        if (asksJobs() && jobs < 1) errors += "Jobs must be at least 1."
         for (row in checked()) {
             questions(row).forEach { q -> if (answer(row, q.id).isBlank()) errors += "${row.name}: ${q.label} is required." }
             timeout(row)?.let { if (it < 1) errors += "${row.name}: timeout must be at least 1 second." }

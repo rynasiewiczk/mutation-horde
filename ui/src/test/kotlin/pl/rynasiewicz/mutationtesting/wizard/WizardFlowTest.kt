@@ -310,6 +310,21 @@ class WizardFlowTest {
     }
 
     @Test
+    fun `jobs is asked only when a checked adapter declares parallelJobs`() {
+        dartPackage(project.resolve("dart"))
+        mavenProject(project.resolve("java"))
+        val flow = WizardFlow(project, AdapterDescriptors.bundled(), mainRoot = null, cores = 8)
+        flow.rows.forEach { flow.setChecked(it, true) }
+        assertTrue(flow.asksJobs())
+        flow.setChecked(flow.rows.single { it.descriptor?.id == "dart_mutant" }, false)
+        assertFalse(flow.asksJobs())
+        flow.jobs = 0
+        flow.next()
+        flow.next()
+        assertTrue(flow.errors().none { "Jobs" in it }, flow.errors().toString())
+    }
+
+    @Test
     fun `a set timeout lands in defaults timeout and below 1 blocks Next`() {
         dartPackage()
         val flow = flow()
