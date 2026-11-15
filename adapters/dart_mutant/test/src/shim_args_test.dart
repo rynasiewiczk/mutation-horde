@@ -1,0 +1,29 @@
+import 'package:test/test.dart';
+
+import '../../lib/src/shim_args.dart';
+
+void main() {
+  test('a valid env concurrency is passed as --concurrency', () {
+    expect(
+      flutterTestArgs(['test', '-x'], ['a_test.dart'], {
+        'MUTATION_TEST_CONCURRENCY': '3',
+      }),
+      ['test', '-r', 'json', '--concurrency=3', '-x', 'a_test.dart'],
+    );
+  });
+
+  test('absent, invalid or sub-1 concurrency leaves the argv unthrottled', () {
+    for (final env in [
+      <String, String>{},
+      {'MUTATION_TEST_CONCURRENCY': 'x'},
+      {'MUTATION_TEST_CONCURRENCY': '0'},
+    ]) {
+      expect(flutterTestArgs(['test'], ['a_test.dart'], env), [
+        'test',
+        '-r',
+        'json',
+        'a_test.dart',
+      ]);
+    }
+  });
+}

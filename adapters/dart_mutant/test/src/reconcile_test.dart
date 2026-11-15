@@ -3,9 +3,9 @@ import 'dart:io';
 
 import 'package:test/test.dart';
 
-import '../lib/src/diff.dart';
-import '../lib/src/reconcile.dart';
-import '../lib/src/shim_ignore.dart';
+import '../../lib/src/diff.dart';
+import '../../lib/src/reconcile.dart';
+import '../../lib/src/shim_ignore.dart';
 
 const _file = 'lib/a.dart';
 const _source = 'bool f(int x) => (x < 1) && g();\n';

@@ -2,7 +2,7 @@ import 'dart:convert';
 
 import 'package:test/test.dart';
 
-import '../lib/src/viability.dart';
+import '../../lib/src/viability.dart';
 
 Map<String, Object?> _report(Map<String, int> counts, {String? mutator}) => {
   'files': {

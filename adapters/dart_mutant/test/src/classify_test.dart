@@ -2,7 +2,7 @@ import 'dart:convert';
 
 import 'package:test/test.dart';
 
-import '../lib/src/classify.dart';
+import '../../lib/src/classify.dart';
 
 const _frontEnd =
     "lib/a.dart:3:10: Error: A value of type 'int' can't be assigned.\n";
