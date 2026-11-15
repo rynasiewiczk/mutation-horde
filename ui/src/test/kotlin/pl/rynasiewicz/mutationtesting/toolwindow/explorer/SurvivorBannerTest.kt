@@ -16,19 +16,21 @@ class SurvivorBannerTest {
     @Test
     fun `n warnings collapse to a headline with Show and list nothing`() {
         val b = SurvivorBanner.of(three, null, expanded = false)!!
-        assertEquals("3 warnings · Show", b.headline)
+        assertEquals("3 warnings", b.summary)
+        assertEquals("Show", b.toggle)
         assertEquals(emptyList<String>(), b.details)
     }
 
     @Test
     fun `one warning is singular`() {
-        assertEquals("1 warning · Show", SurvivorBanner.of(listOf("a"), null, expanded = false)!!.headline)
+        assertEquals("1 warning", SurvivorBanner.of(listOf("a"), null, expanded = false)!!.summary)
     }
 
     @Test
     fun `expanding lists every warning and offers Hide`() {
         val b = SurvivorBanner.of(three, null, expanded = true)!!
-        assertEquals("3 warnings · Hide", b.headline)
+        assertEquals("3 warnings", b.summary)
+        assertEquals("Hide", b.toggle)
         assertEquals(three, b.details)
     }
 
@@ -36,7 +38,8 @@ class SurvivorBannerTest {
     fun `an update notice alone is a banner without a warnings headline`() {
         val b = SurvivorBanner.of(emptyList(), "Adapter update available", expanded = false)!!
         assertEquals("Adapter update available", b.updateNotice)
-        assertNull(b.headline)
+        assertNull(b.summary)
+        assertNull(b.toggle)
         assertEquals(emptyList<String>(), b.details)
     }
 
@@ -45,6 +48,7 @@ class SurvivorBannerTest {
         val b = SurvivorBanner.of(listOf("Adapter update available", "x", "x"), "Adapter update available", expanded = true)!!
         assertEquals("Adapter update available", b.updateNotice)
         assertEquals(listOf("x"), b.details)
-        assertEquals("1 warning · Hide", b.headline)
+        assertEquals("1 warning", b.summary)
+        assertEquals("Hide", b.toggle)
     }
 }

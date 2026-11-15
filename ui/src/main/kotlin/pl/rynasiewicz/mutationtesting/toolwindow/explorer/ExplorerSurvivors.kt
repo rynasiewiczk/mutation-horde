@@ -4,6 +4,7 @@ import pl.rynasiewicz.mutationtesting.controller.MutantStatus
 import pl.rynasiewicz.mutationtesting.decoration.DocumentRanges
 import pl.rynasiewicz.mutationtesting.decoration.ReportKeys
 import pl.rynasiewicz.mutationtesting.history.HistoryEntry
+import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 
@@ -24,13 +25,13 @@ data class SurvivorRow(
     /** The marked line as the run saw it, so "Ignore..." refuses once the file has changed. */
     val lineText: String = "",
 ) {
-    /** "line 12 · Replaced `>` with `>=`"; a NoCoverage mutant never ran, so it says that instead. */
+    /** "line 12 · Replaced > with >="; a NoCoverage mutant never ran, so it says that too. */
     val text: String
-        get() = "line $line · " + if (noCoverage) NOT_REACHED else description
+        get() = "line $line · $description" + if (noCoverage) " · $NOT_REACHED" else ""
 
     /** What the mutation did, or the mutator id when the report carries no replacement. */
     val description: String
-        get() = replacement?.let { "Replaced `$original` with `$it`" } ?: mutator
+        get() = replacement?.let { "Replaced $original with $it" } ?: "Mutation: $mutator"
 
     val icon: SurvivorIcon get() = if (noCoverage) SurvivorIcon.NOT_REACHED else SurvivorIcon.SURVIVED
 
@@ -44,7 +45,7 @@ data class SurvivorRow(
 }
 
 /** The empty Survivors list's text and whether it offers a Run link. */
-data class EmptyText(val text: String, val runLink: RunLink)
+data class EmptyText(val text: String, val runLink: RunLink, val runDisabledReason: String?)
 
 enum class RunLink { NONE, ENABLED, DISABLED }
 
@@ -62,10 +63,12 @@ data class SurvivorList(val entry: HistoryEntry?, val header: String?, val note:
  */
 object ExplorerSurvivors {
     const val NO_RUN = "Not run yet"
-    const val NO_SURVIVORS = "No surviving mutants. All mutants were killed."
+    const val NO_SURVIVORS = "No surviving mutants."
+    const val UNREADABLE = "The run's report could not be read. See idea.log."
     const val NO_SELECTION = "Select a target above to see its survivors"
     private val UNDETECTED = setOf(MutantStatus.Survived, MutantStatus.NoCoverage)
     private val DATE: DateTimeFormatter = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm")
+    private val SHORT_DATE_YEAR: DateTimeFormatter = DateTimeFormatter.ofPattern("d MMM yyyy HH:mm", java.util.Locale.ENGLISH)
     private val SHORT_DATE: DateTimeFormatter = DateTimeFormatter.ofPattern("d MMM HH:mm", java.util.Locale.ENGLISH)
 
     fun rows(history: RunHistory, path: String, reportRoot: String?, zone: ZoneId = ZoneId.systemDefault()): SurvivorList {
@@ -99,13 +102,11 @@ object ExplorerSurvivors {
     }
 
     /** What the empty Survivors list says; only a target that never ran offers the Run link. */
-    fun emptyText(selected: Boolean, list: SurvivorList, runEnabled: Boolean): EmptyText = when {
-        !selected -> EmptyText(NO_SELECTION, RunLink.NONE)
-        list.note == NO_RUN -> EmptyText(NO_RUN, if (runEnabled) RunLink.ENABLED else RunLink.DISABLED)
-        else -> EmptyText(list.note ?: NO_SURVIVORS, RunLink.NONE)
+    fun emptyText(selected: Boolean, list: SurvivorList, runReason: String?): EmptyText = when {
+        !selected -> EmptyText(NO_SELECTION, RunLink.NONE, null)
+        list.note == NO_RUN -> EmptyText(NO_RUN, if (runReason == null) RunLink.ENABLED else RunLink.DISABLED, runReason)
+        else -> EmptyText(list.note ?: NO_SURVIVORS, RunLink.NONE, null)
     }
-
-    fun unreadable(cause: String?) = "The run's report could not be read: $cause"
 
     /** The rows as a prompt's `{survivors}` value: one line per row, empty with none. */
     fun promptText(list: SurvivorList): String = list.rows.joinToString("\n") { r ->
@@ -114,9 +115,15 @@ object ExplorerSurvivors {
     }
 
     /** The Survivors header's run part: "Last run: 14 Nov 10:32", plus its size when it was sampled. */
-    fun lastRun(entry: HistoryEntry, zone: ZoneId = ZoneId.systemDefault()): String {
+    fun lastRun(entry: HistoryEntry, zone: ZoneId = ZoneId.systemDefault(), now: Instant = Instant.now()): String {
         val sampled = if (entry.sampled) " · sampled, ${entry.sampleSize ?: "?"} mutants" else ""
-        return "Last run: ${SHORT_DATE.withZone(zone).format(entry.finishedAt)}$sampled"
+        return "Last run: ${shortDate(entry, zone, now)}$sampled"
+    }
+
+    /** "14 Nov 10:32", with the year when the run is from an earlier one. */
+    fun shortDate(entry: HistoryEntry, zone: ZoneId = ZoneId.systemDefault(), now: Instant = Instant.now()): String {
+        val sameYear = entry.finishedAt.atZone(zone).year == now.atZone(zone).year
+        return (if (sameYear) SHORT_DATE else SHORT_DATE_YEAR).withZone(zone).format(entry.finishedAt)
     }
 
     /** The run id, kept out of the header text. */

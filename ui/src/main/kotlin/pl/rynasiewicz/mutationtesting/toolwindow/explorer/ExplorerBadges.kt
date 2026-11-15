@@ -96,7 +96,7 @@ object ExplorerBadges {
     }
 
     /**
-     * The `${target}` for "Run stale": every file below [nodes] that needs a run and has related tests to
+     * The `${target}` for "Run Outdated": every file below [nodes] that needs a run and has related tests to
      * run it with, comma-separated in tree order; null when there is none.
      */
     fun staleTargets(nodes: List<ExplorerNode>): String? =

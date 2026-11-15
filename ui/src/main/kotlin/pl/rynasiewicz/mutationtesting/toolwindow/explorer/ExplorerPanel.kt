@@ -107,6 +107,7 @@ class ExplorerPanel(private val project: Project) : SimpleToolWindowPanel(true, 
     private var warningsExpanded = false
     @Volatile private var updateNotice: String? = null
     @Volatile private var loadErrors: List<pl.rynasiewicz.mutationtesting.config.LocatedError> = emptyList()
+    private var survivorGeneration = 0
     private var survivorList = SurvivorList(null, null, ExplorerSurvivors.NO_RUN, emptyList())
     private val actionState = ExplorerActionStateCache()
     /** Every wizard entry point of this panel opens the wizard through this one launcher. */
@@ -457,29 +458,45 @@ class ExplorerPanel(private val project: Project) : SimpleToolWindowPanel(true, 
         showSurvivors(selected)
     }
 
-    /** Fills the Survivors pane from the run the selected entry's score comes from. */
+    /**
+     * Fills the Survivors pane from the run the selected entry's score comes from. The report is
+     * read on a pooled thread; a result for an older selection is dropped.
+     */
     private fun showSurvivors(selected: Selected?) {
+        val generation = ++survivorGeneration
         val view = selected?.let { loaded.views[it.workspace] }
-        survivorList = if (view == null) SurvivorList(null, null, null, emptyList())
-        else runCatching { ExplorerSurvivors.rows(view.history, selected.target.path, view.reportRoot) }
-            .getOrElse { SurvivorList(null, null, ExplorerSurvivors.unreadable(it.message), emptyList()) }
-        survivors.setListData(survivorList.rows.toTypedArray())
-        val empty = ExplorerSurvivors.emptyText(selected != null, survivorList, runEnabled = ExplorerLaunch.disabledReason(runState()) == null && runSettings() != null)
+        if (selected == null || view == null) {
+            publishSurvivors(selected, SurvivorList(null, null, null, emptyList()), null)
+            return
+        }
+        val path = selected.target.path
+        ApplicationManager.getApplication().executeOnPooledThread {
+            val list = runCatching { ExplorerSurvivors.rows(view.history, path, view.reportRoot) }
+                .getOrElse { LOG.warn("Could not read the run report for $path", it); SurvivorList(null, null, ExplorerSurvivors.UNREADABLE, emptyList()) }
+            val audit = runCatching { AuditRun.results(view.history, path, view.reportRoot) }.getOrNull()
+            ApplicationManager.getApplication().invokeLater {
+                if (generation == survivorGeneration && !project.isDisposed) publishSurvivors(selected, list, audit)
+            }
+        }
+    }
+
+    private fun publishSurvivors(selected: Selected?, list: SurvivorList, audit: AuditRun.Results?) {
+        survivorList = list
+        survivors.setListData(list.rows.toTypedArray())
+        val runReason = ExplorerLaunch.disabledReason(runState()) ?: if (runSettings() == null) "No runnable target is selected" else null
+        val empty = ExplorerSurvivors.emptyText(selected != null, list, runReason)
         survivors.emptyText.text = empty.text
         when (empty.runLink) {
             RunLink.NONE -> Unit
             RunLink.ENABLED -> survivors.emptyText.appendText(" ").appendText("Run", SimpleTextAttributes.LINK_PLAIN_ATTRIBUTES) { run() }
-            RunLink.DISABLED -> survivors.emptyText.appendText(" Run", SimpleTextAttributes.GRAYED_ATTRIBUTES)
+            RunLink.DISABLED -> survivors.emptyText.appendText(" Run (${empty.runDisabledReason})", SimpleTextAttributes.GRAYED_ATTRIBUTES)
         }
-        survivorsHeader.text = if (selected == null) "Survivors" else SurvivorActions.title(survivorList)
-        survivorsHeader.toolTipText = survivorList.entry?.takeIf { selected != null }?.let(ExplorerSurvivors::runTooltip)
-        val audit = if (view == null) null else runCatching { AuditRun.results(view.history, selected.target.path, view.reportRoot) }.getOrNull()
-        auditResults.isVisible = audit?.entry != null
-        auditResults.text = audit?.let { a ->
-            val head = "Audit " + ExplorerSurvivors.header(a.entry ?: return@let "") + ": " +
-                if (a.lines.isEmpty()) "every ignore is still needed" else "${a.lines.size} ignore(s) no longer needed"
-            (listOf(head) + a.lines).joinToString("<br>", "<html>", "</html>") { com.intellij.openapi.util.text.StringUtil.escapeXmlEntities(it) }
-        }.orEmpty()
+        survivorsHeader.text = if (selected == null) "Survivors" else SurvivorActions.title(list)
+        survivorsHeader.toolTipText = list.entry?.takeIf { selected != null }?.let(ExplorerSurvivors::runTooltip)
+        val auditLines = audit?.let { AuditRun.text(it) }
+        auditResults.isVisible = auditLines != null
+        auditResults.toolTipText = audit?.entry?.let(AuditRun::tooltip)
+        auditResults.text = auditLines?.joinToString("<br>", "<html>", "</html>") { com.intellij.openapi.util.text.StringUtil.escapeXmlEntities(it) }.orEmpty()
         showBanner()
         refreshActionState(selected)
     }
@@ -491,10 +508,11 @@ class ExplorerPanel(private val project: Project) : SimpleToolWindowPanel(true, 
         if (model != null) {
             val esc = com.intellij.openapi.util.text.StringUtil::escapeXmlEntities
             val banner = com.intellij.ui.InlineBanner(com.intellij.ui.EditorNotificationPanel.Status.Warning)
-            banner.setMessage((listOfNotNull(model.updateNotice) + model.details).joinToString("<br>", "<html>", "</html>") { esc(it) })
+            banner.showCloseButton(false)
+            banner.setMessage((listOfNotNull(model.updateNotice, model.summary) + model.details).joinToString("<br>", "<html>", "</html>") { esc(it) })
             if (model.updateNotice != null) banner.addAction("Update") { rerunWizard(forUpdate = true) }
-            model.headline?.let { head ->
-                banner.addAction(head) { warningsExpanded = !warningsExpanded; showBanner() }
+            model.toggle?.let { verb ->
+                banner.addAction(verb) { warningsExpanded = !warningsExpanded; showBanner() }
             }
             bannerHost.add(banner, BorderLayout.CENTER)
         }
@@ -613,7 +631,7 @@ class ExplorerPanel(private val project: Project) : SimpleToolWindowPanel(true, 
         return ExplorerLaunch.settings(selected.workspace, selected.target.path, discovery, unticked())
     }
 
-    /** "Run stale" over the selected folder or file, or over the whole workspace when its root is selected. */
+    /** "Run Outdated" over the selected folder or file, or over the whole workspace when its root is selected. */
     private fun runState(): ExplorerLaunch.RunState {
         val selected = selected() ?: return ExplorerLaunch.RunState(selected = false, relatedTests = 0, keptTests = 0)
         val related = selected.target.tests.map { it.path }
@@ -812,11 +830,15 @@ class ExplorerPanel(private val project: Project) : SimpleToolWindowPanel(true, 
         /** The folder icon with the status icon as a small bottom-right overlay; a folder with nothing to flag stays plain. */
         private fun folderIcon(status: javax.swing.Icon, kind: StatusIcon): javax.swing.Icon {
             if (kind == StatusIcon.SCORE) return AllIcons.Nodes.Folder
-            return com.intellij.ui.LayeredIcon(2).apply {
-                setIcon(AllIcons.Nodes.Folder, 0)
-                setIcon(com.intellij.util.IconUtil.scale(status, null, OVERLAY_SCALE), 1, javax.swing.SwingConstants.SOUTH_EAST)
+            return overlays.getOrPut(kind) {
+                com.intellij.ui.LayeredIcon(2).apply {
+                    setIcon(AllIcons.Nodes.Folder, 0)
+                    setIcon(com.intellij.util.IconUtil.scale(status, null, OVERLAY_SCALE), 1, javax.swing.SwingConstants.SOUTH_EAST)
+                }
             }
         }
+
+        private val overlays = HashMap<StatusIcon, javax.swing.Icon>()
 
         private fun themeColour(colour: ThemeColor): JBColor = JBColor.namedColor(colour.key, JBColor(colour.light, colour.dark))
     }

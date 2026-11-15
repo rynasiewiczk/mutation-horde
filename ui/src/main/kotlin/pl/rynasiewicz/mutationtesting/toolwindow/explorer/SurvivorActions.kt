@@ -24,6 +24,6 @@ object SurvivorActions {
     fun tests(run: ReconciledRun, row: SurvivorRow, exists: (String) -> Boolean): List<RelatedTest> = RelatedTests.of(run, row.mutantId, exists)
 
     /** The pane's title: "Survivors (n) — Last run: 14 Nov 10:32", or the plain title with no run. */
-    fun title(list: SurvivorList, zone: java.time.ZoneId = java.time.ZoneId.systemDefault()): String =
-        "Survivors (${list.rows.size})" + list.entry?.let { " — ${ExplorerSurvivors.lastRun(it, zone)}" }.orEmpty()
+    fun title(list: SurvivorList, zone: java.time.ZoneId = java.time.ZoneId.systemDefault(), now: java.time.Instant = java.time.Instant.now()): String =
+        "Survivors (${list.rows.size})" + list.entry?.let { " — ${ExplorerSurvivors.lastRun(it, zone, now)}" }.orEmpty()
 }

@@ -32,6 +32,20 @@ object AuditRun {
         else -> Plan(base.copy(audit = true), null)
     }
 
+    /** The audit line and one line per ignore no longer needed; null before any audit run. */
+    fun text(results: Results, zone: java.time.ZoneId = java.time.ZoneId.systemDefault(), now: java.time.Instant = java.time.Instant.now()): List<String>? {
+        val entry = results.entry ?: return null
+        val n = results.lines.size
+        val verdict = when (n) {
+            0 -> "every ignore is still needed"
+            1 -> "1 ignore is no longer needed"
+            else -> "$n ignores are no longer needed"
+        }
+        return listOf("Last audit: ${ExplorerSurvivors.shortDate(entry, zone, now)} · $verdict") + results.lines
+    }
+
+    fun tooltip(entry: HistoryEntry): String = ExplorerSurvivors.runTooltip(entry)
+
     fun results(history: RunHistory, path: String, reportRoot: String?): Results {
         val entry = RunResolver.resolve(history, history.entries.filter { it.audit }, path, reportRoot)
             ?: return Results(null, emptyList())

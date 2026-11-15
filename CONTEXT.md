@@ -52,10 +52,20 @@ A Mutation Explorer target whose last full run no longer matches its inputs: sou
 or imports changed since. Its score is shown with a `~` prefix. Code identifiers keep `Stale*`.
 _Avoid_: Stale (in UI text)
 
+**Needs attention**:
+The Mutation Explorer filter that keeps only targets that are not run, outdated or without related
+tests. Dismissed targets count as up to date.
+_Avoid_: Stale only
+
+**Not reached by the selected tests**:
+A survivor the run's selected tests never executed (a NoCoverage mutant). It is a runtime fact, not
+the discovery fact "No related tests found", and the two never share an icon.
+_Avoid_: Uncovered, No coverage (in UI text)
+
 **Dismiss 'Outdated: tests changed'**:
 The Mutation Explorer action that hides a target's "tests changed" badge for the tests' current
 content, so the target reads as fresh. A further change to those tests brings the badge back. On a
-folder it dismisses every file below it.
+folder it dismisses every file below it. "Restore Dismissed Badges" in the gear menu undoes every dismissal.
 _Avoid_: Ignore, Acknowledge, Mark fresh, Snooze
 
 **Ignore rule**:

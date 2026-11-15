@@ -57,7 +57,7 @@ class SurvivorActionsTest {
             finishedAtMillis = java.time.Instant.parse("2026-11-05T10:30:00Z").toEpochMilli(),
         )
         val list = SurvivorList(entry, "ignored", null, listOf(row))
-        assertEquals("Survivors (1) — Last run: 5 Nov 10:30", SurvivorActions.title(list, java.time.ZoneOffset.UTC))
+        assertEquals("Survivors (1) — Last run: 5 Nov 10:30", SurvivorActions.title(list, java.time.ZoneOffset.UTC, java.time.Instant.parse("2026-11-15T00:00:00Z")))
         assertEquals("Survivors (0)", SurvivorActions.title(SurvivorList(null, null, ExplorerSurvivors.NO_RUN, emptyList())))
     }
 }

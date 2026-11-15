@@ -37,7 +37,7 @@ fun HistoryStore.asRunHistory(): RunHistory = object : RunHistory {
  * highlights so they never disagree: the newest run that covers the path, either its own or one on
  * an enclosing folder whose report holds a file at or below the path. An older own run never hides a
  * newer folder run, which describes the code as it is now. [entries] is newest first. A run of several
- * comma-separated targets ("Run stale") is a run of each of them.
+ * comma-separated targets ("Run Outdated") is a run of each of them.
  */
 object RunResolver {
     fun resolve(history: RunHistory, entries: List<HistoryEntry>, path: String, reportRoot: String?): HistoryEntry? =

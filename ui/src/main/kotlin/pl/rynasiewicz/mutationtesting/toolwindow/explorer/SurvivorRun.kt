@@ -46,7 +46,7 @@ object SurvivorRun {
         else RerunPlan.Files(files, emptyList()).settings(base)
         val notes = buildList {
             add(if (byIds) "${kept.size} mutants" else "${files.size} files (all their mutants)")
-            if (stale) add("the entry is stale, so some survivors may no longer exist")
+            if (stale) add("the target is outdated, so some survivors may no longer exist")
             list.entry?.let { e ->
                 if (e.sampled) add("its last run was sampled, so unsampled survivors are not listed")
                 if (e.testsRestricted) add("its last run used a selection of tests")

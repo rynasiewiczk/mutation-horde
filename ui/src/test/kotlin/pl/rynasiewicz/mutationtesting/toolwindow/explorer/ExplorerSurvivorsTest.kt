@@ -89,7 +89,7 @@ class ExplorerSurvivorsTest {
     @Test
     fun `a row reads line plus mutation description with no raw status tag`() {
         val row = one()
-        assertEquals("line 1 · Replaced `int` with `x`", row.text)
+        assertEquals("line 1 · Replaced int with x", row.text)
         assertFalse(row.text.contains("NoCoverage"))
         assertFalse(row.text.contains("ArithmeticOperator"))
     }
@@ -105,7 +105,7 @@ class ExplorerSurvivorsTest {
     @Test
     fun `a NoCoverage survivor reads not reached by the selected tests`() {
         val row = one("NoCoverage")
-        assertEquals("line 1 · Not reached by the selected tests", row.text)
+        assertEquals("line 1 · Replaced int with x · Not reached by the selected tests", row.text)
         assertEquals(SurvivorIcon.NOT_REACHED, row.icon)
     }
 
@@ -120,7 +120,7 @@ class ExplorerSurvivorsTest {
     @Test
     fun `a missing replacement falls back to the mutator id`() {
         val row = SurvivorRow("lib/a.dart", "lib/a.dart", "1", 7, 1, "BooleanLiteral", "a", null, false, null)
-        assertEquals("line 7 · BooleanLiteral", row.text)
+        assertEquals("line 7 · Mutation: BooleanLiteral", row.text)
     }
 
     @Test
@@ -181,8 +181,8 @@ class ExplorerSurvivorsTest {
     @Test
     fun `the survivors header reads Last run with a short date, and the run id is in the tooltip`() {
         val e = entry("r1", "lib/a.dart")
-        assertEquals("Last run: 5 Nov 10:30", ExplorerSurvivors.lastRun(e, ZoneOffset.UTC))
-        assertEquals("Last run: 5 Nov 10:30 · sampled, 20 mutants", ExplorerSurvivors.lastRun(entry("r1", "lib/a.dart", sampled = true), ZoneOffset.UTC))
+        assertEquals("Last run: 5 Nov 10:30", ExplorerSurvivors.lastRun(e, ZoneOffset.UTC, Instant.parse("2026-11-15T00:00:00Z")))
+        assertEquals("Last run: 5 Nov 10:30 · sampled, 20 mutants", ExplorerSurvivors.lastRun(entry("r1", "lib/a.dart", sampled = true), ZoneOffset.UTC, Instant.parse("2026-11-15T00:00:00Z")))
         assertTrue("r1" in ExplorerSurvivors.runTooltip(e))
     }
 
@@ -214,29 +214,39 @@ class ExplorerSurvivorsTest {
     @Test
     fun `no run reads not run yet with a Run link, disabled when Run is`() {
         val none = rows("lib/a.dart")
-        assertEquals(EmptyText("Not run yet", RunLink.ENABLED), ExplorerSurvivors.emptyText(true, none, runEnabled = true))
-        assertEquals(EmptyText("Not run yet", RunLink.DISABLED), ExplorerSurvivors.emptyText(true, none, runEnabled = false))
+        assertEquals(EmptyText("Not run yet", RunLink.ENABLED, null), ExplorerSurvivors.emptyText(true, none, runReason = null))
+        assertEquals(EmptyText("Not run yet", RunLink.DISABLED, "No tests ticked"), ExplorerSurvivors.emptyText(true, none, runReason = "No tests ticked"))
     }
 
     @Test
     fun `no survivors and no selection have no Run link`() {
         val killed = rows("lib/a.dart", entry("r1", "lib/a.dart") to report("lib/a.dart" to listOf(mutant("1", 1, "Killed"))))
-        assertEquals(EmptyText("No surviving mutants. All mutants were killed.", RunLink.NONE), ExplorerSurvivors.emptyText(true, killed, runEnabled = true))
-        assertEquals(EmptyText("Select a target above to see its survivors", RunLink.NONE), ExplorerSurvivors.emptyText(false, none(), runEnabled = true))
+        assertEquals(EmptyText("No surviving mutants.", RunLink.NONE, null), ExplorerSurvivors.emptyText(true, killed, runReason = null))
+        assertEquals(EmptyText("Select a target above to see its survivors", RunLink.NONE, null), ExplorerSurvivors.emptyText(false, none(), runReason = null))
     }
 
     private fun none() = SurvivorList(null, null, null, emptyList())
 
     @Test
-    fun `an unreadable report starts with a capital and keeps the cause`() {
-        assertEquals("The run's report could not be read: boom", ExplorerSurvivors.unreadable("boom"))
+    fun `an unreadable report names no raw exception and shows as the empty text`() {
+        assertEquals("The run's report could not be read. See idea.log.", ExplorerSurvivors.UNREADABLE)
+        val unreadable = SurvivorList(null, null, ExplorerSurvivors.UNREADABLE, emptyList())
+        assertEquals(EmptyText(ExplorerSurvivors.UNREADABLE, RunLink.NONE, null), ExplorerSurvivors.emptyText(true, unreadable, runReason = null))
+    }
+
+    @Test
+    fun `a run from an earlier year shows the year`() {
+        val e = entry("r1", "lib/a.dart")
+        val now = Instant.parse("2027-01-02T00:00:00Z")
+        assertEquals("Last run: 5 Nov 2026 10:30", ExplorerSurvivors.lastRun(e, ZoneOffset.UTC, now))
+        assertEquals("Last run: 5 Nov 10:30", ExplorerSurvivors.lastRun(e, ZoneOffset.UTC, Instant.parse("2026-12-01T00:00:00Z")))
     }
 
     @Test
     fun `a run with no survivors says so`() {
         val list = rows("lib/a.dart", entry("r1", "lib/a.dart") to report("lib/a.dart" to listOf(mutant("1", 1, "Killed"))))
         assertTrue(list.rows.isEmpty())
-        assertEquals("No surviving mutants. All mutants were killed.", list.note)
+        assertEquals("No surviving mutants.", list.note)
         assertFalse(list.header.isNullOrEmpty())
     }
 

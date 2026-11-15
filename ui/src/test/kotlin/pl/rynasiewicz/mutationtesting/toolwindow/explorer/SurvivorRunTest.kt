@@ -72,8 +72,8 @@ class SurvivorRunTest {
     fun `a stale entry stays enabled and says so`() {
         val p = plan(stale = true)
         assertTrue(p.settings != null)
-        assertTrue("the entry is stale, so some survivors may no longer exist" in p.description, p.description)
-        assertFalse("stale" in plan().description, plan().description)
+        assertTrue("the target is outdated, so some survivors may no longer exist" in p.description, p.description)
+        assertFalse("outdated" in plan().description, plan().description)
     }
 
     @Test
