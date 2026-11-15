@@ -17,6 +17,7 @@ import '../lib/src/failed_run.dart';
 import '../lib/src/history_row.dart';
 import '../lib/src/ignore_rules.dart';
 import '../lib/src/ignore_warnings.dart';
+import '../lib/src/viability.dart';
 import '../lib/src/mutant_timeout.dart';
 import '../lib/src/options.dart';
 import '../lib/src/orphans.dart';
@@ -190,7 +191,10 @@ Future<void> main(List<String> args) async {
     jsonEncode({'type': 'runFinished', 'report': report.path}),
     // Warnings never change the outcome: an invalid or stale ignore is
     // reported, the run still succeeds.
-    warnings: ignoreWarnings(report: run.report, rules: rules),
+    warnings: [
+      ...ignoreWarnings(report: run.report, rules: rules),
+      ...viabilityWarnings(run.report),
+    ],
   );
   // The shards' timing sidecars live in scratch; keep them next to --events.
   final eventsOut = options.events;
