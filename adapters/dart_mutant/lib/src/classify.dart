@@ -32,7 +32,9 @@ bool _sawFailedTest(String output, {required bool loadFailure}) {
     if (event['type'] == 'testStart') {
       final test = event['test'];
       if (test is Map<String, dynamic>) {
-        names[test['id'] as int] = (test['name'] as String?) ?? '';
+        final id = test['id'];
+        final name = test['name'];
+        if (id is int) names[id] = name is String ? name : '';
       }
     } else if (event['type'] == 'testDone') {
       final result = event['result'];

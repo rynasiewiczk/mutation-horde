@@ -88,6 +88,10 @@ void main() {
       final out = '$_failed Unable to load asset: "a.png"\n';
       expect(_run(output: out).status, 'RuntimeError');
     });
+    test('a malformed testStart event is skipped, not a crash', () {
+      final out = '{"type":"testStart","test":{"id":"x","name":"a"}}\n$_failed';
+      expect(_run(output: out).status, 'Killed');
+    });
     test('timeout stays Timeout with failing output', () {
       expect(_run(output: _failed, shimTimedOut: true).status, 'Timeout');
     });
