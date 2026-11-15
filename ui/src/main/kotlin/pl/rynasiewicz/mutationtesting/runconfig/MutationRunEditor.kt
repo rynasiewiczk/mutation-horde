@@ -47,6 +47,7 @@ class MutationRunEditor(private val project: Project) : SettingsEditor<MutationR
     private val timeoutComment = comment(RunEditorComments.TIMEOUT)
     private val jobsComment = comment(RunEditorComments.JOBS)
     private val timeoutLabel = JBLabel(RunEditorLabels.TIMEOUT)
+    private val jobsLabel = JBLabel(RunEditorLabels.JOBS)
     private val inPlaceNotice = JBLabel("This tool rewrites source files during the run; one run per workspace at a time.")
 
     private val root: Path get() = Path.of(project.basePath!!)
@@ -74,7 +75,7 @@ class MutationRunEditor(private val project: Project) : SettingsEditor<MutationR
         .addComponentToRightColumn(nestedComment)
         .addLabeledComponent(timeoutLabel, timeout)
         .addComponentToRightColumn(timeoutComment)
-        .addLabeledComponent(RunEditorLabels.JOBS, jobs)
+        .addLabeledComponent(jobsLabel, jobs)
         .addComponentToRightColumn(jobsComment)
         .addComponent(inPlaceNotice)
         .panel
@@ -145,6 +146,7 @@ class MutationRunEditor(private val project: Project) : SettingsEditor<MutationR
         show(nestedLabel, nested, NestedChoice.visible(gates?.nested == true, nested.selectedItem as? NestedChoice), nestedComment)
         show(testsLabel, tests, gates?.tests == true || tests.text.isNotBlank(), testsComment)
         show(timeoutLabel, timeout, gates?.timeout == true || timeout.text.isNotBlank(), timeoutComment)
+        show(jobsLabel, jobs, gates?.jobs == true || jobs.text.isNotBlank(), jobsComment)
         inPlaceNotice.isVisible = gates?.inPlaceNotice == true
     }
 

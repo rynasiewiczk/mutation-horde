@@ -359,14 +359,15 @@ class CommandRunner(
         val adapter = workspace.adapter!!
         val perMutant = Capability.MUTANT_TIMEOUT in adapter.capabilities.orEmpty()
         ArgvRules.problem(adapter, argv)?.let { throw VariableException(it) }
-        val values = context.variables + listOfNotNull(
+        val parallel = Capability.PARALLEL_JOBS in adapter.capabilities.orEmpty()
+        val values = (if (parallel) context.variables else context.variables - JOBS) + listOfNotNull(
             "workspaceRoot" to context.workspaceRoot.toString(),
             workspace.defaults?.timeout?.takeIf { perMutant }?.let { TIMEOUT to it.toString() },
         )
         val variables = Variables(values, context.env)
         val nested = workspace.nestedRoots.takeIf { it.isNotEmpty() }?.let { mapOf(NESTED_ROOTS_ENV to it.joinToString("\n")) }.orEmpty()
         val audit = if (context.audit) mapOf(AUDIT_ENV to "1") else emptyMap()
-        return variables.expandArgv(argv) to nested + audit + adapter.env.orEmpty().mapValues { variables.expand(it.value) }
+        return variables.expandArgv(if (parallel) argv else ArgvRules.withoutJobs(argv)) to nested + audit + adapter.env.orEmpty().mapValues { variables.expand(it.value) }
     }
 
     private fun pump(stream: InputStream, sink: (String) -> Unit): Thread = thread(isDaemon = true) {
@@ -390,6 +391,7 @@ class CommandRunner(
         const val AUDIT_ENV = "MUTATION_AUDIT"
 
         const val TIMEOUT = "timeout"
+        private const val JOBS = "jobs"
         const val EVENTS_FILE = "eventsFile"
         const val LIST_TARGETS = "listTargets"
         const val DESCRIBE = "describe"

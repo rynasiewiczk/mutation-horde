@@ -45,6 +45,19 @@ class MutationRunConfigurationPlatformTest : BasePlatformTestCase() {
         }
     }
 
+    fun `test the jobs field is hidden without parallelJobs and kept while it holds a value`() {
+        val editor = MutationRunEditor(project)
+        try {
+            editor.component
+            editor.resetFrom(newConfiguration().apply { settings = RunSettings(workspace = "app") })
+            assertFalse(editor.jobs.isVisible)
+            editor.resetFrom(newConfiguration().apply { settings = RunSettings(workspace = "app", jobs = 2) })
+            assertTrue(editor.jobs.isVisible)
+        } finally {
+            com.intellij.openapi.util.Disposer.dispose(editor)
+        }
+    }
+
     private fun labelTexts(component: java.awt.Component): List<String> = buildList {
         if (component is javax.swing.JLabel) add(component.text)
         if (component is java.awt.Container) component.components.forEach { addAll(labelTexts(it)) }

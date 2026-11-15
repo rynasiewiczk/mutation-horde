@@ -9,6 +9,7 @@ import com.intellij.openapi.vfs.LocalFileSystem
 import com.intellij.testFramework.fixtures.BasePlatformTestCase
 import com.intellij.ui.components.ActionLink
 import com.intellij.ui.components.JBTextField
+import pl.rynasiewicz.mutationtesting.MutationTerms
 import java.awt.Component
 import java.awt.Container
 import java.nio.file.Files
@@ -39,7 +40,7 @@ class ConfigOverviewEditTest : BasePlatformTestCase() {
 
     private fun write(name: String, text: String) = Files.writeString(root.resolve(name), text.replace('\'', '"'))
 
-    private fun committed(workspace: String = "{'name': 'app', 'root': 'app', 'adapter': {'run': ['bash', 'run.sh']}, 'defaults': {'timeout': 160}}") =
+    private fun committed(workspace: String = "{'name': 'app', 'root': 'app', 'adapter': {'run': ['bash', 'run.sh'], 'capabilities': ['parallelJobs']}, 'defaults': {'timeout': 160}}") =
         write(ConfigFiles.COMMITTED, "{'configVersion': 1, 'protocolVersion': 1, 'workspaces': [$workspace]}")
 
     private fun view(errors: List<LocatedError> = emptyList(), io: LocalOverridesIo = FileIo()): ConfigOverviewView {
@@ -123,6 +124,13 @@ class ConfigOverviewEditTest : BasePlatformTestCase() {
         assertTrue(v.isModified())
         assertNull(v.apply())
         assertTrue(ConfigJson.read(Files.readString(root.resolve(ConfigFiles.LOCAL))).path("workspaces").isMissingNode)
+    }
+
+    fun `test the jobs field is hidden without parallelJobs`() {
+        committed("{'name': 'app', 'root': 'app', 'adapter': {'run': ['bash', 'run.sh']}, 'defaults': {'timeout': 160, 'jobs': 3}}")
+        val v = view()
+        assertEquals(2, inputs(v).size)
+        assertFalse(labels(v).toString(), labels(v).any { it.startsWith(MutationTerms.PARALLEL_JOBS) })
     }
 
     fun `test an unnamed workspace keeps its fields read-only with the comment`() {

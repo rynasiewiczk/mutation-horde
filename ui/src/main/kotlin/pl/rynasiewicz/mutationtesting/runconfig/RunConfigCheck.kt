@@ -16,7 +16,7 @@ import java.nio.file.Files
 import java.nio.file.Path
 
 /** Which run-configuration controls a workspace's adapter capabilities allow. */
-data class Gates(val timeout: Boolean, val sample: Boolean, val nested: Boolean, val tests: Boolean, val inPlaceNotice: Boolean) {
+data class Gates(val timeout: Boolean, val sample: Boolean, val nested: Boolean, val tests: Boolean, val jobs: Boolean, val inPlaceNotice: Boolean) {
     companion object {
         fun of(workspace: Workspace): Gates {
             val declared = workspace.adapter?.capabilities.orEmpty()
@@ -25,6 +25,7 @@ data class Gates(val timeout: Boolean, val sample: Boolean, val nested: Boolean,
                 sample = Capability.SAMPLE in declared,
                 nested = Capability.NESTED in declared,
                 tests = Capability.TEST_SELECTION in declared,
+                jobs = Capability.PARALLEL_JOBS in declared,
                 inPlaceNotice = workspace.adapter?.mutatesInPlace == true,
             )
         }
@@ -53,6 +54,8 @@ class RunConfigCheck(private val isTrusted: () -> Boolean, private val isRunning
         needs(settings.sample != null, "sample", gates.sample, "A sample size")
         needs(settings.nested != null, "nested", gates.nested, "The nested option")
         needs(settings.tests != null, "testSelection", gates.tests, "Selected tests")
+        // The merged defaults hold the run configuration's value too, so one check covers every layer.
+        if (workspace.defaults?.jobs != null && !gates.jobs) problems += JOBS_IGNORED
         problems += ArgvRules.problems(workspace.adapter!!)
         try {
             val request = RunRequest.of(settings, config, projectRoot, env = System::getenv)
@@ -83,6 +86,7 @@ class RunConfigCheck(private val isTrusted: () -> Boolean, private val isRunning
 
     companion object {
         private const val PROTOCOL_VERSION = "protocolVersion"
+        private const val JOBS_IGNORED = "jobs is set, but the adapter does not declare parallel jobs"
         private const val UNTRUSTED = "Mutation runs start commands from the project's config, so they stay off until you trust this project."
 
         fun workspaceNames(load: LoadResult): List<String> =

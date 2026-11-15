@@ -168,6 +168,19 @@ class CommandRunnerTest {
     }
 
     @Test
+    fun `jobs reaches the adapter only when it declares parallelJobs`() {
+        val argv = listOf("run", "--jobs", "\${jobs}", "--x")
+        val withJobs = context().let { it.copy(variables = it.variables + ("jobs" to "2")) }
+        val declared = FakeLauncher(mapOf("run" to ok(), "cleanup" to Script()))
+        runner(declared).run(workspace(run = argv, capabilities = listOf(Capability.PARALLEL_JOBS)), withJobs, RecordingObserver())
+        assertEquals(listOf("run", "--jobs", "2", "--x"), declared.launches.first().argv)
+        val undeclared = FakeLauncher(mapOf("run" to ok(), "cleanup" to Script()))
+        val result = runner(undeclared).run(workspace(run = argv), withJobs, RecordingObserver())
+        assertEquals(listOf("run", "--x"), undeclared.launches.first().argv)
+        assertTrue(result.outcome is RunOutcome.Finished)
+    }
+
+    @Test
     fun `a timeout reference without mutantTimeout is a config error and nothing starts`() {
         val launcher = FakeLauncher(mapOf("run" to ok(), "cleanup" to Script()))
         val result = runner(launcher).run(workspace(run = listOf("run", "\${timeout}")), context(), RecordingObserver())

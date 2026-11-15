@@ -123,6 +123,8 @@ enum class Capability {
     @JsonProperty("stableIds") STABLE_IDS,
     /** Honours `MUTATION_AUDIT=1`: tests ignored mutants and reports which ignores are no longer needed (ADR 0027). */
     @JsonProperty("audit") AUDIT,
+    /** Runs `${jobs}` mutants at once without them disturbing each other, e.g. each job in its own worktree. */
+    @JsonProperty("parallelJobs") PARALLEL_JOBS,
 }
 
 /** Final-report statuses of the Stryker mutation-testing-report-schema; Pending never reaches a final report. */

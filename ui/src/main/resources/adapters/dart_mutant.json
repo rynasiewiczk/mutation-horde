@@ -63,7 +63,7 @@
       "events": "file",
       "mutatesInPlace": false,
       "windows": { "executable": "dart.bat" },
-      "capabilities": ["testSelection", "liveEvents", "fileTarget", "mutantTimeout", "audit"]
+      "capabilities": ["testSelection", "liveEvents", "fileTarget", "mutantTimeout", "audit", "parallelJobs"]
     },
     "storage": { "reports": "mutation-reports/runs" },
     "defaults": { "timeout": 160 }

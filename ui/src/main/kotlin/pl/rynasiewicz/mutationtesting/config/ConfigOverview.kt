@@ -91,7 +91,7 @@ data class DisplayRow(val row: ConfigOverview.Row, val label: ConfigLabel?)
 data class GroupSection(val group: ConfigGroup, val rows: List<DisplayRow>)
 
 /** [name] is null for a workspace without one, which cannot be overridden locally. */
-data class WorkspaceSection(val title: String, val groups: List<GroupSection>, val name: String? = null)
+data class WorkspaceSection(val title: String, val groups: List<GroupSection>, val name: String? = null, val parallelJobs: Boolean = true)
 
 /** The settings page as data: per-workspace groups, global groups, the raw rows and any errors. */
 data class OverviewModel(
@@ -108,6 +108,7 @@ data class OverviewModel(
         val EMPTY = OverviewModel(emptyList(), emptyList(), emptyList())
 
         private val workspacePointer = Regex("^/workspaces/(\\d+)(/.*)$")
+        private const val PARALLEL_JOBS = "parallelJobs"
 
         fun of(rows: List<ConfigOverview.Row>, projectRoot: Path?): OverviewModel {
             val byWorkspace = rows.filter { workspacePointer.matches(it.pointer) }
@@ -115,7 +116,9 @@ data class OverviewModel(
             val workspaces = byWorkspace.toSortedMap().map { (index, workspaceRows) ->
                 fun text(key: String) = workspaceRows.firstOrNull { it.pointer == "/workspaces/$index/$key" }
                     ?.let { ConfigJson.read(it.value).asText() }
-                WorkspaceSection(title(text("name") ?: "Workspace ${index + 1}", text("root"), projectRoot), groups(workspaceRows), text("name"))
+                val capabilities = workspaceRows.firstOrNull { it.pointer == "/workspaces/$index/adapter/capabilities" }
+                    ?.let { ConfigJson.read(it.value).map(JsonNode::asText) }.orEmpty()
+                WorkspaceSection(title(text("name") ?: "Workspace ${index + 1}", text("root"), projectRoot), groups(workspaceRows), text("name"), PARALLEL_JOBS in capabilities)
             }
             return OverviewModel(workspaces, groups(rows.filterNot { workspacePointer.matches(it.pointer) }), rows)
         }

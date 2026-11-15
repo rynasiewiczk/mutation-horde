@@ -78,6 +78,11 @@ class RepoConfigTest {
     }
 
     @Test
+    fun `the dart_mutant adapter entry declares parallelJobs`() {
+        assertTrue(Capability.PARALLEL_JOBS in loadedWorkspace().adapter!!.capabilities!!)
+    }
+
+    @Test
     fun `the default statusMap is kept`() {
         assertTrue(tree().at("/workspaces/0/results/statusMap").isMissingNode)
     }

@@ -20,9 +20,9 @@ class RunConfigCheckTest {
     @TempDir
     lateinit var root: Path
 
-    private fun write(capabilities: String = "", extra: String = "", protocol: Int = 1, run: String = "\"x\"") = Files.writeString(
+    private fun write(capabilities: String = "", extra: String = "", protocol: Int = 1, run: String = "\"x\"", defaults: String = "{}") = Files.writeString(
         root.resolve(ConfigFiles.COMMITTED),
-        """{"configVersion":1,"protocolVersion":$protocol,"workspaces":[{"name":"app","root":".",
+        """{"configVersion":1,"protocolVersion":$protocol,"workspaces":[{"name":"app","root":".","defaults":$defaults,
            "adapter":{"run":[$run],"capabilities":[$capabilities]$extra}}]}""",
     )
 
@@ -114,16 +114,42 @@ class RunConfigCheckTest {
     @Test
     fun `gates show each control only with its capability`() {
         val none = Gates.of(Workspace(adapter = Adapter(capabilities = emptyList())))
-        assertEquals(Gates(timeout = false, sample = false, nested = false, tests = false, inPlaceNotice = false), none)
+        assertEquals(Gates(timeout = false, sample = false, nested = false, tests = false, jobs = false, inPlaceNotice = false), none)
         val all = Gates.of(
             Workspace(
                 adapter = Adapter(
-                    capabilities = listOf(Capability.MUTANT_TIMEOUT, Capability.SAMPLE, Capability.NESTED, Capability.TEST_SELECTION),
+                    capabilities = listOf(Capability.MUTANT_TIMEOUT, Capability.SAMPLE, Capability.NESTED, Capability.TEST_SELECTION, Capability.PARALLEL_JOBS),
                     mutatesInPlace = true,
                 ),
             ),
         )
-        assertEquals(Gates(timeout = true, sample = true, nested = true, tests = true, inPlaceNotice = true), all)
+        assertEquals(Gates(timeout = true, sample = true, nested = true, tests = true, jobs = true, inPlaceNotice = true), all)
+    }
+
+    @Test
+    fun `a run configuration jobs value needs parallelJobs`() {
+        write()
+        assertEquals(listOf(JOBS_WARNING), check(RunSettings(workspace = "app", jobs = 2)))
+        write("\"parallelJobs\"")
+        assertEquals(emptyList<String>(), check(RunSettings(workspace = "app", jobs = 2)))
+    }
+
+    @Test
+    fun `a configured default jobs value needs parallelJobs`() {
+        write(defaults = "{\"jobs\":2}")
+        assertEquals(listOf(JOBS_WARNING), check(RunSettings(workspace = "app")))
+        write("\"parallelJobs\"", defaults = "{\"jobs\":2}")
+        assertEquals(emptyList<String>(), check(RunSettings(workspace = "app")))
+    }
+
+    @Test
+    fun `no jobs value gives no jobs warning`() {
+        write()
+        assertEquals(emptyList<String>(), check(RunSettings(workspace = "app")))
+    }
+
+    private companion object {
+        const val JOBS_WARNING = "jobs is set, but the adapter does not declare parallel jobs"
     }
 
     @Test

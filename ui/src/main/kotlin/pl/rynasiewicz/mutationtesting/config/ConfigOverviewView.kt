@@ -197,7 +197,7 @@ class ConfigOverviewView(
         val committed = overrides?.readCommitted().orEmpty()
         val local = overrides?.readLocal()
         if (model.errors.isNotEmpty()) row { comment(FIX_ERRORS) }
-        LocalOverridesWriter.Field.entries.forEach { field ->
+        LocalOverridesWriter.Field.entries.filter { it != LocalOverridesWriter.Field.JOBS || workspace.parallelJobs }.forEach { field ->
             val display = section.rows.firstOrNull { LocalOverridesWriter.isPointerOf(it.row.pointer, field) }
             val label = ConfigLabels.forPointer(LocalOverridesWriter.pointerOf(field))!!
             val original = display?.row?.value?.takeIf { it != "null" }?.let { ConfigJson.read(it).asText() }.orEmpty()

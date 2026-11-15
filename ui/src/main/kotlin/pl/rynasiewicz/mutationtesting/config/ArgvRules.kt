@@ -46,6 +46,18 @@ object ArgvRules {
             null
         }
 
+    /**
+     * [argv] without every element using `${jobs}`, and without a bare flag right before it. Which flag
+     * carries the job count is the config's business, so it is recognised by the variable, never by a name.
+     */
+    fun withoutJobs(argv: List<String>): List<String> {
+        val dropped = argv.indices.filter { uses(listOf(argv[it]), "jobs") }.flatMap { i ->
+            val flag = argv.getOrNull(i - 1)?.takeIf { it.startsWith("-") && !it.contains("=") }
+            listOfNotNull(i, flag?.let { i - 1 })
+        }.toSet()
+        return argv.filterIndexed { i, _ -> i !in dropped }
+    }
+
     private fun uses(argv: List<String>, variable: String) = argv.any { it.replace("\$\${", "").contains("\${$variable}") }
 
     private fun asAdapter(o: OsOverride) = Adapter(prepare = o.prepare, listTargets = o.listTargets, describe = o.describe, listImports = o.listImports, run = o.run, cleanup = o.cleanup)
