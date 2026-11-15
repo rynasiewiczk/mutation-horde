@@ -145,6 +145,45 @@ class ConfigOverviewEditTest : BasePlatformTestCase() {
         assertTrue(ConfigJson.read(Files.readString(root.resolve(ConfigFiles.LOCAL))).path("workspaces").isMissingNode)
     }
 
+    fun `test pending edits are restored into a rebuilt page and a clean page has none`() {
+        committed()
+        val v = view()
+        assertTrue(v.pendingEdits().isEmpty())
+        inputs(v)[0].text = "999"
+        val pending = v.pendingEdits()
+        assertEquals(setOf("app|timeout"), pending.keys)
+        val rebuilt = view()
+        rebuilt.restore(pending)
+        assertEquals("999", inputs(rebuilt)[0].text)
+        assertTrue(rebuilt.isModified())
+    }
+
+    fun `test after apply the page has no pending edits`() {
+        committed()
+        val v = view()
+        inputs(v)[0].text = "300"
+        assertNull(v.apply())
+        assertTrue(v.pendingEdits().isEmpty())
+        assertFalse(v.isModified())
+    }
+
+    fun `test apply with errors writes nothing and says to fix them`() {
+        committed()
+        val v = view(errors = listOf(LocatedError("/x", "bad", null)))
+        assertEquals(ConfigOverviewView.FIX_ERRORS, v.apply())
+        assertFalse(Files.exists(root.resolve(ConfigFiles.LOCAL)))
+    }
+
+    fun `test a queued reload after dispose does not load`() {
+        var loads = 0
+        val configurable = ConfigOverviewConfigurable({ loads++; ConfigLoader.load(root, emptyList()) })
+        configurable.createComponent()
+        val before = loads
+        configurable.disposeUIResources()
+        configurable.reloadIfLive()
+        assertEquals(before, loads)
+    }
+
     fun `test the reset link is disabled while errors show`() {
         committed()
         write(ConfigFiles.LOCAL, "{'workspaces': [{'name': 'app', 'defaults': {'timeout': 300}}]}")

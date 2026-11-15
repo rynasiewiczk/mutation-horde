@@ -3,6 +3,7 @@ package pl.rynasiewicz.mutationtesting.config
 import com.intellij.ide.util.PropertiesComponent
 import com.intellij.openapi.Disposable
 import com.intellij.openapi.application.ApplicationManager
+import com.intellij.openapi.application.ModalityState
 import com.intellij.openapi.fileEditor.OpenFileDescriptor
 import com.intellij.openapi.options.ConfigurationException
 import com.intellij.openapi.options.SearchableConfigurable
@@ -43,7 +44,7 @@ class ConfigOverviewConfigurable(
     private val projectRoot: Path? get() = project?.basePath?.let(Path::of)
 
     private val store = object : CollapseStore {
-        private val properties get() = PropertiesComponent.getInstance()
+        private val properties get() = project?.let { PropertiesComponent.getInstance(it) } ?: PropertiesComponent.getInstance()
 
         override fun get(key: String): Boolean? = if (properties.isValueSet(PREFIX + key)) properties.getBoolean(PREFIX + key) else null
 
@@ -71,7 +72,10 @@ class ConfigOverviewConfigurable(
             VirtualFileManager.VFS_CHANGES,
             object : BulkFileListener {
                 override fun after(events: List<VFileEvent>) {
-                    if (ConfigOverview.needsReload(events.map { it.path })) ApplicationManager.getApplication().invokeLater(::reload)
+                    if (ConfigOverview.needsReload(events.map { it.path })) {
+                        // Settings is modal, so the default modality would hold the reload until it closes.
+                        ApplicationManager.getApplication().invokeLater(::reloadIfLive, ModalityState.any())
+                    }
                 }
             },
         )
@@ -83,10 +87,17 @@ class ConfigOverviewConfigurable(
         disposable = null
     }
 
+    /** A queued reload may run after the page is gone; it must not rebuild a component nobody owns. */
+    internal fun reloadIfLive() {
+        if (disposable != null) reload()
+    }
+
     private fun reload() {
+        val pending = view?.pendingEdits().orEmpty()
         val model = ConfigOverview.model(load(), previous, projectRoot).also { previous = it }
         val io = project?.let { p -> projectRoot?.let { DocumentLocalOverridesIo(it, p) } }
         val view = ConfigOverviewView(model, projectRoot, actions(), store, io).also { this.view = it }
+        view.restore(pending)
         content.removeAll()
         content.add(JBScrollPane(view.component), BorderLayout.CENTER)
         content.revalidate()

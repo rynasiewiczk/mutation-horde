@@ -1,9 +1,12 @@
 package pl.rynasiewicz.mutationtesting.config
 
+import com.intellij.openapi.application.ReadAction
+import com.intellij.openapi.application.WriteAction
 import com.intellij.openapi.command.WriteCommandAction
 import com.intellij.openapi.fileEditor.FileDocumentManager
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.vfs.LocalFileSystem
+import com.intellij.openapi.vfs.VfsUtil
 import java.nio.file.Files
 import java.nio.file.Path
 
@@ -34,13 +37,20 @@ class DocumentLocalOverridesIo(private val root: Path, private val project: Proj
             return
         }
         val manager = FileDocumentManager.getInstance()
-        val document = manager.getDocument(virtual) ?: error("No document for $file")
+        val document = manager.getDocument(virtual)
+        if (document == null) {
+            // A binary or oversized file has no document; save the text straight to the file.
+            WriteAction.run<java.io.IOException> { VfsUtil.saveText(virtual, text) }
+            return
+        }
         WriteCommandAction.runWriteCommandAction(project) { document.setText(text) }
         manager.saveDocument(document)
     }
 
     private fun read(name: String): String? {
-        val virtual = LocalFileSystem.getInstance().refreshAndFindFileByNioFile(root.resolve(name)) ?: return null
-        return FileDocumentManager.getInstance().getCachedDocument(virtual)?.text ?: String(virtual.contentsToByteArray(), Charsets.UTF_8)
+        return ReadAction.compute<String?, RuntimeException> {
+            val virtual = LocalFileSystem.getInstance().findFileByNioFile(root.resolve(name)) ?: return@compute null
+            FileDocumentManager.getInstance().getCachedDocument(virtual)?.text ?: String(virtual.contentsToByteArray(), Charsets.UTF_8)
+        }
     }
 }

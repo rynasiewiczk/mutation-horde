@@ -76,7 +76,7 @@ class ConfigOverviewView(
     private class Editable(
         val workspace: String,
         val field: LocalOverridesWriter.Field,
-        val original: String,
+        var original: String,
         val input: JBTextField,
         /** Null when the local file has no key for the field. */
         val resetLink: ActionLink?,
@@ -84,6 +84,8 @@ class ConfigOverviewView(
         var resetRequested = false
 
         val modified get() = resetRequested || input.text.trim() != original
+
+        val key get() = "$workspace|${field.key}"
     }
 
     private val editables = mutableListOf<Editable>()
@@ -228,6 +230,14 @@ class ConfigOverviewView(
         row { comment("$BLANK_HINT $PRECEDENCE") }
     }
 
+    /** The unapplied edits, keyed by workspace and field, so a rebuilt page can show them again. */
+    fun pendingEdits(): Map<String, String> = editables.filter { it.modified }.associate { it.key to it.input.text }
+
+    /** Puts [edits] from [pendingEdits] back into the fields they belong to. */
+    fun restore(edits: Map<String, String>) {
+        editables.forEach { e -> edits[e.key]?.let { e.input.text = it } }
+    }
+
     /** True when a Run defaults field was edited or its override was reset. */
     fun isModified(): Boolean = editables.any { it.modified }
 
@@ -243,6 +253,7 @@ class ConfigOverviewView(
     /** Writes the edited fields to the local overrides file. Returns a message instead when one is invalid. */
     fun apply(): String? {
         val io = overrides ?: return null
+        if (model.errors.isNotEmpty()) return FIX_ERRORS
         val changes = editables.filter { it.modified }
             .map { LocalOverridesWriter.Change(it.workspace, it.field, it.input.text.trim().takeIf { text -> text.isNotEmpty() }) }
         if (changes.isEmpty()) return null
@@ -250,6 +261,7 @@ class ConfigOverviewView(
             is LocalOverridesWriter.Result.Invalid -> result.message
             is LocalOverridesWriter.Result.Written -> {
                 io.writeLocal(result.text)
+                editables.filter { it.modified }.forEach { it.original = it.input.text.trim(); it.resetRequested = false }
                 actions.changed()
                 null
             }
