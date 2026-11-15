@@ -1,6 +1,7 @@
 package pl.rynasiewicz.mutationtesting.toolwindow.explorer
 
 import pl.rynasiewicz.mutationtesting.controller.StaleReason
+import pl.rynasiewicz.mutationtesting.report.ScoreLevel
 
 /** The icon a status row shows; the renderer maps each to a platform icon. [SCORE] keeps the score's own icon. */
 enum class StatusIcon { TEST_UNKNOWN, TEST_NOT_RAN, INFORMATION, WARNING, SCORE }
@@ -97,6 +98,19 @@ object ExplorerStatus {
         StaleReason.DEPS_MAYBE -> RowStatus.IMPORTS_MAYBE
         StaleReason.FRESH -> RowStatus.FRESH
     }
+}
+
+/** The check a fully scored folder shows on its icon. */
+object FolderCheck {
+    /** HIGH when every file below [folder] scores HIGH, WARNING when none is LOW and some warn; null if any file is unscored or LOW. */
+    fun level(folder: ExplorerFolder): ScoreLevel? {
+        val levels = leaves(folder).map { it.score.level }
+        if (levels.isEmpty() || levels.any { it == null || it == ScoreLevel.LOW }) return null
+        return if (levels.all { it == ScoreLevel.HIGH }) ScoreLevel.HIGH else ScoreLevel.WARNING
+    }
+
+    private fun leaves(node: ExplorerNode): List<ExplorerNode> =
+        if (node is ExplorerFolder) node.children.flatMap { leaves(it) } else listOf(node)
 }
 
 /** Whether a tests-changed reason came only from new tests, which can only lower a score. */

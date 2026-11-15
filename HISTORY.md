@@ -1,10 +1,10 @@
 # Mutation testing history
 
 Appended by `tool/mutation/run.sh`, one row per folder run. Score = (killed + timeout) /
-(killed + survived + timeout). Commit gets `+dirty` when the folder had uncommitted changes.
+(killed + survived + timeout). Ignored counts in Mutants but not in the score. Commit gets `+dirty` when the folder had uncommitted changes.
 
-| Date (UTC) | Folder | Nested | Commit | Tests | Mutants | Killed | Survived | Timeout | Errors | Score | Extra args | Outcome |
-|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| Date (UTC) | Folder | Nested | Commit | Tests | Mutants | Killed | Survived | Timeout | Ignored | Errors | Score | Extra args | Outcome | Shards | Wall (s) | Timeout (s) | Sample |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
 | 2026-10-26 15:35 | `lib/account` | yes | 613a6a4 | 4 | 0 | 0 | 0 | 0 | 0 | - | - | failed:  |
 | 2026-10-26 20:44 | `lib/account` | yes | bdad2f5+dirty | 4 | 0 | 0 | 0 | 0 | 0 | - | - | failed:  |
 | 2026-10-26 20:47 | `lib/account` | yes | bdad2f5+dirty | 4 | 0 | 0 | 0 | 0 | 0 | - | --sample 10 | failed:  |
@@ -52,3 +52,4 @@ Appended by `tool/mutation/run.sh`, one row per folder run. Score = (killed + ti
 | 2026-11-09 13:14 | `lib/authoring/create_viewpoint_flow_screen.dart` | yes | ef0023c3 | 1 | 68 | 4 | 62 | 0 | 2 | 6% | - | ok | 2 | 859 |
 | 2026-11-09 13:49 | `lib/authoring/edge_tuning_screen.dart` | yes | ef0023c3 | 1 | 57 | 13 | 25 | 10 | 9 | 47% | - | ok | 2 | 1740 |
 | 2026-11-09 17:32 | `lib/authoring/edit_viewpoint_screen.dart` | yes | ef0023c3 | 1 | 205 | 67 | 100 | 8 | 30 | 42% | - | ok | 2 | 12764 |
+| 2026-11-15 10:24 | `lib/cloud/firebase_auth_backend.dart` | yes | 2d7b29ff | 1 | 30 | 11 | 1 | 0 | 0 | 18 | 91% | - | ok | 2 | 375 | 160 | - |

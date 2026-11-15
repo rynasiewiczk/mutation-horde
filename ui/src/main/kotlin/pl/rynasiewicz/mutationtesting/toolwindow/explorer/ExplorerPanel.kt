@@ -2,6 +2,7 @@ package pl.rynasiewicz.mutationtesting.toolwindow.explorer
 
 import pl.rynasiewicz.mutationtesting.MutationTerms
 import com.intellij.icons.AllIcons
+import pl.rynasiewicz.mutationtesting.report.ScoreLevel
 import com.intellij.openapi.Disposable
 import com.intellij.openapi.actionSystem.ActionManager
 import com.intellij.openapi.actionSystem.ActionUpdateThread
@@ -291,7 +292,11 @@ class ExplorerPanel(private val project: Project) : SimpleToolWindowPanel(true, 
         }
     }
 
-    fun reload() = ApplicationManager.getApplication().executeOnPooledThread { state.refresh() }
+    /** Refreshes in the background, showing the tree's busy indicator until [show] receives the result. */
+    fun reload() {
+        ApplicationManager.getApplication().invokeLater { loading = true; tree.setPaintBusy(true) }
+        ApplicationManager.getApplication().executeOnPooledThread { state.refresh() }
+    }
 
     private fun load(): List<ExplorerRoot> {
         val result = ConfigLoader.load(root, emptyList())
@@ -338,12 +343,12 @@ class ExplorerPanel(private val project: Project) : SimpleToolWindowPanel(true, 
     /** Shows a Dismiss link on the hovered tests-changed row and handles a click on it. */
     private fun installHoverDismiss() {
         tree.addMouseMotionListener(object : java.awt.event.MouseMotionAdapter() {
-            override fun mouseMoved(e: MouseEvent) = hover(tree.getRowForLocation(e.x, e.y))
+            override fun mouseMoved(e: MouseEvent) = hover(rowAt(e))
         })
         tree.addMouseListener(object : java.awt.event.MouseAdapter() {
             override fun mouseExited(e: MouseEvent) = hover(-1)
             override fun mouseClicked(e: MouseEvent) {
-                val row = tree.getRowForLocation(e.x, e.y).takeIf { it >= 0 && it == hoveredRow } ?: return
+                val row = rowAt(e).takeIf { it >= 0 && it == hoveredRow } ?: return
                 val path = tree.getPathForRow(row) ?: return
                 val item = (path.lastPathComponent as? DefaultMutableTreeNode)?.userObject as? Selected ?: return
                 val bounds = tree.getRowBounds(row) ?: return
@@ -353,10 +358,18 @@ class ExplorerPanel(private val project: Project) : SimpleToolWindowPanel(true, 
         })
     }
 
+    /** The row under the pointer by height alone, so the Dismiss link past the label's text still counts as on the row. */
+    private fun rowAt(e: MouseEvent): Int {
+        val row = tree.getClosestRowForLocation(e.x, e.y)
+        val bounds = if (row >= 0) tree.getRowBounds(row) else null
+        return if (bounds != null && e.y >= bounds.y && e.y < bounds.y + bounds.height) row else -1
+    }
+
     private fun hover(row: Int) {
         if (row == hoveredRow) return
         val old = hoveredRow
         hoveredRow = row
+        tree.treeDidChange() // row widths change with the Dismiss link; drop cached sizes
         listOf(old, row).filter { it >= 0 }.forEach { r -> tree.getRowBounds(r)?.let { b -> tree.repaint(0, b.y, tree.width, b.height) } }
     }
 
@@ -814,7 +827,7 @@ class ExplorerPanel(private val project: Project) : SimpleToolWindowPanel(true, 
                         StatusIcon.WARNING -> AllIcons.General.Warning
                         StatusIcon.SCORE -> AllIcons.RunConfigurations.TestPassed
                     }
-                    icon = if (t is ExplorerFolder) folderIcon(statusIcon, presentation.icon) else statusIcon
+                    icon = if (t is ExplorerFolder) folderIcon(statusIcon, presentation.icon, t) else statusIcon
                     append(t.name, if (t is ExplorerFolder) SimpleTextAttributes.REGULAR_BOLD_ATTRIBUTES else SimpleTextAttributes.REGULAR_ATTRIBUTES)
                     toolTipText = "<html>" + com.intellij.openapi.util.text.StringUtil.escapeXmlEntities(if (t is ExplorerTarget) ExplorerBadges.tooltip(t, t.score.tooltip) else ExplorerBadges.tooltip(t.staleness, t.score.tooltip)).replace("\n", "<br>") + "</html>"
                     val score = ScoreText.display(status, t.score)
@@ -828,8 +841,17 @@ class ExplorerPanel(private val project: Project) : SimpleToolWindowPanel(true, 
         }
 
         /** The folder icon with the status icon as a small bottom-right overlay; a folder with nothing to flag stays plain. */
-        private fun folderIcon(status: javax.swing.Icon, kind: StatusIcon): javax.swing.Icon {
-            if (kind == StatusIcon.SCORE) return AllIcons.Nodes.Folder
+        private fun folderIcon(status: javax.swing.Icon, kind: StatusIcon, folder: ExplorerFolder): javax.swing.Icon {
+            if (kind == StatusIcon.SCORE) {
+                val level = FolderCheck.level(folder) ?: return AllIcons.Nodes.Folder
+                return checks.getOrPut(level) {
+                    val check = if (level == ScoreLevel.HIGH) status else com.intellij.util.IconUtil.colorize(status, themeColour(StatusStyle.scoreColor(level, false)))
+                    com.intellij.ui.LayeredIcon(2).apply {
+                        setIcon(AllIcons.Nodes.Folder, 0)
+                        setIcon(com.intellij.util.IconUtil.scale(check, null, OVERLAY_SCALE), 1, javax.swing.SwingConstants.SOUTH_EAST)
+                    }
+                }
+            }
             return overlays.getOrPut(kind) {
                 com.intellij.ui.LayeredIcon(2).apply {
                     setIcon(AllIcons.Nodes.Folder, 0)
@@ -839,6 +861,7 @@ class ExplorerPanel(private val project: Project) : SimpleToolWindowPanel(true, 
         }
 
         private val overlays = HashMap<StatusIcon, javax.swing.Icon>()
+        private val checks = HashMap<ScoreLevel, javax.swing.Icon>()
 
         private fun themeColour(colour: ThemeColor): JBColor = JBColor.namedColor(colour.key, JBColor(colour.light, colour.dark))
     }
