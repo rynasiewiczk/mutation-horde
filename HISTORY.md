@@ -58,3 +58,5 @@ Appended by `tool/mutation/run.sh`, one row per folder run. Score = (killed + ti
 | 2026-11-15 11:43 | `lib/design/tour_timeline_style.dart` | yes | a9318e93 | 1 | 1 | 1 | 0 | 0 | 0 | 0 | 100% | - | ok | 2 | 123 | 160 | - |
 | 2026-11-15 12:05 | `lib/authoring/add_city_dialog.dart` | yes | acf32d80 | 1 | 33 | 33 | 0 | 0 | 0 | 0 | 100% | - | ok | 2 | 658 | 160 | - |
 | 2026-11-15 14:03 | `lib/design/status_pill.dart` | yes | acf32d80 | 1 | 5 | 5 | 0 | 0 | 0 | 0 | 100% | - | ok | 2 | 152 | 160 | - |
+| 2026-11-15 14:16 | `lib/authoring/city_catalogue.dart` | yes | 9b062bd1 | 1 | 8 | 4 | 0 | 0 | 0 | 4 | 100% | - | ok | 2 | 199 | 160 | - |
+| 2026-11-15 14:45 | `lib/app/app_navigation.dart` | yes | 9b062bd1 | 1 | 4 | 4 | 0 | 0 | 0 | 0 | 100% | - | ok | 2 | 213 | 160 | - |

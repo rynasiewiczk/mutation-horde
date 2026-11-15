@@ -845,7 +845,7 @@ class ExplorerPanel(private val project: Project) : SimpleToolWindowPanel(true, 
             if (kind == StatusIcon.SCORE) {
                 val level = FolderCheck.level(folder) ?: return AllIcons.Nodes.Folder
                 return checks.getOrPut(level) {
-                    val check = if (level == ScoreLevel.HIGH) status else com.intellij.util.IconUtil.colorize(status, themeColour(StatusStyle.scoreColor(level, false)))
+                    val check = if (level == ScoreLevel.HIGH) status else AllIcons.General.Warning
                     com.intellij.ui.LayeredIcon(2).apply {
                         setIcon(AllIcons.Nodes.Folder, 0)
                         setIcon(com.intellij.util.IconUtil.scale(check, null, OVERLAY_SCALE), 1, javax.swing.SwingConstants.SOUTH_EAST)
