@@ -204,10 +204,31 @@ class ExplorerSurvivorsTest {
     }
 
     @Test
+    fun `no run reads not run yet with a Run link, disabled when Run is`() {
+        val none = rows("lib/a.dart")
+        assertEquals(EmptyText("Not run yet", RunLink.ENABLED), ExplorerSurvivors.emptyText(true, none, runEnabled = true))
+        assertEquals(EmptyText("Not run yet", RunLink.DISABLED), ExplorerSurvivors.emptyText(true, none, runEnabled = false))
+    }
+
+    @Test
+    fun `no survivors and no selection have no Run link`() {
+        val killed = rows("lib/a.dart", entry("r1", "lib/a.dart") to report("lib/a.dart" to listOf(mutant("1", 1, "Killed"))))
+        assertEquals(EmptyText("No surviving mutants. All mutants were killed.", RunLink.NONE), ExplorerSurvivors.emptyText(true, killed, runEnabled = true))
+        assertEquals(EmptyText("Select a target above to see its survivors", RunLink.NONE), ExplorerSurvivors.emptyText(false, none(), runEnabled = true))
+    }
+
+    private fun none() = SurvivorList(null, null, null, emptyList())
+
+    @Test
+    fun `an unreadable report starts with a capital and keeps the cause`() {
+        assertEquals("The run's report could not be read: boom", ExplorerSurvivors.unreadable("boom"))
+    }
+
+    @Test
     fun `a run with no survivors says so`() {
         val list = rows("lib/a.dart", entry("r1", "lib/a.dart") to report("lib/a.dart" to listOf(mutant("1", 1, "Killed"))))
         assertTrue(list.rows.isEmpty())
-        assertEquals("no survivors", list.note)
+        assertEquals("No surviving mutants. All mutants were killed.", list.note)
         assertFalse(list.header.isNullOrEmpty())
     }
 

@@ -15,7 +15,7 @@ class SurvivorRunTest {
 
     private val byIds = setOf(Capability.MUTANT_TARGET, Capability.STABLE_IDS, Capability.FILE_TARGET)
     private val base = RunSettings(workspace = "ws", target = "lib", sample = 20)
-    private fun list(vararg rows: SurvivorRow) = SurvivorList(null, "run r1", if (rows.isEmpty()) "no survivors" else null, rows.toList())
+    private fun list(vararg rows: SurvivorRow) = SurvivorList(null, "run r1", if (rows.isEmpty()) ExplorerSurvivors.NO_SURVIVORS else null, rows.toList())
 
     private fun plan(
         list: SurvivorList = list(row("1"), row("2", noCoverage = true)),
@@ -46,14 +46,14 @@ class SurvivorRunTest {
     fun `no run disables with the pane's note`() {
         val p = plan(SurvivorList(null, null, ExplorerSurvivors.NO_RUN, emptyList()))
         assertNull(p.settings)
-        assertTrue("no run" in p.disabledReason.orEmpty(), p.disabledReason)
+        assertTrue(ExplorerSurvivors.NO_RUN in p.disabledReason.orEmpty(), p.disabledReason)
     }
 
     @Test
     fun `zero survivors disables`() {
         val p = plan(list())
         assertNull(p.settings)
-        assertTrue("no survivors" in p.disabledReason.orEmpty(), p.disabledReason)
+        assertTrue(ExplorerSurvivors.NO_SURVIVORS in p.disabledReason.orEmpty(), p.disabledReason)
     }
 
     @Test

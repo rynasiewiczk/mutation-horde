@@ -468,11 +468,14 @@ class ExplorerPanel(private val project: Project) : SimpleToolWindowPanel(true, 
         val view = selected?.let { loaded.views[it.workspace] }
         survivorList = if (view == null) SurvivorList(null, null, null, emptyList())
         else runCatching { ExplorerSurvivors.rows(view.history, selected.target.path, view.reportRoot) }
-            .getOrElse { SurvivorList(null, null, "the run's report could not be read: ${it.message}", emptyList()) }
+            .getOrElse { SurvivorList(null, null, ExplorerSurvivors.unreadable(it.message), emptyList()) }
         survivors.setListData(survivorList.rows.toTypedArray())
-        survivors.emptyText.text = when {
-            selected == null -> "Select a target above to see its survivors"
-            else -> survivorList.note ?: "no survivors"
+        val empty = ExplorerSurvivors.emptyText(selected != null, survivorList, runEnabled = ExplorerLaunch.disabledReason(runState()) == null && runSettings() != null)
+        survivors.emptyText.text = empty.text
+        when (empty.runLink) {
+            RunLink.NONE -> Unit
+            RunLink.ENABLED -> survivors.emptyText.appendText(" ").appendText("Run", SimpleTextAttributes.LINK_PLAIN_ATTRIBUTES) { run() }
+            RunLink.DISABLED -> survivors.emptyText.appendText(" Run", SimpleTextAttributes.GRAYED_ATTRIBUTES)
         }
         survivorsHeader.text = if (selected == null) "Survivors" else SurvivorActions.title(survivorList)
         runWarnings.isVisible = survivorList.warnings.isNotEmpty()

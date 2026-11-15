@@ -43,6 +43,11 @@ data class SurvivorRow(
     }
 }
 
+/** The empty Survivors list's text and whether it offers a Run link. */
+data class EmptyText(val text: String, val runLink: RunLink)
+
+enum class RunLink { NONE, ENABLED, DISABLED }
+
 /** A survivor row's icon. Distinct from [StatusIcon]: "not reached" is a runtime fact, not a discovery one. */
 enum class SurvivorIcon { SURVIVED, NOT_REACHED }
 
@@ -56,7 +61,9 @@ data class SurvivorList(val entry: HistoryEntry?, val header: String?, val note:
  * then line, then column.
  */
 object ExplorerSurvivors {
-    const val NO_RUN = "no run"
+    const val NO_RUN = "Not run yet"
+    const val NO_SURVIVORS = "No surviving mutants. All mutants were killed."
+    const val NO_SELECTION = "Select a target above to see its survivors"
     private val UNDETECTED = setOf(MutantStatus.Survived, MutantStatus.NoCoverage)
     private val DATE: DateTimeFormatter = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm")
 
@@ -87,8 +94,17 @@ object ExplorerSurvivors {
                 )
             }
         }.sortedWith(compareBy<SurvivorRow> { it.file }.thenBy { it.line }.thenBy { it.column })
-        return SurvivorList(entry, header(entry, zone), if (rows.isEmpty()) "no survivors" else null, rows, entry.warnings.orEmpty().map { it.text() })
+        return SurvivorList(entry, header(entry, zone), if (rows.isEmpty()) NO_SURVIVORS else null, rows, entry.warnings.orEmpty().map { it.text() })
     }
+
+    /** What the empty Survivors list says; only a target that never ran offers the Run link. */
+    fun emptyText(selected: Boolean, list: SurvivorList, runEnabled: Boolean): EmptyText = when {
+        !selected -> EmptyText(NO_SELECTION, RunLink.NONE)
+        list.note == NO_RUN -> EmptyText(NO_RUN, if (runEnabled) RunLink.ENABLED else RunLink.DISABLED)
+        else -> EmptyText(list.note ?: NO_SURVIVORS, RunLink.NONE)
+    }
+
+    fun unreadable(cause: String?) = "The run's report could not be read: $cause"
 
     /** The rows as a prompt's `{survivors}` value: one line per row, empty with none. */
     fun promptText(list: SurvivorList): String = list.rows.joinToString("\n") { r ->

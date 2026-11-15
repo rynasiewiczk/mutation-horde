@@ -33,7 +33,7 @@ object SurvivorRun {
         fun disabled(reason: String) = Plan(null, reason, reason)
         if (runReason != null) return disabled(runReason)
         if (base == null) return disabled("Select a folder or file to run")
-        if (list.rows.isEmpty()) return disabled("Nothing to rerun: ${list.note ?: "no survivors"}")
+        if (list.rows.isEmpty()) return disabled("Nothing to rerun: ${list.note ?: ExplorerSurvivors.NO_SURVIVORS}")
         val byIds = Capability.MUTANT_TARGET in capabilities && Capability.STABLE_IDS in capabilities
         if (!byIds && Capability.FILE_TARGET !in capabilities) return disabled("The adapter takes neither mutant ids nor a file target")
         val (present, deleted) = list.rows.partition { exists(it.file) }
