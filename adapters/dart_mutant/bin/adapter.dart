@@ -301,6 +301,8 @@ void _history(
     outcome: outcome,
     shards: options.jobs,
     wall: DateTime.now().difference(_started),
+    timeoutSeconds: options.timeoutSetting,
+    sampleSize: options.sampleSetting,
     audit: auditRequested(Platform.environment),
   );
   file.writeAsStringSync('$row\n', mode: FileMode.append);

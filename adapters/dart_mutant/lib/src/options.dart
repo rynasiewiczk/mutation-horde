@@ -18,6 +18,25 @@ class Options {
   String? get history => _values['--history'];
   int get timeout => int.parse(_values['--timeout'] ?? '120');
 
+  /// The `--timeout` cap the caller passed, or null when it left it to the
+  /// adapter default; recorded in HISTORY.md so scores stay comparable.
+  int? get timeoutSetting => int.tryParse(_values['--timeout'] ?? '');
+
+  /// The last `--sample N` (or `--sample=N`) among the dart_mutant arguments
+  /// (a per-file sample size), or null when the run is not sampled or the value is not a whole number.
+  int? get sampleSetting {
+    int? found;
+    for (var i = 0; i < extra.length; i++) {
+      final arg = extra[i];
+      if (arg == '--sample') {
+        found = i + 1 < extra.length ? int.tryParse(extra[i + 1]) : null;
+      } else if (arg.startsWith('--sample=')) {
+        found = int.tryParse(arg.substring('--sample='.length));
+      }
+    }
+    return found;
+  }
+
   /// Shard count: how many dart_mutant processes run side by side.
   int get jobs => int.parse(_values['--jobs'] ?? '1');
 

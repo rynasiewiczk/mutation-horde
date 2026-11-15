@@ -2,8 +2,8 @@
 /// reads the columns by these names.
 const historyHeaderRow =
     '| Date (UTC) | Folder | Nested | Commit | Tests | Mutants | Killed | Survived | Timeout | '
-    'Ignored | Errors | Score | Extra args | Outcome | Shards | Wall (s) |\n'
-    '|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|';
+    'Ignored | Errors | Score | Extra args | Outcome | Shards | Wall (s) | Timeout (s) | Sample |\n'
+    '|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|';
 
 /// The sentence of the preamble that defines Ignored; its presence marks a
 /// migrated file.
@@ -16,6 +16,9 @@ const historyHeader =
 
 Appended by the dart_mutant adapter, one row per run. Survived includes NoCoverage. Score = (killed + timeout) /
 (killed + survived + timeout). $_ignoredProse Commit gets `+dirty` when the folder had uncommitted changes.
+Timeout (s) is the `--timeout` cap on a mutant's run time (each mutant's own limit is derived from the baseline and
+capped by it) and Sample the `--sample` size per file, `-` when unset or unknown (rows written before these columns
+existed). Scores of runs with different values are not comparable.
 
 $historyHeaderRow
 ''';
@@ -45,7 +48,8 @@ String migrateHistory(String text) {
 /// such rows when it picks a folder's latest run.
 const auditMark = '[audit]';
 
-/// One HISTORY.md row for a reconciled [report]. Errors are CompileError and RuntimeError.
+/// One HISTORY.md row for a reconciled [report]. Errors are CompileError and
+/// RuntimeError. [timeoutSeconds] is the run's `--timeout` cap and [sampleSize] its `--sample` per file.
 String historyRow({
   required DateTime at,
   required String folder,
@@ -57,6 +61,8 @@ String historyRow({
   required String outcome,
   required int shards,
   required Duration wall,
+  int? timeoutSeconds,
+  int? sampleSize,
   bool audit = false,
 }) {
   final counts = <String, int>{};
@@ -100,6 +106,8 @@ String historyRow({
     outcome,
     shards,
     wall.inSeconds,
+    timeoutSeconds ?? '-',
+    sampleSize ?? '-',
   ];
   return '| ${cells.join(' | ')} |';
 }

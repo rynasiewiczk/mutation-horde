@@ -20,6 +20,8 @@ class HistoryRow {
     required this.outcome,
     this.shards,
     this.wallSeconds,
+    this.timeoutSeconds,
+    this.sampleSize,
   });
 
   final DateTime date;
@@ -51,7 +53,13 @@ class HistoryRow {
   final int? shards;
   final int? wallSeconds;
 
-  bool get sampled => extraArgs?.contains('--sample') ?? false;
+  /// Per-mutant timeout and `--sample` size the run used; null when unset or
+  /// on rows written before the columns existed.
+  final int? timeoutSeconds;
+  final int? sampleSize;
+
+  bool get sampled =>
+      sampleSize != null || (extraArgs?.contains('--sample') ?? false);
   bool get failed => outcome != 'ok';
 
   /// An audit run (ignores tested, not skipped); its counts are not the
@@ -88,6 +96,15 @@ final _legacy = <int, List<String>>{
     ..._base.sublist(9),
     'Shards',
     'Wall (s)',
+  ],
+  18: [
+    ..._base.sublist(0, 9),
+    'Ignored',
+    ..._base.sublist(9),
+    'Shards',
+    'Wall (s)',
+    'Timeout (s)',
+    'Sample',
   ],
 };
 
@@ -177,5 +194,7 @@ HistoryRow? _parseRow(Map<String, String> c) {
     outcome: c['Outcome'] ?? '',
     shards: int.tryParse(c['Shards'] ?? ''),
     wallSeconds: int.tryParse(c['Wall (s)'] ?? ''),
+    timeoutSeconds: int.tryParse(c['Timeout (s)'] ?? ''),
+    sampleSize: int.tryParse(c['Sample'] ?? ''),
   );
 }

@@ -1,5 +1,6 @@
 import 'package:test/test.dart';
 
+import '../../../history.dart';
 import '../lib/src/history_row.dart';
 
 Map<String, Object?> _report(List<String> statuses) => {
@@ -122,10 +123,12 @@ Appended by `tool/mutation/run.sh`, one row per folder run. Score = (killed + ti
       outcome: 'ok',
       shards: 4,
       wall: const Duration(seconds: 312, milliseconds: 600),
+      timeoutSeconds: 160,
+      sampleSize: 20,
     );
     expect(
       row,
-      '| 2026-10-31 09:05 | `lib/navigation` | no | abc1234+dirty | 2 | 7 | 2 | 2 | 1 | 1 | 1 | 60% | - | ok | 4 | 312 |',
+      '| 2026-10-31 09:05 | `lib/navigation` | no | abc1234+dirty | 2 | 7 | 2 | 2 | 1 | 1 | 1 | 60% | - | ok | 4 | 312 | 160 | 20 |',
     );
   });
 
@@ -166,6 +169,64 @@ Appended by `tool/mutation/run.sh`, one row per folder run. Score = (killed + ti
 
     test('failed files without a failed shard count the files', () {
       expect(runOutcome(failedShards: [], failedFiles: 2), 'failed:2 files');
+    });
+  });
+
+  group('run identity columns', () {
+    String row({int? timeout, int? sample}) => historyRow(
+      at: DateTime.utc(2026),
+      folder: 'lib',
+      nested: false,
+      commit: 'c',
+      tests: 1,
+      report: _report(['Killed']),
+      extra: '',
+      outcome: 'ok',
+      shards: 1,
+      wall: Duration.zero,
+      timeoutSeconds: timeout,
+      sampleSize: sample,
+    );
+
+    test('timeout and sample are written, or - when unset', () {
+      expect(row(timeout: 160, sample: 20), endsWith('| 160 | 20 |'));
+      expect(row(), endsWith('| - | - |'));
+    });
+
+    test('the header and prose name both columns', () {
+      expect(historyHeaderRow, contains('| Wall (s) | Timeout (s) | Sample |'));
+      expect(historyHeader, contains('Timeout (s)'));
+      expect(historyHeader, contains('Sample'));
+    });
+
+    test('an old header is migrated and old rows stay unknown', () {
+      const old = '''
+# Mutation testing history
+
+Score = (killed + timeout) / (killed + survived + timeout).
+
+| Date (UTC) | Folder | Nested | Commit | Tests | Mutants | Killed | Survived | Timeout | Ignored | Errors | Score | Extra args | Outcome | Shards | Wall (s) |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| 2026-11-01 08:02 | `lib/a` | yes | abc | 3 | 4 | 3 | 1 | 0 | 0 | 0 | 75% | - | ok | 2 | 30 |
+''';
+      final migrated = migrateHistory(old);
+      expect(migrated, contains(historyHeaderRow));
+      final appended =
+          '$migrated${row(timeout: 160, sample: 20).replaceFirst('`lib`', '`lib/b`')}\n';
+      final rows = parseHistory(appended);
+      expect(rows, hasLength(2));
+      expect(rows[0].timeoutSeconds, isNull);
+      expect(rows[0].sampleSize, isNull);
+      expect(rows[0].wallSeconds, 30);
+      expect(rows[1].timeoutSeconds, 160);
+      expect(rows[1].sampleSize, 20);
+    });
+
+    test('a 16-cell row under no header still parses', () {
+      final rows = parseHistory(
+        '| 2026-11-01 08:02 | `lib/a` | yes | abc | 3 | 4 | 3 | 1 | 0 | 0 | 0 | 75% | - | ok | 2 | 30 |',
+      );
+      expect(rows.single.timeoutSeconds, isNull);
     });
   });
 }

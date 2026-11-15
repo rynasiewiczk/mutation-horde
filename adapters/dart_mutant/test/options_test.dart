@@ -128,4 +128,56 @@ void main() {
       throwsFormatException,
     );
   });
+
+  group('run identity', () {
+    const base = [
+      ..._layout,
+      '--target',
+      'src/a.dart',
+      '--tests',
+      'spec/a_test.dart',
+      '--report',
+      'r.json',
+    ];
+
+    test('timeout and sample are read from the effective arguments', () {
+      final o = Options.parse([
+        ...base,
+        '--timeout',
+        '160',
+        '--',
+        '--sample',
+        '20',
+      ]);
+      expect(o.timeoutSetting, 160);
+      expect(o.sampleSetting, 20);
+    });
+
+    test('both are null when unset or unreadable', () {
+      expect(Options.parse(base).timeoutSetting, isNull);
+      expect(Options.parse(base).sampleSetting, isNull);
+      expect(Options.parse([...base, '--', '--sample']).sampleSetting, isNull);
+      expect(
+        Options.parse([...base, '--', '--sample', 'x']).sampleSetting,
+        isNull,
+      );
+    });
+
+    test('the last --sample wins', () {
+      expect(
+        Options.parse([
+          ...base,
+          '--',
+          '--sample',
+          '5',
+          '--sample=9',
+        ]).sampleSetting,
+        9,
+      );
+    });
+
+    test('the --sample=N form is read too', () {
+      expect(Options.parse([...base, '--', '--sample=7']).sampleSetting, 7);
+    });
+  });
 }
