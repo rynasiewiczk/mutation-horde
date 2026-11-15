@@ -155,7 +155,9 @@ Reconciled reconcile({
         final shim = status == 'Killed' ? attempt : null;
         final override = ignored
             ? 'Ignored'
-            : shim == 'CompileError' || shim == 'Timeout'
+            : shim == 'CompileError' ||
+                  shim == 'Timeout' ||
+                  shim == 'RuntimeError'
             ? shim
             : null;
         if (override != null) reclassified++;
@@ -168,6 +170,8 @@ Reconciled reconcile({
           mutant['statusReason'] = n < rs.length ? rs[n] : null;
         } else if (override == 'CompileError') {
           mutant['statusReason'] = 'compile error in the test output';
+        } else if (override == 'RuntimeError') {
+          mutant['statusReason'] = reasons[hit.key]![n];
         } else if (override == 'Timeout') {
           mutant['statusReason'] = 'stopped at the per-mutant timeout';
         }

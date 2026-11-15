@@ -10,7 +10,7 @@ List<String> flutterTestArgs(
   return [
     'test',
     '-r',
-    'failures-only',
+    'json',
     if (concurrency != null && concurrency >= 1) '--concurrency=$concurrency',
     ...args.skip(1),
     ...tests,

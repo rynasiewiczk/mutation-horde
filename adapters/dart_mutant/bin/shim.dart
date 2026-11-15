@@ -111,7 +111,7 @@ Future<void> main(List<String> args) async {
     _timing(eventsPath, 'baseline', elapsed, null, 'exit $code');
   }
   if (eventsPath != null && edit != null) {
-    final status = classify(
+    final result = classifyRun(
       stillApplied: File('$root/${edit.file}').readAsStringSync() == mutated,
       elapsed: elapsed,
       timeout: limit,
@@ -119,10 +119,14 @@ Future<void> main(List<String> args) async {
       output: output.toString(),
       shimTimedOut: run.timedOut,
     );
+    final status = result.status;
     _emit(eventsPath, {
       'type': 'mutantTested',
       'file': edit.file,
-      'mutant': edit.mutant(before!, status),
+      'mutant': {
+        ...edit.mutant(before!, status),
+        if (result.reason != null) 'statusReason': result.reason,
+      },
     });
     _timing(eventsPath, edit.id, elapsed, limit, status);
   }

@@ -11,7 +11,7 @@ void main() {
       flutterTestArgs(['test', '-x'], ['a_test.dart'], {
         'MUTATION_TEST_CONCURRENCY': '3',
       }),
-      ['test', '-r', 'failures-only', '--concurrency=3', '-x', 'a_test.dart'],
+      ['test', '-r', 'json', '--concurrency=3', '-x', 'a_test.dart'],
     );
   });
 
@@ -23,7 +23,7 @@ void main() {
       expect(flutterTestArgs(['test'], ['a_test.dart'], env), [
         'test',
         '-r',
-        'failures-only',
+        'json',
         'a_test.dart',
       ]);
     }

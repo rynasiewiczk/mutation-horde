@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:test/test.dart';
 
 import '../lib/src/classify.dart';
@@ -26,7 +28,71 @@ String _status({
   shimTimedOut: shimTimedOut,
 );
 
+String _ev(Map<String, Object?> m) => '${jsonEncode(m)}\n';
+String _start(int id, String name) => _ev({
+  'type': 'testStart',
+  'test': {'id': id, 'name': name},
+});
+String _done(int id, String result, {bool hidden = false}) =>
+    _ev({'type': 'testDone', 'testID': id, 'result': result, 'hidden': hidden});
+
+final _failed =
+    _start(1, 'loading t') +
+    _done(1, 'success', hidden: true) +
+    _start(2, 'adds') +
+    _done(2, 'failure');
+
+Classified _run({
+  int exitCode = 1,
+  String output = '',
+  bool shimTimedOut = false,
+}) => classifyRun(
+  stillApplied: true,
+  elapsed: const Duration(seconds: 1),
+  timeout: const Duration(seconds: 120),
+  exitCode: exitCode,
+  output: output,
+  shimTimedOut: shimTimedOut,
+);
+
 void main() {
+  group('classifyRun', () {
+    test('a failed test is Killed', () {
+      expect(_run(output: _failed).status, 'Killed');
+    });
+    test('a thrown error in a test is Killed', () {
+      expect(_run(output: _start(2, 'x') + _done(2, 'error')).status, 'Killed');
+    });
+    test('exit 0 is Survived', () {
+      expect(_run(exitCode: 0, output: _failed).status, 'Survived');
+    });
+    test('a load failure is Killed with a reason', () {
+      final r = _run(output: _start(1, 'loading t') + _done(1, 'error'));
+      expect(r.status, 'Killed');
+      expect(r.reason, contains('failed to load'));
+    });
+    test('compile output stays CompileError despite failed tests', () {
+      expect(_run(output: _failed + _frontEnd).status, 'CompileError');
+    });
+    test('no test events is RuntimeError with the last 20 lines', () {
+      final out = [for (var i = 0; i < 30; i++) 'line $i'].join('\n');
+      final r = _run(output: out);
+      expect(r.status, 'RuntimeError');
+      expect(r.reason!.split('\n'), hasLength(20));
+      expect(r.reason, endsWith('line 29'));
+    });
+    test('empty output with a non-zero exit is RuntimeError', () {
+      expect(_run().status, 'RuntimeError');
+    });
+    test('a missing asset error is RuntimeError', () {
+      final out = '$_failed Unable to load asset: "a.png"\n';
+      expect(_run(output: out).status, 'RuntimeError');
+    });
+    test('timeout stays Timeout with failing output', () {
+      expect(_run(output: _failed, shimTimedOut: true).status, 'Timeout');
+    });
+  });
+
   group('isCompileError', () {
     test('matches the front end position line', () {
       expect(isCompileError(_frontEnd), isTrue);
@@ -43,9 +109,6 @@ void main() {
     test('a failing run with compile output is CompileError', () {
       expect(_status(output: _frontEnd), 'CompileError');
     });
-    test('a failing run whose output mentions Error: is Killed', () {
-      expect(_status(output: _runtime), 'Killed');
-    });
     test('a passing run is Survived', () {
       expect(_status(exitCode: 0), 'Survived');
     });
@@ -56,7 +119,10 @@ void main() {
       );
     });
     test('a file restored before the timeout raced a normal finish', () {
-      expect(_status(stillApplied: false, exitCode: 1), 'Killed');
+      expect(
+        _status(stillApplied: false, exitCode: 1, output: _failed),
+        'Killed',
+      );
       expect(_status(stillApplied: false, exitCode: 0), 'Survived');
     });
     test('a run the shim stopped at its own timeout is Timeout', () {
