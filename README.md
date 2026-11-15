@@ -53,10 +53,18 @@ tool/mutation/run.sh changed            # lib/ files changed vs HEAD, plus untra
 tool/mutation/run.sh changed --staged   # staged files only
 ```
 
-Each folder holding a changed file gets one run of its own files (nested folders
-excluded). That run mutates every file in the folder but picks tests only for the
-*changed* ones, so survivors in unchanged siblings may be false. Read only the
-changed files' rows.
+One run mutates exactly the changed files: they are passed as a comma-separated
+`--target`, and tests are import-traced from those same files. Deleted and renamed-away
+files are not passed. Only `lib/**/*.dart` files count (generated `.g`, `.freezed`,
+`.mocks` excluded); a changed test file is not a target, and its tests are picked up
+only when they import a changed lib file. With no changed lib files the script prints
+"nothing to mutate" and exits 0.
+
+Dry-run shape (two changed files):
+
+```bash
+dart run tool/mutation/adapters/dart_mutant/bin/adapter.dart ...   --target lib/a/x.dart,lib/b/y.dart --tests 'test/a/x_test.dart;test/b/y_test.dart' ...
+```
 
 ## Options
 

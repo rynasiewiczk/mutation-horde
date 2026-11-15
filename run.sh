@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Mutation-test lib/ code with dart_mutant (see tool/mutation/README.md).
 #
-#   tool/mutation/run.sh changed                    # dirs of files changed vs HEAD (+ untracked)
-#   tool/mutation/run.sh changed --staged           # dirs of staged files only
+#   tool/mutation/run.sh changed                    # lib/ files changed vs HEAD (+ untracked)
+#   tool/mutation/run.sh changed --staged           # staged lib/ files only
 #   tool/mutation/run.sh path lib/comparison        # a folder, nested folders included
 #   tool/mutation/run.sh path lib --no-recursive    # a folder's own files only
 #   tool/mutation/run.sh path lib/x/y.dart          # a single file
@@ -61,7 +61,7 @@ scope_label() { if [[ -f "$1" ]]; then echo file; elif (($2)); then echo nested;
 
 # Run the dart_mutant adapter on one folder or file; args: path, recursive (1/0), lib files to pick tests for.
 run_dir() {
-  local dir="$1" rec="$2" files="$3"
+  local dir="$1" rec="$2" files="$3" label="${4:-}"
   local tests source=""
   if ((has_tests)); then
     tests="$tests_override" source=" (--tests)"
@@ -71,9 +71,11 @@ run_dir() {
   fi
   local n_tests; n_tests=$(tr ';' '
 ' <<<"$tests" | grep -c . || true)
+  local shown_dir="$dir" scope; scope="$(scope_label "$dir" "$rec")"
+  if [[ "$label" == changed ]]; then shown_dir="changed files ($(grep -c . <<<"$files"))" scope="exact files"; fi
   printf '
 === %s
-' "$dir ($(scope_label "$dir" "$rec")) -> $n_tests test file(s)$source"
+' "$shown_dir ($scope) -> $n_tests test file(s)$source"
 
   local started; started=$(date -u '+%Y%m%dT%H%M%SZ')
   local events; events=$(mktemp)
@@ -92,7 +94,7 @@ run_dir() {
     --lib lib --test-dir test --package photomatch_fieldtest \
     --exclude '**/*.g.dart' --exclude '**/*.freezed.dart' --exclude '**/*.mocks.dart' --exclude '**/generated/**' \
     --target "$dir" "${recursive_arg[@]}" --tests "$tests" --timeout "$timeout" \
-    --events "$events" --report "$reports_dir/${started}_${dir//\//_}.json" --history "$history" \
+    --events "$events" --report "$reports_dir/${started}_${label:-${dir//\//_}}.json" --history "$history" \
     -- "${extra[@]}" || rc=1
   kill "$watcher" 2>/dev/null || true
   rm -f "$events"
@@ -111,7 +113,7 @@ case "$mode" in
       changed=$( { git diff HEAD --relative --name-only --diff-filter=d; git ls-files --others --exclude-standard; } | sort -u)
     fi
     changed=$(grep -E '^lib/.*\.dart$' <<<"$changed" | grep -vE '\.(g|freezed|mocks)\.dart$' || true)
-    [[ -n "$changed" ]] || { echo "No changed lib/ Dart files."; exit 0; }
+    [[ -n "$changed" ]] || { echo "No changed lib/ Dart files: nothing to mutate."; exit 0; }
     ;;
   path)
     ((!staged)) || usage
@@ -127,10 +129,8 @@ status=0
 if [[ "$mode" == path ]]; then
   run_dir "$target" "$recursive" "$(lib_files "$target" "$recursive")" || status=1
 else
-  # dart_mutant ignores --glob, so scope to each changed file's own folder.
-  for dir in $(xargs -n1 dirname <<<"$changed" | sort -u); do
-    run_dir "$dir" 0 "$(grep -E "^$dir/[^/]+$" <<<"$changed")" || status=1
-  done
+  # One run over exactly the changed files (comma-separated --target), tests traced from them.
+  run_dir "$(paste -sd, <<<"$changed")" 0 "$changed" changed || status=1
 fi
 exit $status
 }
