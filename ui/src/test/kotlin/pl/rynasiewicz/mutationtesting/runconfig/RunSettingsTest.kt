@@ -48,7 +48,7 @@ class RunSettingsTest {
     private fun writeConfig(local: String? = null) {
         Files.writeString(
             root.resolve(ConfigFiles.COMMITTED),
-            """{"configVersion":1,"protocolVersion":1,"workspaces":[{"name":"app","root":".","adapter":{"run":["x"]},"defaults":{"sample":3,"jobs":4}}]}""",
+            """{"configVersion":1,"protocolVersion":1,"workspaces":[{"name":"app","root":".","adapter":{"run":["x","${'$'}{sample}"],"capabilities":["sample"]},"defaults":{"sample":3,"jobs":4}}]}""",
         )
         local?.let { Files.writeString(root.resolve(ConfigFiles.LOCAL), it) }
     }
@@ -83,6 +83,25 @@ class RunSettingsTest {
         writeConfig()
         val load = ConfigLoader.load(root, listOfNotNull(RunSettings(workspace = "app", sample = 5).layer()))
         assertEquals(5, RunRequest.of(RunSettings(workspace = "app"), load.config!!, root) { null }.sampleSize)
+    }
+
+    @Test
+    fun `a default sample is ignored for an adapter that does not declare sample`() {
+        Files.writeString(
+            root.resolve(ConfigFiles.COMMITTED),
+            """{"configVersion":1,"protocolVersion":1,"workspaces":[{"name":"app","root":".","adapter":{"run":["x"]},"defaults":{"sample":3}}]}""",
+        )
+        val load = ConfigLoader.load(root, emptyList())
+        val request = RunRequest.of(RunSettings(workspace = "app"), load.config!!, root) { null }
+        assertEquals(null, request.sampleSize)
+        assertFalse("sample" in request.variables)
+    }
+
+    @Test
+    fun `the sample help says per file and the timeout comment is one sentence`() {
+        assertTrue(RunEditorComments.SAMPLE.contains("per file"), RunEditorComments.SAMPLE)
+        assertTrue(pl.rynasiewicz.mutationtesting.config.ConfigLabels.forPointer("/workspaces/0/defaults/sample")!!.help.contains("per file"))
+        assertEquals(1, RunEditorComments.TIMEOUT.split(". ").size - 1)
     }
 
     @Test

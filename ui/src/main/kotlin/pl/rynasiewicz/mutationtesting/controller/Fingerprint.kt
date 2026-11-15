@@ -1,6 +1,7 @@
 package pl.rynasiewicz.mutationtesting.controller
 
 import pl.rynasiewicz.mutationtesting.wizard.AdapterDescriptors
+import pl.rynasiewicz.mutationtesting.config.Capability
 import pl.rynasiewicz.mutationtesting.config.ConfigJson
 import pl.rynasiewicz.mutationtesting.config.Os
 import pl.rynasiewicz.mutationtesting.config.Workspace
@@ -16,7 +17,10 @@ data class RunFingerprint(val keys: Map<String, String> = emptyMap(), val os: St
 
 /**
  * Builds a [RunFingerprint] before a run from the adapter's `describe` keys and the parsed config.
- * Jobs and parallelism are left out (they change speed, not results); statusMap and thresholds are
+ * Jobs and parallelism are left out of the key: they mostly change speed, but an absolute per-mutant
+ * timeout can classify a slow mutant differently under more contention (ADR 0027), so a run made with
+ * other jobs is comparable only approximately. The timeout is part of the key only for an adapter that
+ * enforces it (`mutantTimeout`); statusMap and thresholds are
  * presentation only; secrets in `adapter.env` are kept as hashes. Argv keys are taken before the
  * per-OS override (`windows`/`unix`), which only adapts the command to the OS, so history moved
  * between OSes stays fresh.
@@ -57,7 +61,7 @@ object Fingerprint {
             RUN_ARGV to argv(workspace.adapter?.run, projectRoot, roots, os),
             PREPARE_ARGV to argv(workspace.adapter?.prepare, projectRoot, roots, os),
             ADAPTER_ENV to adapter?.env.orEmpty().toSortedMap().entries.joinToString(",") { "${it.key}=${sha256(it.value)}" },
-            TIMEOUT to (workspace.defaults?.timeout?.toString() ?: NONE),
+            TIMEOUT to (workspace.defaults?.timeout?.takeIf { Capability.MUTANT_TIMEOUT in workspace.adapter?.capabilities.orEmpty() }?.toString() ?: NONE),
             MANIFEST_GLOBS to ConfigJson.mapper.writeValueAsString(workspace.tests?.manifests.orEmpty()),
             EXCLUDES to sha256(ConfigJson.mapper.writeValueAsString(listOf(workspace.sources?.exclude.orEmpty(), workspace.tests?.exclude.orEmpty()))),
         )

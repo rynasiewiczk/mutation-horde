@@ -90,8 +90,15 @@ data class DisplayRow(val row: ConfigOverview.Row, val label: ConfigLabel?)
 
 data class GroupSection(val group: ConfigGroup, val rows: List<DisplayRow>)
 
+/** The adapter capability a Run defaults field needs, by field. */
+val RUN_DEFAULT_CAPABILITIES: Map<LocalOverridesWriter.Field, String> = mapOf(
+    LocalOverridesWriter.Field.TIMEOUT to "mutantTimeout",
+    LocalOverridesWriter.Field.JOBS to "parallelJobs",
+    LocalOverridesWriter.Field.SAMPLE to "sample",
+)
+
 /** [name] is null for a workspace without one, which cannot be overridden locally. */
-data class WorkspaceSection(val title: String, val groups: List<GroupSection>, val name: String? = null, val parallelJobs: Boolean = true)
+data class WorkspaceSection(val title: String, val groups: List<GroupSection>, val name: String? = null, val declared: Set<String> = RUN_DEFAULT_CAPABILITIES.values.toSet())
 
 /** The settings page as data: per-workspace groups, global groups, the raw rows and any errors. */
 data class OverviewModel(
@@ -108,7 +115,6 @@ data class OverviewModel(
         val EMPTY = OverviewModel(emptyList(), emptyList(), emptyList())
 
         private val workspacePointer = Regex("^/workspaces/(\\d+)(/.*)$")
-        private const val PARALLEL_JOBS = "parallelJobs"
 
         fun of(rows: List<ConfigOverview.Row>, projectRoot: Path?): OverviewModel {
             val byWorkspace = rows.filter { workspacePointer.matches(it.pointer) }
@@ -118,7 +124,7 @@ data class OverviewModel(
                     ?.let { ConfigJson.read(it.value).asText() }
                 val capabilities = workspaceRows.firstOrNull { it.pointer == "/workspaces/$index/adapter/capabilities" }
                     ?.let { ConfigJson.read(it.value).map(JsonNode::asText) }.orEmpty()
-                WorkspaceSection(title(text("name") ?: "Workspace ${index + 1}", text("root"), projectRoot), groups(workspaceRows), text("name"), PARALLEL_JOBS in capabilities)
+                WorkspaceSection(title(text("name") ?: "Workspace ${index + 1}", text("root"), projectRoot), groups(workspaceRows), text("name"), capabilities.toSet())
             }
             return OverviewModel(workspaces, groups(rows.filterNot { workspacePointer.matches(it.pointer) }), rows)
         }

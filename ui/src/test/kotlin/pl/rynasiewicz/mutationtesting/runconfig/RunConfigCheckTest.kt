@@ -143,6 +143,24 @@ class RunConfigCheckTest {
     }
 
     @Test
+    fun `configured default timeout and sample need their capabilities`() {
+        write(defaults = "{\"timeout\":5,\"sample\":2}")
+        val problems = check(RunSettings(workspace = "app"))
+        assertTrue(problems.any { it.contains("mutantTimeout") }, problems.toString())
+        assertTrue(problems.any { it.contains("sample") }, problems.toString())
+        write("\"mutantTimeout\",\"sample\"", run = "\"x\",\"\${sample}\"", defaults = "{\"timeout\":5,\"sample\":2}")
+        assertEquals(emptyList<String>(), check(RunSettings(workspace = "app")))
+    }
+
+    @Test
+    fun `an env value using jobs needs parallelJobs`() {
+        write(extra = ",\"env\":{\"J\":\"\${jobs}\"}")
+        assertTrue(check(RunSettings(workspace = "app")).any { it.contains("env") && it.contains("parallelJobs") })
+        write("\"parallelJobs\"", extra = ",\"env\":{\"J\":\"\${jobs}\"}")
+        assertEquals(emptyList<String>(), check(RunSettings(workspace = "app")))
+    }
+
+    @Test
     fun `no jobs value gives no jobs warning`() {
         write()
         assertEquals(emptyList<String>(), check(RunSettings(workspace = "app")))

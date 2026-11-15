@@ -58,6 +58,19 @@ class MutationRunConfigurationPlatformTest : BasePlatformTestCase() {
         }
     }
 
+    fun `test the editor uses an ellipsis and the in-place notice has no semicolon`() {
+        val editor = MutationRunEditor(project)
+        try {
+            editor.component
+            editor.resetFrom(newConfiguration().apply { settings = RunSettings(workspace = "app") })
+            val texts = labelTexts(editor.component)
+            assertTrue(texts.toString(), texts.none { it.contains("...") })
+            assertTrue(texts.toString(), texts.none { it.contains("rewrites source files") && it.contains(";") })
+        } finally {
+            com.intellij.openapi.util.Disposer.dispose(editor)
+        }
+    }
+
     private fun labelTexts(component: java.awt.Component): List<String> = buildList {
         if (component is javax.swing.JLabel) add(component.text)
         if (component is java.awt.Container) component.components.forEach { addAll(labelTexts(it)) }

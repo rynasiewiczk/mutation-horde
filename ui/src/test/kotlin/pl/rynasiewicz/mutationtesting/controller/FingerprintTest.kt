@@ -31,10 +31,19 @@ class FingerprintTest {
             prepare = listOf("$rootText/tool/prepare", "\${target}"),
             run = listOf("$rootText/tool/run", "--jobs", "\${jobs}", "--timeout", "\${timeout}", "\${target}", "\${tests}", "\${eventsFile}"),
             env = env,
+            capabilities = listOf(pl.rynasiewicz.mutationtesting.config.Capability.MUTANT_TIMEOUT),
         ),
         defaults = RunDefaults(timeout = 30, jobs = jobs),
         sources = SourceFiles(exclude = listOf("lib/gen/**")),
     )
+
+    @Test
+    fun `timeout is part of the key only for an adapter that enforces it`() {
+        val enforcing = workspace("/p")
+        val plain = enforcing.copy(adapter = enforcing.adapter!!.copy(capabilities = emptyList()))
+        assertEquals("none", of(plain, Path.of("/p")).keys[Fingerprint.TIMEOUT])
+        assertEquals("30", of(enforcing, Path.of("/p")).keys[Fingerprint.TIMEOUT])
+    }
 
     private fun of(ws: Workspace, root: Path, os: Os = Os.WINDOWS) = Fingerprint.of(ws, root, described, protocolVersion = 1, os = os)
 

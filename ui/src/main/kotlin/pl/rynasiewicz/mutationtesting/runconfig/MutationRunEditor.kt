@@ -48,7 +48,7 @@ class MutationRunEditor(private val project: Project) : SettingsEditor<MutationR
     private val jobsComment = comment(RunEditorComments.JOBS)
     private val timeoutLabel = JBLabel(RunEditorLabels.TIMEOUT)
     private val jobsLabel = JBLabel(RunEditorLabels.JOBS)
-    private val inPlaceNotice = JBLabel("This tool rewrites source files during the run; one run per workspace at a time.")
+    private val inPlaceNotice = JBLabel("This tool rewrites source files during the run, so only one run per workspace can go at a time.", com.intellij.icons.AllIcons.General.Warning, javax.swing.SwingConstants.LEFT)
 
     private val root: Path get() = Path.of(project.basePath!!)
     private val configError = JBLabel()
@@ -136,7 +136,7 @@ class MutationRunEditor(private val project: Project) : SettingsEditor<MutationR
     }
 
     private companion object {
-        const val LOADING = "Loading..."
+        const val LOADING = "Loading…"
     }
 
     private fun applyGates() {

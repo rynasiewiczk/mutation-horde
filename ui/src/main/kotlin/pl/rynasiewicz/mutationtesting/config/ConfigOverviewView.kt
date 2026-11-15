@@ -126,7 +126,7 @@ class ConfigOverviewView(
                     }
                 }
             }
-            fileLink(RUN_WIZARD) { actions.openWizard() }
+            fileLink(if (model.noConfig) RUN_WIZARD else RERUN_WIZARD) { actions.openWizard() }
         }
     }
 
@@ -197,7 +197,8 @@ class ConfigOverviewView(
         val committed = overrides?.readCommitted().orEmpty()
         val local = overrides?.readLocal()
         if (model.errors.isNotEmpty()) row { comment(FIX_ERRORS) }
-        LocalOverridesWriter.Field.entries.filter { it != LocalOverridesWriter.Field.JOBS || workspace.parallelJobs }.forEach { field ->
+        // A field the adapter cannot use is hidden, unless an override is left to reset.
+        LocalOverridesWriter.Field.entries.filter { RUN_DEFAULT_CAPABILITIES.getValue(it) in workspace.declared || LocalOverridesWriter.hasOverride(local, name, it) }.forEach { field ->
             val display = section.rows.firstOrNull { LocalOverridesWriter.isPointerOf(it.row.pointer, field) }
             val label = ConfigLabels.forPointer(LocalOverridesWriter.pointerOf(field))!!
             val original = display?.row?.value?.takeIf { it != "null" }?.let { ConfigJson.read(it).asText() }.orEmpty()
@@ -219,7 +220,7 @@ class ConfigOverviewView(
                         input.text = LocalOverridesWriter.projectValue(committed, name, field)?.toString().orEmpty()
                         link.isVisible = false
                     }
-                    cell(link)
+                    cell(link).enabled(model.errors.isEmpty())
                 }
                 display?.let { sourceCell(it.row) }
             }
@@ -264,7 +265,7 @@ class ConfigOverviewView(
         if ((row.source == LayerSource.COMMITTED || row.source == LayerSource.LOCAL) && location != null) {
             fileLink(row.sourceLabel) { actions.openLocation(location) }
         } else if (row.sourceLabel.isNotEmpty()) {
-            cell(JBLabel(row.sourceLabel).apply { toolTipText = "Layers, later wins: $LAYER_ORDER" })
+            cell(JBLabel(row.sourceLabel).apply { toolTipText = "Later sources override earlier ones: $LAYER_ORDER" })
         }
     }
 
@@ -304,6 +305,7 @@ class ConfigOverviewView(
         const val PRECEDENCE = "A run configuration's own value takes precedence."
         const val CREATE_LOCAL = "Create local overrides"
         const val RUN_WIZARD = "Run setup wizard…"
+        const val RERUN_WIZARD = "Re-run setup wizard…"
         const val OPEN = "mutation.openSource"
 
         /** The first workspace starts open; a stored choice wins. */

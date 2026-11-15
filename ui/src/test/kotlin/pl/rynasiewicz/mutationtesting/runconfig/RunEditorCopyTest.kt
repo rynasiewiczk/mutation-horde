@@ -52,8 +52,8 @@ class RunEditorCopyTest {
     }
 
     @Test
-    fun `the timeout comment gives the unit and does not overstate the score effect`() {
-        assertTrue("seconds" in RunEditorComments.TIMEOUT, RunEditorComments.TIMEOUT)
+    fun `the timeout label gives the unit and the comment does not overstate the score effect`() {
+        assertTrue("seconds" in RunEditorLabels.TIMEOUT, RunEditorLabels.TIMEOUT)
         assertTrue("can change the score" in RunEditorComments.TIMEOUT, RunEditorComments.TIMEOUT)
     }
 

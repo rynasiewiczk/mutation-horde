@@ -50,8 +50,8 @@ class RunConfigCheck(private val isTrusted: () -> Boolean, private val isRunning
             if (set && !gate) problems += "$what is set, but the adapter does not declare $capability"
         }
         val gates = Gates.of(workspace)
-        needs(settings.timeout != null, "mutantTimeout", gates.timeout, "A per-mutant timeout")
-        needs(settings.sample != null, "sample", gates.sample, "A sample size")
+        needs(workspace.defaults?.timeout != null, "mutantTimeout", gates.timeout, "A per-mutant timeout")
+        needs(workspace.defaults?.sample != null, "sample", gates.sample, "A sample size")
         needs(settings.nested != null, "nested", gates.nested, "The nested option")
         needs(settings.tests != null, "testSelection", gates.tests, "Selected tests")
         // The merged defaults hold the run configuration's value too, so one check covers every layer.

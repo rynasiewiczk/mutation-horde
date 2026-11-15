@@ -89,7 +89,7 @@ class ConfigOverviewViewTest : BasePlatformTestCase() {
 
     fun `test the wizard link invokes the wizard`() {
         committed(1)
-        links(view()).first { it.text == ConfigOverviewView.RUN_WIZARD }.doClick()
+        links(view()).first { it.text == ConfigOverviewView.RERUN_WIZARD }.doClick()
         assertEquals(1, wizard)
     }
 

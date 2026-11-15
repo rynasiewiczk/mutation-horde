@@ -40,7 +40,7 @@ class ConfigOverviewEditTest : BasePlatformTestCase() {
 
     private fun write(name: String, text: String) = Files.writeString(root.resolve(name), text.replace('\'', '"'))
 
-    private fun committed(workspace: String = "{'name': 'app', 'root': 'app', 'adapter': {'run': ['bash', 'run.sh'], 'capabilities': ['parallelJobs']}, 'defaults': {'timeout': 160}}") =
+    private fun committed(workspace: String = "{'name': 'app', 'root': 'app', 'adapter': {'run': ['bash', 'run.sh'], 'capabilities': ['mutantTimeout', 'parallelJobs', 'sample']}, 'defaults': {'timeout': 160}}") =
         write(ConfigFiles.COMMITTED, "{'configVersion': 1, 'protocolVersion': 1, 'workspaces': [$workspace]}")
 
     private fun view(errors: List<LocatedError> = emptyList(), io: LocalOverridesIo = FileIo()): ConfigOverviewView {
@@ -126,11 +126,30 @@ class ConfigOverviewEditTest : BasePlatformTestCase() {
         assertTrue(ConfigJson.read(Files.readString(root.resolve(ConfigFiles.LOCAL))).path("workspaces").isMissingNode)
     }
 
-    fun `test the jobs field is hidden without parallelJobs`() {
+    fun `test a field is shown only with its capability or a local override`() {
         committed("{'name': 'app', 'root': 'app', 'adapter': {'run': ['bash', 'run.sh']}, 'defaults': {'timeout': 160, 'jobs': 3}}")
         val v = view()
-        assertEquals(2, inputs(v).size)
+        assertEquals(0, inputs(v).size)
         assertFalse(labels(v).toString(), labels(v).any { it.startsWith(MutationTerms.PARALLEL_JOBS) })
+        write(ConfigFiles.LOCAL, "{'workspaces': [{'name': 'app', 'defaults': {'jobs': 2}}]}")
+        assertEquals(1, inputs(view()).size)
+        assertTrue(labels(view()).toString(), labels(view()).any { it.startsWith(MutationTerms.PARALLEL_JOBS) })
+    }
+
+    fun `test applying after Reset to project value leaves no key in the local file`() {
+        committed()
+        write(ConfigFiles.LOCAL, "{'workspaces': [{'name': 'app', 'defaults': {'timeout': 300}}]}")
+        val v = view()
+        links(v).single { it.text == ConfigOverviewView.RESET_TO_PROJECT }.doClick()
+        assertNull(v.apply())
+        assertTrue(ConfigJson.read(Files.readString(root.resolve(ConfigFiles.LOCAL))).path("workspaces").isMissingNode)
+    }
+
+    fun `test the reset link is disabled while errors show`() {
+        committed()
+        write(ConfigFiles.LOCAL, "{'workspaces': [{'name': 'app', 'defaults': {'timeout': 300}}]}")
+        val broken = listOf(LocatedError("/x", "bad", null))
+        assertFalse(links(view(errors = broken)).single { it.text == ConfigOverviewView.RESET_TO_PROJECT }.isEnabled)
     }
 
     fun `test an unnamed workspace keeps its fields read-only with the comment`() {

@@ -37,7 +37,14 @@ object ArgvRules {
         listOfNotNull(adapter, adapter.windows?.let(::asAdapter), adapter.unix?.let(::asAdapter))
             .flatMap { listOfNotNull(it.prepare, it.listTargets, it.describe, it.listImports, it.run, it.cleanup) }
             .mapNotNull { problem(adapter, it) }
-            .distinct() + listOfNotNull(sampleProblem(adapter))
+            .distinct() + listOfNotNull(sampleProblem(adapter), jobsEnvProblem(adapter))
+
+    private fun jobsEnvProblem(adapter: Adapter): String? =
+        if (Capability.PARALLEL_JOBS !in adapter.capabilities.orEmpty() && adapter.env.orEmpty().values.any { uses(listOf(it), "jobs") }) {
+            "\${jobs} is used in an env value, but the adapter does not declare parallelJobs"
+        } else {
+            null
+        }
 
     private fun sampleProblem(adapter: Adapter): String? =
         if (Capability.SAMPLE in adapter.capabilities.orEmpty() && !runUses(adapter, "sample")) {
