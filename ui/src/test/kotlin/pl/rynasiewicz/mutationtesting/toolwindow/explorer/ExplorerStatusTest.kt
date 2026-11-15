@@ -52,7 +52,7 @@ class ExplorerStatusTest {
         assertEquals("Partial run only", labels[RowStatus.PARTIAL_ONLY])
         assertEquals("Imports may have changed", labels[RowStatus.IMPORTS_MAYBE])
         assertEquals("No related tests found", labels[RowStatus.NO_RELATED_TESTS])
-        assertEquals("Test changes dismissed", labels[RowStatus.DISMISSED])
+        assertEquals("Changes dismissed", labels[RowStatus.DISMISSED])
         assertEquals("Running…", labels[RowStatus.RUNNING])
         assertNull(labels[RowStatus.FRESH])
         assertEquals("No own tests · scored via lib/x/", ExplorerStatus.parentScoredLabel("lib/x"))

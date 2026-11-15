@@ -4,7 +4,6 @@ import pl.rynasiewicz.mutationtesting.config.Thresholds
 import pl.rynasiewicz.mutationtesting.controller.Location
 import pl.rynasiewicz.mutationtesting.controller.MutantStatus
 import pl.rynasiewicz.mutationtesting.report.Metrics
-import pl.rynasiewicz.mutationtesting.report.MutationReport
 import pl.rynasiewicz.mutationtesting.toolwindow.explorer.ExplorerModel
 import pl.rynasiewicz.mutationtesting.toolwindow.explorer.RunHistory
 import pl.rynasiewicz.mutationtesting.toolwindow.explorer.RunResolver
@@ -96,15 +95,26 @@ object SurvivorHighlights {
     }
 }
 
-/** A Project-view score: the counts of the run [RunResolver] picks for a path, summed over every file at or below it. */
+/**
+ * A Project-view score: every file at or below a path contributes its mutants from the run [RunResolver]
+ * picks for that file, so a newer run of one file is not hidden by an older run of its folder.
+ */
 object FolderScores {
     fun label(path: String, runs: RunHistory, reportRoot: String?, thresholds: Thresholds): ScoreLabel? {
-        val entry = RunResolver.resolve(runs, runs.entries.filter { it.scored }, path, reportRoot) ?: return null
-        val metrics = metrics(path, runs.report(entry), reportRoot)
+        val scored = runs.entries.filter { it.scored }
+        // Only a path some run covers is scored; a folder whose files were run piecemeal stays unscored.
+        RunResolver.resolve(runs, scored, path, reportRoot) ?: return null
+        val files = scored.flatMap { entry ->
+            runs.report(entry).files.keys.map { ReportKeys.toWorkspace(it, reportRoot) }.filter { ReportKeys.encloses(path, it) }
+        }.distinct()
+        val picks = files.mapNotNull { file -> RunResolver.resolve(runs, scored, file, reportRoot)?.let { file to it } }
+        if (picks.isEmpty()) return null
+        val statuses = picks.flatMap { (file, entry) ->
+            runs.report(entry).mutants.filter { ReportKeys.toWorkspace(it.file, reportRoot) == file }.map { it.mutant.status }
+        }
+        val metrics = Metrics.of(statuses)
         if (metrics.mutationScore == null) return null
-        return ExplorerModel.label(metrics, entry, thresholds)
+        val newest = picks.map { it.second }.minByOrNull { scored.indexOf(it) }!!
+        return ExplorerModel.label(metrics, newest, thresholds)
     }
-
-    fun metrics(path: String, report: MutationReport, reportRoot: String?): Metrics =
-        Metrics.of(report.mutants.filter { ReportKeys.encloses(path, ReportKeys.toWorkspace(it.file, reportRoot)) }.map { it.mutant.status })
 }

@@ -43,7 +43,10 @@ object PromptTemplate {
 
 /** The values a prompt template is filled with, from a target's last full run in [history]. */
 object PromptValues {
-    private val UNDETECTED = setOf(MutantStatus.Survived, MutantStatus.NoCoverage)
+    /** What `{tests}` reads when discovery found no related test; prompt templates key off this exact text. */
+    const val NO_TESTS = "No related tests found"
+
+    private val UNDETECTED =setOf(MutantStatus.Survived, MutantStatus.NoCoverage)
 
     fun of(target: String, tests: List<String>, history: HistoryStore, workspaceRoot: Path): Map<String, String> {
         val last = history.lastFor(target)
@@ -61,7 +64,7 @@ object PromptValues {
         }
         return mapOf(
             "target" to target,
-            "tests" to tests.joinToString("\n") { "- $it" },
+            "tests" to if (tests.isEmpty()) NO_TESTS else tests.joinToString("\n") { "- $it" },
             "survivors" to survivors.joinToString("\n"),
             "lastRun" to lastRun,
             "workspaceRoot" to workspaceRoot.toString(),

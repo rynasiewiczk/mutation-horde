@@ -213,7 +213,7 @@ class ExplorerModelTest {
         val t = at("v2", setOf(key))
         assertTrue(t.dismissed)
         assertEquals(RowStatus.DISMISSED, ExplorerBadges.status(t))
-        assertEquals("Test changes dismissed", ExplorerBadges.badge(t))
+        assertEquals("Changes dismissed", ExplorerBadges.badge(t))
         assertEquals("~100.00%", ScoreText.display(ExplorerBadges.status(t), t.score))
     }
 
@@ -246,6 +246,22 @@ class ExplorerModelTest {
         val t = target(view(discovery = withTest, runs = runs, runFingerprint = mapOf("k" to "2"), sourceHashes = { p -> p.associateWith { "v2" } }).copy(dismissed = setOf(key)))
         assertFalse(t.dismissed)
         assertEquals("Outdated: settings changed", ExplorerBadges.badge(t))
+    }
+
+    @Test
+    fun `a settings changed badge can be dismissed and returns when the settings change again`() {
+        val run = entry("1", "lib/a.dart").copy(tests = mapOf("test/a_test.dart" to UsedTest("h", listOf("import"))), fingerprint = RunFingerprint(mapOf("k" to "1")))
+        val runs = listOf(run to report("lib/a.dart" to listOf("Killed")))
+        fun at(now: String, dismissed: Set<String> = emptySet()) =
+            target(view(discovery = withTest, runs = runs, runFingerprint = mapOf("k" to now), sourceHashes = { p -> p.associateWith { "v2" } }).copy(dismissed = dismissed))
+        val shown = at("2")
+        assertEquals("Outdated: settings changed", ExplorerBadges.badge(shown))
+        val dismissed = at("2", setOf(shown.dismissKey!!))
+        assertTrue(dismissed.dismissed)
+        assertEquals("Changes dismissed", ExplorerBadges.badge(dismissed))
+        val again = at("3", setOf(shown.dismissKey!!))
+        assertFalse(again.dismissed)
+        assertEquals("Outdated: settings changed", ExplorerBadges.badge(again))
     }
 
     @Test

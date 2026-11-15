@@ -169,6 +169,15 @@ class DecorationTest {
     }
 
     @Test
+    fun `a folder combines each file's newest run, so a newer file run replaces its slice of an older folder run`() {
+        val runs = history(
+            HistoryEntry(runId = "1", target = "lib") to report("lib/a.dart" to listOf("Killed"), "lib/b.dart" to listOf("Survived")),
+            HistoryEntry(runId = "2", target = "lib/b.dart") to report("lib/b.dart" to listOf("Killed")),
+        )
+        assertEquals("100.00%", FolderScores.label("lib", runs, null, thresholds)!!.text)
+    }
+
+    @Test
     fun `an empty denominator shows nothing`() {
         val runs = history(entry() to report("lib/a.dart" to listOf("Ignored", "CompileError")))
         assertNull(FolderScores.label("lib", runs, null, thresholds))

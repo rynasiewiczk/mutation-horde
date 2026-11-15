@@ -51,6 +51,14 @@ class ExplorerPromptTest {
     }
 
     @Test
+    fun `tests renders the no-related-tests text when discovery found none, else one line per test`() {
+        val tests = Workspace(name = "app", prompts = mapOf("p" to "T:{tests}|"))
+        val history = store(ProtocolFixtures.FILE, "Survived")
+        assertEquals("T:No related tests found|", ExplorerPrompt.text(tests, ProtocolFixtures.FILE, emptyList(), history, root))
+        assertEquals("T:- a_test.dart\n- b_test.dart|", ExplorerPrompt.text(tests, ProtocolFixtures.FILE, listOf("a_test.dart", "b_test.dart"), history, root))
+    }
+
+    @Test
     fun `no survivors renders an empty string`() {
         assertEquals("S:|", ExplorerPrompt.text(workspace, ProtocolFixtures.FILE, emptyList(), store(ProtocolFixtures.FILE, "Killed"), root))
     }

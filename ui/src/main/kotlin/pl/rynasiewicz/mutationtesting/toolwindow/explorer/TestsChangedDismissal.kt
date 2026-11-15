@@ -10,8 +10,15 @@ import pl.rynasiewicz.mutationtesting.controller.Watch
  * changed path) gives a new key and the badge comes back.
  */
 object TestsChangedDismissal {
-    /** The dismissal key for [staleness] of [path]; null unless it is [StaleReason.TESTS_CHANGED]. */
+    /**
+     * The dismissal key for [staleness] of [path]; null unless it is [StaleReason.TESTS_CHANGED] or
+     * [StaleReason.CONFIG_CHANGED]. A settings change is keyed by its own description (each changed
+     * key with its old and new value), so a further settings change brings the badge back.
+     */
     fun key(path: String, staleness: Staleness, hashes: (Set<String>) -> Map<String, String>): String? {
+        if (staleness.reason == StaleReason.CONFIG_CHANGED) {
+            return "$path|" + Watch.hash(("config\n" + staleness.changedPaths.sorted().joinToString("\n")).toByteArray())
+        }
         if (staleness.reason != StaleReason.TESTS_CHANGED) return null
         val current = hashes(staleness.changedPaths.toSet())
         val state = staleness.changedPaths.sorted().joinToString("\n") { "$it=${current[it] ?: GONE}" }

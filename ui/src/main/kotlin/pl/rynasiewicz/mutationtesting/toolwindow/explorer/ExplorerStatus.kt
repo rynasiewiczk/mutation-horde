@@ -78,7 +78,7 @@ object ExplorerStatus {
             StatusIcon.SCORE, StatusTone.MUTED, "No own tests", "Run the parent folder to refresh the score",
         )
         RowStatus.DISMISSED -> StatusPresentation(
-            StatusIcon.SCORE, StatusTone.MUTED, "Test changes dismissed", "Rerun for an exact score",
+            StatusIcon.SCORE, StatusTone.MUTED, "Changes dismissed", "Rerun for an exact score",
         )
         RowStatus.RUNNING -> StatusPresentation(
             StatusIcon.SCORE, StatusTone.MUTED, "Running…", "Wait for the run to finish",

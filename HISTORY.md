@@ -56,3 +56,5 @@ Appended by `tool/mutation/run.sh`, one row per folder run. Score = (killed + ti
 | 2026-11-15 10:41 | `lib/cloud/firebase_auth_backend.dart` | yes | ac1e2a06 | 1 | 30 | 11 | 1 | 0 | 0 | 18 | 91% | - | ok | 2 | 487 | 160 | - |
 | 2026-11-15 11:07 | `lib/cloud/firebase_auth_backend.dart` | yes | ac1e2a06+dirty | 1 | 28 | 11 | 0 | 0 | 0 | 17 | 100% | - | ok | 2 | 414 | 160 | - |
 | 2026-11-15 11:43 | `lib/design/tour_timeline_style.dart` | yes | a9318e93 | 1 | 1 | 1 | 0 | 0 | 0 | 0 | 100% | - | ok | 2 | 123 | 160 | - |
+| 2026-11-15 12:05 | `lib/authoring/add_city_dialog.dart` | yes | acf32d80 | 1 | 33 | 33 | 0 | 0 | 0 | 0 | 100% | - | ok | 2 | 658 | 160 | - |
+| 2026-11-15 14:03 | `lib/design/status_pill.dart` | yes | acf32d80 | 1 | 5 | 5 | 0 | 0 | 0 | 0 | 100% | - | ok | 2 | 152 | 160 | - |
