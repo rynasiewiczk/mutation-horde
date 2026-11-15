@@ -52,8 +52,12 @@ class SurvivorActionsTest {
 
     @Test
     fun `the title counts rows and names the run`() {
-        val list = SurvivorList(null, "run r1 · 2026-11-05 10:30", null, listOf(row))
-        assertEquals("Survivors (1) — run r1 · 2026-11-05 10:30", SurvivorActions.title(list))
+        val entry = pl.rynasiewicz.mutationtesting.history.HistoryEntry(
+            runId = "r1", target = "lib/a.dart", sampled = false, sampleSize = null, subset = false,
+            finishedAtMillis = java.time.Instant.parse("2026-11-05T10:30:00Z").toEpochMilli(),
+        )
+        val list = SurvivorList(entry, "ignored", null, listOf(row))
+        assertEquals("Survivors (1) — Last run: 5 Nov 10:30", SurvivorActions.title(list, java.time.ZoneOffset.UTC))
         assertEquals("Survivors (0)", SurvivorActions.title(SurvivorList(null, null, ExplorerSurvivors.NO_RUN, emptyList())))
     }
 }

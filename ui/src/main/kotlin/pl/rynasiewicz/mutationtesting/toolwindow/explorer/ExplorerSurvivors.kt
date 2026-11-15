@@ -66,6 +66,7 @@ object ExplorerSurvivors {
     const val NO_SELECTION = "Select a target above to see its survivors"
     private val UNDETECTED = setOf(MutantStatus.Survived, MutantStatus.NoCoverage)
     private val DATE: DateTimeFormatter = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm")
+    private val SHORT_DATE: DateTimeFormatter = DateTimeFormatter.ofPattern("d MMM HH:mm", java.util.Locale.ENGLISH)
 
     fun rows(history: RunHistory, path: String, reportRoot: String?, zone: ZoneId = ZoneId.systemDefault()): SurvivorList {
         val entry = RunResolver.resolve(history, history.entries.filter { it.scored }, path, reportRoot)
@@ -111,6 +112,15 @@ object ExplorerSurvivors {
         val kind = if (r.noCoverage) " [NoCoverage]" else ""
         "- ${r.file}:${r.line}:${r.column} ${r.mutator} ${r.original} -> ${r.replacement.orEmpty()}$kind"
     }
+
+    /** The Survivors header's run part: "Last run: 14 Nov 10:32", plus its size when it was sampled. */
+    fun lastRun(entry: HistoryEntry, zone: ZoneId = ZoneId.systemDefault()): String {
+        val sampled = if (entry.sampled) " · sampled, ${entry.sampleSize ?: "?"} mutants" else ""
+        return "Last run: ${SHORT_DATE.withZone(zone).format(entry.finishedAt)}$sampled"
+    }
+
+    /** The run id, kept out of the header text. */
+    fun runTooltip(entry: HistoryEntry): String = "Run ${entry.runId}"
 
     /** The run's id and finish time, plus its size when it was sampled. */
     fun header(entry: HistoryEntry, zone: ZoneId = ZoneId.systemDefault()): String {

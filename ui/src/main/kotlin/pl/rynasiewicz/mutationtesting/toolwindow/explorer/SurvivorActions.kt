@@ -23,6 +23,7 @@ object SurvivorActions {
     /** "Open Test" is enabled exactly when this is non-empty, as in the Run window. */
     fun tests(run: ReconciledRun, row: SurvivorRow, exists: (String) -> Boolean): List<RelatedTest> = RelatedTests.of(run, row.mutantId, exists)
 
-    /** The pane's title: "Survivors (n) — <run header>", or the plain title with no run. */
-    fun title(list: SurvivorList): String = "Survivors (${list.rows.size})" + list.header?.let { " — $it" }.orEmpty()
+    /** The pane's title: "Survivors (n) — Last run: 14 Nov 10:32", or the plain title with no run. */
+    fun title(list: SurvivorList, zone: java.time.ZoneId = java.time.ZoneId.systemDefault()): String =
+        "Survivors (${list.rows.size})" + list.entry?.let { " — ${ExplorerSurvivors.lastRun(it, zone)}" }.orEmpty()
 }

@@ -179,6 +179,14 @@ class ExplorerSurvivorsTest {
     }
 
     @Test
+    fun `the survivors header reads Last run with a short date, and the run id is in the tooltip`() {
+        val e = entry("r1", "lib/a.dart")
+        assertEquals("Last run: 5 Nov 10:30", ExplorerSurvivors.lastRun(e, ZoneOffset.UTC))
+        assertEquals("Last run: 5 Nov 10:30 · sampled, 20 mutants", ExplorerSurvivors.lastRun(entry("r1", "lib/a.dart", sampled = true), ZoneOffset.UTC))
+        assertTrue("r1" in ExplorerSurvivors.runTooltip(e))
+    }
+
+    @Test
     fun `the resolved run's warnings are listed with their source`() {
         val e = entry("r1", "lib/a.dart").copy(warnings = listOf(RunWarning("matched no mutant", "lib/a.dart:3"), RunWarning("bad rule", null)))
         val list = rows("lib/a.dart", e to report("lib/a.dart" to listOf(mutant("1", 1, "Killed"))))

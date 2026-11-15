@@ -83,7 +83,7 @@ class ExplorerPanel(private val project: Project) : SimpleToolWindowPanel(true, 
     private val state = ExplorerState { load() }
     private val tree = Tree(DefaultTreeModel(DefaultMutableTreeNode()))
     private val tests = CheckBoxList<String>()
-    private val note = JBLabel().apply { foreground = JBColor.GRAY; border = com.intellij.util.ui.JBUI.Borders.empty(GAP_S, GAP_L, GAP_M, GAP_L) }
+    private val note = JBLabel().apply { foreground = com.intellij.util.ui.JBUI.CurrentTheme.ContextHelp.FOREGROUND; border = com.intellij.util.ui.JBUI.Borders.empty(GAP_S, GAP_L, GAP_M, GAP_L) }
     private val testsHeader = header("Related tests", AllIcons.RunConfigurations.Junit)
     private val targetsHeader = header("Targets", AllIcons.Nodes.Folder)
     private val search = SearchTextField(false)
@@ -472,6 +472,7 @@ class ExplorerPanel(private val project: Project) : SimpleToolWindowPanel(true, 
             RunLink.DISABLED -> survivors.emptyText.appendText(" Run", SimpleTextAttributes.GRAYED_ATTRIBUTES)
         }
         survivorsHeader.text = if (selected == null) "Survivors" else SurvivorActions.title(survivorList)
+        survivorsHeader.toolTipText = survivorList.entry?.takeIf { selected != null }?.let(ExplorerSurvivors::runTooltip)
         val audit = if (view == null) null else runCatching { AuditRun.results(view.history, selected.target.path, view.reportRoot) }.getOrNull()
         auditResults.isVisible = audit?.entry != null
         auditResults.text = audit?.let { a ->
@@ -580,7 +581,8 @@ class ExplorerPanel(private val project: Project) : SimpleToolWindowPanel(true, 
         testsHeader.text = if (target == null) "Related tests" else {
             val total = tests.itemsCount
             val ticked = total - unticked().size
-            "<html><b>Related tests</b> &nbsp;<font color='gray'>for</font> <b>${target.name}</b> &nbsp;<font color='gray'>$ticked of $total selected</font></html>"
+            val muted = com.intellij.ui.ColorUtil.toHtmlColor(com.intellij.util.ui.JBUI.CurrentTheme.ContextHelp.FOREGROUND)
+            "<html><b>Related tests</b> &nbsp;<font color='$muted'>for</font> <b>${target.name}</b> &nbsp;<font color='$muted'>$ticked of $total selected</font></html>"
         }
     }
 
@@ -787,15 +789,15 @@ class ExplorerPanel(private val project: Project) : SimpleToolWindowPanel(true, 
                     val t = item.target
                     val status = ExplorerBadges.status(t)
                     val presentation = ExplorerStatus.presentation(status)
-                    icon = when (presentation.icon) {
+                    val statusIcon = when (presentation.icon) {
                         StatusIcon.TEST_UNKNOWN -> AllIcons.RunConfigurations.TestUnknown
                         StatusIcon.TEST_NOT_RAN -> AllIcons.RunConfigurations.TestNotRan
                         StatusIcon.INFORMATION -> AllIcons.General.Information
                         StatusIcon.WARNING -> AllIcons.General.Warning
                         StatusIcon.SCORE -> AllIcons.RunConfigurations.TestPassed
                     }
+                    icon = if (t is ExplorerFolder) folderIcon(statusIcon, presentation.icon) else statusIcon
                     append(t.name, if (t is ExplorerFolder) SimpleTextAttributes.REGULAR_BOLD_ATTRIBUTES else SimpleTextAttributes.REGULAR_ATTRIBUTES)
-                    if (t is ExplorerFolder) append("/", SimpleTextAttributes.GRAYED_ATTRIBUTES)
                     toolTipText = "<html>" + com.intellij.openapi.util.text.StringUtil.escapeXmlEntities(if (t is ExplorerTarget) ExplorerBadges.tooltip(t, t.score.tooltip) else ExplorerBadges.tooltip(t.staleness, t.score.tooltip)).replace("\n", "<br>") + "</html>"
                     val score = ScoreText.display(status, t.score)
                     if (score.isNotEmpty()) append("  $score", SimpleTextAttributes(SimpleTextAttributes.STYLE_PLAIN, themeColour(StatusStyle.scoreColor(t.score.level, StatusStyle.approximate(status)))))
@@ -804,6 +806,15 @@ class ExplorerPanel(private val project: Project) : SimpleToolWindowPanel(true, 
                     badge?.let { append("  $it", if (t is ExplorerFolder || tone == null) SimpleTextAttributes.GRAYED_ITALIC_ATTRIBUTES else SimpleTextAttributes(SimpleTextAttributes.STYLE_ITALIC, themeColour(tone))) }
                     if (row == hovered() && ExplorerActions.dismissOnHover(t)) append("  Dismiss", SimpleTextAttributes.LINK_PLAIN_ATTRIBUTES, DISMISS_TAG)
                 }
+            }
+        }
+
+        /** The folder icon with the status icon as a small bottom-right overlay; a folder with nothing to flag stays plain. */
+        private fun folderIcon(status: javax.swing.Icon, kind: StatusIcon): javax.swing.Icon {
+            if (kind == StatusIcon.SCORE) return AllIcons.Nodes.Folder
+            return com.intellij.ui.LayeredIcon(2).apply {
+                setIcon(AllIcons.Nodes.Folder, 0)
+                setIcon(com.intellij.util.IconUtil.scale(status, null, OVERLAY_SCALE), 1, javax.swing.SwingConstants.SOUTH_EAST)
             }
         }
 
@@ -817,6 +828,7 @@ class ExplorerPanel(private val project: Project) : SimpleToolWindowPanel(true, 
         const val NOTIFICATION_GROUP = MutationTerms.NOTIFICATION_GROUP_ID
         const val COPY_TITLE = "Copy as Prompt"
         private val LOG = com.intellij.openapi.diagnostic.Logger.getInstance(ExplorerPanel::class.java)
+        const val OVERLAY_SCALE = 0.6f
         const val GAP_S = 2
         const val GAP_M = 4
         const val GAP_L = 8
