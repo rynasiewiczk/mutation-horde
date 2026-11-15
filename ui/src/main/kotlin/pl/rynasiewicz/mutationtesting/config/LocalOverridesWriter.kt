@@ -12,10 +12,13 @@ import com.fasterxml.jackson.databind.node.ObjectNode
  * to match workspace names and to know the value an override would restate.
  */
 object LocalOverridesWriter {
-    enum class Field(val key: String, val label: String) {
-        TIMEOUT("timeout", "Per-mutant timeout"),
-        JOBS("jobs", "Parallel jobs"),
-        SAMPLE("sample", "Mutant sample"),
+    enum class Field(val key: String) {
+        TIMEOUT("timeout"),
+        JOBS("jobs"),
+        SAMPLE("sample");
+
+        /** The catalogue label, so messages and the page name a setting the same way. */
+        val label: String get() = ConfigLabels.forPointer(pointerOf(this))!!.label
     }
 
     sealed interface Result {
@@ -81,11 +84,11 @@ object LocalOverridesWriter {
         return entry(root, workspace)?.path(DEFAULTS)?.has(field.key) == true
     }
 
-    /** The value the committed file and the built-in defaults give the field, or null when none does. */
+    /** The value the committed file gives the field, or null when it sets none (the built-in defaults set no run defaults). */
     fun projectValue(committed: String, workspace: String?, field: Field): Int? {
         val tree = parse(committed) ?: return null
         val workspaceNode = tree.path(WORKSPACES).firstOrNull { it.path(NAME).asText(null) == workspace } ?: return null
-        return (workspaceNode.path(DEFAULTS).path(field.key).takeIf(JsonNode::isInt) ?: BuiltInDefaults.tree.path(DEFAULTS).path(field.key).takeIf(JsonNode::isInt))?.asInt()
+        return workspaceNode.path(DEFAULTS).path(field.key).takeIf(JsonNode::isInt)?.asInt()
     }
 
     fun reset(committed: String, local: String?, workspace: String?, field: Field): Result =

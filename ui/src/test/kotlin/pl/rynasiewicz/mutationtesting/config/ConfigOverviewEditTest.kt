@@ -138,10 +138,37 @@ class ConfigOverviewEditTest : BasePlatformTestCase() {
         assertTrue(labels(v).toString(), labels(v).any { LocalOverridesWriter.NEEDS_NAME in it })
     }
 
-    fun `test each editable field's comment names run configuration precedence`() {
+    fun `test one group comment names run configuration precedence`() {
         committed()
         val comments = labels(view()).filter { ConfigOverviewView.PRECEDENCE in it }
-        assertEquals(comments.toString(), 3, comments.size)
+        assertEquals(comments.toString(), 1, comments.size)
+    }
+
+    fun `test the reset link is visible again after reset`() {
+        committed()
+        write(ConfigFiles.LOCAL, "{'workspaces': [{'name': 'app', 'defaults': {'timeout': 300}}]}")
+        val v = view()
+        val link = links(v).single { it.text == ConfigOverviewView.RESET_TO_PROJECT }
+        link.doClick()
+        assertFalse(link.isVisible)
+        v.reset()
+        assertTrue(link.isVisible)
+        assertFalse(v.isModified())
+        assertEquals("300", inputs(v)[0].text)
+    }
+
+    fun `test a blank field shows the project value as placeholder and a hint says so`() {
+        committed()
+        val v = view()
+        assertEquals("Project value: 160", inputs(v)[0].emptyText.text)
+        assertEquals("No project value", inputs(v)[1].emptyText.text)
+        assertTrue(labels(v).toString(), labels(v).any { ConfigOverviewView.BLANK_HINT in it })
+    }
+
+    fun `test disabled fields say why`() {
+        committed()
+        assertTrue(labels(view(errors = listOf(LocatedError("", "broken", null)))).any { ConfigOverviewView.FIX_ERRORS in it })
+        assertTrue(labels(view()).none { ConfigOverviewView.FIX_ERRORS in it })
     }
 
     fun `test an invalid value shows the writer message and blocks apply`() {

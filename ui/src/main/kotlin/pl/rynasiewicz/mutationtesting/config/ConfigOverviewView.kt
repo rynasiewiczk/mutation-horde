@@ -78,6 +78,8 @@ class ConfigOverviewView(
         val field: LocalOverridesWriter.Field,
         val original: String,
         val input: JBTextField,
+        /** Null when the local file has no key for the field. */
+        val resetLink: ActionLink?,
     ) {
         var resetRequested = false
 
@@ -194,22 +196,24 @@ class ConfigOverviewView(
         }
         val committed = overrides?.readCommitted().orEmpty()
         val local = overrides?.readLocal()
+        if (model.errors.isNotEmpty()) row { comment(FIX_ERRORS) }
         LocalOverridesWriter.Field.entries.forEach { field ->
             val display = section.rows.firstOrNull { LocalOverridesWriter.isPointerOf(it.row.pointer, field) }
             val label = ConfigLabels.forPointer(LocalOverridesWriter.pointerOf(field))!!
             val original = display?.row?.value?.takeIf { it != "null" }?.let { ConfigJson.read(it).asText() }.orEmpty()
             row("${label.label}:") {
                 val input = JBTextField(original)
-                val editable = Editable(name, field, original, input)
+                input.emptyText.text = LocalOverridesWriter.projectValue(committed, name, field)?.let { "$PROJECT_VALUE$it" } ?: NO_PROJECT_VALUE
+                val link = ActionLink(RESET_TO_PROJECT) {}.takeIf { LocalOverridesWriter.hasOverride(local, name, field) }
+                val editable = Editable(name, field, original, input, link)
                 editables += editable
                 cell(input).columns(COLUMNS_SHORT).enabled(model.errors.isEmpty())
-                    .comment("${label.help} $PRECEDENCE")
+                    .comment(label.help)
                     .validationOnInput { box ->
                         box.text.takeIf { it.isNotBlank() }?.let { LocalOverridesWriter.validate(field, it) }?.let { error(it) }
                     }
                 label.unit?.takeIf { it !in label.label }?.let { label(it) }
-                if (LocalOverridesWriter.hasOverride(local, name, field)) {
-                    val link = ActionLink(RESET_TO_PROJECT) {}
+                if (link != null) {
                     link.addActionListener {
                         editable.resetRequested = true
                         input.text = LocalOverridesWriter.projectValue(committed, name, field)?.toString().orEmpty()
@@ -220,6 +224,7 @@ class ConfigOverviewView(
                 display?.let { sourceCell(it.row) }
             }
         }
+        row { comment("$BLANK_HINT $PRECEDENCE") }
     }
 
     /** True when a Run defaults field was edited or its override was reset. */
@@ -230,6 +235,7 @@ class ConfigOverviewView(
         editables.forEach {
             it.input.text = it.original
             it.resetRequested = false
+            it.resetLink?.isVisible = true
         }
     }
 
@@ -290,6 +296,10 @@ class ConfigOverviewView(
         const val VIEW = "View"
         const val VIEW_PROMPT = "View full prompt…"
         const val LAYER_ORDER = "defaults → committed → local → run configuration"
+        const val PROJECT_VALUE = "Project value: "
+        const val NO_PROJECT_VALUE = "No project value"
+        const val BLANK_HINT = "Leave a field empty to use the project value."
+        const val FIX_ERRORS = "Fix the configuration errors above to edit these values."
         const val RESET_TO_PROJECT = "Reset to project value"
         const val PRECEDENCE = "A run configuration's own value takes precedence."
         const val CREATE_LOCAL = "Create local overrides"

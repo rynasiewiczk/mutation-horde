@@ -89,9 +89,17 @@ class LocalOverridesWriterTest {
     }
 
     @Test
-    fun `the built-in default counts as the committed effective value`() {
-        val builtIn = BuiltInDefaults.tree.at("/defaults/timeout")
-        if (builtIn.isInt) assertEquals(Result.Unchanged, set(null, "lib", Field.TIMEOUT, builtIn.asText()))
+    fun `a committed workspace without a value gets the override written and reset leaves it absent`() {
+        val text = written(set(null, "lib", Field.TIMEOUT, "160"))
+        assertEquals(160, tree(text).at("/workspaces/0/defaults/timeout").asInt())
+        assertEquals(Result.Unchanged, LocalOverridesWriter.reset(committed, null, "lib", Field.TIMEOUT))
+        assertNull(LocalOverridesWriter.projectValue(committed, "lib", Field.TIMEOUT))
+    }
+
+    @Test
+    fun `validation messages use the catalogue label`() {
+        val message = (set(null, "app", Field.SAMPLE, "0") as Result.Invalid).message
+        assertTrue(message.startsWith(ConfigLabels.forPointer(LocalOverridesWriter.pointerOf(Field.SAMPLE))!!.label), message)
     }
 
     @Test
