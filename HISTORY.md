@@ -53,3 +53,6 @@ Appended by `tool/mutation/run.sh`, one row per folder run. Score = (killed + ti
 | 2026-11-09 13:49 | `lib/authoring/edge_tuning_screen.dart` | yes | ef0023c3 | 1 | 57 | 13 | 25 | 10 | 9 | 47% | - | ok | 2 | 1740 |
 | 2026-11-09 17:32 | `lib/authoring/edit_viewpoint_screen.dart` | yes | ef0023c3 | 1 | 205 | 67 | 100 | 8 | 30 | 42% | - | ok | 2 | 12764 |
 | 2026-11-15 10:24 | `lib/cloud/firebase_auth_backend.dart` | yes | 2d7b29ff | 1 | 30 | 11 | 1 | 0 | 0 | 18 | 91% | - | ok | 2 | 375 | 160 | - |
+| 2026-11-15 10:41 | `lib/cloud/firebase_auth_backend.dart` | yes | ac1e2a06 | 1 | 30 | 11 | 1 | 0 | 0 | 18 | 91% | - | ok | 2 | 487 | 160 | - |
+| 2026-11-15 11:07 | `lib/cloud/firebase_auth_backend.dart` | yes | ac1e2a06+dirty | 1 | 28 | 11 | 0 | 0 | 0 | 17 | 100% | - | ok | 2 | 414 | 160 | - |
+| 2026-11-15 11:43 | `lib/design/tour_timeline_style.dart` | yes | a9318e93 | 1 | 1 | 1 | 0 | 0 | 0 | 0 | 100% | - | ok | 2 | 123 | 160 | - |
