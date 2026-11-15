@@ -12,6 +12,7 @@ import com.intellij.ui.dsl.builder.AlignX
 import com.intellij.ui.dsl.builder.CollapsibleRow
 import com.intellij.ui.dsl.builder.Panel
 import com.intellij.ui.dsl.builder.Row
+import com.intellij.ui.dsl.builder.COLUMNS_SHORT
 import com.intellij.ui.dsl.builder.columns
 import com.intellij.ui.dsl.builder.panel
 import com.intellij.ui.table.JBTable
@@ -183,7 +184,7 @@ class ConfigOverviewView(
     }
 
     private fun DisplayRow.isRunDefault() =
-        LocalOverridesWriter.Field.entries.any { row.pointer.endsWith("/defaults/${it.key}") }
+        LocalOverridesWriter.Field.entries.any { field -> LocalOverridesWriter.isPointerOf(row.pointer, field) }
 
     private fun Panel.editableRows(workspace: WorkspaceSection, section: GroupSection) {
         val name = workspace.name
@@ -194,14 +195,14 @@ class ConfigOverviewView(
         val committed = overrides?.readCommitted().orEmpty()
         val local = overrides?.readLocal()
         LocalOverridesWriter.Field.entries.forEach { field ->
-            val display = section.rows.firstOrNull { it.row.pointer.endsWith("/defaults/${field.key}") }
-            val label = ConfigLabels.forPointer("/workspaces/0/defaults/${field.key}")!!
+            val display = section.rows.firstOrNull { LocalOverridesWriter.isPointerOf(it.row.pointer, field) }
+            val label = ConfigLabels.forPointer(LocalOverridesWriter.pointerOf(field))!!
             val original = display?.row?.value?.takeIf { it != "null" }?.let { ConfigJson.read(it).asText() }.orEmpty()
             row("${label.label}:") {
                 val input = JBTextField(original)
                 val editable = Editable(name, field, original, input)
                 editables += editable
-                cell(input).columns(8).enabled(model.errors.isEmpty())
+                cell(input).columns(COLUMNS_SHORT).enabled(model.errors.isEmpty())
                     .comment("${label.help} $PRECEDENCE")
                     .validationOnInput { box ->
                         box.text.takeIf { it.isNotBlank() }?.let { LocalOverridesWriter.validate(field, it) }?.let { error(it) }

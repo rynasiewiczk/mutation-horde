@@ -41,6 +41,17 @@ object LocalOverridesWriter {
             if (number == effective) Edit.Remove else Edit.Put(number)
         }
 
+    /** The merged-config pointer of [field] in the workspace at [index]. */
+    fun pointerOf(field: Field, index: Int = 0): String = listOf("", WORKSPACES, "$index", DEFAULTS, field.key).joinToString("/")
+
+    /** Whether [pointer] is [field] of some workspace. */
+    fun isPointerOf(pointer: String, field: Field): Boolean {
+        val expected = pointerOf(field).split('/')
+        val actual = pointer.split('/')
+        val differing = expected.zip(actual).filter { (a, b) -> a != b }
+        return actual.size == expected.size && differing.size <= 1 && differing.all { (_, index) -> index.isNotEmpty() && index.all(Char::isDigit) }
+    }
+
     /** One edit of the page: [value] blank or null means "back to the project value". */
     data class Change(val workspace: String?, val field: Field, val value: String?)
 
