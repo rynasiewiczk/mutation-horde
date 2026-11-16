@@ -1,6 +1,6 @@
 import 'dart:io';
 
-import '../../../../import_graph.dart';
+import 'import_graph.dart';
 
 /// Test files (`test/**_test.dart`) that reach [target] through any import
 /// chain. [target] is a workspace-relative `/` path to a file or a folder;
