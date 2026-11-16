@@ -42,10 +42,11 @@ class ExplorerSurvivorsTest {
         override fun report(entry: HistoryEntry) = runs.first { it.first == entry }.second
     }
 
-    private fun entry(runId: String, target: String, sampled: Boolean = false, subset: Boolean = false) = HistoryEntry(
+    private fun entry(runId: String, target: String, sampled: Boolean = false, subset: Boolean = false, narrowed: Boolean = false) = HistoryEntry(
         runId = runId,
         target = target,
         sampled = sampled,
+        narrowed = narrowed,
         sampleSize = if (sampled) 20 else null,
         subset = subset,
         finishedAtMillis = Instant.parse("2026-11-05T10:30:00Z").toEpochMilli(),
@@ -53,6 +54,27 @@ class ExplorerSurvivorsTest {
 
     private fun rows(path: String, vararg runs: Pair<HistoryEntry, MutationReport>) =
         ExplorerSurvivors.rows(FakeHistory(runs.toList()), path, reportRoot = null, zone = ZoneOffset.UTC)
+
+    @Test
+    fun `survivors come from the newest full run, not a newer sampled run`() {
+        val full = entry("r1", "lib/a.dart") to report("lib/a.dart" to listOf(mutant("f1", 1, "Survived"), mutant("f2", 2, "Survived")))
+        val sampled = entry("r2", "lib/a.dart", sampled = true) to report("lib/a.dart" to listOf(mutant("s1", 1, "Survived")))
+        assertEquals(listOf("f1", "f2"), rows("lib/a.dart", full, sampled).rows.map { it.mutantId })
+    }
+
+    @Test
+    fun `a sampled run supplies survivors when no full run exists`() {
+        val sampled = entry("r2", "lib/a.dart", sampled = true) to report("lib/a.dart" to listOf(mutant("s1", 1, "Survived")))
+        assertEquals(listOf("s1"), rows("lib/a.dart", sampled).rows.map { it.mutantId })
+    }
+
+    @Test
+    fun `a narrowed run never supplies survivors`() {
+        val narrowed = entry("r2", "lib/a.dart", narrowed = true) to report("lib/a.dart" to listOf(mutant("n1", 1, "Survived")))
+        assertEquals(ExplorerSurvivors.NO_RUN, rows("lib/a.dart", narrowed).note)
+        val full = entry("r1", "lib/a.dart") to report("lib/a.dart" to listOf(mutant("f1", 1, "Survived")))
+        assertEquals(listOf("f1"), rows("lib/a.dart", full, narrowed).rows.map { it.mutantId })
+    }
 
     @Test
     fun `only Survived and NoCoverage appear, NoCoverage marked`() {

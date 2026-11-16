@@ -69,7 +69,7 @@ enum class HighlightKind { SURVIVED, NO_COVERAGE }
 data class Highlight(val range: IntRange, val kind: HighlightKind, val tooltip: String)
 
 /**
- * The undetected mutants of one file from the run [RunResolver] picks for it, subset reruns aside.
+ * The undetected mutants of one file from the run [RunResolver.resolveSurvivors] picks for it (newest full run, else sampled; never narrowed or subset).
  * Nothing is shown once the file's content hash differs from the one the run recorded (`sources`, else
  * `watched`), so a highlight never points at code that has since moved; a file with no recorded hash
  * is still shown, labelled unverified, rather than hidden.
@@ -81,7 +81,7 @@ object SurvivorHighlights {
     fun of(workspacePath: String, text: CharSequence, contentHash: String, runs: RunHistory, reportRoot: String?): List<Highlight> {
         val documentText = text.toString().replace("\r\n", "\n")
         val key = ReportKeys.toReport(workspacePath, reportRoot) ?: return emptyList()
-        val entry = RunResolver.resolve(runs, runs.entries.filter { it.scored }, workspacePath, reportRoot) ?: return emptyList()
+        val entry = RunResolver.resolveSurvivors(runs, workspacePath, reportRoot) ?: return emptyList()
         val report = runs.report(entry).takeIf { key in it.files } ?: return emptyList()
         val recorded = entry.sources[workspacePath] ?: entry.watched[workspacePath]
         if (recorded != null && recorded != contentHash) return emptyList()

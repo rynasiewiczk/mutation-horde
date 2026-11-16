@@ -46,6 +46,16 @@ object RunResolver {
             path in targets || (targets.any { ReportKeys.encloses(it, path) } && holds(history.report(entry), path, reportRoot))
         }
 
+    /**
+     * The run whose survivors a target shows: the newest full run, else the newest sampled run. A narrowed run
+     * never qualifies: with fewer tests it reports mutants as surviving that the full suite kills.
+     */
+    fun resolveSurvivors(history: RunHistory, path: String, reportRoot: String?): HistoryEntry? {
+        val scored = history.entries.filter { it.scored }
+        return resolve(history, scored.filter { !it.partial }, path, reportRoot)
+            ?: resolve(history, scored.filter { !it.narrowedRun }, path, reportRoot)
+    }
+
     private const val TARGET_SEPARATOR = ','
 
     private fun holds(report: MutationReport, path: String, reportRoot: String?) =

@@ -252,8 +252,8 @@ class ListenerTest {
   }
 
   @Test
-  void aStartedMutantLeavesTheRunWithoutRunFinished() throws Exception {
-    assertFalse(endedRunEvents(DetectionStatus.KILLED, DetectionStatus.STARTED)
-        .contains("runFinished"));
+  void aStartedMutantStillEmitsRunFinishedSoTheTargetCanBeScored() throws Exception {
+    assertTrue(endedRunEvents(DetectionStatus.KILLED, DetectionStatus.STARTED)
+        .contains("\"type\":\"runFinished\""));
   }
 }

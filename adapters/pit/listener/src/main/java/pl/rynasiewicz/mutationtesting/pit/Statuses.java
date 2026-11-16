@@ -16,15 +16,23 @@ final class Statuses {
       case TIMED_OUT: return "Timeout";
       case NON_VIABLE: return "CompileError";
       case EQUIVALENT: return "Ignored";
-      // MEMORY_ERROR and RUN_ERROR; NOT_STARTED and STARTED mean the run did not finish.
+      // MEMORY_ERROR and RUN_ERROR; STARTED is a mutant whose minion exited cleanly; NOT_STARTED means the run did not finish.
       default: return "RuntimeError";
     }
   }
 
-  /** False when any mutant is still NOT_STARTED or STARTED: the run did not finish. */
+  /**
+   * False when any mutant is still NOT_STARTED: PIT stopped before reaching it. STARTED is not
+   * counted: PIT leaves a mutant STARTED when its minion exited with status 0 (e.g. a mutated
+   * System.exit guard), deterministically on every run, so it is a per-mutant RuntimeError.
+   */
   static boolean allFinished(Collection<DetectionStatus> statuses) {
-    return statuses.stream().noneMatch(s -> s == DetectionStatus.NOT_STARTED
-        || s == DetectionStatus.STARTED);
+    return statuses.stream().noneMatch(s -> s == DetectionStatus.NOT_STARTED);
+  }
+
+  /** True when any mutant was left STARTED at run end. */
+  static boolean anyStarted(Collection<DetectionStatus> statuses) {
+    return statuses.stream().anyMatch(s -> s == DetectionStatus.STARTED);
   }
 
   /**

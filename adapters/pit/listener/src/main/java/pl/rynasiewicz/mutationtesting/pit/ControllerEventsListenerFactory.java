@@ -51,8 +51,8 @@ public final class ControllerEventsListenerFactory implements MutationResultList
   }
 
   /**
-   * Writes the report and PIT's score, then emits `runFinished` only when every mutant reached a
-   * final status. A NOT_STARTED or STARTED mutant means PIT stopped early; without `runFinished`
+   * Writes the report and PIT's score, then emits `runFinished` only when no mutant is
+   * NOT_STARTED. A NOT_STARTED mutant means PIT stopped early; without `runFinished`
    * the controller keeps the event-built results and marks the run partial.
    */
   static void endRun(ControllerRun run, Map<String, List<String>> byFile,

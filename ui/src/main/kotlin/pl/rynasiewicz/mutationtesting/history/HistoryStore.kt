@@ -76,7 +76,11 @@ data class HistoryEntry(
 
     /** Sampled, user-narrowed or a subset rerun: it never clears staleness. */
     @get:JsonIgnore
-    val partial: Boolean get() = sampled || (narrowed ?: testsRestricted) || subset
+    val partial: Boolean get() = sampled || narrowedRun || subset
+
+    /** The user narrowed `${tests}`: its survivors include mutants the full suite kills. */
+    @get:JsonIgnore
+    val narrowedRun: Boolean get() = narrowed ?: testsRestricted
 
     /** May give a shown score: neither a subset rerun nor an audit run. */
     @get:JsonIgnore
