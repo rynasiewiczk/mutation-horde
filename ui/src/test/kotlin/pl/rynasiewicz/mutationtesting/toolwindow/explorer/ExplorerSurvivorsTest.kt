@@ -302,6 +302,17 @@ class ExplorerSurvivorsTest {
     }
 
     @Test
+    fun `only the mutant that went from killed to survived is new, and the title counts it`() {
+        fun run(id: String, a: MutantStatus, aStatus: String) = HistoryEntry(
+            runId = id, target = "lib/a.dart", stableIds = true, statuses = mapOf("id:a1" to a, "id:a2" to MutantStatus.Survived),
+            finishedAtMillis = Instant.parse("2026-11-05T10:30:00Z").toEpochMilli(),
+        ) to report("lib/a.dart" to listOf(mutant("a1", 1, aStatus), mutant("a2", 2, "Survived")))
+        val list = rows("lib/a.dart", run("r1", MutantStatus.Killed, "Killed"), run("r2", MutantStatus.Survived, "Survived"))
+        assertEquals(mapOf("a1" to true, "a2" to false), list.rows.associate { it.mutantId to it.isNew })
+        assertTrue(SurvivorActions.title(list).endsWith(" · 1 newly survived"), SurvivorActions.title(list))
+    }
+
+    @Test
     fun `the delta covers the selected path only`() {
         fun folderRun(id: String, a: MutantStatus, b: MutantStatus, aStatus: String, bStatus: String) = HistoryEntry(
             runId = id, target = "lib", stableIds = true, statuses = mapOf("id:a1" to a, "id:b1" to b),
