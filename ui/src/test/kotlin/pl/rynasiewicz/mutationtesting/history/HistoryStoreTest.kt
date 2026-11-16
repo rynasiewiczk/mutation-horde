@@ -33,6 +33,14 @@ class HistoryStoreTest {
     private fun store(workspace: String = "app", storage: Storage = this.storage) =
         HistoryStore(root.resolve(workspace), workspace, storage) { now }
 
+    /** The key entries were stored under before [MutantKeys]. */
+    private fun legacyMutantKey(mutant: FileMutant, stableIds: Boolean): String {
+        val m = mutant.mutant
+        if (stableIds) return "id:${m.id}"
+        val l = m.location
+        return "at:${mutant.file}:${l.start.line}:${l.start.column}-${l.end.line}:${l.end.column}|${m.mutatorName}|${m.replacement.orEmpty()}"
+    }
+
     private fun report(vararg statuses: String) =
         MutationReport.read(ProtocolFixtures.report("2", *statuses.mapIndexed { i, s -> ProtocolFixtures.mutant("${i + 1}", i + 1, s) }.toTypedArray()))
 
@@ -156,6 +164,45 @@ class HistoryStoreTest {
         assertEquals("", older.keyVersion)
         assertTrue(older.statuses.keys.all { it.startsWith("at:") })
         assertEquals(emptyMap<String, Change>(), HistoryStore.changes(older, newer))
+    }
+
+    @Test
+    fun `a key version bump keeps every status because keys come from the report, not the stored keys`() {
+        val store = store()
+        val rep = report("Survived", "Killed", "Timeout")
+        val entry = (record(store, rep, stableIds = false) as RecordResult.Stored).entry
+        val stale = entry.copy(keyVersion = "v0", statuses = mapOf("v0:unrelated" to MutantStatus.NoCoverage))
+        root.resolve("app").resolve(entry.report + HistoryStore.ENTRY_SUFFIX).writeText(ConfigJson.mapper.writeValueAsString(stale))
+        val loaded = store.load().entries.single()
+        val expected = MutantKeys.compute(rep.mutants, rep.files.mapValues { it.value.source }, false).map { it.key }
+            .zip(rep.mutants.map { it.mutant.status }).toMap()
+        assertEquals(expected, loaded.statuses)
+        assertEquals(3, loaded.statuses.size)
+        assertTrue(loaded.comparable)
+    }
+
+    @Test
+    fun `mutants whose legacy keys collided each keep their own status`() {
+        val store = store()
+        val rep = MutationReport.read(ProtocolFixtures.report("2", ProtocolFixtures.mutant("1", 1, "Killed"), ProtocolFixtures.mutant("2", 1, "Survived")))
+        assertEquals(legacyMutantKey(rep.mutants[0], false), legacyMutantKey(rep.mutants[1], false))
+        val entry = (record(store, rep, stableIds = false) as RecordResult.Stored).entry
+        downgrade(store, entry, rep)
+        val loaded = store.load().entries.single()
+        assertEquals(2, loaded.statuses.size)
+        assertEquals(setOf(MutantStatus.Killed, MutantStatus.Survived), loaded.statuses.values.toSet())
+    }
+
+    @Test
+    fun `an old entry whose report is unreadable is not comparable`() {
+        val store = store()
+        val rep = report("Survived", "Killed")
+        val entry = (record(store, rep, stableIds = false) as RecordResult.Stored).entry
+        downgrade(store, entry, rep)
+        root.resolve("app").resolve(entry.report).writeText("not json")
+        val loaded = store.load().entries.single()
+        assertFalse(loaded.comparable)
+        assertEquals("", loaded.keyVersion)
     }
 
     @Test

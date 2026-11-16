@@ -18,17 +18,6 @@ import java.time.Instant
 import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
 
-/**
- * The key entries were stored under before [MutantKeys]: the report id with `stableIds`, otherwise file,
- * location, mutator and replacement. Kept only to re-key old entries on load.
- */
-fun legacyMutantKey(mutant: FileMutant, stableIds: Boolean): String {
-    val m = mutant.mutant
-    if (stableIds) return "id:${m.id}"
-    val l = m.location
-    return "at:${mutant.file}:${l.start.line}:${l.start.column}-${l.end.line}:${l.end.column}|${m.mutatorName}|${m.replacement.orEmpty()}"
-}
-
 /** One stored run. [statuses] maps each mutant key to its final status. */
 data class HistoryEntry(
     val runId: String = "",
@@ -181,16 +170,16 @@ class HistoryStore(private val dir: Path, private val workspace: String, private
     }
 
     /**
-     * An entry stored under position keys, re-keyed in memory from its stored report's source text; the file is not
-     * rewritten. When the report cannot be read the entry is returned as stored, and is not [HistoryEntry.comparable].
+     * An entry stored under an older key version, re-keyed in memory by zipping the keys [MutantKeys.compute] gives its
+     * stored report with that report's final statuses, so a key-version bump never drops a status and mutants whose old
+     * keys collided keep their own. The file is not rewritten. When the report cannot be read the entry is returned as
+     * stored, and is not [HistoryEntry.comparable].
      */
     private fun rekey(entry: HistoryEntry): HistoryEntry {
         if (entry.stableIds || entry.keyVersion == MutantKeys.VERSION) return entry
         val report = runCatching { report(entry) }.getOrNull() ?: return entry
-        val mutants = report.mutants
-        val newKeys = MutantKeys.compute(mutants, report.files.mapValues { it.value.source }, false)
-        val byOldKey = mutants.indices.associate { legacyMutantKey(mutants[it], false) to newKeys[it].key }
-        val statuses = entry.statuses.mapNotNull { (old, status) -> byOldKey[old]?.let { it to status } }.toMap()
+        val keys = MutantKeys.compute(report.mutants, report.files.mapValues { it.value.source }, false)
+        val statuses = keys.map { it.key }.zip(report.mutants.map { it.mutant.status }).toMap()
         return entry.copy(statuses = statuses, keyVersion = MutantKeys.VERSION)
     }
 
