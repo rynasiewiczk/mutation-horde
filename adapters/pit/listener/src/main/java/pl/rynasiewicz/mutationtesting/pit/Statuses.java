@@ -21,6 +21,12 @@ final class Statuses {
     }
   }
 
+  /** False when any mutant is still NOT_STARTED or STARTED: the run did not finish. */
+  static boolean allFinished(Collection<DetectionStatus> statuses) {
+    return statuses.stream().noneMatch(s -> s == DetectionStatus.NOT_STARTED
+        || s == DetectionStatus.STARTED);
+  }
+
   /**
    * PIT's own score line. PIT counts NON_VIABLE, MEMORY_ERROR, RUN_ERROR and EQUIVALENT as
    * detected; the report-schema score does not, so the two can differ.

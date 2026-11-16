@@ -231,4 +231,29 @@ class ListenerTest {
     assertTrue(line.contains("the report-schema score does not"), line);
     assertTrue(Statuses.pitScoreLine(List.of()).startsWith("PIT mutation score: none"));
   }
+
+  private String endedRunEvents(DetectionStatus... statuses) throws Exception {
+    ControllerRun run = runWithTests(null);
+    Files.writeString(run.eventsFile, "");
+    ControllerEventsListenerFactory.endRun(run, new LinkedHashMap<>(), List.of(statuses));
+    return Files.readString(run.eventsFile);
+  }
+
+  @Test
+  void aRunWithEveryMutantFinishedEmitsRunFinished() throws Exception {
+    assertTrue(endedRunEvents(DetectionStatus.KILLED, DetectionStatus.SURVIVED)
+        .contains("\"type\":\"runFinished\""));
+  }
+
+  @Test
+  void aNotStartedMutantLeavesTheRunWithoutRunFinished() throws Exception {
+    assertFalse(endedRunEvents(DetectionStatus.KILLED, DetectionStatus.NOT_STARTED)
+        .contains("runFinished"));
+  }
+
+  @Test
+  void aStartedMutantLeavesTheRunWithoutRunFinished() throws Exception {
+    assertFalse(endedRunEvents(DetectionStatus.KILLED, DetectionStatus.STARTED)
+        .contains("runFinished"));
+  }
 }

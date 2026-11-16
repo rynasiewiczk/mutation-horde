@@ -45,18 +45,29 @@ public final class ControllerEventsListenerFactory implements MutationResultList
 
       @Override
       public void runEnd() {
-        try {
-          Files.createDirectories(run.reportPath.toAbsolutePath().getParent());
-          Files.writeString(run.reportPath, ReportDocument.json(run.workspaceRoot, byFile, run::lines),
-              StandardCharsets.UTF_8);
-        } catch (IOException e) {
-          throw new UncheckedIOException(e);
-        }
-        System.out.println(Statuses.pitScoreLine(statuses));
-        run.emit("{\"type\":\"runFinished\",\"protocolVersion\":1,\"report\":"
-            + Json.str(run.reportPath.toString().replace('\\', '/')) + "}");
+        endRun(run, byFile, statuses);
       }
     };
+  }
+
+  /**
+   * Writes the report and PIT's score, then emits `runFinished` only when every mutant reached a
+   * final status. A NOT_STARTED or STARTED mutant means PIT stopped early; without `runFinished`
+   * the controller keeps the event-built results and marks the run partial.
+   */
+  static void endRun(ControllerRun run, Map<String, List<String>> byFile,
+      List<DetectionStatus> statuses) {
+    try {
+      Files.createDirectories(run.reportPath.toAbsolutePath().getParent());
+      Files.writeString(run.reportPath, ReportDocument.json(run.workspaceRoot, byFile, run::lines),
+          StandardCharsets.UTF_8);
+    } catch (IOException e) {
+      throw new UncheckedIOException(e);
+    }
+    System.out.println(Statuses.pitScoreLine(statuses));
+    if (!Statuses.allFinished(statuses)) return;
+    run.emit("{\"type\":\"runFinished\",\"protocolVersion\":1,\"report\":"
+        + Json.str(run.reportPath.toString().replace('\\', '/')) + "}");
   }
 
   @Override
