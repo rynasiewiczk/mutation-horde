@@ -32,6 +32,21 @@ What it compensates for (spec decision 12 of track `mobile_mutationcontroller_20
   dart_mutant per target file from a shared queue. The real tree is never touched, so the
   config declares `mutatesInPlace: false`; a run is refused while another holds the shard
   lock (in the git common dir). There is no `cleanup`.
+- **Statuses.** Killed only when the test reporter shows a failed or errored test. A file that
+  fails to load where the baseline loaded fine is Killed with a reason. A compile failure is
+  CompileError. Other runner failures (a missing asset, a tool failure, a non-zero exit with no
+  test events) are RuntimeError, with the last 20 output lines in `statusReason`. A timeout stays
+  Timeout.
+- **Non-viable warning.** `lib/src/viability.dart` warns per file when more than 25% of its
+  mutants are CompileError, naming the mutators behind most of them, and again when more than 25%
+  are RuntimeError, since those mutants leave the score's denominator. The threshold is the
+  single constant `viabilityThreshold`.
+- **Test selection.** `bin/list_targets.dart` is the protocol's `listTargets`: one entry per
+  `lib/` file and folder, with the `test/**_test.dart` files that import it directly or
+  transitively, traced by the app's related-tests tracer (`tool/related_tests.dart`). A folder
+  is the union over its files; a target no test imports gets an empty list. Each tested mutant's
+  `testFiles` lists the tests actually run for it, so the controller's learned discovery forms
+  links without `coveredBy`.
 
 ```bash
 dart pub get && dart test     # unit tests, from this folder
