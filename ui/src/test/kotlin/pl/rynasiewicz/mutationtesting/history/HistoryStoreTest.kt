@@ -279,6 +279,49 @@ class HistoryStoreTest {
     }
 
     @Test
+    fun `a full run then a sampled run shows the full run with the sampled one beside it`() {
+        val store = store()
+        val full = (record(store) as RecordResult.Stored).entry
+        val sampled = (record(store, sampled = true) as RecordResult.Stored).entry
+        val shown = store.shownScore()!!
+        assertEquals(full.runId, shown.entry.runId)
+        assertEquals(sampled.runId, shown.sampledNewer!!.runId)
+        assertEquals(full.runId, store.lastScore()!!.runId)
+    }
+
+    @Test
+    fun `a sampled run alone is shown as the score without a full run`() {
+        val store = store()
+        val sampled = (record(store, sampled = true) as RecordResult.Stored).entry
+        val shown = store.shownScore()!!
+        assertEquals(sampled.runId, shown.entry.runId)
+        assertEquals(null, shown.sampledNewer)
+    }
+
+    @Test
+    fun `a full run newer than the sampled run is shown alone`() {
+        val store = store()
+        record(store, sampled = true)
+        val full = (record(store) as RecordResult.Stored).entry
+        val shown = store.shownScore()!!
+        assertEquals(full.runId, shown.entry.runId)
+        assertEquals(null, shown.sampledNewer)
+    }
+
+    @Test
+    fun `subset and audit runs are never shown or put beside the score`() {
+        val store = store()
+        val report = report("Killed", "Survived")
+        val full = (record(store) as RecordResult.Stored).entry
+        store.record(Reconciler.reconcile(emptyList(), report, true), report, false, true, 30, target = "lib", subset = true)
+        now = now.plus(Duration.ofMinutes(1))
+        store.record(Reconciler.reconcile(emptyList(), report, true), report, false, true, 30, target = "lib", audit = true)
+        val shown = store.shownScore()!!
+        assertEquals(full.runId, shown.entry.runId)
+        assertEquals(null, shown.sampledNewer)
+    }
+
+    @Test
     fun `a subset rerun is stored as a subset and never becomes the last score`() {
         val store = store()
         val report = report("Killed", "Survived")

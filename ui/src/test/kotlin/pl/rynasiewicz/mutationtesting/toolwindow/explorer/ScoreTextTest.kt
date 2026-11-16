@@ -14,6 +14,11 @@ class ScoreTextTest {
     fun `fresh but sampled says so`() = assertEquals("72% · sampled", text(RowStatus.FRESH, sampled = true))
 
     @Test
+    fun `a sampled run beside the score is noted as an estimate`() {
+        assertEquals("sampled ≈ 64%", ScoreText.sampledNote("64%"))
+    }
+
+    @Test
     fun `source, tests and settings changes mark the score approximate`() {
         listOf(RowStatus.SOURCE_CHANGED, RowStatus.TESTS_CHANGED, RowStatus.TESTS_ADDED, RowStatus.SETTINGS_CHANGED).forEach {
             assertEquals("~72%", text(it), it.name)

@@ -90,6 +90,9 @@ sealed interface RecordResult {
 
 data class HistoryLoad(val entries: List<HistoryEntry>, val problems: List<String>)
 
+/** The run a score comes from, and a sampled run newer than it, if any. */
+data class ShownScore(val entry: HistoryEntry, val sampledNewer: HistoryEntry?)
+
 enum class Change { NEWLY_KILLED, NEWLY_SURVIVED }
 
 /**
@@ -187,8 +190,19 @@ class HistoryStore(private val dir: Path, private val workspace: String, private
         return entry.copy(statuses = statuses, keyVersion = MutantKeys.VERSION)
     }
 
-    /** The run whose score is shown: the newest one that is not a subset rerun, so a sampled run never hides a newer full run. */
-    fun lastScore(): HistoryEntry? = load().entries.firstOrNull { it.scored }
+    /**
+     * The score to show: the newest full run, with a sampled run newer than it beside as [ShownScore.sampledNewer]. With no
+     * full run the newest sampled or narrowed run is shown on its own. Subset and audit runs never count.
+     */
+    fun shownScore(): ShownScore? {
+        val scored = load().entries.filter { it.scored }
+        val full = scored.firstOrNull { !it.partial }
+        if (full == null) return scored.firstOrNull()?.let { ShownScore(it, null) }
+        return ShownScore(full, scored.takeWhile { it !== full }.firstOrNull { it.sampled })
+    }
+
+    /** The run whose score is shown: the newest full run, else the newest sampled one; see [shownScore]. */
+    fun lastScore(): HistoryEntry? = shownScore()?.entry
 
     /** The newest stored run for [target], subset reruns aside. */
     fun lastFor(target: String): HistoryEntry? = load().entries.firstOrNull { it.target == target && it.scored }
