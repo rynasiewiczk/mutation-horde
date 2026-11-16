@@ -50,6 +50,14 @@ class DartMutantDescriptorTest {
     }
 
     @Test
+    fun `the generated config lists targets through the adapter's list_targets script`() {
+        val generated = DescriptorWorkspace.generate(descriptor, "main", ".", mapOf("package" to "photomatch_fieldtest"))
+        val argv = generated["adapter"]["listTargets"].map { it.asText() }
+        assertTrue(argv.any { it.endsWith("bin/list_targets.dart") }, argv.toString())
+        assertEquals("\${workspaceRoot}", argv[argv.indexOf("--workspace") + 1])
+    }
+
+    @Test
     fun `it does not mutate in place`() {
         assertEquals(false, descriptor.workspace["adapter"]["mutatesInPlace"].asBoolean())
     }

@@ -44,10 +44,15 @@ class RepoConfigTest {
     }
 
     @Test
-    fun `the committed config relates compass_math to its own test only`() {
-        val workspace = ConfigLoader.load(copyOf(committed), emptyList()).config!!.workspaces!!.single()
-        val selection = RelatedTests(DefaultDiscovery) { error("listTargets is not configured") }.of(workspace, appRoot).select("lib/navigation/compass_math.dart")
-        assertEquals(TestSelection(listOf("test/navigation/compass_math_test.dart"), restricted = true), selection.copy(provenance = emptyMap()))
+    fun `the committed config lists targets and related tests through list_targets`() {
+        val adapter = loadedWorkspace().adapter!!
+        for (os in listOf(Os.WINDOWS, Os.LINUX)) {
+            assertEquals(
+                listOf(dart(os), "run", "tool/mutation/adapters/dart_mutant/bin/list_targets.dart", "--workspace", "\${workspaceRoot}"),
+                adapter.forOs(os).listTargets,
+                "$os",
+            )
+        }
     }
 
     @Test
@@ -66,8 +71,7 @@ class RepoConfigTest {
         assertNull(workspace.defaults!!.sample)
         assertEquals(2, workspace.defaults!!.jobs)
         assertNull(workspace.defaults!!.nested)
-        assertNull(workspace.adapter!!.listTargets)
-        assertEquals(300, workspace.timeouts?.listTargets) // built-in default; unused without a listTargets argv
+        assertEquals(300, workspace.timeouts?.listTargets) // built-in default
         assertEquals(120, workspace.timeouts?.describe) // built-in default; a cold `dart run` of describe can approach 60 s
         assertEquals(1, workspace.concurrency!!.parallelRuns) // built-in default
         assertEquals("mutation-reports/runs", workspace.storage!!.reports)
