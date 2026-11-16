@@ -13,6 +13,7 @@ import pl.rynasiewicz.mutationtesting.report.MutationReport
 import pl.rynasiewicz.mutationtesting.report.ReconciledRun
 import java.nio.file.Files
 import java.nio.file.Path
+import java.nio.file.StandardCopyOption
 import java.time.Duration
 import java.time.Instant
 import java.time.ZoneOffset
@@ -164,7 +165,7 @@ class HistoryStore(private val dir: Path, private val workspace: String, private
             runCatching { ConfigJson.mapper.readValue(file.toFile(), HistoryEntry::class.java) }
                 .onFailure { problems += "Skipped unreadable history file $file: ${it.message}" }
                 .getOrNull()
-                ?.let(::rekey)
+                ?.let { rekey(file, it) }
         }
         return HistoryLoad(entries.sortedWith(NEWEST_FIRST), problems)
     }
@@ -172,15 +173,26 @@ class HistoryStore(private val dir: Path, private val workspace: String, private
     /**
      * An entry stored under an older key version, re-keyed in memory by zipping the keys [MutantKeys.compute] gives its
      * stored report with that report's final statuses, so a key-version bump never drops a status and mutants whose old
-     * keys collided keep their own. The file is not rewritten. When the report cannot be read the entry is returned as
-     * stored, and is not [HistoryEntry.comparable].
+     * keys collided keep their own. The migrated entry is written back once, through a temp file and an atomic move, so
+     * the next load finds it current; a failed write leaves the stored file as it was. When the report cannot be read the
+     * entry is returned as stored, and is not [HistoryEntry.comparable].
      */
-    private fun rekey(entry: HistoryEntry): HistoryEntry {
+    private fun rekey(file: Path, entry: HistoryEntry): HistoryEntry {
         if (entry.stableIds || entry.keyVersion == MutantKeys.VERSION) return entry
         val report = runCatching { report(entry) }.getOrNull() ?: return entry
         val keys = MutantKeys.compute(report.mutants, report.files.mapValues { it.value.source }, false)
         val statuses = keys.map { it.key }.zip(report.mutants.map { it.mutant.status }).toMap()
-        return entry.copy(statuses = statuses, keyVersion = MutantKeys.VERSION)
+        return entry.copy(statuses = statuses, keyVersion = MutantKeys.VERSION).also { writeBack(file, it) }
+    }
+
+    private fun writeBack(file: Path, entry: HistoryEntry) {
+        val temp = file.resolveSibling(file.fileName.toString() + ".tmp")
+        try {
+            Files.write(temp, ConfigJson.mapper.writeValueAsBytes(entry))
+            Files.move(temp, file, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
+        } catch (_: Exception) {
+            runCatching { Files.deleteIfExists(temp) }
+        }
     }
 
     /**

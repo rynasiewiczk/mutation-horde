@@ -27,10 +27,19 @@ interface RunHistory {
     fun report(entry: HistoryEntry): MutationReport
 }
 
-fun HistoryStore.asRunHistory(): RunHistory = object : RunHistory {
-    override val entries get() = load().entries
-    override fun report(entry: HistoryEntry) = this@asRunHistory.report(entry)
+/**
+ * One snapshot of a store: [entries] is read on first use and every report is parsed at most once, however many
+ * nodes ask, so everything built from it agrees. Take a new snapshot to see newer runs.
+ */
+class SnapshotHistory(load: () -> List<HistoryEntry>, private val read: (HistoryEntry) -> MutationReport) : RunHistory {
+    override val entries: List<HistoryEntry> by lazy(load)
+    private val reports = HashMap<String, MutationReport>()
+
+    @Synchronized
+    override fun report(entry: HistoryEntry): MutationReport = reports.getOrPut(entry.report) { read(entry) }
 }
+
+fun HistoryStore.asRunHistory(): RunHistory = SnapshotHistory({ load().entries }, ::report)
 
 /**
  * The run a path's results come from, shared by the Explorer, the Project view and the editor

@@ -141,15 +141,48 @@ class HistoryStoreTest {
     }
 
     @Test
-    fun `re-keying on load does not rewrite the entry file`() {
+    fun `re-keying on load writes the entry back once, atomically, and a second load leaves it alone`() {
         val store = store()
         val oldReport = report("Survived", "Killed")
         val oldEntry = (record(store, oldReport, stableIds = false) as RecordResult.Stored).entry
         downgrade(store, oldEntry, oldReport)
-        val file = root.resolve("app").resolve(oldEntry.report + HistoryStore.ENTRY_SUFFIX)
+        val dir = root.resolve("app")
+        val file = dir.resolve(oldEntry.report + HistoryStore.ENTRY_SUFFIX)
+        val first = store.load().entries.single()
+        val stored = ConfigJson.mapper.readValue(file.toFile(), HistoryEntry::class.java)
+        assertEquals(MutantKeys.VERSION, stored.keyVersion)
+        assertEquals(first.statuses, stored.statuses)
+        assertEquals(listOf(file.fileName.toString(), oldEntry.report).sorted(), Files.list(dir).use { s -> s.map { it.fileName.toString() }.toList() }.sorted())
+        val written = Files.readAttributes(file, java.nio.file.attribute.BasicFileAttributes::class.java).lastModifiedTime()
+        val before = Files.readString(file)
+        assertEquals(first, store.load().entries.single())
+        assertEquals(before, Files.readString(file))
+        assertEquals(written, Files.readAttributes(file, java.nio.file.attribute.BasicFileAttributes::class.java).lastModifiedTime())
+    }
+
+    @Test
+    fun `an unreadable report during re-key leaves the stored entry file untouched`() {
+        val store = store()
+        val rep = report("Survived", "Killed")
+        val entry = (record(store, rep, stableIds = false) as RecordResult.Stored).entry
+        downgrade(store, entry, rep)
+        val dir = root.resolve("app")
+        dir.resolve(entry.report).writeText("not json")
+        val file = dir.resolve(entry.report + HistoryStore.ENTRY_SUFFIX)
         val before = Files.readString(file)
         store.load()
         assertEquals(before, Files.readString(file))
+        assertFalse(Files.exists(file.resolveSibling(file.fileName.toString() + ".tmp")))
+    }
+
+    @Test
+    fun `a current-version entry is never rewritten on load`() {
+        val store = store()
+        val entry = (record(store, stableIds = false) as RecordResult.Stored).entry
+        val file = root.resolve("app").resolve(entry.report + HistoryStore.ENTRY_SUFFIX)
+        Files.setLastModifiedTime(file, java.nio.file.attribute.FileTime.fromMillis(1_000))
+        store.load()
+        assertEquals(1_000, Files.getLastModifiedTime(file).toMillis())
     }
 
     @Test
