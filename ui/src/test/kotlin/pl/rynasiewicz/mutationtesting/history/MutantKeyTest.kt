@@ -67,6 +67,13 @@ class MutantKeyTest {
     }
 
     @Test
+    fun `a PIT-shaped mutant without stableIds keeps its key when the report id and lines above change`() {
+        val before = keys("class A {\n  int f() {\n    return a + b;\n  }\n}\n", mutant("pit-hash-1", 3, 14, "MATH"))
+        val after = keys("class A {\n  int g;\n  int f() {\n    int t = 0;\n    return a + b;\n  }\n}\n", mutant("pit-hash-2", 5, 14, "MATH"))
+        assertEquals(before, after)
+    }
+
+    @Test
     fun `CRLF and LF sources give the same key`() {
         assertEquals(keys("a;\nx = 1;\n", mutant("1", 2)), keys("a;\r\nx = 1;\r\n", mutant("1", 2)))
     }

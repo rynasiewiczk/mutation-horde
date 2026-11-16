@@ -19,7 +19,7 @@
         "run": ["${workspaceRoot}/gradlew", "-q", "pitest", "-PeventsFile=${eventsFile}", "-PreportPath=${reportPath}", "-PworkspaceRoot=${workspaceRoot}", "-Ptarget=${target}", "-Ptests=${tests}"],
         "events": "file",
         "mutatesInPlace": false,
-        "capabilities": ["testSelection", "liveEvents", "stableIds", "fileTarget"],
+        "capabilities": ["testSelection", "liveEvents", "fileTarget"],
         "windows": {
           "prepare": ["${workspaceRoot}/.mutation/adapters/pit/listener/gradlew.bat", "-q", "-p", "${workspaceRoot}/.mutation/adapters/pit/listener", "publishToMavenLocal"],
           "describe": ["${workspaceRoot}/gradlew.bat", "-q", "describe"],

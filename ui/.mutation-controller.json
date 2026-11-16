@@ -11,7 +11,7 @@
       "run": ["${workspaceRoot}/../adapters/pit/presets/gradle/gradlew", "-q", "-p", "${workspaceRoot}/../adapters/pit/presets/gradle", "pitest",
               "-PeventsFile=${eventsFile}", "-PreportPath=${reportPath}", "-PworkspaceRoot=${workspaceRoot}", "-Ptarget=${target}"],
       "events": "file",
-      "capabilities": ["liveEvents", "stableIds", "fileTarget"],
+      "capabilities": ["liveEvents", "fileTarget"],
       "windows": {
         "describe": ["${workspaceRoot}/../adapters/pit/presets/gradle/gradlew.bat", "-q", "-p", "${workspaceRoot}/../adapters/pit/presets/gradle", "describe"],
         "run": ["${workspaceRoot}/../adapters/pit/presets/gradle/gradlew.bat", "-q", "-p", "${workspaceRoot}/../adapters/pit/presets/gradle", "pitest",

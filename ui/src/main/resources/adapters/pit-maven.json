@@ -107,7 +107,6 @@
       "capabilities": [
         "testSelection",
         "liveEvents",
-        "stableIds",
         "fileTarget"
       ],
       "windows": {
