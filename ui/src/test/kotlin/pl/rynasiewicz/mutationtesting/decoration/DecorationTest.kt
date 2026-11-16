@@ -178,6 +178,22 @@ class DecorationTest {
     }
 
     @Test
+    fun `a newer sampled run never replaces a file's score from an older full run`() {
+        val runs = history(
+            entry("1") to report("lib/a.dart" to listOf("Killed", "Killed", "Killed", "Survived")),
+            entry("2", sampled = true) to report("lib/a.dart" to listOf("Survived")),
+        )
+        assertEquals("75.00%", FolderScores.label("lib/a.dart", runs, null, thresholds)!!.text)
+        assertEquals("75.00%", FolderScores.label("lib", runs, null, thresholds)!!.text)
+    }
+
+    @Test
+    fun `a sampled run is scored when no full run covers the path`() {
+        val runs = history(entry("1", sampled = true) to report("lib/a.dart" to listOf("Killed", "Survived")))
+        assertEquals("50.00% (sampled, 20 mutants)", FolderScores.label("lib/a.dart", runs, null, thresholds)!!.text)
+    }
+
+    @Test
     fun `an empty denominator shows nothing`() {
         val runs = history(entry() to report("lib/a.dart" to listOf("Ignored", "CompileError")))
         assertNull(FolderScores.label("lib", runs, null, thresholds))

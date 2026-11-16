@@ -102,12 +102,15 @@ object SurvivorHighlights {
 object FolderScores {
     fun label(path: String, runs: RunHistory, reportRoot: String?, thresholds: Thresholds): ScoreLabel? {
         val scored = runs.entries.filter { it.scored }
+        val full = scored.filter { !it.partial }
+        // A sampled or narrowed run never stands in for a full run of the same file; it scores only what no full run covers.
+        fun pick(target: String) = RunResolver.resolve(runs, full, target, reportRoot) ?: RunResolver.resolve(runs, scored, target, reportRoot)
         // Only a path some run covers is scored; a folder whose files were run piecemeal stays unscored.
-        RunResolver.resolve(runs, scored, path, reportRoot) ?: return null
+        pick(path) ?: return null
         val files = scored.flatMap { entry ->
             runs.report(entry).files.keys.map { ReportKeys.toWorkspace(it, reportRoot) }.filter { ReportKeys.encloses(path, it) }
         }.distinct()
-        val picks = files.mapNotNull { file -> RunResolver.resolve(runs, scored, file, reportRoot)?.let { file to it } }
+        val picks = files.mapNotNull { file -> pick(file)?.let { file to it } }
         if (picks.isEmpty()) return null
         val statuses = picks.flatMap { (file, entry) ->
             runs.report(entry).mutants.filter { ReportKeys.toWorkspace(it.file, reportRoot) == file }.map { it.mutant.status }
