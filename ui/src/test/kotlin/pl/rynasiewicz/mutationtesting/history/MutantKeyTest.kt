@@ -44,6 +44,22 @@ class MutantKeyTest {
     }
 
     @Test
+    fun `a shuffled report order gives the same key per mutant`() {
+        val src = "a || b || c\nx = 1;\na || b || c\n"
+        val ms = listOf(mutant("1", 1, 3), mutant("2", 1, 8), mutant("3", 3, 3), mutant("4", 2, 1))
+        val byId = ms.map { it.mutant.id }.zip(keys(src, *ms.toTypedArray())).toMap()
+        val shuffled = listOf(ms[3], ms[1], ms[2], ms[0])
+        val after = shuffled.map { it.mutant.id }.zip(keys(src, *shuffled.toTypedArray())).toMap()
+        assertEquals(byId, after)
+    }
+
+    @Test
+    fun `identical-line duplicates at one position keep distinct ordinals`() {
+        val k = keys("a || b\n", mutant("1", 1, 3), mutant("2", 1, 3))
+        assertEquals(2, k.toSet().size)
+    }
+
+    @Test
     fun `identical lines at two positions differ`() {
         val k = keys("return null;\nfoo;\nreturn null;\n", mutant("1", 1), mutant("2", 3))
         assertEquals(2, k.toSet().size)
@@ -95,7 +111,7 @@ class MutantKeyTest {
         val r = MutantKeys.compute(listOf(mutant("1", 1)), mapOf("a.dart" to "x = 1;\n"), false).single()
         assertTrue(r.stable)
         val parts = r.key.split('|')
-        assertEquals(listOf("v1:a.dart", "m", "r"), parts.take(3))
+        assertEquals(listOf("v2:a.dart", "m", "r"), parts.take(3))
         assertEquals(16, parts[3].length)
         assertTrue(parts[3].all { it in "0123456789abcdef" }, r.key)
         assertEquals("0", parts[4])
