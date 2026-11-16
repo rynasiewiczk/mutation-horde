@@ -84,9 +84,13 @@ Future<void> main(List<String> args) async {
   // dart_mutant counts a mutant that does not compile as Killed; the test
   // output is the only place that tells them apart.
   final output = StringBuffer();
+  // JSON events are parsed from stdout alone: a stderr chunk interleaved
+  // into `output` can split an event line.
+  final eventOut = StringBuffer();
   final done = [
     process.stdout.transform(utf8.decoder).forEach((s) {
       output.write(s);
+      eventOut.write(s);
       stdout.write(s);
     }),
     process.stderr.transform(utf8.decoder).forEach((s) {
@@ -117,6 +121,7 @@ Future<void> main(List<String> args) async {
       timeout: limit,
       exitCode: code,
       output: output.toString(),
+      stdoutOnly: eventOut.toString(),
       shimTimedOut: run.timedOut,
     );
     final status = result.status;

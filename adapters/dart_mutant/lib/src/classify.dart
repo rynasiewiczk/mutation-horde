@@ -15,6 +15,26 @@ typedef Classified = ({String status, String? reason});
 
 final _infraSignature = RegExp(r'Unable to load asset');
 
+/// Whether a json-reporter `error` event (a failing test's own error) reports
+/// a missing asset. Matching only these events keeps a test that merely
+/// prints the phrase from being taken for an infrastructure failure.
+bool _infraInEvents(String jsonOutput) {
+  for (final line in const LineSplitter().convert(jsonOutput)) {
+    if (!line.startsWith('{')) continue;
+    final Object? event;
+    try {
+      event = jsonDecode(line);
+    } on FormatException {
+      continue;
+    }
+    if (event is Map<String, dynamic> && event['type'] == 'error') {
+      final error = event['error'];
+      if (error is String && _infraSignature.hasMatch(error)) return true;
+    }
+  }
+  return false;
+}
+
 /// Whether the `flutter test --reporter json` [output] shows a non-hidden
 /// test that failed or errored. With [loadFailure] the test must be a
 /// `loading <path>` step (the file failed to load); without it, a real test.
@@ -69,19 +89,21 @@ Classified classifyRun({
   required Duration? timeout,
   required int exitCode,
   required String output,
+  String? stdoutOnly,
   bool shimTimedOut = false,
 }) {
+  final events = stdoutOnly ?? output;
   if (shimTimedOut) return (status: 'Timeout', reason: null);
   if (!stillApplied && (timeout == null || elapsed >= timeout)) {
     return (status: 'Timeout', reason: null);
   }
   if (exitCode == 0) return (status: 'Survived', reason: null);
   if (isCompileError(output)) return (status: 'CompileError', reason: null);
-  if (!_infraSignature.hasMatch(output)) {
-    if (_sawFailedTest(output, loadFailure: false)) {
+  if (!_infraInEvents(events)) {
+    if (_sawFailedTest(events, loadFailure: false)) {
       return (status: 'Killed', reason: null);
     }
-    if (_sawFailedTest(output, loadFailure: true)) {
+    if (_sawFailedTest(events, loadFailure: true)) {
       return (
         status: 'Killed',
         reason: 'the test file failed to load with the mutant applied',

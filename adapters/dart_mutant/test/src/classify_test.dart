@@ -84,9 +84,25 @@ void main() {
     test('empty output with a non-zero exit is RuntimeError', () {
       expect(_run().status, 'RuntimeError');
     });
-    test('a missing asset error is RuntimeError', () {
-      final out = '$_failed Unable to load asset: "a.png"\n';
+    test('a missing asset error event is RuntimeError', () {
+      final out =
+          '$_failed{"type":"error","testID":1,"error":"Unable to load asset: a.png"}\n';
       expect(_run(output: out).status, 'RuntimeError');
+    });
+    test('the asset phrase outside an error event does not mask a kill', () {
+      final out = '$_failed Unable to load asset: "a.png"\n';
+      expect(_run(output: out).status, 'Killed');
+    });
+    test('events are read from stdoutOnly, so stderr cannot split a line', () {
+      final r = classifyRun(
+        stillApplied: true,
+        elapsed: const Duration(seconds: 1),
+        timeout: const Duration(seconds: 10),
+        exitCode: 1,
+        output: '{"type":"test warn\nDone"}\n',
+        stdoutOnly: _failed,
+      );
+      expect(r.status, 'Killed');
     });
     test('a malformed testStart event is skipped, not a crash', () {
       final out = '{"type":"testStart","test":{"id":"x","name":"a"}}\n$_failed';

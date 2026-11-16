@@ -171,7 +171,8 @@ Reconciled reconcile({
         } else if (override == 'CompileError') {
           mutant['statusReason'] = 'compile error in the test output';
         } else if (override == 'RuntimeError') {
-          mutant['statusReason'] = reasons[hit.key]![n];
+          final rs = reasons[hit.key]!;
+          mutant['statusReason'] = n < rs.length ? rs[n] : null;
         } else if (override == 'Timeout') {
           mutant['statusReason'] = 'stopped at the per-mutant timeout';
         }
