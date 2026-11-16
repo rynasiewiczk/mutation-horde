@@ -103,11 +103,13 @@ object FolderScores {
     fun label(path: String, runs: RunHistory, reportRoot: String?, thresholds: Thresholds): ScoreLabel? {
         val scored = runs.entries.filter { it.scored }
         val full = scored.filter { !it.partial }
-        // A sampled or narrowed run never stands in for a full run of the same file; it scores only what no full run covers.
-        fun pick(target: String) = RunResolver.resolve(runs, full, target, reportRoot) ?: RunResolver.resolve(runs, scored, target, reportRoot)
+        val usable = scored.filter { !it.narrowedRun }
+        // A sampled run never stands in for a full run of the same file; it scores only what no full run covers.
+        // A narrowed run reports mutants as surviving that the full suite kills, so it never counts.
+        fun pick(target: String) = RunResolver.resolve(runs, full, target, reportRoot) ?: RunResolver.resolve(runs, usable, target, reportRoot)
         // Only a path some run covers is scored; a folder whose files were run piecemeal stays unscored.
         pick(path) ?: return null
-        val files = scored.flatMap { entry ->
+        val files = usable.flatMap { entry ->
             runs.report(entry).files.keys.map { ReportKeys.toWorkspace(it, reportRoot) }.filter { ReportKeys.encloses(path, it) }
         }.distinct()
         val picks = files.mapNotNull { file -> pick(file)?.let { file to it } }
@@ -117,7 +119,9 @@ object FolderScores {
         }
         val metrics = Metrics.of(statuses)
         if (metrics.mutationScore == null) return null
-        val newest = picks.map { it.second }.minByOrNull { scored.indexOf(it) }!!
+        // Any pick that is not a full run makes the folder's score an estimate, so the label carries that run's sampled note.
+        val chosen = picks.map { it.second }.let { entries -> entries.filter { it.partial } .ifEmpty { entries } }
+        val newest = chosen.minByOrNull { scored.indexOf(it) }!!
         return ExplorerModel.label(metrics, newest, thresholds)
     }
 }

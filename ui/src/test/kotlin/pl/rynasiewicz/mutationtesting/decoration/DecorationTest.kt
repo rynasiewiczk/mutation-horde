@@ -194,6 +194,37 @@ class DecorationTest {
     }
 
     @Test
+    fun `a folder of full picks has an exact label`() {
+        val runs = history(entry() to report("lib/a.dart" to listOf("Killed", "Survived"), "lib/b.dart" to listOf("Killed", "Survived")))
+        assertEquals("50.00%", FolderScores.label("lib", runs, null, thresholds)!!.text)
+    }
+
+    @Test
+    fun `a folder with one sampled pick is approximate even when a full run is newest`() {
+        val runs = history(
+            entry("1", sampled = true) to report("lib/a.dart" to listOf("Killed", "Survived")),
+            entry("2") to report("lib/b.dart" to listOf("Killed", "Survived")),
+        )
+        assertEquals("50.00% (sampled, 20 mutants)", FolderScores.label("lib", runs, null, thresholds)!!.text)
+    }
+
+    @Test
+    fun `a narrowed pick is excluded from the folder counts`() {
+        val runs = history(
+            entry("1") to report("lib/a.dart" to listOf("Killed", "Killed"), "lib/b.dart" to listOf("Killed")),
+            HistoryEntry(runId = "2", target = "lib/a.dart", narrowed = true) to report("lib/a.dart" to listOf("Survived", "Survived")),
+        )
+        assertEquals("100.00%", FolderScores.label("lib", runs, null, thresholds)!!.text)
+    }
+
+    @Test
+    fun `a folder with only narrowed runs is unscored`() {
+        val runs = history(HistoryEntry(runId = "1", target = "lib", narrowed = true) to report("lib/a.dart" to listOf("Killed")))
+        assertNull(FolderScores.label("lib", runs, null, thresholds))
+        assertNull(FolderScores.label("lib/a.dart", runs, null, thresholds))
+    }
+
+    @Test
     fun `an empty denominator shows nothing`() {
         val runs = history(entry() to report("lib/a.dart" to listOf("Ignored", "CompileError")))
         assertNull(FolderScores.label("lib", runs, null, thresholds))
