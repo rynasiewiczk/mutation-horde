@@ -38,6 +38,11 @@ void main() {
     );
   });
 
+  test('a package import of another package name is not traced', () {
+    write('test/other_test.dart', "import 'package:other/a.dart';");
+    expect(run()['lib/a.dart'], isNot(contains('test/other_test.dart')));
+  });
+
   test('a transitive importer test is listed', () {
     expect(run()['lib/a.dart'], contains('test/three_test.dart'));
     expect(run()['lib/b.dart'], ['test/three_test.dart']);

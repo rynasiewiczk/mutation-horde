@@ -48,7 +48,7 @@ class RepoConfigTest {
         val adapter = loadedWorkspace().adapter!!
         for (os in listOf(Os.WINDOWS, Os.LINUX)) {
             assertEquals(
-                listOf(dart(os), "run", "tool/mutation/adapters/dart_mutant/bin/list_targets.dart", "--workspace", "\${workspaceRoot}"),
+                listOf(dart(os), "run", "tool/mutation/adapters/dart_mutant/bin/list_targets.dart", "--package", "photomatch_fieldtest", "--workspace", "\${workspaceRoot}"),
                 adapter.forOs(os).listTargets,
                 "$os",
             )

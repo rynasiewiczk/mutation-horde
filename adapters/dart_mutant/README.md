@@ -44,9 +44,10 @@ What it compensates for (spec decision 12 of track `mobile_mutationcontroller_20
 - **Test selection.** `bin/list_targets.dart` is the protocol's `listTargets`: one entry per
   `lib/` file and folder, with the `test/**_test.dart` files that import it directly or
   transitively, traced by the app's related-tests tracer (`tool/related_tests.dart`). A folder
-  is the union over its files; a target no test imports gets an empty list. Each tested mutant's
-  `testFiles` lists the tests actually run for it, so the controller's learned discovery forms
-  links without `coveredBy`.
+  is the union over its files; a target no test imports gets an empty list. The merged report
+  carries the `testFiles` map and each tested mutant's `coveredBy` lists the selected tests (all
+  run against every mutant), so the controller's learned discovery forms `covered` links. No
+  `killedBy` is emitted.
 
 ```bash
 dart pub get && dart test     # unit tests, from this folder

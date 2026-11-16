@@ -55,6 +55,7 @@ class DartMutantDescriptorTest {
         val argv = generated["adapter"]["listTargets"].map { it.asText() }
         assertTrue(argv.any { it.endsWith("bin/list_targets.dart") }, argv.toString())
         assertEquals("\${workspaceRoot}", argv[argv.indexOf("--workspace") + 1])
+        assertEquals("photomatch_fieldtest", argv[argv.indexOf("--package") + 1])
     }
 
     @Test

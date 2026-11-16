@@ -89,6 +89,16 @@ class LearnedMappingTest {
     }
 
     @Test
+    fun `a report merged by the dart_mutant adapter forms links`() {
+        write("lib/a.dart", "test/a_test.dart")
+        val fixture = Path.of(javaClass.getResource("/merged-report/report.json")!!.toURI())
+        val report = MutationReport.read(ConfigJson.read(Files.readString(fixture)))
+        val store = store()
+        record(store, report)
+        assertEquals(listOf(Triple("lib/a.dart", "test/a_test.dart", LinkKind.COVERED)), pairs(learn(store)))
+    }
+
+    @Test
     fun `killedBy alone implies covered and killed outranks covered`() {
         write("lib/a.dart", "test/a_test.dart")
         val store = store()

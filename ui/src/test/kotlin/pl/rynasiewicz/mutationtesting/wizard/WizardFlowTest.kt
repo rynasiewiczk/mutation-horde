@@ -103,7 +103,7 @@ class WizardFlowTest {
 
         assertEquals(WizardFlow.Step.SETTINGS, flow.step)
         val error = flow.errors().single()
-        assertTrue("adapter.run" in error && "--x=C:\\pkg" in error, error)
+        assertTrue("adapter.listTargets" in error && "--x=C:\\pkg" in error, error)
         assertFalse(flow.canFinish())
     }
 

@@ -53,7 +53,7 @@
     },
     "adapter": {
       "describe": ["dart", "run", "${adapterDir}/bin/describe.dart"],
-      "listTargets": ["dart", "run", "${adapterDir}/bin/list_targets.dart", "--workspace", "${workspaceRoot}"],
+      "listTargets": ["dart", "run", "${adapterDir}/bin/list_targets.dart", "--package", "${answer:package}", "--workspace", "${workspaceRoot}"],
       "run": [
         "dart", "run", "${adapterDir}/bin/adapter.dart",
         "--lib", "lib", "--test-dir", "test", "--package", "${answer:package}",

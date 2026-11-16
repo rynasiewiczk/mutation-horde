@@ -90,7 +90,7 @@ Map<String, Object?> _stage(
         {
           ...(m as Map<String, dynamic>),
           if (_wasTested(m['status']) && testFiles.isNotEmpty)
-            'testFiles': testFiles,
+            'coveredBy': testFiles,
           if (m['id'] is String)
             'id': rebaseId(m['id'] as String, outcome.shardRoot),
         },
@@ -114,7 +114,11 @@ bool _wasTested(Object? status) =>
 /// a path reported twice, a key outside its shard) is failed the same way,
 /// never thrown, so one bad file cannot discard the whole run. Each mutant
 /// that was run carries [tests] (the workspace-relative test files the run
-/// selected) as `testFiles`.
+/// selected, which all run against every mutant) as `coveredBy`, resolved
+/// by the report-level `testFiles` map (path -> `{tests: [{id, name}]}`, the
+/// id and name being the path). A real run always has tests (options.dart refuses an
+/// empty `--tests`); an empty [tests] (failed or no-mutant reports) emits no
+/// `testFiles` and no `coveredBy`, never an empty link.
 Map<String, dynamic> mergeReports(
   List<FileOutcome> outcomes, {
   Map<String, Object> head = defaultReportHead,
@@ -143,6 +147,15 @@ Map<String, dynamic> mergeReports(
     ...head,
     ...?first,
     'files': files,
+    if (testFiles.isNotEmpty)
+      'testFiles': {
+        for (final t in testFiles)
+          t: {
+            'tests': [
+              {'id': t, 'name': t},
+            ],
+          },
+      },
     'metrics': {
       ...metricsOf(files),
       'failedFiles': failed.length,

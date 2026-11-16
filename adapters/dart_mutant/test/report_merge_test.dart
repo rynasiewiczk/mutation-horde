@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:test/test.dart';
 
@@ -318,21 +319,69 @@ void main() {
     test('tested mutants carry the selected tests, workspace-relative', () {
       final m = byId(merged([r'test\a_test.dart', 'test/b_test.dart']));
       for (final id in ['k', 's']) {
-        expect(m[id]['testFiles'], ['test/a_test.dart', 'test/b_test.dart']);
+        expect(m[id]['coveredBy'], ['test/a_test.dart', 'test/b_test.dart']);
       }
+    });
+
+    test('the report-level testFiles map resolves every coveredBy id', () {
+      final r = merged([r'test\a_test.dart', 'test/b_test.dart']);
+      expect(r['testFiles'], {
+        'test/a_test.dart': {
+          'tests': [
+            {'id': 'test/a_test.dart', 'name': 'test/a_test.dart'},
+          ],
+        },
+        'test/b_test.dart': {
+          'tests': [
+            {'id': 'test/b_test.dart', 'name': 'test/b_test.dart'},
+          ],
+        },
+      });
     });
 
     test('NoCoverage and Ignored mutants carry no test links', () {
       final m = byId(merged(['test/a_test.dart']));
       for (final id in ['n', 'i']) {
-        expect(m[id].containsKey('testFiles'), isFalse);
         expect(m[id].containsKey('coveredBy'), isFalse);
         expect(m[id].containsKey('killedBy'), isFalse);
       }
     });
 
-    test('no selected tests adds no testFiles', () {
-      expect(byId(merged([]))['k'].containsKey('testFiles'), isFalse);
+    test('no selected tests adds no testFiles and no coveredBy', () {
+      final r = merged([]);
+      expect(r.containsKey('testFiles'), isFalse);
+      expect(byId(r)['k'].containsKey('coveredBy'), isFalse);
     });
+  });
+
+  test('merged report equals the fixture the controller learns links from', () {
+    final merged = mergeReports(
+      [
+        FileOutcome(
+          shardRoot: 's0',
+          file: 'lib/a.dart',
+          report: _report({
+            'lib/a.dart': [
+              _mutant('m0', 'Killed'),
+              _mutant('m1', 'NoCoverage'),
+            ],
+          }),
+        ),
+      ],
+      tests: ['test/a_test.dart'],
+    );
+    final fixture = File(
+      '../../ui/src/test/resources/merged-report/report.json',
+    );
+    if (Platform.environment['UPDATE_FIXTURE'] != null) {
+      fixture.createSync(recursive: true);
+      fixture.writeAsStringSync(
+        const JsonEncoder.withIndent('  ').convert(merged),
+      );
+    }
+    expect(
+      jsonDecode(fixture.readAsStringSync()),
+      jsonDecode(jsonEncode(merged)),
+    );
   });
 }
