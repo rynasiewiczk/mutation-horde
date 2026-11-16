@@ -202,10 +202,14 @@ object ExplorerModel {
         val scored = RunResolver.resolve(view.history, entries, path, view.reportRoot)
         val full = RunResolver.resolve(view.history, entries.filter { !it.partial }, path, view.reportRoot)
         val partial = RunResolver.resolve(view.history, view.history.entries.filter { it.partial && !it.audit }, path, view.reportRoot)
-        val score = attempted(view, path, scored) ?: scored?.let { entry ->
-            val statuses = view.history.report(entry).mutants.filter { ReportKeys.encloses(path, ReportKeys.toWorkspace(it.file, view.reportRoot)) }.map { it.mutant.status }
+        fun metricsOf(entry: HistoryEntry) = Metrics.of(view.history.report(entry).mutants.filter { ReportKeys.encloses(path, ReportKeys.toWorkspace(it.file, view.reportRoot)) }.map { it.mutant.status })
+        val shownEntry = full ?: scored
+        val sampledNewer = scored?.takeIf { full != null && it !== full && it.sampled }
+        val score = attempted(view, path, scored) ?: shownEntry?.let { entry ->
             val from = entry.target.orEmpty().split(',').takeIf { path !in it }?.firstOrNull { ReportKeys.encloses(it, path) }
-            label(Metrics.of(statuses), entry, view.thresholds).copy(source = from)
+            val label = label(metricsOf(entry), entry, view.thresholds).copy(source = from)
+            val estimate = sampledNewer?.let { metricsOf(it).mutationScore }?.takeIf { label.level != null }
+            if (estimate == null) label else label.copy(text = label.text + " · " + ScoreText.sampledNote(percent(estimate)))
         } ?: ScoreLabel(NO_SCORE, null)
         val selected = view.discovery.select(path).tests
         val note = if (selected.isNotEmpty()) null else FALLBACK_NOTE

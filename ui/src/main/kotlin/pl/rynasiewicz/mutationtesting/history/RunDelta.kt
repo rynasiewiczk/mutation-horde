@@ -18,9 +18,15 @@ data class RunDelta(
         ).takeIf { it.isNotEmpty() }?.joinToString(" · ")?.let { if (overlapOnly) "$it (overlap only)" else it }
 
     companion object {
-        /** The delta from [older] to [newer]; null when there is no older run or either is an audit or not comparable run. */
+        private val HistoryEntry.narrowedTests: Boolean get() = narrowed ?: testsRestricted
+
+        /**
+         * The delta from [older] to [newer]; null when there is no older run, or either is an audit, not comparable or
+         * user-narrowed run (fewer tests leave more mutants surviving, which is no change in the code).
+         */
         fun between(older: HistoryEntry?, newer: HistoryEntry): RunDelta? {
             if (older == null || older.audit || newer.audit || !older.comparable || !newer.comparable) return null
+            if (older.narrowedTests || newer.narrowedTests) return null
             val changes = HistoryStore.changes(older, newer)
             return RunDelta(
                 newlySurvivedKeys = changes.filterValues { it == Change.NEWLY_SURVIVED }.keys,

@@ -13,8 +13,9 @@ class RunDeltaTest {
         sampled: Boolean = false,
         subset: Boolean = false,
         audit: Boolean = false,
+        narrowed: Boolean? = null,
     ) = HistoryEntry(
-        runId = runId, target = target, sampled = sampled, subset = subset, audit = audit,
+        runId = runId, target = target, sampled = sampled, subset = subset, audit = audit, narrowed = narrowed,
         stableIds = true, statuses = mapOf(*statuses),
     )
 
@@ -60,6 +61,12 @@ class RunDeltaTest {
         assertEquals("1 newly survived (overlap only)", RunDelta.between(older, newer)!!.text)
         val sampled = entry("2", "a" to survived, "c" to survived, sampled = true)
         assertEquals("1 newly survived (overlap only)", RunDelta.between(entry("1", "a" to killed), sampled)!!.text)
+    }
+
+    @Test
+    fun `a user-narrowed run on either side gives no delta because fewer tests survive more mutants`() {
+        assertNull(RunDelta.between(entry("1", "a" to killed), entry("2", "a" to survived, narrowed = true)))
+        assertNull(RunDelta.between(entry("1", "a" to survived, narrowed = true), entry("2", "a" to killed)))
     }
 
     @Test

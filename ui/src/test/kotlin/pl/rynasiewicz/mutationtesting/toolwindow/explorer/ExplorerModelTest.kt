@@ -291,6 +291,14 @@ class ExplorerModelTest {
     }
 
     @Test
+    fun `a sampled run newer than a full run leaves the full score shown with the sampled estimate beside it`() {
+        val full = entry("1", "lib/a.dart")
+        val sampled = entry("2", "lib/a.dart", sampled = true)
+        val t = target(view(runs = listOf(full to report("lib/a.dart" to listOf("Killed", "Killed", "Killed", "Survived")), sampled to report("lib/a.dart" to listOf("Killed", "Survived")))))
+        assertEquals("75.00% · " + ScoreText.sampledNote("50.00%"), t.score.text)
+    }
+
+    @Test
     fun `a sampled score is labelled with its size`() {
         val sampled = entry("1", "lib/a.dart", sampled = true)
         val t = target(view(runs = listOf(sampled to report("lib/a.dart" to listOf("Killed", "Survived")))))
