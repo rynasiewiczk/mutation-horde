@@ -8,6 +8,7 @@ import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import pl.rynasiewicz.mutationtesting.config.Capability
+import pl.rynasiewicz.mutationtesting.controller.MutantStatus
 import pl.rynasiewicz.mutationtesting.controller.RunWarning
 import pl.rynasiewicz.mutationtesting.history.HistoryEntry
 import pl.rynasiewicz.mutationtesting.runconfig.RunSettings
@@ -298,5 +299,21 @@ class ExplorerSurvivorsTest {
         assertEquals(listOf(test), state.survivorTests(row("1")))
         assertTrue(state.survivorTests(row("2")).isEmpty())
         assertTrue(state.survivorTests(null).isEmpty())
+    }
+
+    @Test
+    fun `the delta covers the selected path only`() {
+        fun folderRun(id: String, a: MutantStatus, b: MutantStatus, aStatus: String, bStatus: String) = HistoryEntry(
+            runId = id, target = "lib", stableIds = true, statuses = mapOf("id:a1" to a, "id:b1" to b),
+            finishedAtMillis = Instant.parse("2026-11-05T10:30:00Z").toEpochMilli(),
+        ) to report("lib/a.dart" to listOf(mutant("a1", 1, aStatus)), "lib/b.dart" to listOf(mutant("b1", 1, bStatus)))
+        val old = folderRun("r1", MutantStatus.Killed, MutantStatus.Killed, "Killed", "Killed")
+        val new = folderRun("r2", MutantStatus.Survived, MutantStatus.Survived, "Survived", "Survived")
+        val file = rows("lib/a.dart", old, new)
+        assertEquals(1, file.rows.count { it.isNew })
+        assertEquals(setOf("id:a1"), file.delta!!.newlySurvivedKeys)
+        val folder = rows("lib", old, new)
+        assertEquals(2, folder.rows.count { it.isNew })
+        assertEquals(setOf("id:a1", "id:b1"), folder.delta!!.newlySurvivedKeys)
     }
 }

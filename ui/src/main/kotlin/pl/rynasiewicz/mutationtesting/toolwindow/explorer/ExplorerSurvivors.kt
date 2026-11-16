@@ -80,9 +80,15 @@ object ExplorerSurvivors {
         val entry = RunResolver.resolveSurvivors(history, path, reportRoot)
             ?: return SurvivorList(null, null, NO_RUN, emptyList())
         val report = history.report(entry)
-        val delta = RunDelta.between(RunDelta.previous(history.entries, entry), entry)
+        val runDelta = RunDelta.between(RunDelta.previous(history.entries, entry), entry)
         val keys = MutantKeys.compute(report.mutants, report.files.mapValues { it.value.source }, entry.stableIds)
-        val newlySurvived = report.mutants.zip(keys).filter { it.second.key in delta?.newlySurvivedKeys.orEmpty() }
+        val inPath = report.mutants.zip(keys).filter { ReportKeys.encloses(path, ReportKeys.toWorkspace(it.first.file, reportRoot)) }
+        val inPathKeys = inPath.map { it.second.key }.toSet()
+        val delta = runDelta?.copy(
+            newlySurvivedKeys = runDelta.newlySurvivedKeys.intersect(inPathKeys),
+            newlyKilledKeys = runDelta.newlyKilledKeys.intersect(inPathKeys),
+        )
+        val newlySurvived = inPath.filter { it.second.key in delta?.newlySurvivedKeys.orEmpty() }
             .map { it.first.file to it.first.mutant.id }.toSet()
         val rows = report.files.flatMap { (key, file) ->
             val workspacePath = ReportKeys.toWorkspace(key, reportRoot)
