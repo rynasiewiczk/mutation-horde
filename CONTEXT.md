@@ -89,6 +89,18 @@ A run with every ignored mutant tested, to find the ignores that are no longer n
 is now killed). It never becomes the shown score, a staleness baseline or a run-to-run change.
 _Avoid_: Verify run, check ignores, dry run
 
+**Mutant key**:
+The identity of one mutant across runs, so two runs can be compared. Written `v1:file|mutator|replacement|hash|ordinal`: `hash` is the first 16 hex characters of SHA-256 over the original line (CRLF read as LF, trimmed, internal spacing kept), and `ordinal` counts earlier mutants in the same file with the same `file|mutator|replacement|hash`, in report order, so identical lines stay apart. An adapter with stable ids keys by `id:<id>` instead. When the line text is unavailable the key falls back to the position and is unstable. The `v1` prefix is the key version: a format change bumps it and stored entries migrate on load.
+_Avoid_: Mutant id, fingerprint, position (a position is only the unstable fallback)
+
+**Newly survived**:
+A mutant with the same Mutant key that was Killed or Timeout in the older run and is Survived or Not reached by the selected tests in the newer run. The Explorer and the run summary show the count as "N newly survived". No delta is shown when either run is an Audit run or partial, and a sampled newer run counts only the keys it overlaps with.
+_Avoid_: New survivor, regression, new mutant (a new mutant is a key absent from the older run)
+
+**Newly killed**:
+The reverse of Newly survived: a mutant with the same Mutant key that was Survived or Not reached by the selected tests in the older run and is Killed or Timeout in the newer run. Same run-pair rules as Newly survived.
+_Avoid_: Fixed, resolved
+
 **Per-mutant timeout (seconds)**:
 How long one mutant's test run may take before it counts as timed out. The same words label the
 field in the Configuration wizard and in the run configuration.
