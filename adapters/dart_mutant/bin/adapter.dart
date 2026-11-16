@@ -136,6 +136,7 @@ Future<void> main(List<String> args) async {
           files: files,
           shardPackageRoots: roots,
           eventPaths: paths,
+          tests: options.tests,
           workers: [
             for (var k = 0; k < shards.length; k++)
               DartMutantWorker(

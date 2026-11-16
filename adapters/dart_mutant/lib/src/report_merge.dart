@@ -66,6 +66,7 @@ Map<String, Object?> _stage(
   Map<String, dynamic> report,
   Map<String, dynamic>? first,
   Map<String, Object?> merged,
+  List<String> testFiles,
 ) {
   if (first != null) {
     for (final key in ['schemaVersion', 'thresholds']) {
@@ -88,6 +89,8 @@ Map<String, Object?> _stage(
       for (final m in file['mutants'] as List)
         {
           ...(m as Map<String, dynamic>),
+          if (_wasTested(m['status']) && testFiles.isNotEmpty)
+            'testFiles': testFiles,
           if (m['id'] is String)
             'id': rebaseId(m['id'] as String, outcome.shardRoot),
         },
@@ -97,6 +100,11 @@ Map<String, Object?> _stage(
   return staged;
 }
 
+/// Whether a mutant with [status] was run against the tests. NoCoverage and
+/// Ignored mutants were never applied, so no test is linked to them.
+bool _wasTested(Object? status) =>
+    status != 'NoCoverage' && status != 'Ignored';
+
 /// Merges disjoint per-file reports into one report keyed by real-root-relative
 /// paths. Metrics are recomputed from the merged mutants, never summed.
 /// Files without a report go to `failedFiles` (path -> reason),
@@ -104,11 +112,15 @@ Map<String, Object?> _stage(
 /// then marks the score as partial, so a crash is never mistaken for a file
 /// with no mutants. A file whose report conflicts (schemaVersion/thresholds,
 /// a path reported twice, a key outside its shard) is failed the same way,
-/// never thrown, so one bad file cannot discard the whole run.
+/// never thrown, so one bad file cannot discard the whole run. Each mutant
+/// that was run carries [tests] (the workspace-relative test files the run
+/// selected) as `testFiles`.
 Map<String, dynamic> mergeReports(
   List<FileOutcome> outcomes, {
   Map<String, Object> head = defaultReportHead,
+  List<String> tests = const [],
 }) {
+  final testFiles = [for (final t in tests) t.replaceAll(r'\', '/')];
   Map<String, dynamic>? first;
   final files = <String, Object?>{};
   final failed = <String, String>{};
@@ -120,7 +132,7 @@ Map<String, dynamic> mergeReports(
     }
     // A conflict fails this file only: every other file's results survive.
     try {
-      final staged = _stage(outcome, report, first, files);
+      final staged = _stage(outcome, report, first, files, testFiles);
       first ??= report;
       files.addAll(staged);
     } on ReportMergeException catch (e) {

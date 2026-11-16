@@ -293,4 +293,46 @@ void main() {
     expect(with_['totalMutants'], 3);
     expect(with_['mutationScore'], without['mutationScore']);
   });
+
+  group('testFiles', () {
+    Map<String, dynamic> merged(List<String> tests) => mergeReports([
+      FileOutcome(
+        shardRoot: 's0',
+        file: 'lib/a.dart',
+        report: _report({
+          'lib/a.dart': [
+            _mutant('k', 'Killed'),
+            _mutant('s', 'Survived'),
+            _mutant('n', 'NoCoverage'),
+            _mutant('i', 'Ignored'),
+          ],
+        }),
+      ),
+    ], tests: tests);
+
+    Map<String, dynamic> byId(Map<String, dynamic> r) => {
+      for (final m in (r['files']['lib/a.dart']['mutants'] as List))
+        m['id'] as String: m,
+    };
+
+    test('tested mutants carry the selected tests, workspace-relative', () {
+      final m = byId(merged([r'test\a_test.dart', 'test/b_test.dart']));
+      for (final id in ['k', 's']) {
+        expect(m[id]['testFiles'], ['test/a_test.dart', 'test/b_test.dart']);
+      }
+    });
+
+    test('NoCoverage and Ignored mutants carry no test links', () {
+      final m = byId(merged(['test/a_test.dart']));
+      for (final id in ['n', 'i']) {
+        expect(m[id].containsKey('testFiles'), isFalse);
+        expect(m[id].containsKey('coveredBy'), isFalse);
+        expect(m[id].containsKey('killedBy'), isFalse);
+      }
+    });
+
+    test('no selected tests adds no testFiles', () {
+      expect(byId(merged([]))['k'].containsKey('testFiles'), isFalse);
+    });
+  });
 }

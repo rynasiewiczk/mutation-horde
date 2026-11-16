@@ -30,6 +30,7 @@ Future<ParallelRun> runParallel({
   required List<ShardWorker> workers,
   required void Function(String line) forward,
   Map<String, Object> head = defaultReportHead,
+  List<String> tests = const [],
   bool abortOnFailure = false,
   Duration pumpEvery = const Duration(milliseconds: 250),
 }) async {
@@ -42,7 +43,11 @@ Future<ParallelRun> runParallel({
     timer.cancel();
   }
   merge.pump();
-  final report = mergeReports(outcomesOf(queue, shardPackageRoots), head: head);
+  final report = mergeReports(
+    outcomesOf(queue, shardPackageRoots),
+    head: head,
+    tests: tests,
+  );
   return ParallelRun(queue, report, merge);
 }
 
