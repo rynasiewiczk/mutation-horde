@@ -52,7 +52,7 @@ public final class ControllerEventsListenerFactory implements MutationResultList
 
   /**
    * Writes the report and PIT's score, then emits `runFinished` only when no mutant is
-   * NOT_STARTED. A NOT_STARTED mutant means PIT stopped early; without `runFinished`
+   * NOT_STARTED (a STARTED mutant adds a `warning` first). A NOT_STARTED mutant means PIT stopped early; without `runFinished`
    * the controller keeps the event-built results and marks the run partial.
    */
   static void endRun(ControllerRun run, Map<String, List<String>> byFile,
@@ -66,6 +66,14 @@ public final class ControllerEventsListenerFactory implements MutationResultList
     }
     System.out.println(Statuses.pitScoreLine(statuses));
     if (!Statuses.allFinished(statuses)) return;
+    if (Statuses.anyStarted(statuses)) {
+      long started = statuses.stream().filter(s -> s == DetectionStatus.STARTED).count();
+      run.emit("{\"type\":\"warning\",\"protocolVersion\":1,\"message\":"
+          + Json.str(started + " mutant" + (started == 1 ? " was" : "s were")
+              + " left STARTED by PIT (its minion exited cleanly) and is reported as RuntimeError"
+              + "; the run is otherwise complete")
+          + "}");
+    }
     run.emit("{\"type\":\"runFinished\",\"protocolVersion\":1,\"report\":"
         + Json.str(run.reportPath.toString().replace('\\', '/')) + "}");
   }

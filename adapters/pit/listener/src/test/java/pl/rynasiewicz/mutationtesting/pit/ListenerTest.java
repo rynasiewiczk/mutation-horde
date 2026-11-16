@@ -256,4 +256,27 @@ class ListenerTest {
     assertTrue(endedRunEvents(DetectionStatus.KILLED, DetectionStatus.STARTED)
         .contains("\"type\":\"runFinished\""));
   }
+
+  @Test
+  void aStartedMutantEmitsAWarningBeforeRunFinished() throws Exception {
+    String events = endedRunEvents(DetectionStatus.KILLED, DetectionStatus.STARTED);
+    int warning = events.indexOf("\"type\":\"warning\"");
+    assertTrue(warning >= 0, events);
+    assertTrue(events.contains("\"message\":\"1 mutant"), events);
+    assertTrue(warning < events.indexOf("\"type\":\"runFinished\""), events);
+  }
+
+  @Test
+  void aRunWithoutAStartedMutantEmitsNoWarning() throws Exception {
+    assertFalse(endedRunEvents(DetectionStatus.KILLED, DetectionStatus.NOT_STARTED)
+        .contains("warning"));
+    assertFalse(endedRunEvents(DetectionStatus.KILLED).contains("warning"));
+  }
+
+  @Test
+  void anyStartedIsTrueOnlyForAStartedStatus() {
+    assertTrue(Statuses.anyStarted(List.of(DetectionStatus.KILLED, DetectionStatus.STARTED)));
+    assertFalse(Statuses.anyStarted(List.of(DetectionStatus.KILLED, DetectionStatus.NOT_STARTED)));
+    assertFalse(Statuses.anyStarted(List.of()));
+  }
 }
