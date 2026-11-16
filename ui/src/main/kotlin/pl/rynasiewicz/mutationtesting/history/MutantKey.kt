@@ -19,6 +19,9 @@ object MutantKeys {
     /** Bumped when the composite key changes, so stored keys can be migrated explicitly. */
     const val VERSION = "v1"
 
+    /** Leading SHA-256 bytes kept in the line hash: 8 bytes is 16 hex characters. */
+    private const val HASH_BYTES = Long.SIZE_BYTES
+
     /** Keys in the order of [mutants]; [sources] maps a report file key to its source text. */
     fun compute(mutants: List<FileMutant>, sources: Map<String, String>, stableIds: Boolean): List<MutantKey> {
         if (stableIds) return mutants.map { MutantKey("id:${it.mutant.id}", true) }
@@ -41,5 +44,5 @@ object MutantKeys {
     }
 
     private fun hash(text: String): String =
-        MessageDigest.getInstance("SHA-256").digest(text.toByteArray(Charsets.UTF_8)).take(8).joinToString("") { "%02x".format(it) }
+        MessageDigest.getInstance("SHA-256").digest(text.toByteArray(Charsets.UTF_8)).take(HASH_BYTES).joinToString("") { "%02x".format(it) }
 }
