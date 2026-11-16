@@ -63,22 +63,111 @@ class HistoryStoreTest {
         FileMutant(ProtocolFixtures.FILE, MutantResult.fromJson(ProtocolFixtures.mutant(id, line, "Killed", replacement)))
 
     @Test
-    fun `mutants are keyed by id with stableIds, else by file, location, mutator and replacement`() {
-        assertEquals(mutantKey(fm("1", 1), stableIds = true), mutantKey(fm("1", 5), stableIds = true))
-        assertNotEquals(mutantKey(fm("1", 1), stableIds = false), mutantKey(fm("1", 2), stableIds = false))
-        assertEquals(mutantKey(fm("1", 1), stableIds = false), mutantKey(fm("7", 1), stableIds = false))
+    fun `legacy keys are by id with stableIds, else by file, location, mutator and replacement`() {
+        assertEquals(legacyMutantKey(fm("1", 1), stableIds = true), legacyMutantKey(fm("1", 5), stableIds = true))
+        assertNotEquals(legacyMutantKey(fm("1", 1), stableIds = false), legacyMutantKey(fm("1", 2), stableIds = false))
+        assertEquals(legacyMutantKey(fm("1", 1), stableIds = false), legacyMutantKey(fm("7", 1), stableIds = false))
+        assertNotEquals(legacyMutantKey(fm("1", 1, "a"), false), legacyMutantKey(fm("2", 1, "b"), false))
+    }
+
+    private fun entryWith(older: MutantStatus, newer: MutantStatus): Pair<HistoryEntry, HistoryEntry> {
+        val v = MutantKeys.VERSION
+        return HistoryEntry(keyVersion = v, statuses = mapOf("k" to older)) to HistoryEntry(keyVersion = v, statuses = mapOf("k" to newer))
     }
 
     @Test
-    fun `without stableIds two replacements at one location keep separate keys`() {
-        assertNotEquals(mutantKey(fm("1", 1, "a"), false), mutantKey(fm("2", 1, "b"), false))
+    fun `changes follows the status transition table for every pair`() {
+        val detected = setOf(MutantStatus.Killed, MutantStatus.Timeout)
+        val undetected = setOf(MutantStatus.Survived, MutantStatus.NoCoverage)
+        val all = listOf(
+            MutantStatus.Killed, MutantStatus.Survived, MutantStatus.NoCoverage, MutantStatus.Timeout,
+            MutantStatus.CompileError, MutantStatus.RuntimeError, MutantStatus.Ignored,
+        )
+        for (from in all) for (to in all) {
+            val (older, newer) = entryWith(from, to)
+            val expected = when {
+                from in undetected && to in detected -> mapOf("k" to Change.NEWLY_KILLED)
+                from in detected && to in undetected -> mapOf("k" to Change.NEWLY_SURVIVED)
+                else -> emptyMap()
+            }
+            assertEquals(expected, HistoryStore.changes(older, newer), "$from -> $to")
+        }
     }
 
     @Test
-    fun `without stableIds a mutant whose line moved is a new mutant`() {
-        val older = HistoryEntry(statuses = mapOf(mutantKey(fm("1", 1), false) to MutantStatus.Survived))
-        val newer = HistoryEntry(statuses = mapOf(mutantKey(fm("1", 2), false) to MutantStatus.Survived))
+    fun `a mutant absent from the previous run is new, not newly survived`() {
+        val v = MutantKeys.VERSION
+        val older = HistoryEntry(keyVersion = v, statuses = mapOf("a" to MutantStatus.Killed))
+        val newer = HistoryEntry(keyVersion = v, statuses = mapOf("a" to MutantStatus.Killed, "b" to MutantStatus.Survived))
         assertEquals(emptyMap<String, Change>(), HistoryStore.changes(older, newer))
+    }
+
+    @Test
+    fun `a new entry is stored with the composite key and the current key version`() {
+        val report = report("Survived", "Killed")
+        val entry = (record(store(), report, stableIds = false) as RecordResult.Stored).entry
+        assertEquals(MutantKeys.VERSION, entry.keyVersion)
+        val expected = MutantKeys.compute(report.mutants, report.files.mapValues { it.value.source }, false).map { it.key }
+        assertEquals(expected.toSet(), entry.statuses.keys)
+        assertTrue(entry.statuses.keys.all { it.startsWith("${MutantKeys.VERSION}:") })
+    }
+
+    /** Rewrites a stored entry as an older build wrote it: position keys and no key version. */
+    private fun downgrade(store: HistoryStore, entry: HistoryEntry, report: MutationReport) {
+        val old = entry.copy(keyVersion = "", statuses = report.mutants.associate { legacyMutantKey(it, false) to it.mutant.status })
+        root.resolve("app").resolve(entry.report + HistoryStore.ENTRY_SUFFIX).writeText(ConfigJson.mapper.writeValueAsString(old))
+    }
+
+    @Test
+    fun `an old position-keyed entry is re-keyed on load and compares against a new run`() {
+        val store = store()
+        val oldReport = report("Survived", "Killed")
+        val oldEntry = (record(store, oldReport, stableIds = false) as RecordResult.Stored).entry
+        downgrade(store, oldEntry, oldReport)
+        record(store, report("Killed", "Survived"), stableIds = false)
+        val (newer, older) = store.load().entries
+        assertEquals(MutantKeys.VERSION, older.keyVersion)
+        assertEquals(MutantKeys.VERSION, newer.keyVersion)
+        assertEquals(newer.statuses.keys, older.statuses.keys)
+        assertEquals(setOf(Change.NEWLY_KILLED, Change.NEWLY_SURVIVED), HistoryStore.changes(older, newer).values.toSet())
+    }
+
+    @Test
+    fun `re-keying on load does not rewrite the entry file`() {
+        val store = store()
+        val oldReport = report("Survived", "Killed")
+        val oldEntry = (record(store, oldReport, stableIds = false) as RecordResult.Stored).entry
+        downgrade(store, oldEntry, oldReport)
+        val file = root.resolve("app").resolve(oldEntry.report + HistoryStore.ENTRY_SUFFIX)
+        val before = Files.readString(file)
+        store.load()
+        assertEquals(before, Files.readString(file))
+    }
+
+    @Test
+    fun `an old entry whose report file is missing keeps its keys and is excluded from comparison`() {
+        val store = store()
+        val oldReport = report("Survived", "Killed")
+        val oldEntry = (record(store, oldReport, stableIds = false) as RecordResult.Stored).entry
+        downgrade(store, oldEntry, oldReport)
+        Files.delete(root.resolve("app").resolve(oldEntry.report))
+        record(store, report("Killed", "Survived"), stableIds = false)
+        val (newer, older) = store.load().entries
+        assertEquals("", older.keyVersion)
+        assertTrue(older.statuses.keys.all { it.startsWith("at:") })
+        assertEquals(emptyMap<String, Change>(), HistoryStore.changes(older, newer))
+    }
+
+    @Test
+    fun `an old stableIds entry needs no re-key and still compares`() {
+        val store = store()
+        val oldReport = report("Survived", "Killed")
+        val oldEntry = (record(store, oldReport, stableIds = true) as RecordResult.Stored).entry
+        root.resolve("app").resolve(oldEntry.report + HistoryStore.ENTRY_SUFFIX).writeText(ConfigJson.mapper.writeValueAsString(oldEntry.copy(keyVersion = "")))
+        record(store, report("Killed", "Survived"), stableIds = true)
+        val (newer, older) = store.load().entries
+        assertEquals(setOf("id:1", "id:2"), older.statuses.keys)
+        assertEquals(2, HistoryStore.changes(older, newer).size)
     }
 
     @Test

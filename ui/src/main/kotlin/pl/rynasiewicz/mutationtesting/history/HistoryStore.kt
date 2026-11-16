@@ -19,11 +19,10 @@ import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
 
 /**
- * How a mutant is recognised across runs: by its report id when the adapter declares `stableIds`,
- * otherwise by file, location, mutator and replacement, so a mutant whose line moved is a new one.
- * The two kinds never compare equal, so an adapter that drops `stableIds` starts a fresh history.
+ * The key entries were stored under before [MutantKeys]: the report id with `stableIds`, otherwise file,
+ * location, mutator and replacement. Kept only to re-key old entries on load.
  */
-fun mutantKey(mutant: FileMutant, stableIds: Boolean): String {
+fun legacyMutantKey(mutant: FileMutant, stableIds: Boolean): String {
     val m = mutant.mutant
     if (stableIds) return "id:${m.id}"
     val l = m.location
@@ -65,7 +64,13 @@ data class HistoryEntry(
     val warnings: List<RunWarning>? = null,
     /** Run with ignores tested rather than skipped (ADR 0027): its results are not the target's real ones. */
     val audit: Boolean = false,
+    /** [MutantKeys.VERSION] the [statuses] keys are in; empty for an entry written before the composite key. */
+    val keyVersion: String = "",
 ) {
+    /** Its keys can be joined to another run's: id keys always, position keys only once re-keyed. */
+    @get:JsonIgnore
+    val comparable: Boolean get() = stableIds || keyVersion == MutantKeys.VERSION
+
     @get:JsonIgnore
     val finishedAt: Instant get() = Instant.ofEpochMilli(finishedAtMillis)
 
@@ -134,7 +139,8 @@ class HistoryStore(private val dir: Path, private val workspace: String, private
             sampleSize = sampleSize,
             stableIds = stableIds,
             mutationScore = Metrics.of(report.mutants.map { it.mutant.status }).mutationScore,
-            statuses = report.mutants.associate { mutantKey(it, stableIds) to it.mutant.status },
+            statuses = MutantKeys.compute(report.mutants, report.files.mapValues { it.value.source }, stableIds)
+                .map { it.key }.zip(report.mutants.map { it.mutant.status }).toMap(),
             target = target,
             watched = watched,
             sources = sources,
@@ -147,6 +153,7 @@ class HistoryStore(private val dir: Path, private val workspace: String, private
             startedAtMillis = startedAtMillis,
             warnings = warnings,
             audit = audit,
+            keyVersion = MutantKeys.VERSION,
         )
         Files.write(dir.resolve(name + ENTRY_SUFFIX), ConfigJson.mapper.writeValueAsBytes(entry))
         prune()
@@ -161,8 +168,23 @@ class HistoryStore(private val dir: Path, private val workspace: String, private
             runCatching { ConfigJson.mapper.readValue(file.toFile(), HistoryEntry::class.java) }
                 .onFailure { problems += "Skipped unreadable history file $file: ${it.message}" }
                 .getOrNull()
+                ?.let(::rekey)
         }
         return HistoryLoad(entries.sortedWith(NEWEST_FIRST), problems)
+    }
+
+    /**
+     * An entry stored under position keys, re-keyed in memory from its stored report's source text; the file is not
+     * rewritten. When the report cannot be read the entry is returned as stored, and is not [HistoryEntry.comparable].
+     */
+    private fun rekey(entry: HistoryEntry): HistoryEntry {
+        if (entry.stableIds || entry.keyVersion == MutantKeys.VERSION) return entry
+        val report = runCatching { report(entry) }.getOrNull() ?: return entry
+        val mutants = report.mutants
+        val newKeys = MutantKeys.compute(mutants, report.files.mapValues { it.value.source }, false)
+        val byOldKey = mutants.indices.associate { legacyMutantKey(mutants[it], false) to newKeys[it].key }
+        val statuses = entry.statuses.mapNotNull { (old, status) -> byOldKey[old]?.let { it to status } }.toMap()
+        return entry.copy(statuses = statuses, keyVersion = MutantKeys.VERSION)
     }
 
     /** The run whose score is shown: the newest one that is not a subset rerun, so a sampled run never hides a newer full run. */
@@ -210,12 +232,12 @@ class HistoryStore(private val dir: Path, private val workspace: String, private
         /** UTC to the millisecond, so run ids sort in time order. */
         private val ID_FORMAT: DateTimeFormatter = DateTimeFormatter.ofPattern("yyyyMMdd'T'HHmmssSSS'Z'").withZone(ZoneOffset.UTC)
 
-        /** Per-mutant status changes between two runs, for keys present in both; none across an audit run. */
+        /** Per-mutant status changes between two runs, for keys present in both; none across an audit run or an entry that is not [HistoryEntry.comparable]. */
         fun changes(older: HistoryEntry, newer: HistoryEntry): Map<String, Change> =
-            if (older.audit || newer.audit) emptyMap() else newer.statuses.mapNotNull { (key, status) ->
+            if (older.audit || newer.audit || !older.comparable || !newer.comparable) emptyMap() else newer.statuses.mapNotNull { (key, status) ->
                 val before = older.statuses[key] ?: return@mapNotNull null
                 when {
-                    !before.detected() && status.detected() -> key to Change.NEWLY_KILLED
+                    before.undetected() && status.detected() -> key to Change.NEWLY_KILLED
                     before.detected() && status.undetected() -> key to Change.NEWLY_SURVIVED
                     else -> null
                 }
