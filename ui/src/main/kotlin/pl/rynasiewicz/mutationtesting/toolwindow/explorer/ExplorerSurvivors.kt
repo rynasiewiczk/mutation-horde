@@ -4,6 +4,8 @@ import pl.rynasiewicz.mutationtesting.controller.MutantStatus
 import pl.rynasiewicz.mutationtesting.decoration.DocumentRanges
 import pl.rynasiewicz.mutationtesting.decoration.ReportKeys
 import pl.rynasiewicz.mutationtesting.history.HistoryEntry
+import pl.rynasiewicz.mutationtesting.history.MutantKeys
+import pl.rynasiewicz.mutationtesting.history.RunDelta
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -24,10 +26,12 @@ data class SurvivorRow(
     val ignoreTarget: IgnoreMarker.Target = IgnoreMarker.Target(line, null),
     /** The marked line as the run saw it, so "Ignore..." refuses once the file has changed. */
     val lineText: String = "",
+    /** Newly survived since the previous run of the target. */
+    val isNew: Boolean = false,
 ) {
-    /** "line 12 · Replaced > with >="; a NoCoverage mutant never ran, so it says that too. */
+    /** "line 12 · Replaced > with >="; a NoCoverage mutant never ran, so it says that too, and a newly survived one is marked new. */
     val text: String
-        get() = "line $line · $description" + if (noCoverage) " · $NOT_REACHED" else ""
+        get() = "line $line · $description" + (if (noCoverage) " · $NOT_REACHED" else "") + if (isNew) " · $NEW" else ""
 
     /** What the mutation did, or the mutator id when the report carries no replacement. */
     val description: String
@@ -41,6 +45,7 @@ data class SurvivorRow(
 
     companion object {
         const val NOT_REACHED = "Not reached by the selected tests"
+        const val NEW = "new"
     }
 }
 
@@ -54,7 +59,7 @@ enum class SurvivorIcon { SURVIVED, NOT_REACHED }
 
 /** The survivors of a target: [header] names the run they come from, [note] explains an empty list. */
 /** [warnings] are the run's `warning` events as one line each, empty when it had none or predates them. */
-data class SurvivorList(val entry: HistoryEntry?, val header: String?, val note: String?, val rows: List<SurvivorRow>, val warnings: List<String> = emptyList())
+data class SurvivorList(val entry: HistoryEntry?, val header: String?, val note: String?, val rows: List<SurvivorRow>, val warnings: List<String> = emptyList(), val delta: RunDelta? = null)
 
 /**
  * The Survived and NoCoverage mutants of a target file, or of every file below a folder, from the run
@@ -75,6 +80,10 @@ object ExplorerSurvivors {
         val entry = RunResolver.resolve(history, history.entries.filter { it.scored }, path, reportRoot)
             ?: return SurvivorList(null, null, NO_RUN, emptyList())
         val report = history.report(entry)
+        val delta = RunDelta.between(RunDelta.previous(history.entries, entry), entry)
+        val keys = MutantKeys.compute(report.mutants, report.files.mapValues { it.value.source }, entry.stableIds)
+        val newlySurvived = report.mutants.zip(keys).filter { it.second.key in delta?.newlySurvivedKeys.orEmpty() }
+            .map { it.first.file to it.first.mutant.id }.toSet()
         val rows = report.files.flatMap { (key, file) ->
             val workspacePath = ReportKeys.toWorkspace(key, reportRoot)
             if (!ReportKeys.encloses(path, workspacePath)) return@flatMap emptyList()
@@ -95,10 +104,11 @@ object ExplorerSurvivors {
                     reason = m.raw["statusReason"]?.takeUnless { it.isNull }?.asText(),
                     ignoreTarget = target,
                     lineText = lines.getOrElse(target.line - 1) { "" },
+                    isNew = (key to m.id) in newlySurvived,
                 )
             }
         }.sortedWith(compareBy<SurvivorRow> { it.file }.thenBy { it.line }.thenBy { it.column })
-        return SurvivorList(entry, header(entry, zone), if (rows.isEmpty()) NO_SURVIVORS else null, rows, entry.warnings.orEmpty().map { it.text() })
+        return SurvivorList(entry, header(entry, zone), if (rows.isEmpty()) NO_SURVIVORS else null, rows, entry.warnings.orEmpty().map { it.text() }, delta)
     }
 
     /** What the empty Survivors list says; only a target that never ran offers the Run link. */
