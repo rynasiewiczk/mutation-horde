@@ -128,7 +128,7 @@ Appended by `tool/mutation/run.sh`, one row per folder run. Score = (killed + ti
     );
     expect(
       row,
-      '| 2026-10-31 09:05 | `lib/navigation` | no | abc1234+dirty | 2 | 7 | 2 | 2 | 1 | 1 | 1 | 60% | - | ok | 4 | 312 | 160 | 20 |',
+      '| 2026-10-31 09:05 | `lib/navigation` | no | abc1234+dirty | 2 | 7 | 2 | 1 | 1 | 1 | 1 | 60% | - | ok | 4 | 312 | 160 | 20 | 1 |',
     );
   });
 
@@ -189,12 +189,12 @@ Appended by `tool/mutation/run.sh`, one row per folder run. Score = (killed + ti
     );
 
     test('timeout and sample are written, or - when unset', () {
-      expect(row(timeout: 160, sample: 20), endsWith('| 160 | 20 |'));
-      expect(row(), endsWith('| - | - |'));
+      expect(row(timeout: 160, sample: 20), endsWith('| 160 | 20 | 0 |'));
+      expect(row(), endsWith('| - | - | 0 |'));
     });
 
     test('the header and prose name both columns', () {
-      expect(historyHeaderRow, contains('| Wall (s) | Timeout (s) | Sample |'));
+      expect(historyHeaderRow, contains('| Wall (s) | Timeout (s) | Sample | NoCoverage |'));
       expect(historyHeader, contains('Timeout (s)'));
       expect(historyHeader, contains('Sample'));
     });
@@ -227,6 +227,35 @@ Score = (killed + timeout) / (killed + survived + timeout).
         '| 2026-11-01 08:02 | `lib/a` | yes | abc | 3 | 4 | 3 | 1 | 0 | 0 | 0 | 75% | - | ok | 2 | 30 |',
       );
       expect(rows.single.timeoutSeconds, isNull);
+    });
+  });
+
+  group('NoCoverage', () {
+    String row(List<String> statuses, {bool unavailable = false}) =>
+        historyRow(
+          at: DateTime.utc(2026),
+          folder: 'lib',
+          nested: false,
+          commit: 'c',
+          tests: 1,
+          report: {..._report(statuses), 'coverageUnavailable': unavailable},
+          extra: '',
+          outcome: 'ok',
+          shards: 1,
+          wall: Duration.zero,
+        );
+
+    test('has its own column and the score still counts it', () {
+      expect(historyHeader, contains('| Sample | NoCoverage |'));
+      final cells = row(['Killed', 'Survived', 'NoCoverage']).split(' | ');
+      expect(cells[7], '1'); // Survived excludes NoCoverage
+      expect(cells[11], '33%');
+      expect(cells.last, '1 |');
+    });
+
+    test('records unavailable coverage in Extra args', () {
+      expect(row(['Killed'], unavailable: true), contains('[coverage unavailable]'));
+      expect(row(['Killed']), isNot(contains('coverage unavailable')));
     });
   });
 }

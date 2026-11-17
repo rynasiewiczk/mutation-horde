@@ -117,7 +117,9 @@ bool _wasTested(Object? status) =>
 /// selected, which all run against every mutant) as `coveredBy`, resolved
 /// by the report-level `testFiles` map (path -> `{tests: [{id, name}]}`, the
 /// id and name being the path). A real run always has tests (options.dart refuses an
-/// empty `--tests`); an empty [tests] (failed or no-mutant reports) emits no
+/// empty `--tests`); a file report marked `coverageUnavailable` (its shard's
+/// baseline left no usable lcov, so every mutant was tested) marks the merged
+/// report the same way; an empty [tests] (failed or no-mutant reports) emits no
 /// `testFiles` and no `coveredBy`, never an empty link.
 Map<String, dynamic> mergeReports(
   List<FileOutcome> outcomes, {
@@ -128,12 +130,14 @@ Map<String, dynamic> mergeReports(
   Map<String, dynamic>? first;
   final files = <String, Object?>{};
   final failed = <String, String>{};
+  var coverageUnavailable = false;
   for (final outcome in outcomes) {
     final report = outcome.report;
     if (report == null) {
       failed[outcome.file] = outcome.failure ?? 'no report';
       continue;
     }
+    coverageUnavailable |= report['coverageUnavailable'] == true;
     // A conflict fails this file only: every other file's results survive.
     try {
       final staged = _stage(outcome, report, first, files, testFiles);
@@ -146,6 +150,7 @@ Map<String, dynamic> mergeReports(
   return {
     ...head,
     ...?first,
+    if (coverageUnavailable) 'coverageUnavailable': true,
     'files': files,
     if (testFiles.isNotEmpty)
       'testFiles': {

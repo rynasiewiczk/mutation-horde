@@ -2,9 +2,11 @@
 
 Appended by `tool/mutation/run.sh`, one row per folder run. Score = (killed + timeout) /
 (killed + survived + timeout). Ignored counts in Mutants but not in the score. Commit gets `+dirty` when the folder had uncommitted changes.
+Semantics change: from the run that adds the NoCoverage column, a mutant on a line no selected test executes is reported NoCoverage (never applied) instead of Survived. Survived now excludes NoCoverage, and the score still counts it, so a run's Survived is not comparable with earlier rows'.
 
-| Date (UTC) | Folder | Nested | Commit | Tests | Mutants | Killed | Survived | Timeout | Ignored | Errors | Score | Extra args | Outcome | Shards | Wall (s) | Timeout (s) | Sample |
-|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+
+| Date (UTC) | Folder | Nested | Commit | Tests | Mutants | Killed | Survived | Timeout | Ignored | Errors | Score | Extra args | Outcome | Shards | Wall (s) | Timeout (s) | Sample | NoCoverage |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
 | 2026-10-26 15:35 | `lib/account` | yes | 613a6a4 | 4 | 0 | 0 | 0 | 0 | 0 | - | - | failed:  |
 | 2026-10-26 20:44 | `lib/account` | yes | bdad2f5+dirty | 4 | 0 | 0 | 0 | 0 | 0 | - | - | failed:  |
 | 2026-10-26 20:47 | `lib/account` | yes | bdad2f5+dirty | 4 | 0 | 0 | 0 | 0 | 0 | - | --sample 10 | failed:  |

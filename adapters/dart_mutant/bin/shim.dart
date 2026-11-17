@@ -15,7 +15,9 @@ import 'dart:io';
 import '../lib/src/classify.dart';
 import '../lib/src/diff.dart';
 import '../lib/src/orphans.dart';
+import '../lib/src/lcov.dart';
 import '../lib/src/shard_cancel.dart';
+import '../lib/src/shim_coverage.dart';
 import '../lib/src/shim_ignore.dart';
 import '../lib/src/shim_args.dart';
 import '../lib/src/timed_run.dart';
@@ -65,6 +67,18 @@ Future<void> main(List<String> args) async {
           // it into Ignored from this event.
           _emit(eventsPath, ignored);
           _timing(eventsPath, edit.id, Duration.zero, null, 'Ignored');
+          exit(1);
+        }
+        final unreached = noCoverageEvent(
+          edit,
+          before,
+          _coverage(env, root),
+        );
+        if (unreached != null) {
+          // Recorded as Killed by dart_mutant; reconcile turns it into
+          // NoCoverage from this event.
+          _emit(eventsPath, unreached);
+          _timing(eventsPath, edit.id, Duration.zero, null, 'NoCoverage');
           exit(1);
         }
       }
@@ -136,6 +150,14 @@ Future<void> main(List<String> args) async {
     _timing(eventsPath, edit.id, elapsed, limit, status);
   }
   exit(code);
+}
+
+/// The shard's coverage from [lcovEnv]; null when unset or unreadable, so
+/// every mutant is tested.
+LcovCoverage? _coverage(Map<String, String> env, String root) {
+  final text = _readIfExists(env[lcovEnv] ?? '');
+  if (text == null) return null;
+  return loadCoverage(text, workspace: root).coverage;
 }
 
 String? _readIfExists(String path) {

@@ -384,4 +384,56 @@ void main() {
       jsonDecode(jsonEncode(merged)),
     );
   });
+
+  group('coverage', () {
+    Map<String, dynamic> merge(List<FileOutcome> o) =>
+        mergeReports(o, tests: ['test/a_test.dart']);
+
+    test('NoCoverage mutants stay and carry no coveredBy', () {
+      final merged = merge([
+        FileOutcome(
+          shardRoot: '/s0',
+          file: 'lib/a.dart',
+          report: _report({
+            'lib/a.dart': [_mutant('a1', 'NoCoverage'), _mutant('a2', 'Killed')],
+          }),
+        ),
+      ]);
+      final mutants =
+          ((merged['files'] as Map)['lib/a.dart'] as Map)['mutants'] as List;
+      expect(mutants[0]['status'], 'NoCoverage');
+      expect((mutants[0] as Map).containsKey('coveredBy'), isFalse);
+      expect(mutants[1]['coveredBy'], ['test/a_test.dart']);
+    });
+
+    test('coverageUnavailable on any file report marks the merged report', () {
+      final merged = merge([
+        FileOutcome(
+          shardRoot: '/s0',
+          file: 'lib/a.dart',
+          report: _report({'lib/a.dart': [_mutant('a1', 'Killed')]}),
+        ),
+        FileOutcome(
+          shardRoot: '/s1',
+          file: 'lib/b.dart',
+          report: {
+            ..._report({'lib/b.dart': [_mutant('b1', 'Killed')]}),
+            'coverageUnavailable': true,
+          },
+        ),
+      ]);
+      expect(merged['coverageUnavailable'], isTrue);
+    });
+
+    test('a run with coverage has no coverageUnavailable key', () {
+      final merged = merge([
+        FileOutcome(
+          shardRoot: '/s0',
+          file: 'lib/a.dart',
+          report: _report({'lib/a.dart': [_mutant('a1', 'Killed')]}),
+        ),
+      ]);
+      expect(merged.containsKey('coverageUnavailable'), isFalse);
+    });
+  });
 }

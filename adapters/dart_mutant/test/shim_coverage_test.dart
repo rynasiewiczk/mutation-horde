@@ -1,0 +1,146 @@
+import 'package:test/test.dart';
+
+import '../lib/src/dart_mutant_worker.dart';
+import '../lib/src/diff.dart';
+import '../lib/src/lcov.dart';
+import '../lib/src/reconcile.dart';
+import '../lib/src/shim_coverage.dart';
+
+const _src = 'a\nb\nc\nd\n';
+
+Edit _edit(int start, int end) => Edit('lib/a.dart', start, end, '', 'x');
+
+LcovCoverage _lcov(String das) =>
+    parseLcov('SF:lib/a.dart\n$das\nend_of_record\n', workspace: '/w');
+
+/// Stands in for the shim's per-mutant step: records the mutants whose tests
+/// would run.
+class _FakeRunner {
+  final calls = <String>[];
+
+  Map<String, Object?>? run(Edit e, LcovCoverage? c) {
+    final event = noCoverageEvent(e, _src, c);
+    if (event == null) calls.add(e.id);
+    return event;
+  }
+}
+
+void main() {
+  test('a mutant on an unhit line is NoCoverage and its tests never run', () {
+    final runner = _FakeRunner();
+    final event = runner.run(_edit(2, 3), _lcov('DA:2,0\nDA:3,4'));
+    expect(runner.calls, isEmpty);
+    final mutant = event!['mutant'] as Map;
+    expect(mutant['status'], 'NoCoverage');
+    expect(mutant['statusReason'], 'not reached by the selected tests');
+    expect(event.containsKey('coveredBy'), isFalse);
+    expect(mutant.containsKey('killedBy'), isFalse);
+  });
+
+  test('a mutant on a hit line is tested', () {
+    final runner = _FakeRunner();
+    expect(runner.run(_edit(4, 5), _lcov('DA:2,0\nDA:3,4')), isNull);
+    expect(runner.calls, hasLength(1));
+  });
+
+  test('a mutant spanning a hit line and a non-executable one is covered', () {
+    final runner = _FakeRunner();
+    expect(runner.run(_edit(2, 5), _lcov('DA:2,0\nDA:3,1')), isNull);
+    expect(runner.calls, hasLength(1));
+  });
+
+  test('a multi-line mutant is covered if any of its lines is hit', () {
+    expect(noCoverageEvent(_edit(0, 7), _src, _lcov('DA:1,0\nDA:3,2')), isNull);
+    expect(
+      noCoverageEvent(_edit(0, 7), _src, _lcov('DA:1,0\nDA:3,0')),
+      isNotNull,
+    );
+  });
+
+  test('no coverage tests every mutant', () {
+    expect(noCoverageEvent(_edit(2, 3), _src, null), isNull);
+  });
+
+  group('loadCoverage', () {
+    test('a missing report is unavailable with a warning', () {
+      final l = loadCoverage(null, workspace: '/w');
+      expect(l.unavailable, isTrue);
+      expect(l.warning, contains('coverage unavailable'));
+    });
+
+    test('a truncated report is unavailable', () {
+      final l = loadCoverage('SF:lib/a.dart\nDA:1,0\n', workspace: '/w');
+      expect(l.unavailable, isTrue);
+      expect(l.warning, contains('truncated'));
+    });
+
+    test('a whole report is available', () {
+      final l = loadCoverage(
+        'SF:lib/a.dart\nDA:1,0\nend_of_record\n',
+        workspace: '/w',
+      );
+      expect(l.unavailable, isFalse);
+      expect(l.coverage!.isUnhit('lib/a.dart', 1), isTrue);
+    });
+  });
+
+  test('reconcile turns a NoCoverage event into NoCoverage', () {
+    final edit = _edit(2, 3);
+    final event = noCoverageEvent(edit, _src, _lcov('DA:2,0'))!;
+    final r = reconcile(
+      report: {
+        'files': {
+          'lib/a.dart': {
+            'mutants': [
+              {
+                'id': 'dm',
+                'mutatorName': 'm',
+                'replacement': 'x',
+                'status': 'Killed',
+                'location': {
+                  'start': {'line': 2, 'column': 1},
+                  'end': {'line': 2, 'column': 2},
+                },
+              },
+            ],
+          },
+        },
+      },
+      events: [event],
+      workspaceRoot: '/w',
+      readSource: (_) => _src,
+    );
+    final m =
+        ((r.report['files'] as Map)['lib/a.dart'] as Map)['mutants'] as List;
+    expect((m.single as Map)['status'], 'NoCoverage');
+    expect((m.single as Map)['statusReason'], notReachedReason);
+  });
+
+  group('shardEnvironment lcov', () {
+    Map<String, String> env({String? lcov, bool audit = false}) =>
+        shardEnvironment(
+          path: '/usr/bin',
+          shimDir: '/shim',
+          tests: const ['test/a_test.dart'],
+          eventsPath: '/tmp/s.ndjson',
+          lib: 'lib',
+          timeoutSeconds: 30,
+          testConcurrency: 1,
+          ignoreFile: null,
+          audit: audit,
+          lcovPath: lcov,
+        );
+
+    test('carries the shard lcov path', () {
+      expect(
+        env(lcov: '/s0/coverage/lcov.info')[lcovEnv],
+        '/s0/coverage/lcov.info',
+      );
+    });
+
+    test('is absent without coverage and in an audit run', () {
+      expect(env().containsKey(lcovEnv), isFalse);
+      expect(env(lcov: '/x', audit: true).containsKey(lcovEnv), isFalse);
+    });
+  });
+}

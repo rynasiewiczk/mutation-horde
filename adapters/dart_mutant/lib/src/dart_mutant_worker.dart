@@ -8,6 +8,7 @@ import 'options.dart';
 import 'reconcile.dart';
 import 'scope.dart';
 import 'shard_cancel.dart';
+import 'shim_coverage.dart';
 import 'shim_ignore.dart';
 
 /// One shard as a real dart_mutant process: each [run] mutates one target
@@ -78,22 +79,52 @@ class DartMutantWorker implements ShardWorker {
 
   @override
   Future<bool> baseline() async {
+    _lcovPath = null;
+    _coverageUnavailable = false;
     final clock = Stopwatch()..start();
     final r = await Process.run(
       'flutter',
-      ['test', '--concurrency=$testConcurrency', ...options.tests],
+      [
+        'test',
+        if (!audit) '--coverage',
+        '--concurrency=$testConcurrency',
+        ...options.tests,
+      ],
       workingDirectory: packageRoot,
       runInShell: true,
     );
     if (r.exitCode == 0) {
       measuredBaseline = clock.elapsed;
       stdout.writeln('shard $index baseline ${clock.elapsed.inSeconds}s');
+      if (!audit) _readCoverage();
     }
     if (r.exitCode != 0) {
       stderr.writeln('shard $index baseline is red:\n${r.stdout}${r.stderr}');
     }
     return r.exitCode == 0;
   }
+
+  /// Reads the lcov file the baseline's `--coverage` wrote. This shard's
+  /// coverage only: shards never share or union it. Anything but a whole
+  /// report leaves [_lcovPath] null, so the shim tests every mutant.
+  void _readCoverage() {
+    final file = File('$packageRoot/coverage/lcov.info');
+    final load = loadCoverage(
+      file.existsSync() ? file.readAsStringSync() : null,
+      workspace: packageRoot,
+    );
+    if (load.unavailable) {
+      _coverageUnavailable = true;
+      stderr.writeln('shard $index warning: ${load.warning}');
+      return;
+    }
+    _lcovPath = file.absolute.path.replaceAll(r'\', '/');
+  }
+
+  /// The lcov file the shim reads; null when coverage is unavailable or the
+  /// run is an audit.
+  String? _lcovPath;
+  bool _coverageUnavailable = false;
 
   @override
   Future<bool> recover() async {
@@ -149,6 +180,7 @@ class DartMutantWorker implements ShardWorker {
         testConcurrency: testConcurrency,
         ignoreFile: ignoreFile,
         audit: audit,
+        lcovPath: _lcovPath,
       ),
     );
     processes.started(process.pid);
@@ -201,7 +233,10 @@ class DartMutantWorker implements ShardWorker {
       '${r.unmatchedMutants.length} unmatched mutants, '
       '${r.ignoreGuardTripped} ignored but tested',
     );
-    return r.report.cast<String, dynamic>();
+    return {
+      ...r.report.cast<String, dynamic>(),
+      if (_coverageUnavailable) 'coverageUnavailable': true,
+    };
   }
 
   /// The ignores the shim applied, so reconcile can guard them; null when
@@ -245,7 +280,9 @@ class DartMutantWorker implements ShardWorker {
 /// [ignoreFile] is the real tree's rules file, the same absolute path for
 /// every shard; null leaves [ignoreFileEnv] out, which disables ignores. An
 /// [audit] run leaves it out too, so the shim tests every mutant; reconcile
-/// still matches the ignores to report which are no longer needed.
+/// still matches the ignores to report which are no longer needed. [lcovPath]
+/// is this shard's own coverage report; the shim skips mutants it proves
+/// unreached, so an audit run leaves it out too.
 Map<String, String> shardEnvironment({
   required String path,
   required String shimDir,
@@ -256,6 +293,7 @@ Map<String, String> shardEnvironment({
   required int testConcurrency,
   required String? ignoreFile,
   bool audit = false,
+  String? lcovPath,
 }) {
   if (ignoreFile != null && !_isAbsolute(ignoreFile)) {
     throw ArgumentError.value(ignoreFile, 'ignoreFile', 'must be absolute');
@@ -269,6 +307,7 @@ Map<String, String> shardEnvironment({
     'MUTATION_TIMEOUT': '$timeoutSeconds',
     'MUTATION_TEST_CONCURRENCY': '$testConcurrency',
     if (ignoreFile != null && !audit) ignoreFileEnv: ignoreFile,
+    if (lcovPath != null && !audit) lcovEnv: lcovPath,
   };
 }
 

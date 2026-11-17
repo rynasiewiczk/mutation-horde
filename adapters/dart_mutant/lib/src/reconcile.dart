@@ -47,6 +47,10 @@ class Reconciled {
 /// report order; the second and later get `#2`, `#3`, ... ids. Unmatched
 /// mutants keep their values and get unique ids.
 ///
+/// A NoCoverage event (the shim found no line of the edit reached by the
+/// baseline's coverage and exited without running tests) wins over the report
+/// status the same way, and keeps the event's statusReason.
+///
 /// With [ignores] (null when the run disabled them) an Ignored event wins
 /// over any report status, since the shim exited without running tests, and
 /// a mutant an ignore covers that ends up anything but Ignored becomes
@@ -152,9 +156,12 @@ Reconciled reconcile({
         consumed[hit.key] = n + 1;
         final attempt = attempts[hit.key]![n];
         final ignored = attempt == 'Ignored';
+        final unreached = attempt == 'NoCoverage';
         final shim = status == 'Killed' ? attempt : null;
         final override = ignored
             ? 'Ignored'
+            : unreached
+            ? 'NoCoverage'
             : shim == 'CompileError' ||
                   shim == 'Timeout' ||
                   shim == 'RuntimeError'
@@ -165,7 +172,7 @@ Reconciled reconcile({
           ..['description'] ??= mutant['mutatorName']
           ..addAll(edit.mutant(source, override ?? status))
           ..['id'] = n == 0 ? hit.key : '${hit.key}#${n + 1}';
-        if (ignored) {
+        if (ignored || unreached) {
           final rs = reasons[hit.key]!;
           mutant['statusReason'] = n < rs.length ? rs[n] : null;
         } else if (override == 'CompileError') {
