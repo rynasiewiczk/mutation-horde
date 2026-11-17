@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:test/test.dart';
 
 import '../lib/src/dart_mutant_worker.dart';
@@ -5,6 +7,7 @@ import '../lib/src/diff.dart';
 import '../lib/src/lcov.dart';
 import '../lib/src/reconcile.dart';
 import '../lib/src/shim_coverage.dart';
+import '../lib/src/shim_ignore.dart';
 
 const _src = 'a\nb\nc\nd\n';
 
@@ -45,8 +48,67 @@ void main() {
 
   test('a mutant spanning a hit line and a non-executable one is covered', () {
     final runner = _FakeRunner();
-    expect(runner.run(_edit(2, 5), _lcov('DA:2,0\nDA:3,1')), isNull);
+    // Line 2 is hit; line 3 has no DA record.
+    expect(runner.run(_edit(2, 5), _lcov('DA:2,1\nDA:4,0')), isNull);
     expect(runner.calls, hasLength(1));
+  });
+
+  test(
+    'a mutant spanning an unhit line and an unrecorded one is unreached',
+    () {
+      // Deliberate exception to "no DA record = unknown": a zero-hit line with
+      // only unrecorded neighbours proves the mutant cannot run (lcov.dart).
+      expect(noCoverageEvent(_edit(2, 5), _src, _lcov('DA:2,0')), isNotNull);
+    },
+  );
+
+  group('skipEvent', () {
+    const lines = 'a\n// mutation-ignore next-line : log only\nb\nc\n';
+    final ignores = loadShimIgnores({
+      ignoreFileEnv: '/abs/i.json',
+    }, read: (_) => '{}')!;
+
+    Edit on(String ch) {
+      final at = lines.indexOf(ch);
+      return Edit('lib/a.dart', at, at + 1, ch, 'x');
+    }
+
+    test('an ignored mutant on an unhit line stays Ignored', () {
+      final event = skipEvent(
+        on('b'),
+        lines,
+        ignores: ignores,
+        coverage: _lcov('DA:3,0'),
+      )!;
+      expect((event['mutant'] as Map)['status'], 'Ignored');
+    });
+
+    test('an unignored mutant on an unhit line is NoCoverage', () {
+      final event = skipEvent(
+        on('c'),
+        lines,
+        ignores: ignores,
+        coverage: _lcov('DA:4,0'),
+      )!;
+      expect((event['mutant'] as Map)['status'], 'NoCoverage');
+    });
+
+    test('a mutant on a hit line is not skipped', () {
+      expect(
+        skipEvent(on('c'), lines, ignores: ignores, coverage: _lcov('DA:4,1')),
+        isNull,
+      );
+    });
+  });
+
+  test('deleteStaleLcov removes the old report and tolerates none', () {
+    final dir = Directory.systemTemp.createTempSync('lcov_stale');
+    addTearDown(() => dir.deleteSync(recursive: true));
+    deleteStaleLcov(dir.path);
+    Directory('${dir.path}/coverage').createSync();
+    final f = File('${dir.path}/coverage/lcov.info')..writeAsStringSync('x');
+    deleteStaleLcov(dir.path);
+    expect(f.existsSync(), isFalse);
   });
 
   test('a multi-line mutant is covered if any of its lines is hit', () {

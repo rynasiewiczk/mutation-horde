@@ -177,6 +177,7 @@ Future<void> main(List<String> args) async {
     failedShards: [...q.redBaselines, ...q.retired],
     failedFiles: (run.report['failedFiles'] as Map).length,
     ignoreGuardTripped: ignoreGuardCount(run.report),
+    unapplied: unappliedCount(run.report),
   );
   stdout.writeln(
     'adapter: ${q.done.length} files done, ${q.failed.length} failed, '

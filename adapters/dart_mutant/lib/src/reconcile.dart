@@ -7,6 +7,11 @@ import 'shim_ignore.dart';
 /// anyway; the run outcome is then not `ok`.
 const ignoreGuardReason = 'tested despite matching ignore';
 
+/// The statusReason of a Killed report mutant standing in for a NoCoverage
+/// attempt that matched no report mutant: the shim exited 1 without applying
+/// it, so Killed would be false. The run outcome is then not `ok`.
+const unappliedReason = 'not reached, but the shim event matched no mutant';
+
 class Reconciled {
   Reconciled(
     this.report,
@@ -109,6 +114,7 @@ Reconciled reconcile({
     final file = rawFile as Map<String, dynamic>;
     final markers = ignores == null ? null : parseIgnoreMarkers(path, source);
     final mutants = <Map<String, Object?>>[];
+    final unmatchedKilled = <Map<String, Object?>>[];
     for (final raw in file['mutants'] as List<dynamic>) {
       final mutant = Map<String, dynamic>.of(raw as Map<String, dynamic>);
       final location = Map<String, dynamic>.of(
@@ -194,6 +200,7 @@ Reconciled reconcile({
         mutant['id'] = id;
         unmatchedMutants.add(id);
         if (mutant['status'] == 'Killed') {
+          unmatchedKilled.add(mutant);
           mutant['statusReason'] ??=
               'no live event; a compile error is not ruled out';
         }
@@ -226,6 +233,20 @@ Reconciled reconcile({
       taken.add(mutant['id'] as String);
       mutants.add(mutant);
     }
+    // A NoCoverage attempt no report mutant took was never applied; the
+    // report's Killed for one of its unmatched mutants is the shim's exit 1.
+    var unapplied = [
+      for (final e in edits.entries)
+        if (e.value.file == path)
+          for (final a in attempts[e.key]!.skip(consumed[e.key]!))
+            if (a == 'NoCoverage') a,
+    ].length;
+    for (final m in unmatchedKilled) {
+      if (unapplied-- <= 0) break;
+      m
+        ..['status'] = 'RuntimeError'
+        ..['statusReason'] = unappliedReason;
+    }
     files[path] = {...file, 'source': source, 'mutants': mutants};
   }
   return Reconciled(
@@ -252,6 +273,18 @@ int ignoreGuardCount(Map<String, Object?> report) {
           reason.startsWith(ignoreGuardReason)) {
         n++;
       }
+    }
+  }
+  return n;
+}
+
+/// How many mutants of a merged [report] stand in for an unapplied
+/// NoCoverage attempt.
+int unappliedCount(Map<String, Object?> report) {
+  var n = 0;
+  for (final f in (report['files'] as Map? ?? const {}).values) {
+    for (final m in (f as Map)['mutants'] as List? ?? const []) {
+      if ((m as Map)['statusReason'] == unappliedReason) n++;
     }
   }
   return n;
