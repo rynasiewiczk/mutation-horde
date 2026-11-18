@@ -29,7 +29,7 @@ Entry format: `- **Name** (source, date): what and why.`
 
 - **MSP as *the* contract** (controller spec, StrykerJS spike): MSP returns no final report, so
   history, `testFiles` and learned discovery would depend on a reassembled report.
-- **Per-mutant incremental reuse, Stryker-incremental style** (staleness spec, Out of scope).
+- **Per-mutant incremental reuse, Stryker-incremental style** (staleness spec, Out of scope). Stays rejected; file-level reuse is the accepted form, see [ADR 0030](../../../../docs/adr/0030-mutation-file-level-reuse.md).
 - **AST/format-normalised hashing** (staleness spec, Out of scope).
 - **Debugging mutants** (controller spec, Out of scope).
 
