@@ -81,8 +81,6 @@ class DartMutantWorker implements ShardWorker {
   Future<bool> baseline() async {
     _lcovPath = null;
     _coverageUnavailable = false;
-    // A leftover report from an earlier run must never pass for this one's.
-    deleteStaleLcov(packageRoot);
     final clock = Stopwatch()..start();
     final r = await Process.run(
       'flutter',

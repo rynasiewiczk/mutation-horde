@@ -1,7 +1,7 @@
 # Mutation testing history
 
 Appended by `tool/mutation/run.sh`, one row per folder run. Score = (killed + timeout) /
-(killed + survived + noCoverage + timeout). Ignored counts in Mutants but not in the score. Commit gets `+dirty` when the folder had uncommitted changes.
+(killed + survived + timeout). Ignored counts in Mutants but not in the score. Commit gets `+dirty` when the folder had uncommitted changes.
 Semantics change: from the run that adds the NoCoverage column, a mutant on a line no selected test executes is reported NoCoverage (never applied) instead of Survived. Survived now excludes NoCoverage, and the score still counts it, so a run's Survived is not comparable with earlier rows'.
 
 

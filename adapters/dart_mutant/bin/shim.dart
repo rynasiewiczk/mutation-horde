@@ -57,18 +57,28 @@ Future<void> main(List<String> args) async {
         mutated = now[file]!;
         edit = minimalEdit(file, before, mutated);
         _emit(eventsPath, {'type': 'mutantStarted', 'id': edit.id});
-        final skip = skipEvent(
+        final ignored = ignoredEvent(
           edit,
           before,
-          ignores: loadShimIgnores(env, read: _readIfExists),
-          coverage: _coverage(env, root),
+          loadShimIgnores(env, read: _readIfExists),
         );
-        if (skip != null) {
+        if (ignored != null) {
           // dart_mutant records the non-zero exit as Killed; reconcile turns
-          // it into the event's status.
-          final status = (skip['mutant'] as Map)['status'] as String;
-          _emit(eventsPath, skip);
-          _timing(eventsPath, edit.id, Duration.zero, null, status);
+          // it into Ignored from this event.
+          _emit(eventsPath, ignored);
+          _timing(eventsPath, edit.id, Duration.zero, null, 'Ignored');
+          exit(1);
+        }
+        final unreached = noCoverageEvent(
+          edit,
+          before,
+          _coverage(env, root),
+        );
+        if (unreached != null) {
+          // Recorded as Killed by dart_mutant; reconcile turns it into
+          // NoCoverage from this event.
+          _emit(eventsPath, unreached);
+          _timing(eventsPath, edit.id, Duration.zero, null, 'NoCoverage');
           exit(1);
         }
       }

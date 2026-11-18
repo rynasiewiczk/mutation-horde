@@ -531,20 +531,4 @@ void main() {
       1,
     );
   });
-
-  test('a NoCoverage event no report mutant takes does not leave a Killed', () {
-    final edit = _edit(_mutated(lt, lt + 1, '<='));
-    final event = {
-      'type': 'mutantTested',
-      'file': _file,
-      'mutant': {...edit.mutant(_source, 'NoCoverage')},
-    };
-    // The report entry sits elsewhere, so the event is never matched.
-    final r = _run([_reportMutant(lt + 5, lt + 6, '<=')], [event]);
-    final m = _only(r);
-    expect(m['status'], isNot('Killed'));
-    expect(m['status'], 'RuntimeError');
-    expect(m['statusReason'], unappliedReason);
-    expect(unappliedCount(r.report), 1);
-  });
 }

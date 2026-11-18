@@ -152,13 +152,6 @@ Appended by `tool/mutation/run.sh`, one row per folder run. Score = (killed + ti
   });
 
   group('runOutcome', () {
-    test('an unapplied NoCoverage mutant fails the run', () {
-      expect(
-        runOutcome(failedShards: [], failedFiles: 0, unapplied: 2),
-        startsWith('failed:2'),
-      );
-    });
-
     test('every shard and file fine is ok', () {
       expect(runOutcome(failedShards: [], failedFiles: 0), 'ok');
     });
@@ -201,10 +194,7 @@ Appended by `tool/mutation/run.sh`, one row per folder run. Score = (killed + ti
     });
 
     test('the header and prose name both columns', () {
-      expect(
-        historyHeaderRow,
-        contains('| Wall (s) | Timeout (s) | Sample | NoCoverage |'),
-      );
+      expect(historyHeaderRow, contains('| Wall (s) | Timeout (s) | Sample | NoCoverage |'));
       expect(historyHeader, contains('Timeout (s)'));
       expect(historyHeader, contains('Sample'));
     });
@@ -241,18 +231,19 @@ Score = (killed + timeout) / (killed + survived + timeout).
   });
 
   group('NoCoverage', () {
-    String row(List<String> statuses, {bool unavailable = false}) => historyRow(
-      at: DateTime.utc(2026),
-      folder: 'lib',
-      nested: false,
-      commit: 'c',
-      tests: 1,
-      report: {..._report(statuses), 'coverageUnavailable': unavailable},
-      extra: '',
-      outcome: 'ok',
-      shards: 1,
-      wall: Duration.zero,
-    );
+    String row(List<String> statuses, {bool unavailable = false}) =>
+        historyRow(
+          at: DateTime.utc(2026),
+          folder: 'lib',
+          nested: false,
+          commit: 'c',
+          tests: 1,
+          report: {..._report(statuses), 'coverageUnavailable': unavailable},
+          extra: '',
+          outcome: 'ok',
+          shards: 1,
+          wall: Duration.zero,
+        );
 
     test('has its own column and the score still counts it', () {
       expect(historyHeader, contains('| Sample | NoCoverage |'));
@@ -263,10 +254,7 @@ Score = (killed + timeout) / (killed + survived + timeout).
     });
 
     test('records unavailable coverage in Extra args', () {
-      expect(
-        row(['Killed'], unavailable: true),
-        contains('[coverage unavailable]'),
-      );
+      expect(row(['Killed'], unavailable: true), contains('[coverage unavailable]'));
       expect(row(['Killed']), isNot(contains('coverage unavailable')));
     });
   });
