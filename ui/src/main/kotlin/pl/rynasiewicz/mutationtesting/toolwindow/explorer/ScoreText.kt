@@ -21,8 +21,9 @@ object ScoreText {
         else -> APPROXIMATE + score
     }
 
-    /** The note for a sampled run newer than the shown full run, given its formatted [score]. */
-    fun sampledNote(score: String): String = "sampled ≈ $score"
+    /** The note for a sampled run newer than the shown full run, given its formatted [score] and, when known, its [sampleSize]. */
+    fun sampledNote(score: String, sampleSize: Int? = null): String =
+        "sampled ≈ $score" + if (sampleSize != null) " ($sampleSize mutants)" else ""
 
     /** The tooltip line explaining an empty score: [REPORT_MISSING] when an entry exists but its report cannot be read. */
     fun emptyTooltip(entryExists: Boolean, score: String?): String? = REPORT_MISSING.takeIf { entryExists && score == null }

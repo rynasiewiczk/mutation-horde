@@ -295,7 +295,7 @@ class ExplorerModelTest {
         val full = entry("1", "lib/a.dart")
         val sampled = entry("2", "lib/a.dart", sampled = true)
         val t = target(view(runs = listOf(full to report("lib/a.dart" to listOf("Killed", "Killed", "Killed", "Survived")), sampled to report("lib/a.dart" to listOf("Killed", "Survived")))))
-        assertEquals("75.00% · " + ScoreText.sampledNote("50.00%"), t.score.text)
+        assertEquals("75.00% · " + ScoreText.sampledNote("50.00%", 20), t.score.text)
     }
 
     @Test

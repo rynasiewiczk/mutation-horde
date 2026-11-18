@@ -15,6 +15,12 @@ class ScoreTextTest {
 
     @Test
     fun `a sampled run beside the score is noted as an estimate`() {
+        assertEquals("sampled ≈ 64% (20 mutants)", ScoreText.sampledNote("64%", 20))
+    }
+
+    @Test
+    fun `a missing sample size is omitted without a dangling bracket`() {
+        assertEquals("sampled ≈ 64%", ScoreText.sampledNote("64%", null))
         assertEquals("sampled ≈ 64%", ScoreText.sampledNote("64%"))
     }
 

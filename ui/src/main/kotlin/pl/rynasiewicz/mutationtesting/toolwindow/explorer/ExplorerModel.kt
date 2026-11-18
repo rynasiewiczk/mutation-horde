@@ -228,7 +228,7 @@ object ExplorerModel {
             val from = entry.target.orEmpty().split(',').takeIf { path !in it }?.firstOrNull { ReportKeys.encloses(it, path) }
             val label = label(metricsOf(entry), entry, view.thresholds).copy(source = from)
             val estimate = sampledNewer?.let { metricsOf(it).mutationScore }?.takeIf { label.level != null }
-            if (estimate == null) label else label.copy(text = label.text + " · " + ScoreText.sampledNote(percent(estimate)))
+            if (estimate == null) label else label.copy(text = label.text + " · " + ScoreText.sampledNote(percent(estimate), sampledNewer.sampleSize))
         } ?: ScoreLabel(NO_SCORE, null)
         val selected = view.discovery.select(path).tests
         val note = if (selected.isNotEmpty()) null else FALLBACK_NOTE

@@ -94,7 +94,7 @@ The identity of one mutant across runs, so two runs can be compared. Written `v1
 _Avoid_: Mutant id, fingerprint, position (a position is only the unstable fallback)
 
 **Newly survived**:
-A mutant with the same Mutant key that was Killed or Timeout in the older run and is Survived or Not reached by the selected tests in the newer run. The Explorer and the run summary show the count as "N newly survived". No delta is shown when either run is an Audit run, a PIT-partial run (never stored) or a run with the tests narrowed by the user, and a sampled or subset run counts only the keys it overlaps with.
+A mutant with the same Mutant key that was Killed or Timeout in the older run and is Survived or Not reached by the selected tests in the newer run. The Explorer and the run summary show the count as "N newly survived". No delta is shown when either run is an Audit run, a PIT-partial run (never stored) or a run with the tests narrowed by the user, and a sampled or subset run counts only the keys it overlaps with. The older run is the nearest older run of the same target that qualifies; the search stops there and never looks further back for a better match.
 _Avoid_: New survivor, regression, new mutant (a new mutant is a key absent from the older run)
 
 **Newly killed**:
