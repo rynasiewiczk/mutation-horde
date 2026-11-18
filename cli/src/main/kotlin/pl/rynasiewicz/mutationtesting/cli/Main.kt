@@ -1,12 +1,46 @@
 package pl.rynasiewicz.mutationtesting.cli
 
+import pl.rynasiewicz.mutationtesting.controller.CancelToken
+import java.nio.file.Path
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import kotlin.system.exitProcess
 
 /** The CLI exit code for a usage error (ADR 0029). */
 const val EXIT_USAGE = 64
 
-/** Entry point of the `mutation-controller` launcher; the commands are added by later tasks. */
+private const val USAGE = "usage: mutation-controller run --workspace <name> --target <target> [--break <0-100>] [--covered-score] [--report-out <file>]"
+private const val INTERRUPT_WAIT_SECONDS = 15L
+
+/** Entry point of the `mutation-controller` launcher. The project is the working directory. */
 fun main(args: Array<String>) {
-    System.err.println("usage: mutation-controller <command> (no commands are available yet)")
-    exitProcess(EXIT_USAGE)
+    if (args.firstOrNull() != "run") {
+        System.err.println(USAGE)
+        exitProcess(EXIT_USAGE)
+    }
+    val options = try {
+        HeadlessOptions.parse(args.drop(1))
+    } catch (e: IllegalArgumentException) {
+        System.err.println("error: ${e.message}")
+        System.err.println(USAGE)
+        exitProcess(EXIT_USAGE)
+    }
+    val cancel = CancelToken()
+    val done = CountDownLatch(1)
+    // Ctrl-C: cancel the run, which kills the adapter's process tree, wait for that, then leave with 130.
+    Runtime.getRuntime().addShutdownHook(
+        Thread {
+            if (done.count > 0) {
+                cancel.cancel()
+                done.await(INTERRUPT_WAIT_SECONDS, TimeUnit.SECONDS)
+                Runtime.getRuntime().halt(HeadlessRun.EXIT_INTERRUPTED)
+            }
+        },
+    )
+    val code = try {
+        HeadlessRun(Path.of("").toAbsolutePath(), System.out, System.err).run(options, cancel)
+    } finally {
+        done.countDown()
+    }
+    exitProcess(code)
 }
