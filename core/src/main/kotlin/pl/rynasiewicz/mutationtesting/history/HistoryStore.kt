@@ -19,6 +19,12 @@ import java.time.Instant
 import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
 
+/**
+ * Where a reused file's results were verified: [from] is the run id of the original verification, [hops] how many
+ * runs have carried them forward since, [verifiedAtMillis] when that verification started.
+ */
+data class ReusedFile(val from: String = "", val hops: Int = 0, val verifiedAtMillis: Long = 0)
+
 /** One stored run. [statuses] maps each mutant key to its final status. */
 data class HistoryEntry(
     val runId: String = "",
@@ -58,10 +64,16 @@ data class HistoryEntry(
     val keyVersion: String = "",
     /** Content hashes of each file's import closure when the run started, by workspace path; null when none was known. */
     val closures: Map<String, Map<String, String>>? = null,
+    /** The files whose results were carried over from an earlier run, by workspace path; null when the run reused nothing or predates reuse. */
+    val reused: Map<String, ReusedFile>? = null,
 ) {
     /** Its keys can be joined to another run's: id keys always, position keys only once re-keyed. */
     @get:JsonIgnore
     val comparable: Boolean get() = stableIds || keyVersion == MutantKeys.VERSION
+
+    /** The earliest moment any of this run's results was verified: its own start, or an older one for a reused file. */
+    @get:JsonIgnore
+    val verifiedSinceMillis: Long get() = (reused.orEmpty().values.map { it.verifiedAtMillis } + (startedAtMillis ?: finishedAtMillis)).min()
 
     @get:JsonIgnore
     val finishedAt: Instant get() = Instant.ofEpochMilli(finishedAtMillis)
@@ -120,6 +132,7 @@ class HistoryStore(private val dir: Path, private val workspace: String, private
         warnings: List<RunWarning> = emptyList(),
         audit: Boolean = false,
         closures: Map<String, Map<String, String>>? = null,
+        reused: Map<String, ReusedFile>? = null,
     ): RecordResult {
         when {
             run.partial -> return RecordResult.Skipped("the run ended without runFinished")
@@ -155,6 +168,7 @@ class HistoryStore(private val dir: Path, private val workspace: String, private
             audit = audit,
             keyVersion = MutantKeys.VERSION,
             closures = closures,
+            reused = reused?.ifEmpty { null },
         )
         Files.write(dir.resolve(name + ENTRY_SUFFIX), ConfigJson.mapper.writeValueAsBytes(entry))
         prune()
@@ -227,6 +241,9 @@ class HistoryStore(private val dir: Path, private val workspace: String, private
 
     /** The newest full run for [target], not [HistoryEntry.partial], the one [staleness] judges; a partial run never clears a stale badge. */
     fun lastFullFor(target: String): HistoryEntry? = load().entries.firstOrNull { it.target == target && !it.partial && !it.audit }
+
+    /** Where [entry]'s stored report is on disk. */
+    fun reportPath(entry: HistoryEntry): Path = dir.resolve(entry.report).toAbsolutePath()
 
     /** The reconciled report stored with [entry]. */
     fun report(entry: HistoryEntry): MutationReport = MutationReport.read(Files.readString(dir.resolve(entry.report)))

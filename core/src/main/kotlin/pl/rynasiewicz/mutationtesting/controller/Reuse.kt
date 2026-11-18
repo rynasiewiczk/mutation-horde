@@ -5,6 +5,7 @@ import com.fasterxml.jackson.databind.node.ArrayNode
 import com.fasterxml.jackson.databind.node.ObjectNode
 import pl.rynasiewicz.mutationtesting.decoration.ReportKeys
 import pl.rynasiewicz.mutationtesting.history.HistoryEntry
+import pl.rynasiewicz.mutationtesting.history.ReusedFile
 import pl.rynasiewicz.mutationtesting.report.MutationReport
 
 /** Why a file is tested again instead of carrying its previous statuses forward. */
@@ -18,7 +19,12 @@ enum class RetestReason {
     DEPS,
     /** A previous status that is never carried forward (Timeout, RuntimeError, or one that is not final). */
     STATUS,
+    /** Its results were already carried forward [MAX_REUSE_HOPS] times without a fresh verification. */
+    HOPS,
 }
+
+/** How many runs in a row may carry one file's results forward before it is tested again (ADR 0030). */
+const val MAX_REUSE_HOPS = 5
 
 sealed interface ReuseDecision {
     /** The file's previous statuses stand. */
@@ -32,9 +38,10 @@ data class PriorMutant(val status: MutantStatus, val killedBy: Set<String> = emp
 
 /**
  * What the previous run recorded for one file. [closure] is the content hash of every file in the transitive
- * import closure of the file and its related tests; null when no import graph was available then.
+ * import closure of the file and its related tests; null when no import graph was available then. [reused] is set
+ * when that run itself carried the file's results over from an earlier one.
  */
-data class PriorFile(val mutants: List<PriorMutant>, val closure: Map<String, String>?)
+data class PriorFile(val mutants: List<PriorMutant>, val closure: Map<String, String>?, val reused: ReusedFile? = null)
 
 /** What is known now for one file: the tests discovery relates to it, and its import closure hashes (null: no import graph). */
 data class FileInputs(val ownTests: Set<String>, val closure: Map<String, String>?)
@@ -66,7 +73,7 @@ fun reusePlan(
         val reason = when {
             prior == null || prior.partial || prior.audit || !prior.comparable -> RetestReason.NO_PRIOR
             global != null -> global
-            else -> fileReason(prior, priorFiles[path], path, inputs, current)
+            else -> fileReason(prior, priorFiles[path], path, inputs, current, files.keys - path)
         }
         if (reason == null) ReuseDecision.Reuse else ReuseDecision.Retest(reason)
     })
@@ -83,14 +90,17 @@ private fun globalReason(prior: HistoryEntry, current: CurrentInputs): RetestRea
     return RetestReason.MANIFEST.takeIf { (manifests.keys + current.manifests.keys).any { manifests[it] != current.manifests[it] } }
 }
 
-private fun fileReason(prior: HistoryEntry, previous: PriorFile?, path: String, now: FileInputs, current: CurrentInputs): RetestReason? {
+private fun fileReason(prior: HistoryEntry, previous: PriorFile?, path: String, now: FileInputs, current: CurrentInputs, others: Set<String>): RetestReason? {
     val recordedSource = prior.sources[path]
     if (previous == null || previous.mutants.isEmpty() || recordedSource == null) return RetestReason.NO_PRIOR
+    if ((previous.reused?.hops ?: 0) >= MAX_REUSE_HOPS) return RetestReason.HOPS
     val seen = staleness(prior, current, running = false, scope = StaleScope(path, now.ownTests))
     if (seen.reason == StaleReason.CONFIG_CHANGED) return RetestReason.SETTINGS
     val sourceNow = current.hashFiles(setOf(path))[path]
     if (sourceNow != recordedSource || (seen.reason == StaleReason.SOURCE_CHANGED && path in seen.changedPaths)) return RetestReason.SOURCE
-    if (testsChanged(prior, previous, now, current)) return RetestReason.TESTS
+    // A changed watched file that is neither another target file nor in this file's import closure has no judge below.
+    if (seen.reason == StaleReason.SOURCE_CHANGED && seen.changedPaths.any { it != path && it !in others && it !in now.closure.orEmpty() }) return RetestReason.DEPS
+    if (testsChanged(prior, path, previous, now, current)) return RetestReason.TESTS
     val before = previous.closure
     if (before == null || now.closure == null || before != now.closure) return RetestReason.DEPS
     if (previous.mutants.any { it.status == MutantStatus.Timeout || it.status == MutantStatus.RuntimeError || it.status == MutantStatus.Pending }) {
@@ -99,16 +109,26 @@ private fun fileReason(prior: HistoryEntry, previous: PriorFile?, path: String, 
     return null
 }
 
-/** True when a related test changed, vanished or was added, unless every result is a Killed one whose killers are all intact. */
-private fun testsChanged(prior: HistoryEntry, previous: PriorFile, now: FileInputs, current: CurrentInputs): Boolean {
+/**
+ * True when a related test changed, vanished or was added, unless every result is a Killed one whose killers are all
+ * intact. A Killed result whose killing test changed or is gone is always tested again, whatever discovery returns now.
+ * A run of this one file also relates every test it used, so a removed test counts as a change; for a run of several
+ * files only the killers and unrestricted tests can be attributed to this file. Removing a test cannot turn a
+ * Survived result into Killed, so nothing else is lost.
+ */
+private fun testsChanged(prior: HistoryEntry, path: String, previous: PriorFile, now: FileInputs, current: CurrentInputs): Boolean {
     val recorded = prior.tests.orEmpty().mapValues { it.value.hash }
+    // One test with unrestricted provenance is enough here, while staleness needs all of them: the stricter reading re-tests more.
     val unrestricted = prior.tests.orEmpty().filterValues { UsedTests.ALL in it.provenance }.keys
-    val related = now.ownTests + unrestricted + if (unrestricted.isNotEmpty()) current.allTests else emptyList()
-    val hashes = current.hashFiles(related + previous.mutants.flatMap { it.killedBy })
+    val ownRun = prior.target.orEmpty().split(",").map { it.trim() }.filter { it.isNotEmpty() } == listOf(path)
+    val priorRelated = if (ownRun) recorded.keys else emptySet()
+    val related = now.ownTests + unrestricted + priorRelated + if (unrestricted.isNotEmpty()) current.allTests else emptyList()
+    val killers = previous.mutants.filter { it.status == MutantStatus.Killed }.flatMap { it.killedBy }
+    val hashes = current.hashFiles(related + killers)
     fun intact(test: String) = recorded[test] != null && hashes[test] == recorded[test]
-    val anyChange = related.any { !intact(it) }
-    if (!anyChange) return false
-    val killedOnly = previous.mutants.all { it.status == MutantStatus.Killed && it.killedBy.isNotEmpty() && it.killedBy.all(::intact) }
+    if (killers.any { !intact(it) }) return true
+    if (related.all(::intact)) return false
+    val killedOnly = previous.mutants.all { it.status == MutantStatus.Killed && it.killedBy.isNotEmpty() }
     return !killedOnly
 }
 
@@ -140,21 +160,26 @@ fun priorFilesOf(entry: HistoryEntry, report: MutationReport, reportRoot: String
                 PriorMutant(mutant.status, mutant.raw["killedBy"].items().map { testPaths[it.asText()] ?: UNRESOLVED_KILLER }.toSet())
             },
             entry.closures?.get(path),
+            entry.reused?.get(path),
         )
     }
 }
 
 /** A final report built from a fresh one and the reused files of an earlier one; [reused] are the carried-over mutants as they stand in [report]. */
-class MergedReport(val report: MutationReport, val reused: List<FileMutant>)
+class MergedReport(val report: MutationReport, val reused: List<FileMutant>, val warnings: List<String> = emptyList())
 
 /**
  * Merges the files [reuse] (report file keys) of [prior] into [fresh], the report of the run that tested the rest, or
  * into nothing when no run was needed. Mutant ids and test ids are only unique within one report, so each carried-over
  * id that the merged report already uses is replaced by an unused one, and `killedBy` / `coveredBy` follow their tests:
  * a test the fresh report also lists (same file, same name) keeps the fresh id, any other is copied in.
+ *
+ * With [stableIds] a mutant id is its identity across runs, so a collision cannot be remapped and fails the merge.
+ * A reused file the fresh report also holds fails the merge when the fresh one has mutants; with none, the earlier
+ * mutants stand and a warning says so.
  */
 object ReportMerge {
-    fun merge(fresh: MutationReport?, prior: MutationReport, reuse: Set<String>): MergedReport {
+    fun merge(fresh: MutationReport?, prior: MutationReport, reuse: Set<String>, stableIds: Boolean = false): MergedReport {
         val root = (fresh ?: prior).toJson() as ObjectNode
         if (fresh == null) {
             root.putObject("files")
@@ -164,13 +189,19 @@ object ReportMerge {
         val usedMutantIds = files.properties().flatMap { (_, f) -> f["mutants"].map { it["id"].asText() } }.toMutableSet()
         val tests = TestIds(root, prior)
         val priorJson = prior.toJson()
-        val freshKeys = files.properties().map { it.key }.toSet()
-        val carried = reuse.filter { it in prior.files && it !in freshKeys }
+        val warnings = mutableListOf<String>()
+        val carried = reuse.filter { it in prior.files }
+        for (key in carried) {
+            val inFresh = files[key] ?: continue
+            if (inFresh["mutants"].size() > 0) throw IllegalStateException("$key was reused but the fresh report also holds mutants for it")
+            warnings += "$key is in the fresh report without mutants; its earlier results are kept"
+        }
         for (key in carried) {
             val node = (priorJson["files"][key] as ObjectNode).deepCopy()
             val mutants = node.putArray("mutants")
             prior.files.getValue(key).mutants.forEach { mutant ->
                 val copy = mutant.raw.deepCopy<ObjectNode>()
+                if (stableIds && mutant.id in usedMutantIds) throw IllegalStateException("mutant id ${mutant.id} of $key is already used and ids are stable")
                 val id = mutant.id.takeIf { it !in usedMutantIds } ?: unused(usedMutantIds)
                 usedMutantIds += id
                 copy.put("id", id)
@@ -184,7 +215,7 @@ object ReportMerge {
             files.set<ObjectNode>(key, node)
         }
         val merged = MutationReport.read(root)
-        return MergedReport(merged, merged.mutants.filter { it.file in carried })
+        return MergedReport(merged, merged.mutants.filter { it.file in carried }, warnings)
     }
 
     private fun unused(used: Set<String>): String = generateSequence(used.size) { it + 1 }.map { it.toString() }.first { it !in used }

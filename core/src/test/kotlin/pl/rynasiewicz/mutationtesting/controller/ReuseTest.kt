@@ -3,6 +3,7 @@ package pl.rynasiewicz.mutationtesting.controller
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Test
 import pl.rynasiewicz.mutationtesting.history.HistoryEntry
+import pl.rynasiewicz.mutationtesting.history.ReusedFile
 
 class ReuseTest {
     private val file = "lib/a.dart"
@@ -161,5 +162,69 @@ class ReuseTest {
         assertEquals(listOf(file), plan(last = entry(tests = all)).reused)
         val hashes = mapOf(file to "s1", test to "t1", other to "o2")
         assertRetest(RetestReason.TESTS, plan(last = entry(tests = all), current = now(hashes = hashes)))
+    }
+
+    @Test
+    fun `Killed is re-tested when its killing test was deleted and discovery no longer returns it`() {
+        val killed = prior(PriorMutant(MutantStatus.Killed, setOf(test)))
+        val hashes = mapOf(file to "s1", other to "o1")
+        assertRetest(RetestReason.TESTS, plan(priorFiles = killed, current = now(hashes = hashes), files = inputs(tests = setOf(other))))
+    }
+
+    @Test
+    fun `a removed test of a single-file run is a change`() {
+        val hashes = mapOf(file to "s1", test to "t1")
+        assertRetest(RetestReason.TESTS, plan(current = now(hashes = hashes), files = inputs(tests = setOf(test))))
+    }
+
+    @Test
+    fun `a previous run that is not comparable is never a source`() {
+        assertRetest(RetestReason.NO_PRIOR, plan(last = entry().copy(stableIds = false, keyVersion = "")))
+    }
+
+    @Test
+    fun `CompileError and Ignored results are reused`() {
+        val settled = prior(PriorMutant(MutantStatus.CompileError), PriorMutant(MutantStatus.Ignored))
+        assertEquals(listOf(file), plan(priorFiles = settled).reused)
+    }
+
+    @Test
+    fun `a changed watched file outside the closure re-tests`() {
+        val last = entry().copy(watched = mapOf("assets/x.json" to "w1"))
+        val changed = now().copy(watched = mapOf("assets/x.json" to "w2"))
+        assertRetest(RetestReason.DEPS, plan(last = last, current = changed))
+    }
+
+    @Test
+    fun `a changed watched file inside the closure or in another target file is judged elsewhere`() {
+        val last = entry().copy(watched = mapOf("test/fake.dart" to "f1", "lib/b.dart" to "b1"))
+        val changed = now().copy(watched = mapOf("test/fake.dart" to "f1", "lib/b.dart" to "b2"))
+        val two = inputs() + ("lib/b.dart" to FileInputs(setOf(test), closure))
+        assertEquals(listOf(file), plan(last = last, current = changed, files = two).reused)
+        val inClosure = now().copy(watched = mapOf("test/fake.dart" to "f2", "lib/b.dart" to "b1"))
+        assertEquals(listOf(file), plan(last = last, current = inClosure, files = two).reused)
+    }
+
+    @Test
+    fun `a file reused five times is re-tested and one reused four times is not`() {
+        fun carried(hops: Int) = mapOf(file to PriorFile(listOf(PriorMutant(MutantStatus.Survived)), closure, ReusedFile("0", hops, 1)))
+        assertRetest(RetestReason.HOPS, plan(priorFiles = carried(MAX_REUSE_HOPS)))
+        assertEquals(listOf(file), plan(priorFiles = carried(MAX_REUSE_HOPS - 1)).reused)
+    }
+
+    @Test
+    fun `a run is verified since the oldest of its reused files`() {
+        val reused = mapOf(file to ReusedFile("0", 1, 50))
+        assertEquals(50L, HistoryEntry(startedAtMillis = 100, reused = reused).verifiedSinceMillis)
+        assertEquals(100L, HistoryEntry(startedAtMillis = 100).verifiedSinceMillis)
+        assertEquals(70L, HistoryEntry(finishedAtMillis = 70).verifiedSinceMillis)
+    }
+
+    @Test
+    fun `the dependency check measures from the oldest reused verification`() {
+        val last = entry().copy(startedAtMillis = 100, reused = mapOf(file to ReusedFile("0", 1, 50)))
+        val deps = DepsCheck(setOf(file), 1, { listOf("lib/dep.dart") }, { _, since -> since < 60 })
+        assertEquals(StaleReason.DEPS_MAYBE, staleness(last, now(), running = false, deps = deps).reason)
+        assertEquals(StaleReason.FRESH, staleness(last.copy(reused = null), now(), running = false, deps = deps).reason)
     }
 }

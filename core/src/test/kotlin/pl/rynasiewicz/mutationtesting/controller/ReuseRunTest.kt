@@ -16,6 +16,7 @@ import pl.rynasiewicz.mutationtesting.config.Workspace
 import pl.rynasiewicz.mutationtesting.history.HistoryEntry
 import pl.rynasiewicz.mutationtesting.history.HistoryStore
 import pl.rynasiewicz.mutationtesting.history.RecordResult
+import pl.rynasiewicz.mutationtesting.history.ReusedFile
 import java.io.ByteArrayInputStream
 import java.io.InputStream
 import java.nio.file.Files
@@ -56,11 +57,11 @@ class ReuseRunTest {
         override fun unlock(files: List<Path>) = Unit
     }
 
-    private fun workspace() = Workspace(
+    private fun workspace(vararg extra: Capability) = Workspace(
         name = "app",
         adapter = Adapter(
             prepare = listOf("prepare"), run = listOf("run", "\${target}"), cleanup = listOf("cleanup"), events = EventChannel.STDOUT, eventPrefix = prefix,
-            capabilities = listOf(Capability.FILE_TARGET),
+            capabilities = listOf(Capability.FILE_TARGET) + extra,
         ),
         concurrency = Concurrency(parallelRuns = 1),
     )
@@ -222,5 +223,120 @@ class ReuseRunTest {
         assertEquals(allFiles.joinToString(","), launched.single { it.first() == "run" }[1])
         assertEquals(1, observer.output.count { "fileTarget" in it })
         assertEquals(null, result.reuse)
+    }
+
+    private fun editedB(vararg mutants: String, extra: Map<String, String> = emptyMap()) =
+        report(mapOf("lib/b.dart" to file("dart", sourceB + "// edited\n", *mutants)) + extra, "second")
+
+    @Test
+    fun `a reused file records where it was first verified and keeps that time across runs`() {
+        firstRun()
+        val first = history.load().entries.single()
+        write("lib/b.dart", sourceB + "// edited\n")
+        reports += editedB(mutant("0", 1, "Survived"), mutant("1", 2, "Killed", "0"))
+        val second = (run(workspace(), allFiles.joinToString(",")).record as RecordResult.Stored).entry
+        assertEquals(mapOf("lib/a.dart" to ReusedFile(first.runId, 1, first.startedAtMillis!!)), second.reused)
+        val third = (run(workspace(), allFiles.joinToString(",")).record as RecordResult.Stored).entry
+        assertEquals(ReusedFile(first.runId, 2, first.startedAtMillis!!), third.reused!!.getValue("lib/a.dart"))
+        assertEquals(ReusedFile(second.runId, 1, second.startedAtMillis!!), third.reused!!.getValue("lib/b.dart"))
+        assertEquals(first.startedAtMillis, third.verifiedSinceMillis)
+    }
+
+    @Test
+    fun `the first run of a chain reused nothing and stores no reused files`() {
+        firstRun()
+        assertEquals(null, history.load().entries.single().reused)
+    }
+
+    @Test
+    fun `an entry stored before reuse was recorded reads as having reused nothing`() {
+        firstRun()
+        val file = Files.list(root.resolve("history")).use { it.toList() }.single { it.fileName.toString().endsWith(HistoryStore.ENTRY_SUFFIX) }
+        val stripped = ConfigJson.read(Files.readString(file)).deepCopy<com.fasterxml.jackson.databind.node.ObjectNode>().also { it.remove("reused") }
+        file.writeText(ConfigJson.mapper.writeValueAsString(stripped))
+        val entry = history.load().entries.single()
+        assertEquals(null, entry.reused)
+        assertEquals(entry.startedAtMillis, entry.verifiedSinceMillis)
+    }
+
+    @Test
+    fun `an everything-reused run reports a report path that resolves against the workspace root`() {
+        firstRun()
+        val outcome = run(workspace(), allFiles.joinToString(",")).run.outcome as RunOutcome.Finished
+        assertTrue(Files.exists(root.resolve(outcome.report)), outcome.report)
+    }
+
+    @Test
+    fun `an unreadable stored report disables reuse for the run`() {
+        firstRun()
+        val stored = history.load().entries.single()
+        Files.delete(root.resolve("history").resolve(stored.report))
+        launched.clear()
+        reports += report(
+            mapOf("lib/a.dart" to file("dart", sourceA, mutant("0", 1, "Killed", "0")), "lib/b.dart" to file("dart", sourceB, mutant("1", 1, "Killed", "0"))),
+            "second",
+        )
+        val result = run(workspace(), allFiles.joinToString(","))
+        assertEquals(allFiles.joinToString(","), launched.single { it.first() == "run" }[1])
+        assertEquals(null, result.reuse)
+    }
+
+    private fun stableFirstRun() {
+        write("lib/a.dart", sourceA)
+        write("lib/b.dart", sourceB)
+        write(testPath, "test")
+        reports += report(
+            mapOf(
+                "lib/a.dart" to file("dart", sourceA, mutant("a0", 1, "Killed", "0"), mutant("a1", 2, "Survived")),
+                "lib/b.dart" to file("dart", sourceB, mutant("b0", 1, "Killed", "0"), mutant("b1", 2, "Survived")),
+            ),
+            "first",
+        )
+        run(workspace(Capability.STABLE_IDS), allFiles.joinToString(","))
+    }
+
+    @Test
+    fun `with stable ids reused mutants keep their ids and so their keys`() {
+        stableFirstRun()
+        val first = history.load().entries.single()
+        write("lib/b.dart", sourceB + "// edited\n")
+        reports += editedB(mutant("b0", 1, "Survived"), mutant("b1", 2, "Killed", "0"))
+        val entry = (run(workspace(Capability.STABLE_IDS), allFiles.joinToString(",")).record as RecordResult.Stored).entry
+        assertEquals(first.statuses.filterKeys { it.startsWith("id:a") }, entry.statuses.filterKeys { it.startsWith("id:a") })
+        assertEquals(4, entry.statuses.size)
+    }
+
+    @Test
+    fun `with stable ids a mutant id shared with a reused file fails the merge instead of renumbering`() {
+        stableFirstRun()
+        write("lib/b.dart", sourceB + "// edited\n")
+        reports += editedB(mutant("a0", 1, "Survived"), mutant("b1", 2, "Killed", "0"))
+        val observer = RecordingObserver()
+        val result = run(workspace(Capability.STABLE_IDS), allFiles.joinToString(","), observer)
+        assertTrue(result.record is RecordResult.Skipped, result.record.toString())
+        assertTrue(observer.warnings.any { "a0" in it }, observer.warnings.toString())
+        assertEquals(1, history.load().entries.size)
+    }
+
+    @Test
+    fun `a reused file the fresh report also holds with mutants fails the merge`() {
+        firstRun()
+        write("lib/b.dart", sourceB + "// edited\n")
+        reports += editedB(mutant("0", 1, "Survived"), extra = mapOf("lib/a.dart" to file("dart", sourceA, mutant("0", 1, "Survived"))))
+        val observer = RecordingObserver()
+        val result = run(workspace(), allFiles.joinToString(","), observer)
+        assertTrue(result.record is RecordResult.Skipped, result.record.toString())
+        assertTrue(observer.warnings.any { "lib/a.dart" in it }, observer.warnings.toString())
+    }
+
+    @Test
+    fun `a reused file the fresh report holds without mutants keeps its earlier results and warns`() {
+        firstRun()
+        write("lib/b.dart", sourceB + "// edited\n")
+        reports += editedB(mutant("0", 1, "Survived"), extra = mapOf("lib/a.dart" to file("dart", sourceA)))
+        val observer = RecordingObserver()
+        val entry = (run(workspace(), allFiles.joinToString(","), observer).record as RecordResult.Stored).entry
+        assertEquals(2, stored(entry)["files"]["lib/a.dart"]["mutants"].size())
+        assertTrue(observer.warnings.any { "lib/a.dart" in it }, observer.warnings.toString())
     }
 }

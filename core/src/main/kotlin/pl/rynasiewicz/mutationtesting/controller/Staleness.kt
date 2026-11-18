@@ -138,7 +138,7 @@ fun staleness(
         return Staleness(StaleReason.PARTIAL_ONLY, full.changedPaths)
     }
     if (full.reason != StaleReason.FRESH || deps == null) return full
-    val changed = deps.reachable().filter { deps.modifiedAfter(it, lastFullRun!!.startedAtMillis ?: lastFullRun.finishedAtMillis) }.sorted()
+    val changed = deps.reachable().filter { deps.modifiedAfter(it, lastFullRun!!.verifiedSinceMillis) }.sorted()
     return if (changed.isEmpty()) full else Staleness(StaleReason.DEPS_MAYBE, changed)
 }
 
