@@ -24,12 +24,16 @@ object EquivalenceNormalisation {
     private val ARGV_KEYS = listOf("prepare", "describe", "listTargets", "listImports", "run", "cleanup")
     private val OS_KEYS = listOf("windows", "unix")
 
-    /** Drops `prompts`, `output.noisePatterns` and the exact [HISTORY] pair from `adapter.run`. */
+    /** Drops `prompts`, `output.noisePatterns`, `storage.keepRuns`/`keepDays` and the exact [HISTORY] pair from `adapter.run`. */
     fun handWritten(config: JsonNode): ObjectNode {
         val out = config.deepCopy<ObjectNode>()
         for (workspace in out.path("workspaces")) {
             workspace as ObjectNode
             workspace.remove("prompts")
+            (workspace["storage"] as? ObjectNode)?.let { storage ->
+                storage.remove("keepRuns")
+                storage.remove("keepDays")
+            }
             (workspace["output"] as? ObjectNode)?.let { output ->
                 output.remove("noisePatterns")
                 if (output.isEmpty) workspace.remove("output")
