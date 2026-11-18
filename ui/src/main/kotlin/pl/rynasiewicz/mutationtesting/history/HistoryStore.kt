@@ -185,13 +185,22 @@ class HistoryStore(private val dir: Path, private val workspace: String, private
         return entry.copy(statuses = statuses, keyVersion = MutantKeys.VERSION).also { writeBack(file, it) }
     }
 
+    /** Runs just before a migrated entry is written back; a test uses it to interleave a concurrent change. */
+    internal var beforeWriteBack: () -> Unit = {}
+
     private fun writeBack(file: Path, entry: HistoryEntry) {
-        val temp = file.resolveSibling(file.fileName.toString() + ".tmp")
+        var temp: Path? = null
         try {
+            temp = Files.createTempFile(file.parent, file.fileName.toString(), ".tmp")
             Files.write(temp, ConfigJson.mapper.writeValueAsBytes(entry))
+            beforeWriteBack()
+            if (!Files.exists(file) || !Files.exists(dir.resolve(entry.report))) {
+                Files.deleteIfExists(temp)
+                return
+            }
             Files.move(temp, file, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
         } catch (_: Exception) {
-            runCatching { Files.deleteIfExists(temp) }
+            temp?.let { runCatching { Files.deleteIfExists(it) } }
         }
     }
 

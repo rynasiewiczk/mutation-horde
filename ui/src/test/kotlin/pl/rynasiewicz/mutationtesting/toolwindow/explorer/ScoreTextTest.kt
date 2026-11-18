@@ -56,4 +56,9 @@ class ScoreTextTest {
         assertEquals("~72%", text(RowStatus.SOURCE_CHANGED))
         assertEquals("Running…", ExplorerStatus.presentation(RowStatus.RUNNING).label)
     }
+
+    @Test
+    fun `a single sampled mutant is singular`() {
+        assertEquals("sampled ≈ 64% (1 mutant)", ScoreText.sampledNote("64%", 1))
+    }
 }

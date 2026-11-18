@@ -239,6 +239,46 @@ class HistoryStoreTest {
     }
 
     @Test
+    fun `a leftover fixed-name temp file neither blocks the migration nor is touched`() {
+        val store = store()
+        val rep = report("Survived", "Killed")
+        val entry = (record(store, rep, stableIds = false) as RecordResult.Stored).entry
+        downgrade(store, entry, rep)
+        val junk = root.resolve("app").resolve(entry.report + HistoryStore.ENTRY_SUFFIX + ".tmp").also { it.writeText("junk") }
+        val load = store.load()
+        assertEquals(MutantKeys.VERSION, load.entries.single().keyVersion)
+        assertEquals(emptyList<String>(), load.problems)
+        assertEquals("junk", Files.readString(junk))
+        assertEquals(MutantKeys.VERSION, store.load().entries.single().keyVersion)
+    }
+
+    @Test
+    fun `an entry deleted between the read and the write-back is not recreated`() {
+        val store = store()
+        val rep = report("Survived", "Killed")
+        val entry = (record(store, rep, stableIds = false) as RecordResult.Stored).entry
+        downgrade(store, entry, rep)
+        val entryFile = root.resolve("app").resolve(entry.report + HistoryStore.ENTRY_SUFFIX)
+        store.beforeWriteBack = { Files.delete(entryFile) }
+        store.load()
+        assertFalse(Files.exists(entryFile))
+        assertEquals(emptyList<Path>(), Files.list(root.resolve("app")).use { it.filter { f -> f.fileName.toString().endsWith(".tmp") }.toList() })
+    }
+
+    @Test
+    fun `a report deleted between the read and the write-back leaves the entry as stored`() {
+        val store = store()
+        val rep = report("Survived", "Killed")
+        val entry = (record(store, rep, stableIds = false) as RecordResult.Stored).entry
+        downgrade(store, entry, rep)
+        val entryFile = root.resolve("app").resolve(entry.report + HistoryStore.ENTRY_SUFFIX)
+        val before = Files.readString(entryFile)
+        store.beforeWriteBack = { Files.delete(root.resolve("app").resolve(entry.report)) }
+        store.load()
+        assertEquals(before, Files.readString(entryFile))
+    }
+
+    @Test
     fun `an old stableIds entry needs no re-key and still compares`() {
         val store = store()
         val oldReport = report("Survived", "Killed")

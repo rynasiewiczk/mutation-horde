@@ -295,7 +295,50 @@ class ExplorerModelTest {
         val full = entry("1", "lib/a.dart")
         val sampled = entry("2", "lib/a.dart", sampled = true)
         val t = target(view(runs = listOf(full to report("lib/a.dart" to listOf("Killed", "Killed", "Killed", "Survived")), sampled to report("lib/a.dart" to listOf("Killed", "Survived")))))
-        assertEquals("75.00% · " + ScoreText.sampledNote("50.00%", 20), t.score.text)
+        assertEquals("75.00% · " + ScoreText.sampledNote("50.00%", 2), t.score.text)
+    }
+
+    private val two = report("lib/a.dart" to listOf("Killed", "Survived"))
+
+    @Test
+    fun `a narrowed run alone gives no score`() {
+        val narrowed = entry("1", "lib/a.dart").copy(narrowed = true)
+        assertEquals(ExplorerModel.NO_SCORE, target(view(runs = listOf(narrowed to two))).score.text)
+    }
+
+    @Test
+    fun `a narrowed run newer than a sampled run leaves the score on the sampled run, as the survivor list`() {
+        val sampled = entry("1", "lib/a.dart", sampled = true)
+        val narrowed = entry("2", "lib/a.dart").copy(narrowed = true)
+        val runs = listOf(sampled to report("lib/a.dart" to listOf("Killed", "Survived")), narrowed to report("lib/a.dart" to listOf("Killed", "Killed")))
+        val v = view(runs = runs)
+        assertEquals("50.00% (sampled, 20 mutants)", target(v).score.text)
+        assertEquals(sampled, ExplorerSurvivors.rows(v.history, "lib/a.dart", null).entry)
+    }
+
+    @Test
+    fun `a full run, a newer sampled run and a newest narrowed run score the full run with the sampled note`() {
+        val full = entry("1", "lib/a.dart")
+        val sampled = entry("2", "lib/a.dart", sampled = true)
+        val narrowed = entry("3", "lib/a.dart").copy(narrowed = true)
+        val runs = listOf(
+            full to report("lib/a.dart" to listOf("Killed", "Killed", "Killed", "Survived")),
+            sampled to two,
+            narrowed to report("lib/a.dart" to listOf("Survived")),
+        )
+        assertEquals("75.00% · " + ScoreText.sampledNote("50.00%", 2), target(view(runs = runs)).score.text)
+    }
+
+    @Test
+    fun `the sampled note counts only the mutants under the path`() {
+        val full = entry("1", "lib")
+        val sampled = entry("2", "lib/a.dart", sampled = true).copy(sampleSize = 50)
+        val runs = listOf(
+            full to report("lib/a.dart" to listOf("Killed", "Killed", "Killed", "Survived")),
+            sampled to report("lib/a.dart" to listOf("Killed", "Survived"), "lib/b.dart" to listOf("Killed")),
+        )
+        val t = target(view(discovery = discovery(DiscoveredTarget("lib/a.dart", emptyList())), runs = runs))
+        assertTrue(t.score.text.endsWith("(2 mutants)"), t.score.text)
     }
 
     @Test

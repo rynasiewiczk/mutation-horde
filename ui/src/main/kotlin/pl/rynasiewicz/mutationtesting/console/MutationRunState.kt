@@ -119,9 +119,8 @@ class MutationRunState(
                 AttemptStore(reports, workspace.name!!).record(request.target.orEmpty(), it)
                 project.messageBus.syncPublisher(RunStoredListener.TOPIC).runStored(workspace.name!!)
             }
-            deltaLine(result.record) { history.load().entries }?.let(converter::output)
             if (result.record is RecordResult.Stored) project.messageBus.syncPublisher(RunStoredListener.TOPIC).runStored(workspace.name!!)
-            problem(result)?.let { converter.output(it) }
+            afterRunLines(result) { history.load().entries }.forEach(converter::output)
             converter.finish(end(result, request.sampleSize))
             return LastRun(result.reconciled, result.run.invalid)
         } catch (e: Throwable) {
@@ -179,6 +178,10 @@ class MutationRunState(
             val stored = record as? RecordResult.Stored ?: return null
             return RunDelta.between(RunDelta.previous(entries(), stored.entry), stored.entry)?.text
         }
+
+        /** The console lines that follow a run: its delta line, then why it produced no tree. */
+        fun afterRunLines(result: ControllerRun, entries: () -> List<HistoryEntry>): List<String> =
+            listOfNotNull(deltaLine(result.record, entries), problem(result))
 
         fun end(result: ControllerRun, sampleSize: Int?): RunEnd {
             result.reconciled?.let { return RunEnd.Reconciled(it, result.run.invalid, sampleSize) }

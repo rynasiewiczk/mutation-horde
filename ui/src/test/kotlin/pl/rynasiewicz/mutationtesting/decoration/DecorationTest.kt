@@ -202,8 +202,8 @@ class DecorationTest {
     @Test
     fun `a folder with one sampled pick is approximate even when a full run is newest`() {
         val runs = history(
-            entry("1", sampled = true) to report("lib/a.dart" to listOf("Killed", "Survived")),
             entry("2") to report("lib/b.dart" to listOf("Killed", "Survived")),
+            entry("1", sampled = true) to report("lib/a.dart" to listOf("Killed", "Survived")),
         )
         assertEquals("50.00% (sampled, 20 mutants)", FolderScores.label("lib", runs, null, thresholds)!!.text)
     }
