@@ -19,5 +19,25 @@
       }
     },
     "storage": { "reports": "build/mutation-reports" }
-  }]
+  },
+{
+    "name": "core",
+    "root": "../core",
+    "sources": { "include": ["src/main/kotlin/**/*.kt"] },
+    "tests": { "include": ["src/test/kotlin/**/*Test.kt"], "preset": "kotlin" },
+    "adapter": {
+      "describe": ["${workspaceRoot}/../adapters/pit/presets/gradle/gradlew", "-q", "-p", "${workspaceRoot}/../adapters/pit/presets/gradle", "describe"],
+      "run": ["${workspaceRoot}/../adapters/pit/presets/gradle/gradlew", "-q", "-p", "${workspaceRoot}/../adapters/pit/presets/gradle", "pitest",
+              "-PeventsFile=${eventsFile}", "-PreportPath=${reportPath}", "-PworkspaceRoot=${workspaceRoot}", "-Ptarget=${target}"],
+      "events": "file",
+      "capabilities": ["liveEvents", "fileTarget"],
+      "windows": {
+        "describe": ["${workspaceRoot}/../adapters/pit/presets/gradle/gradlew.bat", "-q", "-p", "${workspaceRoot}/../adapters/pit/presets/gradle", "describe"],
+        "run": ["${workspaceRoot}/../adapters/pit/presets/gradle/gradlew.bat", "-q", "-p", "${workspaceRoot}/../adapters/pit/presets/gradle", "pitest",
+                "-PeventsFile=${eventsFile}", "-PreportPath=${reportPath}", "-PworkspaceRoot=${workspaceRoot}", "-Ptarget=${target}"]
+      }
+    },
+    "storage": { "reports": "build/mutation-reports" }
+  }
+  ]
 }

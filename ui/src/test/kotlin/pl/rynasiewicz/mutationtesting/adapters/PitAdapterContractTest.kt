@@ -11,8 +11,7 @@ import pl.rynasiewicz.mutationtesting.protocol.ContractSuite
 import java.nio.file.Files
 import java.nio.file.Path
 
-/** Runs real PIT through each preset; slow, so it runs as `./gradlew adapterContractTest`, not in `test`. */
-@Tag("adapter")
+/** The preset tests run real PIT; they are slow, so they run as `./gradlew adapterContractTest`, not in `test`. */
 class PitAdapterContractTest {
     @TempDir
     lateinit var scratch: Path
@@ -24,6 +23,7 @@ class PitAdapterContractTest {
     private fun mutants(report: JsonNode) = report["files"].properties().flatMap { it.value["mutants"].toList() }
 
     @Test
+    @Tag("adapter")
     fun `the Gradle preset passes the contract suite on the plugin's own Kotlin code`() {
         // One small file keeps the two runs the suite makes to check stableIds short.
         val driver = ConfigDriver(Path.of("").toAbsolutePath(), "src/main/kotlin/pl/rynasiewicz/mutationtesting/config/NamingPattern.kt", scratch)
@@ -36,6 +36,7 @@ class PitAdapterContractTest {
     }
 
     @Test
+    @Tag("adapter")
     fun `the Maven preset passes the contract suite on its Java sample`() {
         val driver = ConfigDriver(pit.resolve("presets/maven"), "", scratch)
         val result = ContractSuite().check(driver)
@@ -43,5 +44,14 @@ class PitAdapterContractTest {
         val statuses = mutants(report()).map { it["status"].asText() }.toSet()
         assertEquals(setOf("Killed", "Survived", "NoCoverage", "Timeout"), statuses)
         assertTrue(driver.output.any { "PIT mutation score: " in it }, driver.output.toString())
+    }
+
+    @Test
+    fun `the self-run config covers the core sources as well as the ui sources`() {
+        val workspaces = ConfigJson.read(Files.readString(Path.of(".mutation-controller.json")))["workspaces"].toList()
+        val roots = workspaces.associate { it["name"].asText() to it["root"].asText() }
+        assertEquals("../core", roots["core"])
+        assertEquals(".", roots["plugin"])
+        assertTrue(Files.isDirectory(Path.of(roots.getValue("core"), "src/main/kotlin")))
     }
 }
