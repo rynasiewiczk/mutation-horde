@@ -14,7 +14,8 @@ List<String> viabilityWarnings(Map<String, Object?> report) {
   final out = <String>[];
   final files = (report['files'] as Map? ?? const {}).cast<String, Object?>();
   for (final MapEntry(key: path, value: raw) in files.entries) {
-    final mutants = ((raw as Map)['mutants'] as List? ?? const []).cast<Map<String, Object?>>();
+    final mutants = ((raw as Map)['mutants'] as List? ?? const [])
+        .cast<Map<String, Object?>>();
     if (mutants.isEmpty) continue;
     final total = mutants.length;
     final invalid = mutants.where((m) => m['status'] == 'CompileError');

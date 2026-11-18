@@ -845,10 +845,10 @@ class ExplorerPanel(private val project: Project) : SimpleToolWindowPanel(true, 
             if (kind == StatusIcon.SCORE) {
                 val level = FolderCheck.level(folder) ?: return AllIcons.Nodes.Folder
                 return checks.getOrPut(level) {
-                    val check = if (level == ScoreLevel.HIGH) status else AllIcons.General.Warning
+                    val check = if (level == ScoreLevel.HIGH) PassedBadge else com.intellij.util.IconUtil.scale(AllIcons.General.Warning, null, OVERLAY_SCALE)
                     com.intellij.ui.LayeredIcon(2).apply {
                         setIcon(AllIcons.Nodes.Folder, 0)
-                        setIcon(com.intellij.util.IconUtil.scale(check, null, OVERLAY_SCALE), 1, javax.swing.SwingConstants.SOUTH_EAST)
+                        setIcon(check, 1, javax.swing.SwingConstants.SOUTH_EAST)
                     }
                 }
             }
@@ -883,6 +883,32 @@ class ExplorerPanel(private val project: Project) : SimpleToolWindowPanel(true, 
         const val EMPTY_TEXT_INSET = 16
         /** Narrowest wrap width for the setup text, in characters. */
         const val MIN_WRAP_CHARS = 20
+    }
+}
+
+/** A solid green disc with a bold white tick: stays readable as a folder overlay on any folder colour. */
+private object PassedBadge : javax.swing.Icon {
+    private const val SIZE = 11
+    override fun getIconWidth() = com.intellij.util.ui.JBUI.scale(SIZE)
+    override fun getIconHeight() = com.intellij.util.ui.JBUI.scale(SIZE)
+    override fun paintIcon(c: java.awt.Component?, g: java.awt.Graphics, x: Int, y: Int) {
+        val g2 = g.create() as java.awt.Graphics2D
+        try {
+            g2.setRenderingHint(java.awt.RenderingHints.KEY_ANTIALIASING, java.awt.RenderingHints.VALUE_ANTIALIAS_ON)
+            g2.setRenderingHint(java.awt.RenderingHints.KEY_STROKE_CONTROL, java.awt.RenderingHints.VALUE_STROKE_PURE)
+            val w = iconWidth.toFloat()
+            g2.color = java.awt.Color(0x1B, 0x7F, 0x37)
+            g2.fill(java.awt.geom.Ellipse2D.Float(x.toFloat(), y.toFloat(), w, w))
+            g2.color = java.awt.Color.WHITE
+            g2.stroke = java.awt.BasicStroke(w * 0.17f, java.awt.BasicStroke.CAP_ROUND, java.awt.BasicStroke.JOIN_ROUND)
+            val path = java.awt.geom.Path2D.Float()
+            path.moveTo(x + w * 0.25, y + w * 0.53)
+            path.lineTo(x + w * 0.43, y + w * 0.71)
+            path.lineTo(x + w * 0.76, y + w * 0.31)
+            g2.draw(path)
+        } finally {
+            g2.dispose()
+        }
     }
 }
 

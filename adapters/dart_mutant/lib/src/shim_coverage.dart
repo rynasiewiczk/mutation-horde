@@ -1,5 +1,8 @@
+import 'dart:io';
+
 import 'diff.dart';
 import 'lcov.dart';
+import 'shim_ignore.dart';
 
 /// The environment variable holding the absolute path of the shard's lcov
 /// file. Absent means every mutant is tested (no coverage, or an audit run).
@@ -60,4 +63,23 @@ Map<String, Object?>? noCoverageEvent(
       'statusReason': notReachedReason,
     },
   };
+}
+
+/// The event for a mutant the shim skips without running its tests, or null
+/// when they must run. An ignore wins over coverage, so an ignored mutant on
+/// an unhit line stays Ignored.
+Map<String, Object?>? skipEvent(
+  Edit edit,
+  String baseline, {
+  ShimIgnores? ignores,
+  LcovCoverage? coverage,
+}) =>
+    ignoredEvent(edit, baseline, ignores) ??
+    noCoverageEvent(edit, baseline, coverage);
+
+/// Removes the lcov report a package's earlier test run left, so a baseline
+/// that writes none reads as unavailable rather than as the old coverage.
+void deleteStaleLcov(String packageRoot) {
+  final file = File('$packageRoot/coverage/lcov.info');
+  if (file.existsSync()) file.deleteSync();
 }

@@ -1,2 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
-void main() { test('ok', () { expect(1, 1); }); }
+
+void main() {
+  test('ok', () {
+    expect(1, 1);
+  });
+}

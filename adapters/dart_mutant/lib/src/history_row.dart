@@ -118,12 +118,14 @@ String runOutcome({
   required List<int> failedShards,
   required int failedFiles,
   int ignoreGuardTripped = 0,
+  int unapplied = 0,
 }) {
   if (failedShards.isNotEmpty) {
     final ids = failedShards.toSet().toList()..sort();
     return 'failed:shard ${ids.join(',')}';
   }
   if (failedFiles > 0) return 'failed:$failedFiles files';
+  if (unapplied > 0) return 'failed:$unapplied unreached mutants not applied';
   return ignoreGuardTripped > 0
       ? 'failed:$ignoreGuardTripped ignored mutants tested'
       : 'ok';
