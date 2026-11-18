@@ -1,11 +1,13 @@
 import org.jetbrains.intellij.platform.gradle.TestFrameworkType
 
 plugins {
-    kotlin("jvm") version "2.3.20"
-    id("org.jetbrains.intellij.platform") version "2.18.1"
+    kotlin("jvm")
+    id("org.jetbrains.intellij.platform")
 }
 
 group = "pl.rynasiewicz"
+evaluationDependsOn(":core")
+val coreTestOutput = project(":core").extensions.getByType<SourceSetContainer>()["test"].output
 // x.y.z+w from gradle.properties; a build that runs buildPlugin bumps z there first.
 // x, y and w are edited by hand.
 val pluginVersionFile = file("gradle.properties")
@@ -32,12 +34,21 @@ dependencies {
         bundledPlugin("com.intellij.modules.json")
         testFramework(TestFrameworkType.Platform)
     }
+    // The platform supplies the Kotlin standard library, annotations and SLF4J; a second copy in the
+    // plugin classloader clashes.
+    implementation(project(":core")) {
+        exclude(group = "org.jetbrains.kotlin")
+        exclude(group = "org.jetbrains", module = "annotations")
+        exclude(group = "org.slf4j")
+    }
     implementation("com.fasterxml.jackson.core:jackson-databind:2.18.2")
     implementation("com.networknt:json-schema-validator:1.5.9") {
         // The platform provides SLF4J; a second copy in the plugin classloader clashes.
         exclude(group = "org.slf4j")
     }
     testImplementation("org.junit.jupiter:junit-jupiter:5.13.4")
+    // Test fixtures shared with core (protocol and wizard fixtures, fake adapters).
+    testImplementation(coreTestOutput)
     testRuntimeOnly("org.junit.platform:junit-platform-launcher")
     // Platform tests (BasePlatformTestCase) are JUnit 4; the vintage engine runs them on the JUnit Platform.
     testImplementation("junit:junit:4.13.2")
@@ -53,39 +64,6 @@ intellijPlatform {
     }
     buildSearchableOptions = false
     instrumentCode = false
-}
-
-// The reference adapters under ../adapters, bundled as resources for the configuration wizard to
-// extract: bundled-adapters/index.json lists them, <adapter>/bundle.json lists each one's files and
-// executables, and <adapter>/files.zip holds them (a zip, because resource processing drops dotfiles
-// such as .gitignore). The adapter set and each one's build output (extract.buildOutput) come from the
-// descriptors; that output, project test folders and untracked files are left out (AdapterBundle).
-val bundledAdaptersDir = layout.buildDirectory.dir("generated/bundled-adapters")
-val descriptorDir = layout.projectDirectory.dir("src/main/resources/adapters").asFile
-val bundleAdapters by tasks.registering {
-    description = "Copies the reference adapters into the plugin's resources."
-    val sources = layout.projectDirectory.dir("../adapters").asFile
-    val buildOutput = AdapterBundle.buildOutputByAdapter(descriptorDir)
-    inputs.files(fileTree(descriptorDir))
-    inputs.files(buildOutput.map { (name, output) -> fileTree(sources.resolve(name)) { exclude(AdapterBundle.inputExcludes(output)) } })
-    outputs.dir(bundledAdaptersDir)
-    doLast {
-        val root = bundledAdaptersDir.get().asFile.resolve("bundled-adapters")
-        root.deleteRecursively()
-        for ((name, output) in buildOutput) {
-            val source = sources.resolve(name)
-            val files = AdapterBundle.files(source, output, warn = logger::warn)
-            val target = root.resolve(name)
-            target.mkdirs()
-            AdapterBundle.writeZip(source, files, target.resolve("files.zip"))
-            val bundle = mapOf("files" to files, "executables" to AdapterBundle.executables(source, files))
-            target.resolve("bundle.json").writeText(groovy.json.JsonOutput.toJson(bundle))
-        }
-        root.resolve("index.json").writeText(groovy.json.JsonOutput.toJson(buildOutput.keys.toList()))
-    }
-}
-sourceSets.main {
-    resources.srcDir(files(bundledAdaptersDir).builtBy(bundleAdapters))
 }
 
 // Opening an editor in a platform test makes the LSP service ask every LSP provider about the file,

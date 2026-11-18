@@ -46,7 +46,7 @@ class ExplorerRerunTest {
     @Test
     fun `superseded action text is gone from the plugin sources`() {
         val banned = listOf("\"Open Source\"", "Mutant timeout (seconds)", "\"Jobs:\"", "timeout (s)")
-        val hits = File("src/main/kotlin").walk().filter { it.extension == "kt" }.flatMap { f ->
+        val hits = listOf(File("src/main/kotlin"), File("../core/src/main/kotlin")).asSequence().flatMap { it.walk() }.filter { it.extension == "kt" }.flatMap { f ->
             val text = f.readText()
             banned.filter { it in text }.map { "${f.name}: $it" }
         }.toList()

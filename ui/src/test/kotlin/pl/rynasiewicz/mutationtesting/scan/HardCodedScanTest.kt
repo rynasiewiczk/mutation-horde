@@ -8,7 +8,17 @@ import java.nio.file.Path
 
 /** No path, command, number, pattern or template is a literal in controller code; the config supplies them. */
 class HardCodedScanTest {
-    private val sources = Path.of("src/main/kotlin/pl/rynasiewicz/mutationtesting")
+    /** The plugin is two source roots: the headless packages in core and the IDE-bound files in ui. */
+    private val roots = listOf(
+        Path.of("../core/src/main/kotlin/pl/rynasiewicz/mutationtesting"),
+        Path.of("src/main/kotlin/pl/rynasiewicz/mutationtesting"),
+    )
+
+    private fun owner(file: String): Path = roots.first { Files.exists(it.resolve(file)) }
+
+    private fun scanTree() = roots.flatMap { HardCodedScan.scanTree(it, scanned) }
+
+    private fun allFiles() = roots.flatMap { root -> Files.walk(root).use { it.filter(Files::isRegularFile).toList() } }
 
     /** Every package of the plugin. */
     private val scanned = listOf("config", "controller", "protocol", "report", "history", "discovery", "run", "runconfig", "console", "toolwindow", "decoration", "wizard")
@@ -106,7 +116,7 @@ class HardCodedScanTest {
         ("wizard/ui/WizardDialog.kt" to "4") to "FlowLayout.LEFT, 4, 0",
     )
 
-    private fun lineText(v: Violation): String = Files.readAllLines(sources.resolve(v.file))[v.line - 1]
+    private fun lineText(v: Violation): String = Files.readAllLines(owner(v.file).resolve(v.file))[v.line - 1]
 
     private fun allowed(v: Violation, line: String): Boolean {
         val key = v.file to v.literal
@@ -115,9 +125,9 @@ class HardCodedScanTest {
     }
 
     /** Files directly in the root package, such as MutationTerms.kt. */
-    private fun rootFiles() = Files.list(sources).use { s -> s.filter { Files.isRegularFile(it) && it.toString().endsWith(".kt") }.toList() }
+    private fun rootFiles() = roots.flatMap { root -> Files.list(root).use { s -> s.filter { Files.isRegularFile(it) && it.toString().endsWith(".kt") }.toList() }.map { root to it } }
 
-    private fun violations() = (HardCodedScan.scanTree(sources, scanned) + rootFiles().flatMap { HardCodedScan.scan(sources.relativize(it).toString(), Files.readString(it)) }).filter { !allowed(it, lineText(it)) }
+    private fun violations() = (scanTree() + rootFiles().flatMap { (root, file) -> HardCodedScan.scan(root.relativize(file).toString(), Files.readString(file)) }).filter { !allowed(it, lineText(it)) }
 
     @Test
     fun `controller sources hold no hard-coded values outside the allow-list`() {
@@ -126,14 +136,14 @@ class HardCodedScanTest {
 
     @Test
     fun `every allow-list entry is still used`() {
-        val found = HardCodedScan.scanTree(sources, scanned).map { it.file to it.literal }.toSet()
+        val found = scanTree().map { it.file to it.literal }.toSet()
         assertEquals(emptySet<Pair<String, String>>(), allowList.keys - found)
     }
 
     @Test
     fun `every anchor names an allow-list entry and matches a reported line`() {
         assertEquals(emptySet<Pair<String, String>>(), anchors.keys - allowList.keys)
-        val found = HardCodedScan.scanTree(sources, scanned).filter { (it.file to it.literal) in anchors }
+        val found = scanTree().filter { (it.file to it.literal) in anchors }
         anchors.forEach { (key, fragment) ->
             assertTrue(found.any { (it.file to it.literal) == key && fragment in lineText(it) }, "$key not found on a line with $fragment")
         }
@@ -198,7 +208,7 @@ class HardCodedScanTest {
     @Test
     fun `no row of Hard-coded today is left in the controller sources`() {
         val texts = scanned.flatMap { pkg ->
-            Files.walk(sources.resolve(pkg)).use { it.filter(Files::isRegularFile).toList() }.map { it to Files.readString(it) }
+            roots.map { it.resolve(pkg) }.filter(Files::isDirectory).flatMap { dir -> Files.walk(dir).use { it.filter(Files::isRegularFile).toList() } }.map { it to Files.readString(it) }
         }
         val left = hardCodedToday.flatMap { (row, probes) ->
             probes.flatMap { probe -> texts.filter { probe in it.second }.map { "$row: $probe in ${it.first}" } }
@@ -211,7 +221,7 @@ class HardCodedScanTest {
 
     @Test
     fun `no source names the removed Swing UI or Update Plugin`() {
-        val left = Files.walk(sources).use { it.filter(Files::isRegularFile).toList() }.flatMap { file ->
+        val left = allFiles().flatMap { file ->
             val text = Files.readString(file)
             removed.filter { Regex("\\b" + Regex.escape(it) + "\\b").containsMatchIn(text) }.map { "$it in $file" }
         }
@@ -220,8 +230,7 @@ class HardCodedScanTest {
 
     @Test
     fun `every package is scanned`() {
-        val packages = Files.walk(sources).use { it.filter(Files::isRegularFile).toList() }
-            .map { sources.relativize(it.parent).joinToString("/") }.filter { it.isNotEmpty() }.toSet()
+        val packages = roots.flatMap { root -> Files.walk(root).use { it.filter(Files::isRegularFile).toList() }.map { root.relativize(it.parent).joinToString("/") } }.filter { it.isNotEmpty() }.toSet()
         assertEquals(emptySet<String>(), packages.filter { p -> scanned.none { p == it || p.startsWith("$it/") } }.toSet())
     }
 }

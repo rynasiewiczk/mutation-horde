@@ -72,7 +72,7 @@ class Decorations(private val projectRoot: () -> Path?, private val trusted: () 
         val config = ConfigLoader.load(root, emptyList()).config ?: return emptyList()
         return config.workspaces.orEmpty().map { workspace ->
             val wsRoot = RunRequest.workspaceRoot(root, workspace)
-            val history = HistoryStore(wsRoot.resolve(workspace.storage!!.reports!!), workspace.name!!, workspace.storage).asRunHistory()
+            val history = HistoryStore(wsRoot.resolve(workspace.storage!!.reports!!), workspace.name!!, workspace.storage!!).asRunHistory()
             DecoratedWorkspace(wsRoot, workspace.adapter?.reportRoot, workspace.results!!.thresholds!!, history) { DefaultDiscovery.owns(workspace, it) }
         }
     }

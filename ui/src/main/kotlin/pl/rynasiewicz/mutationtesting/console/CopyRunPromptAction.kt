@@ -62,7 +62,7 @@ class CopyRunPromptAction : DumbAwareAction("Copy as Prompt", "Copies the worksp
                     ?: throw PromptException("Workspace \"${properties.settings.workspace}\" is not in the mutation config. Edit the run configuration or add the workspace.")
                 val wsRoot = RunRequest.workspaceRoot(projectRoot, workspace)
                 val tests = WorkspaceDiscovery.of(project.service<MutationRuns>().slots, workspace, wsRoot).select(target).tests
-                val history = HistoryStore(wsRoot.resolve(workspace.storage!!.reports!!), workspace.name!!, workspace.storage)
+                val history = HistoryStore(wsRoot.resolve(workspace.storage!!.reports!!), workspace.name!!, workspace.storage!!)
                 ExplorerPrompt.text(workspace, target, tests, history, wsRoot)
             }, TITLE, true, project)
         }

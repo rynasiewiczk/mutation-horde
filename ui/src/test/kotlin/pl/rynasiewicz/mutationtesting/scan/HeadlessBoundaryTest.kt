@@ -8,14 +8,14 @@ import java.nio.file.Files
 import java.nio.file.Path
 
 /**
- * The headless packages import nothing from the IntelliJ Platform, so they can move to a core
- * module with no IDE on its classpath (ADR 0029). This is the text scan; the Gradle dependency
- * check is separate.
+ * The core and cli modules import nothing from the IntelliJ Platform (ADR 0029). The build is the
+ * first check: neither module has the platform on its classpath. This is the text scan, which also
+ * catches a stray import before a compile, and classifies the config files that stay in ui.
  */
 class HeadlessBoundaryTest {
-    private val sources = Path.of("src/main/kotlin/pl/rynasiewicz/mutationtesting")
-
-    private val headlessPackages = listOf("controller", "report", "history", "discovery", "protocol", "config")
+    private val module = Path.of("..")
+    private val corePackage = module.resolve("core/src/main/kotlin/pl/rynasiewicz/mutationtesting")
+    private val uiPackage = Path.of("src/main/kotlin/pl/rynasiewicz/mutationtesting")
 
     /** The config files that stay in the IDE module, each with the reason it uses IntelliJ. */
     private val allowList = mapOf(
@@ -29,19 +29,20 @@ class HeadlessBoundaryTest {
     private val intellijImport = Regex("""^\s*import\s+(com\.intellij|org\.jetbrains\.(?!kotlin\.)[\w.]*(?:ide|annotations))\b""")
     private val fullyQualified = Regex("""\bcom\.intellij\.""")
 
-    private fun violations(root: Path): List<String> {
+    /** A quoted name, such as a class loader that refuses `com.intellij.`, is not a reference. */
+    private fun withoutStrings(line: String) = line.replace(Regex("\"[^\"]*\""), "\"\"")
+
+    /** Every `.kt` file under [root] that references IntelliJ, as `path:line: text`, skipping [skip]. */
+    private fun violations(root: Path, skip: Set<String> = emptySet()): List<String> {
+        if (!Files.isDirectory(root)) return emptyList()
         val out = mutableListOf<String>()
-        for (pkg in headlessPackages) {
-            val dir = root.resolve(pkg)
-            if (!Files.isDirectory(dir)) continue
-            Files.walk(dir).use { stream ->
-                stream.filter { it.toString().endsWith(".kt") }.forEach { file ->
-                    val rel = root.relativize(file).toString().replace('\\', '/')
-                    if (rel in allowList) return@forEach
-                    Files.readAllLines(file).forEachIndexed { i, line ->
-                        if (line.contains("com.intellij") && (intellijImport.containsMatchIn(line) || fullyQualified.containsMatchIn(line))) {
-                            out += "$rel:${i + 1}: ${line.trim()}"
-                        }
+        Files.walk(root).use { stream ->
+            stream.filter { it.toString().endsWith(".kt") }.sorted().forEach { file ->
+                val rel = root.relativize(file).toString().replace('\\', '/')
+                if (rel in skip) return@forEach
+                Files.readAllLines(file).forEachIndexed { i, line ->
+                    if (line.contains("com.intellij") && (intellijImport.containsMatchIn(line) || fullyQualified.containsMatchIn(withoutStrings(line)))) {
+                        out += "$rel:${i + 1}: ${line.trim()}"
                     }
                 }
             }
@@ -50,20 +51,31 @@ class HeadlessBoundaryTest {
     }
 
     @Test
-    fun `the headless packages import nothing from the IntelliJ Platform`() {
-        assertTrue(Files.isDirectory(sources), "run from the ui project directory")
-        assertEquals(emptyList<String>(), violations(sources))
+    fun `core imports nothing from the IntelliJ Platform`() {
+        assertTrue(Files.isDirectory(corePackage), "run from the ui project directory")
+        assertEquals(emptyList<String>(), violations(corePackage))
     }
 
     @Test
-    fun `an IntelliJ import in report is reported`(@TempDir tmp: Path) {
+    fun `core tests import nothing from the IntelliJ Platform`() {
+        assertEquals(emptyList<String>(), violations(module.resolve("core/src/test/kotlin")))
+    }
+
+    @Test
+    fun `cli imports nothing from the IntelliJ Platform`() {
+        assertTrue(Files.isDirectory(module.resolve("cli/src")), "run from the ui project directory")
+        assertEquals(emptyList<String>(), violations(module.resolve("cli/src")))
+    }
+
+    @Test
+    fun `an IntelliJ import in a core file is reported`(@TempDir tmp: Path) {
         val report = Files.createDirectories(tmp.resolve("report"))
         Files.writeString(report.resolve("Fixture.kt"), "package x\n\nimport com.intellij.openapi.project.Project\n")
         assertEquals(listOf("report/Fixture.kt:3: import com.intellij.openapi.project.Project"), violations(tmp))
     }
 
     @Test
-    fun `a fully qualified IntelliJ reference in controller is reported`(@TempDir tmp: Path) {
+    fun `a fully qualified IntelliJ reference is reported`(@TempDir tmp: Path) {
         val dir = Files.createDirectories(tmp.resolve("controller"))
         Files.writeString(dir.resolve("Fixture.kt"), "val p: com.intellij.openapi.project.Project? = null\n")
         assertEquals(1, violations(tmp).size)
@@ -75,22 +87,36 @@ class HeadlessBoundaryTest {
         for (name in listOf("MutationConfig.kt", "ConfigSchema.kt")) {
             Files.writeString(dir.resolve(name), "import com.intellij.openapi.vfs.VirtualFile\n")
         }
-        assertEquals(2, violations(tmp).size)
+        assertEquals(2, violations(tmp, allowList.keys).size)
     }
 
     @Test
     fun `an allow-listed config file may import IntelliJ`(@TempDir tmp: Path) {
         val dir = Files.createDirectories(tmp.resolve("config"))
         Files.writeString(dir.resolve("LocalOverridesIo.kt"), "import com.intellij.openapi.vfs.VirtualFile\n")
-        assertEquals(emptyList<String>(), violations(tmp))
+        assertEquals(emptyList<String>(), violations(tmp, allowList.keys))
     }
 
     @Test
-    fun `every allow-listed file exists and really uses IntelliJ`() {
+    fun `every allow-listed file stays in ui, is absent from core, and really uses IntelliJ`() {
         for (rel in allowList.keys) {
-            val file = sources.resolve(rel)
-            assertTrue(Files.isRegularFile(file), "$rel is allow-listed but missing")
+            val file = uiPackage.resolve(rel)
+            assertTrue(Files.isRegularFile(file), "$rel is allow-listed but missing from ui")
             assertTrue(Files.readString(file).contains("com.intellij"), "$rel no longer uses IntelliJ; remove it from the allow-list")
+            assertTrue(!Files.exists(corePackage.resolve(rel)), "$rel is allow-listed and must not be in core")
         }
+    }
+
+    @Test
+    fun `the config files left in ui are exactly the allow-listed ones`() {
+        val ui = Files.list(uiPackage.resolve("config")).use { s -> s.map { "config/" + it.fileName }.toList() }
+        assertEquals(allowList.keys, ui.toSet(), "a config file left in ui must be allow-listed")
+    }
+
+    @Test
+    fun `core build script declares no IntelliJ Platform dependency`() {
+        val build = Files.readString(module.resolve("core/build.gradle.kts"))
+        val code = build.lines().filterNot { it.trim().startsWith("//") }.joinToString("\n")
+        assertTrue(!code.contains("intellij", ignoreCase = true), "core/build.gradle.kts must not mention the IntelliJ Platform")
     }
 }

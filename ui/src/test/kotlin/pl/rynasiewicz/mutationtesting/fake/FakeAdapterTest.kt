@@ -135,7 +135,7 @@ class FakeAdapterTest {
         override fun run(): AdapterRun {
             Files.deleteIfExists(eventsFile)
             val (stdout, code) = exec(workspace.adapter!!.run!!)
-            val events = if (workspace.adapter.events == EventChannel.FILE) Files.readAllLines(eventsFile)
+            val events = if (workspace.adapter!!.events == EventChannel.FILE) Files.readAllLines(eventsFile)
             else stdout.filter { it.startsWith(prefix) }.map { it.removePrefix(prefix) }
             return AdapterRun(events, code)
         }

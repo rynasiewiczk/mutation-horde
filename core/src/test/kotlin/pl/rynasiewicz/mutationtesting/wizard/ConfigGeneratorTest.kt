@@ -20,7 +20,7 @@ import java.nio.file.Files
 import java.nio.file.Path
 
 /** [ConfigGenerator.generate] for a model the test expects to be accepted. */
-internal fun generated(model: ObjectNode): GeneratedConfig =
+fun generated(model: ObjectNode): GeneratedConfig =
     ConfigGenerator.generate(model) as? GeneratedConfig ?: error("refused: ${ConfigGenerator.generate(model)}")
 
 class ConfigGeneratorTest {

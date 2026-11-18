@@ -46,7 +46,7 @@ object WorkspaceDiscovery {
     }
 
     private fun learned(workspace: Workspace, root: Path) = workspace.storage?.reports?.let { reports ->
-        val history = HistoryStore(root.resolve(reports), workspace.name!!, workspace.storage)
+        val history = HistoryStore(root.resolve(reports), workspace.name!!, workspace.storage!!)
         LearnedMapping(root, workspace.adapter?.reportRoot)
             .learn(history, workspace.tests?.learn != false, Watch.fingerprint(root, workspace.watch.orEmpty())).links
     }.orEmpty()

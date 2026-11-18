@@ -317,7 +317,7 @@ class ExplorerPanel(private val project: Project) : SimpleToolWindowPanel(true, 
                 WorkspaceDiscovery.of(slots, workspace, wsRoot),
                 history(workspace, wsRoot).asRunHistory(),
                 Watch.fingerprint(wsRoot, workspace.watch.orEmpty(), hashes),
-                slots.isRunning(workspace.name),
+                slots.isRunning(workspace.name!!),
                 workspace.results!!.thresholds!!,
                 workspace.adapter?.reportRoot,
                 { Watch.hashFiles(wsRoot, it, hashes) },
@@ -385,7 +385,7 @@ class ExplorerPanel(private val project: Project) : SimpleToolWindowPanel(true, 
     }
 
     private fun history(workspace: Workspace, wsRoot: Path) =
-        HistoryStore(wsRoot.resolve(workspace.storage!!.reports!!), workspace.name!!, workspace.storage)
+        HistoryStore(wsRoot.resolve(workspace.storage!!.reports!!), workspace.name!!, workspace.storage!!)
 
     private fun show(roots: List<ExplorerRoot>) {
         all = roots

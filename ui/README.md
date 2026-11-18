@@ -15,9 +15,9 @@ their line. It is distributed only as a zip for *Install Plugin from Disk*.
 ## Build
 
 ```bash
-cd tool/mutation/ui
-./gradlew test          # unit tests
-./gradlew buildPlugin   # zip in build/distributions/
+cd tool/mutation
+./gradlew test               # unit tests of core, cli and ui
+./gradlew :ui:buildPlugin    # zip in ui/build/distributions/
 ```
 
 Gradle finds an installed JDK 21 itself; no machine path is configured.
@@ -25,15 +25,15 @@ Gradle finds an installed JDK 21 itself; no machine path is configured.
 ## Install
 
 1. *Settings > Plugins >* gear icon *> Install Plugin from Disk...*
-2. Pick `build/distributions/<name>-<version>.zip`.
+2. Pick `ui/build/distributions/<name>-<version>.zip`.
 3. Restart Android Studio.
 
-The **Mutation Testing** tool window appears on the right. To update, run `./gradlew buildPlugin`
+The **Mutation Testing** tool window appears on the right. To update, run `./gradlew :ui:buildPlugin`
 and press **Update Plugin** on the tool window's toolbar: it installs the *Plugin zip* (by default
-the newest zip in `build/distributions`) and asks whether to restart. Installing the new zip
+the newest zip in `ui/build/distributions`) and asks whether to restart. Installing the new zip
 from disk also works.
 
-**Build and Update Plugin**, next to it, runs `./gradlew buildPlugin` in the console first and,
+**Build and Update Plugin**, next to it, runs `./gradlew :ui:buildPlugin` in the console first and,
 if the build succeeds, installs the newest zip it produced the same way.
 
 ## Settings
