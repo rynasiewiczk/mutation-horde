@@ -38,6 +38,15 @@ class StrykerNetDescriptorTest {
     }
 
     @Test
+    fun `the run command passes the controller-owned history directory as the baseline directory`() {
+        write("Foo.sln")
+        val run = DescriptorWorkspace.generate(descriptor, "foo", ".", DescriptorWorkspace.defaultAnswers(descriptor, root))["adapter"]["run"].map { it.asText() }
+        val i = run.indexOf("--baseline-dir")
+        assertTrue(i >= 0, run.toString())
+        assertEquals("\${historyDir}", run[i + 1])
+    }
+
+    @Test
     fun `a sln folder is proposed`() {
         write("Foo.sln")
         write("Foo.sln.bak")
