@@ -17,11 +17,18 @@ the mutation controller. Commands: `describe`, `listTargets`, `run`, `cleanup` (
 - **Microsoft.Testing.Platform test projects** (xUnit v3, TUnit) are not run. A target that only
   MTP projects reach fails the run.
 
-- `run --baseline-dir DIR` opts into Stryker.NET's experimental `--with-baseline` (a git-diff `--since` run, not
-  the controller's input hashes). The adapter seeds Stryker's `Baselines` output folder from DIR before the run and
-  keeps what Stryker wrote after a successful one. It runs in full, without the flag and with a warning, when the
-  folder is not a git work tree, the clone is shallow, HEAD is detached or the work tree has uncommitted changes.
-  Results Stryker reuses are not counted as reused and are not freshly verified.
+- **Baseline mode (`run --baseline-dir DIR`) is disabled pending a spike.** The adapter code and the
+  `${historyDir}` placeholder stay, but `core/src/main/resources/adapters/stryker-net.json` does not pass
+  `--baseline-dir`, so no run uses it. Read against the dotnet-stryker 5.0.0 source, it is unsound:
+  - `--with-baseline` always switches on Stryker's since filter. It defaults to the `master` branch and fails
+    when none exists. Mutants in files unchanged against that target come back `Ignored` ("Mutant not changed
+    compared to target commit") whether or not a baseline exists, so a clean run is not a complete run and
+    the controller would reuse those `Ignored` results as if tested.
+  - Stryker keeps its baseline at `<output>/baseline/<branch>/stryker-report.json`. The adapter seeds and keeps
+    `<output>/Baselines/...`, which Stryker never reads, and `run` deletes the output folder first.
+  - The report marks results taken from a baseline only through `statusReason` ("Result based on previous
+    run"). The adapter does not count them, so a tool-reused file would be recorded as freshly verified.
+  A spike against a real dotnet-stryker 5.0.0 run has to settle these before the mode is switched on again.
 
 ## Stryker.NET 5.0.0 defaults the adapter keeps
 

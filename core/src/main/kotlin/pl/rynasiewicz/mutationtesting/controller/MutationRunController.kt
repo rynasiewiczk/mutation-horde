@@ -91,7 +91,7 @@ class MutationRunController(private val runner: CommandRunner, private val clock
         }
         val withHistory = historyContext(workspace, context, fingerprint)
         val runContext = if (reuseState == null || reuseState.plan.reused.isEmpty()) withHistory else withHistory.copy(
-            variables = context.variables + ("target" to reuseState.plan.retest.joinToString(",")),
+            variables = withHistory.variables + ("target" to reuseState.plan.retest.joinToString(",")),
             targetFiles = reuseState.plan.retest.map(context.workspaceRoot::resolve),
         )
 
@@ -137,7 +137,7 @@ class MutationRunController(private val runner: CommandRunner, private val clock
     private fun historyContext(workspace: Workspace, context: RunContext, fingerprint: RunFingerprint?): RunContext {
         if (!ToolHistoryDir.used(workspace.adapter!!)) return context
         val adapterId = fingerprint?.keys?.get(AdapterDescription.ADAPTER_ID)?.takeIf { it != AdapterDescription.UNTRACKED } ?: "adapter"
-        val dir = ToolHistoryDir.prepare(context.workspaceRoot, adapterId, fingerprint)
+        val dir = ToolHistoryDir.prepare(context.workspaceRoot, adapterId, fingerprint, workspace.name)
         return context.copy(variables = context.variables + (ToolHistoryDir.VARIABLE to dir.toAbsolutePath().toString()))
     }
 

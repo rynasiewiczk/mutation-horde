@@ -211,7 +211,7 @@ class ConfigGeneratorTest {
 
     @Test
     fun `the local file and the temp file pattern are added to gitignore`() {
-        val both = ".mutation-controller.local.json\n.mutation-controller*.tmp\n"
+        val both = ".mutation-controller.local.json\n.mutation-controller*.tmp\n.mutation/history/\n"
         assertEquals("build/\n$both", GitIgnoreEntry.apply("build/\n"))
         assertEquals(both, GitIgnoreEntry.apply(null))
         assertEquals("build/\r\n" + both.replace("\n", "\r\n"), GitIgnoreEntry.apply("build/\r\n"))
@@ -236,20 +236,29 @@ class ConfigGeneratorTest {
     @Test
     fun `no entry is added when equivalent patterns already ignore both files`() {
         for (existing in listOf("/.mutation-controller.local.json\n*.tmp", "*.local.json\n.mutation-controller*.tmp", ".mutation-controller.*", "**/.mutation-controller.local.json\n**/*.tmp")) {
-            assertNull(GitIgnoreEntry.apply("$existing\n"), existing)
+            assertNull(GitIgnoreEntry.apply("$existing\n.mutation/history/\n"), existing)
+        }
+    }
+
+    @Test
+    fun `the history folder of the controller is ignored in any spelling that covers it`() {
+        val base = ".mutation-controller.local.json\n.mutation-controller*.tmp\n"
+        assertEquals(base + ".mutation/history/\n", GitIgnoreEntry.apply(base))
+        for (existing in listOf(".mutation/history/", "/.mutation/history", ".mutation/history")) {
+            assertNull(GitIgnoreEntry.apply("$base$existing\n"), existing)
         }
     }
 
     @Test
     fun `each entry is added only when not already ignored`() {
-        assertEquals("*.tmp\n.mutation-controller.local.json\n", GitIgnoreEntry.apply("*.tmp\n"))
-        assertEquals("*.local.json\n.mutation-controller*.tmp\n", GitIgnoreEntry.apply("*.local.json\n"))
+        assertEquals("*.tmp\n.mutation-controller.local.json\n.mutation/history/\n", GitIgnoreEntry.apply("*.tmp\n"))
+        assertEquals("*.local.json\n.mutation-controller*.tmp\n.mutation/history/\n", GitIgnoreEntry.apply("*.local.json\n"))
     }
 
     @Test
     fun `a negated pattern after a match means the file is not ignored`() {
         assertEquals(
-            "*.json\n!.mutation-controller.local.json\n*.tmp\n.mutation-controller.local.json\n",
+            "*.json\n!.mutation-controller.local.json\n*.tmp\n.mutation-controller.local.json\n.mutation/history/\n",
             GitIgnoreEntry.apply("*.json\n!.mutation-controller.local.json\n*.tmp\n"),
         )
     }
@@ -262,7 +271,7 @@ class ConfigGeneratorTest {
     @Test
     fun `a directory-only pattern for the local file name does not count as ignoring it`() {
         assertEquals(
-            ".mutation-controller.local.json/\n.mutation-controller.local.json\n.mutation-controller*.tmp\n",
+            ".mutation-controller.local.json/\n.mutation-controller.local.json\n.mutation-controller*.tmp\n.mutation/history/\n",
             GitIgnoreEntry.apply(".mutation-controller.local.json/\n"),
         )
     }

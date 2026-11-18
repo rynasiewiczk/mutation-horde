@@ -61,4 +61,31 @@ class ToolHistoryDirTest {
         assertTrue(ToolHistoryDir.used(Adapter(run = listOf("tool", "--baseline-dir", "\${historyDir}"))))
         assertTrue(ToolHistoryDir.used(Adapter(run = listOf("tool"), windows = OsOverride(run = listOf("t", "\${historyDir}")))))
     }
+
+    @Test
+    fun `two workspaces of one adapter get separate directories, and an unnamed one has its own`(@TempDir root: Path) {
+        val a = ToolHistoryDir.prepare(root, "s", fingerprint("x"), "api")
+        val b = ToolHistoryDir.prepare(root, "s", fingerprint("x"), "web")
+        val unnamed = ToolHistoryDir.prepare(root, "s", fingerprint("x"), null)
+        assertEquals(3, setOf(a, b, unnamed).size)
+        assertEquals(root.resolve(".mutation/history/s/default/data"), unnamed)
+    }
+
+    @Test
+    fun `a workspace name cannot escape the history folder`(@TempDir root: Path) {
+        val dir = ToolHistoryDir.prepare(root, "s", fingerprint("x"), "../..\\evil")
+        assertTrue(dir.normalize().startsWith(root.resolve(".mutation/history/s")), dir.toString())
+        assertEquals(root.resolve(".mutation/history/s/default/data"), ToolHistoryDir.prepare(root, "s", fingerprint("x"), ".."))
+    }
+
+    @Test
+    fun `a failed delete throws and leaves no stamp, so old results never stand under a new fingerprint`(@TempDir root: Path) {
+        val dir = ToolHistoryDir.prepare(root, "s", fingerprint("x"))
+        Files.writeString(dir.resolve("baseline.json"), "old")
+        val failure = runCatching { ToolHistoryDir.prepare(root, "s", fingerprint("y"), delete = { false }) }.exceptionOrNull()
+        assertTrue(failure is IllegalStateException, failure.toString())
+        assertFalse(Files.exists(dir.parent.resolve(".fingerprint")))
+        // With the lock gone, the next run empties the directory even under the old fingerprint.
+        assertFalse(Files.exists(ToolHistoryDir.prepare(root, "s", fingerprint("x")).resolve("baseline.json")))
+    }
 }

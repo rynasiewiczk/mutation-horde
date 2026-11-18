@@ -254,7 +254,7 @@ class MutationRunControllerTest {
         fun fp(value: String) = RunFingerprint(mapOf(AdapterDescription.ADAPTER_ID to "stryker_net", "run.argv" to value))
         controller(scripts).run(historyWorkspace(), "lib", context, RecordingObserver(), history, fingerprint = fp("a"))
         val dir = Path.of(envs.getValue("run").getValue("HIST"))
-        assertEquals(root.resolve(".mutation/history/stryker_net/data").toAbsolutePath(), dir.toAbsolutePath())
+        assertEquals(root.resolve(".mutation/history/stryker_net/app/data").toAbsolutePath(), dir.toAbsolutePath())
         dir.resolve("baseline.json").writeText("kept")
         controller(scripts).run(historyWorkspace(), "lib", context, RecordingObserver(), history, fingerprint = fp("a"))
         assertTrue(Files.exists(dir.resolve("baseline.json")))

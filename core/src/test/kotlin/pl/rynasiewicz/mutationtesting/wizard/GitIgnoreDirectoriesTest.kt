@@ -6,7 +6,7 @@ import org.junit.jupiter.api.Test
 
 /** Tool output folders a descriptor names in `gitignore`, e.g. Stryker.NET's `StrykerOutput/` for a hand run. */
 class GitIgnoreDirectoriesTest {
-    private val base = ".mutation-controller.local.json\n.mutation-controller*.tmp\n"
+    private val base = ".mutation-controller.local.json\n.mutation-controller*.tmp\n.mutation/history/\n"
     private val dirs = listOf("StrykerOutput/")
 
     @Test

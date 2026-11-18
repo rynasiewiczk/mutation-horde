@@ -12,6 +12,9 @@ object GitIgnoreEntry {
     /** Matches `.mutation-controller.tmp-<file name><random>.tmp`, the temp file name [WizardFlow.atomicWrite] uses. */
     const val TEMP_PATTERN = ".mutation-controller*.tmp"
 
+    /** The folder the controller keeps a tool's between-run state in; it would otherwise show as untracked files. */
+    const val HISTORY_DIRECTORY = ".mutation/history/"
+
     /** A root-level name [TEMP_PATTERN] stands for, to test existing patterns against. */
     private val TEMP_SAMPLE = WizardFlow.tempPrefix(java.nio.file.Path.of(ConfigFiles.LOCAL)) + "0" + WizardFlow.TEMP_SUFFIX
 
@@ -25,7 +28,7 @@ object GitIgnoreEntry {
         val missing = listOf(ConfigFiles.LOCAL to ConfigFiles.LOCAL, TEMP_PATTERN to TEMP_SAMPLE)
             .filter { (_, name) -> !ignored(text, name) }
             .map { it.first } +
-            directories.distinct().filter { !ignored(text, it.removeSuffix("/"), directory = true) }
+            (listOf(HISTORY_DIRECTORY) + directories).distinct().filter { !ignored(text, it.removeSuffix("/"), directory = true) }
         if (missing.isEmpty()) return null
         val eol = if (text.contains("\r\n")) "\r\n" else "\n"
         val separator = if (text.isEmpty() || text.endsWith("\n")) "" else eol

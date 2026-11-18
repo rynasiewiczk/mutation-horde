@@ -162,6 +162,20 @@ class ReuseRunTest {
     }
 
     @Test
+    fun `a narrowed run still gets the history directory`() {
+        firstRun()
+        write("lib/b.dart", sourceB + "// edited\n")
+        launched.clear()
+        reports += report(mapOf("lib/b.dart" to file("dart", sourceB + "// edited\n", mutant("0", 1, "Survived"), mutant("1", 2, "Killed", "0"))), "second")
+        val base = workspace()
+        val withHistory = base.copy(adapter = base.adapter!!.copy(run = listOf("run", "\${target}", "\${historyDir}")))
+        run(withHistory, allFiles.joinToString(","))
+        val argv = launched.single { it.first() == "run" }
+        assertEquals("lib/b.dart", argv[1])
+        assertEquals(root.resolve(".mutation/history/adapter/app/data").toAbsolutePath(), Path.of(argv[2]).toAbsolutePath())
+    }
+
+    @Test
     fun `reused mutants keep their mutant keys`() {
         firstRun()
         val first = history.load().entries.single()

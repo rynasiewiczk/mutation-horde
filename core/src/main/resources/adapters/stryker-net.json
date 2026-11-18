@@ -54,8 +54,7 @@
       "run": [
         "dotnet", "${adapterDir}/src/StrykerNetAdapter/bin/Release/net8.0/stryker-net-adapter.dll", "run",
         "--workspace", "${workspaceRoot}", "--target", "${target}", "--tests", "${tests}", "--jobs", "${jobs}",
-        "--target-framework", "${answer:targetFramework}", "--events", "${eventsFile}", "--report", "${reportPath}",
-        "--baseline-dir", "${historyDir}"
+        "--target-framework", "${answer:targetFramework}", "--events", "${eventsFile}", "--report", "${reportPath}"
       ],
       "cleanup": ["dotnet", "${adapterDir}/src/StrykerNetAdapter/bin/Release/net8.0/stryker-net-adapter.dll", "cleanup", "--workspace", "${workspaceRoot}"],
       "events": "file",
