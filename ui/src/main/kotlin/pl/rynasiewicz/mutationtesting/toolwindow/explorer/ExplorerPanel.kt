@@ -188,6 +188,18 @@ class ExplorerPanel(private val project: Project) : SimpleToolWindowPanel(true, 
                 }
                 override fun getActionUpdateThread() = ActionUpdateThread.EDT
             },
+            object : DumbAwareAction(ExplorerActions.RUN_SINCE, ExplorerLaunch.description(ExplorerActions.RUN_SINCE), ExplorerActions.spec(ExplorerActions.RUN_SINCE).icon) {
+                override fun actionPerformed(e: AnActionEvent) {
+                    val base = com.intellij.openapi.ui.Messages.showInputDialog(project, "Base branch or commit (changes since its merge-base with HEAD are mutated):", ExplorerActions.RUN_SINCE, null, "origin/main", null) ?: return
+                    ExplorerLaunch.launch(project, ExplorerActions.sinceSettings(runSettings() ?: return, base) ?: return)
+                }
+                override fun update(e: AnActionEvent) {
+                    val reason = ExplorerLaunch.disabledReason(runState())
+                    e.presentation.isEnabled = reason == null && runSettings() != null
+                    e.presentation.description = reason ?: ExplorerLaunch.description(ExplorerActions.RUN_SINCE)
+                }
+                override fun getActionUpdateThread() = ActionUpdateThread.EDT
+            },
             toolbarAction(ExplorerActions.RUN_OUTDATED, ExplorerActions.spec(ExplorerActions.RUN_OUTDATED).icon, enabled = { staleSettings() != null }) { ExplorerLaunch.launch(project, staleSettings() ?: return@toolbarAction) },
             object : DumbAwareAction(AuditRun.TEXT, AuditRun.DESCRIPTION, AllIcons.RunConfigurations.TestIgnored) {
                 override fun actionPerformed(e: AnActionEvent) {

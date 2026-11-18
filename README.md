@@ -180,10 +180,31 @@ mutation-controller run --workspace <name> --target lib/comparison --break 70
 - `--covered-score` gates on the covered score instead of the mutation score. `--covered-score=false`
   overrides a `results.thresholds.coveredScore` set in config.
 - `--report-out <file>` copies the run's JSON report.
+- `--since <base-ref>` makes it a Diff run: only lines changed against the merge-base of
+  `<base-ref>` and HEAD are mutated, plus staged, unstaged and untracked changes. See below.
 
 Exit codes: `0` passed or no gate, `2` score below break, `3` no score (no valid mutants),
 `4` incomplete run (no finished run, or timed out), `64` usage error, `1` crash, `130` interrupted.
 A sampled run gates too, and its summary says `(sampled)`.
+
+### Pull request runs (`--since`)
+
+```bash
+# CI: the checkout needs the base branch and enough history for a merge-base.
+git fetch origin main --depth=200      # or fetch-depth: 0 in the checkout step
+mutation-controller run --workspace app --target lib --since origin/main --break 70
+```
+
+- No changed line in the target: exit 0, "nothing changed", no adapter started.
+- A base ref that does not exist, a shallow clone without a merge-base, or no git work tree: exit 64
+  with a message naming the base. Fetch more history and rerun.
+- A test-only change has no mutant on a changed line: exit 0, "no mutants on the changed lines (no coverage)".
+- Gate: a diff run is stored as a subset and is never the shown score. With `--break`, any Survived or
+  NoCoverage mutant on a changed line exits 2 while the run has fewer than 5 valid mutants (one survivor
+  among 3 would otherwise read as 66%); from 5 valid mutants the score is compared with the break as usual.
+  Without a break nothing fails. `--covered-score` leaves NoCoverage out of the failing count.
+- An adapter that declares the `changedLines` capability tests only the mutants on those lines; any other
+  adapter tests every mutant in the changed files and says so.
 
 ## Caveats
 

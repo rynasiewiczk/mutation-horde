@@ -34,6 +34,8 @@ data class RunSettings(
     val testsRestricted: Boolean? = null,
     /** An audit run: ignores are tested, and the run never becomes the shown score. */
     val audit: Boolean? = null,
+    /** A diff run: the base ref whose merge-base with HEAD bounds the changed lines to mutate. */
+    val since: String? = null,
 ) {
     fun toMap(): Map<String, String> = listOfNotNull(
         workspace?.let { WORKSPACE to it },
@@ -47,6 +49,7 @@ data class RunSettings(
         subset?.let { SUBSET to it.toString() },
         testsRestricted?.let { TESTS_RESTRICTED to it.toString() },
         audit?.let { AUDIT to it.toString() },
+        since?.let { SINCE to it },
     ).toMap()
 
     /** The run-configuration merge layer, the last one; null without a workspace. */
@@ -76,6 +79,7 @@ data class RunSettings(
         const val SUBSET = "subset"
         const val TESTS_RESTRICTED = "testsRestricted"
         const val AUDIT = "audit"
+        const val SINCE = "since"
         private const val NAME = "name"
         private const val DEFAULTS = "defaults"
         private const val WORKSPACES = "workspaces"
@@ -92,6 +96,7 @@ data class RunSettings(
             subset = map[SUBSET]?.toBooleanStrictOrNull(),
             testsRestricted = map[TESTS_RESTRICTED]?.toBooleanStrictOrNull(),
             audit = map[AUDIT]?.toBooleanStrictOrNull(),
+            since = map[SINCE],
         )
     }
 }
@@ -117,6 +122,8 @@ data class RunRequest(
     val narrowed: Boolean = false,
     /** Ask the adapter for an audit run; see [RunSettings.audit]. */
     val audit: Boolean = false,
+    /** The base ref of a diff run; see [RunSettings.since]. */
+    val since: String? = null,
 ) {
     companion object {
         const val FROM_SETTINGS = "runConfiguration"
@@ -166,7 +173,7 @@ data class RunRequest(
                 selections.orEmpty().flatMap { it.provenance.entries }.groupBy({ it.key }, { it.value }).mapValues { (_, lists) -> lists.flatten().distinct() }
             }
             val narrowed = settings.testsRestricted ?: (settings.tests != null)
-            return RunRequest(workspace, root, target, tests, sample, values, settings.subset == true, restricted, provenance, narrowed, settings.audit == true)
+            return RunRequest(workspace, root, target, tests, sample, values, settings.subset == true, restricted, provenance, narrowed, settings.audit == true, settings.since)
         }
 
         private const val TARGET_SEPARATOR = ","

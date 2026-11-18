@@ -22,6 +22,8 @@ import com.intellij.openapi.util.Disposer
 import pl.rynasiewicz.mutationtesting.config.ConfigLoader
 import pl.rynasiewicz.mutationtesting.controller.CancelToken
 import pl.rynasiewicz.mutationtesting.controller.CommandRunner
+import pl.rynasiewicz.mutationtesting.controller.DiffBaseException
+import pl.rynasiewicz.mutationtesting.controller.GitChangedLines
 import pl.rynasiewicz.mutationtesting.controller.ControllerRun
 import pl.rynasiewicz.mutationtesting.controller.JavaProcessLauncher
 import pl.rynasiewicz.mutationtesting.controller.MutationRunController
@@ -121,9 +123,16 @@ class MutationRunState(
             val fileKeys = targetFiles.map { request.workspaceRoot.relativize(it.toAbsolutePath()).joinToString("/") }
             val files = ReuseWiring.inputs(commands, workspace, context, converter, fileKeys, { discovery.select(it).tests.toSet() }) { Watch.hashFiles(request.workspaceRoot, it) }
             val current = ReuseWiring.current(workspace, request.workspaceRoot, fingerprint.keys, DefaultDiscovery.testSet(workspace, request.workspaceRoot).second)
+            val changed = request.since?.let { base ->
+                try {
+                    GitChangedLines.compute(request.workspaceRoot, base)
+                } catch (e: DiffBaseException) {
+                    throw ExecutionException(e.message ?: "The diff base '$base' cannot be used", e)
+                }
+            }
             val result = MutationRunController(commands).run(
                 workspace, request.target.orEmpty(), context, converter, history, cancel, request.sampleSize, request.subset, request.testsRestricted, fingerprint, usedTests(request), request.narrowed,
-                reuse = ReuseWiring.request(reuse, current, files), closures = ReuseWiring.closures(files),
+                reuse = ReuseWiring.request(reuse, current, files), closures = ReuseWiring.closures(files), changed = changed,
             )
             describeCache.invalidate()
             AttemptStore.summary(result)?.let {

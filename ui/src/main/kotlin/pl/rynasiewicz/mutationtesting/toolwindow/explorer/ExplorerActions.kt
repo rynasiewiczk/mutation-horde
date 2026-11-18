@@ -12,10 +12,16 @@ object ExplorerActions {
     const val DISMISS = "Dismiss 'Outdated: tests changed'"
     const val RESTORE_DISMISSED = "Restore Dismissed Badges"
     const val SETTINGS = "Settings"
+    const val RUN_SINCE = "Run on changes since..."
+
+    /** The run settings of a Diff run over [base], the Run settings narrowed to the lines changed since it; null for a blank or option-like base. */
+    fun sinceSettings(run: pl.rynasiewicz.mutationtesting.runconfig.RunSettings, base: String): pl.rynasiewicz.mutationtesting.runconfig.RunSettings? =
+        base.trim().takeIf { it.isNotEmpty() && !it.startsWith("-") }?.let { run.copy(since = it, subset = true) }
 
     val specs: Map<String, Spec> = listOf(
         Spec("Run", AllIcons.Actions.Execute),
         Spec(RUN_OUTDATED, AllIcons.Actions.Rerun),
+        Spec(RUN_SINCE, AllIcons.Vcs.Branch),
         Spec(SurvivorRun.TEXT, AllIcons.RunConfigurations.RerunFailedTests),
         Spec(SETTINGS, AllIcons.General.Settings),
         Spec(MutationTerms.RERUN_WIZARD, AllIcons.Actions.Lightning),

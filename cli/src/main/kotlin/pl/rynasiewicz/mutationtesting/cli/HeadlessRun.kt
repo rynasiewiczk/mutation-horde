@@ -8,12 +8,17 @@ import pl.rynasiewicz.mutationtesting.config.Workspace
 import pl.rynasiewicz.mutationtesting.controller.AdapterEvent
 import pl.rynasiewicz.mutationtesting.controller.CancelToken
 import pl.rynasiewicz.mutationtesting.controller.CaptureOutcome
+import pl.rynasiewicz.mutationtesting.controller.ChangedLines
 import pl.rynasiewicz.mutationtesting.controller.CommandRunner
 import pl.rynasiewicz.mutationtesting.controller.ControllerRun
+import pl.rynasiewicz.mutationtesting.controller.DiffBaseException
 import pl.rynasiewicz.mutationtesting.controller.EditorLock
+import pl.rynasiewicz.mutationtesting.controller.GitChangedLines
+import pl.rynasiewicz.mutationtesting.controller.GitRunner
 import pl.rynasiewicz.mutationtesting.controller.JavaProcessLauncher
 import pl.rynasiewicz.mutationtesting.controller.MutationRunController
 import pl.rynasiewicz.mutationtesting.controller.PartialReason
+import pl.rynasiewicz.mutationtesting.controller.ProcessGitRunner
 import pl.rynasiewicz.mutationtesting.controller.ProcessLauncher
 import pl.rynasiewicz.mutationtesting.controller.RunContext
 import pl.rynasiewicz.mutationtesting.controller.RunObserver
@@ -37,6 +42,8 @@ data class HeadlessOptions(
     val breakAt: Int?,
     val coveredScore: Boolean?,
     val reportOut: Path?,
+    /** A diff run: only lines changed against the merge-base with this ref are mutated. */
+    val since: String? = null,
 ) {
     companion object {
         const val WORKSPACE = "--workspace"
@@ -44,6 +51,7 @@ data class HeadlessOptions(
         const val BREAK = "--break"
         const val COVERED_SCORE = "--covered-score"
         const val REPORT_OUT = "--report-out"
+        const val SINCE = "--since"
         private const val MAX_BREAK = 100
 
         /** Throws [IllegalArgumentException] with a one-line message for anything the command cannot run with. */
@@ -56,7 +64,7 @@ data class HeadlessOptions(
                     COVERED_SCORE -> covered = true
                     "$COVERED_SCORE=true" -> covered = true
                     "$COVERED_SCORE=false" -> covered = false
-                    WORKSPACE, TARGET, BREAK, REPORT_OUT -> {
+                    WORKSPACE, TARGET, BREAK, REPORT_OUT, SINCE -> {
                         require(i + 1 < args.size) { "$arg needs a value" }
                         values[arg] = args[++i]
                     }
@@ -73,6 +81,7 @@ data class HeadlessOptions(
                 breakAt = breakAt,
                 coveredScore = covered,
                 reportOut = values[REPORT_OUT]?.let(Path::of),
+                since = values[SINCE]?.also { require(it.isNotBlank() && !it.startsWith("-")) { "$SINCE needs a base ref, not '$it'" } },
             )
         }
     }
@@ -88,6 +97,7 @@ class HeadlessRun(
     private val err: PrintStream,
     private val launcher: ProcessLauncher = JavaProcessLauncher(),
     private val env: (String) -> String? = System::getenv,
+    private val git: GitRunner = ProcessGitRunner,
 ) {
     private object NoLock : EditorLock {
         override fun lock(files: List<Path>) = Unit
@@ -116,6 +126,11 @@ class HeadlessRun(
             if (adapter.mutatesInPlace == true && targetFiles.isEmpty()) {
                 return usage("target '${options.target}' names no file under $root, and the adapter mutates in place")
             }
+            val changed = options.since?.let { GitChangedLines.compute(root, it, git) }
+            if (changed != null && changed.isEmpty) {
+                out.println(ChangedLines.NOTHING_CHANGED)
+                return GateDecision.PASS
+            }
             val selection = selectTests(workspace, root, options.target)
             if (selection.tests.isEmpty()) return usage("No related tests for ${options.target}: nothing to run")
             val thresholds = (workspace.results?.thresholds ?: Thresholds()).withOverrides(options.breakAt, options.coveredScore)
@@ -135,9 +150,11 @@ class HeadlessRun(
             )
             val result = MutationRunController(commands).run(
                 workspace, options.target, context, Printer(), history, cancel,
-                sampleSize = sample, testsRestricted = selection.restricted, narrowed = false,
+                sampleSize = sample, testsRestricted = selection.restricted, narrowed = false, changed = changed,
             )
             return verdict(result, thresholds, options, cancel, history)
+        } catch (e: DiffBaseException) {
+            return usage(e.message.orEmpty())
         } catch (e: Exception) {
             return crash(e.toString())
         } finally {
@@ -148,6 +165,10 @@ class HeadlessRun(
 
     private fun verdict(result: ControllerRun, thresholds: Thresholds, options: HeadlessOptions, cancel: CancelToken, history: HistoryStore): Int {
         if (cancel.cancelled) return EXIT_INTERRUPTED
+        result.skipped?.let {
+            out.println(it)
+            return GateDecision.PASS
+        }
         when (val outcome = result.run.outcome) {
             is RunOutcome.Finished -> Unit
             is RunOutcome.Partial -> return when (outcome.reason) {
@@ -170,7 +191,8 @@ class HeadlessRun(
             Files.copy(history.reportPath(stored.entry), target, StandardCopyOption.REPLACE_EXISTING)
         }
         val metrics = reconciled.metrics ?: return incomplete("the run did not finish")
-        val gate = GateDecision.decide(metrics, thresholds.`break`, thresholds.usesCoveredScore(), sampled = reconciled.sampled)
+        val gate = if (options.since != null) GateDecision.decideDiff(metrics, thresholds.`break`, thresholds.usesCoveredScore())
+        else GateDecision.decide(metrics, thresholds.`break`, thresholds.usesCoveredScore(), sampled = reconciled.sampled)
         (if (gate.exitCode == GateDecision.PASS) out else err).println(gate.reason)
         return gate.exitCode
     }

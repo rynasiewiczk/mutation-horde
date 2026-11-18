@@ -8,6 +8,8 @@ import org.junit.jupiter.api.io.TempDir
 import pl.rynasiewicz.mutationtesting.config.Storage
 import pl.rynasiewicz.mutationtesting.controller.AdapterProcess
 import pl.rynasiewicz.mutationtesting.controller.CancelToken
+import pl.rynasiewicz.mutationtesting.controller.GitResult
+import pl.rynasiewicz.mutationtesting.controller.GitRunner
 import pl.rynasiewicz.mutationtesting.controller.ProcNode
 import pl.rynasiewicz.mutationtesting.controller.ProcessLauncher
 import pl.rynasiewicz.mutationtesting.history.HistoryStore
@@ -268,5 +270,91 @@ class HeadlessRunTest {
 
     companion object {
         private const val POLL_MILLIS = 20L
+    }
+
+    private class FakeGit(val top: Path, val baseExists: Boolean = true, val diff: String = "") : GitRunner {
+        override fun run(dir: Path, args: List<String>): GitResult = when {
+            "--show-toplevel" in args -> GitResult(0, top.toString())
+            "--verify" in args -> GitResult(if (baseExists) 0 else 1, "")
+            "merge-base" in args -> GitResult(0, "abc123\n")
+            "diff" in args -> GitResult(0, diff)
+            else -> GitResult(0, "")
+        }
+    }
+
+    private val changeToA = "diff --git a/lib/a.dart b/lib/a.dart\n--- a/lib/a.dart\n+++ b/lib/a.dart\n@@ -1 +1 @@\n-x\n+int a() => 1 + 2;\n"
+
+    private fun runSince(vararg args: String, git: GitRunner, scripts: Map<String, Script> = mapOf("run" to finishingRun())): Int =
+        HeadlessRun(root, PrintStream(out), PrintStream(err), FakeLauncher(scripts), { null }, git).run(HeadlessOptions.parse(args.toList()))
+
+    private val sinceArgs = arrayOf("--workspace", "app", "--target", "lib", "--since", "origin/main")
+
+    @Test
+    fun `since with no changes exits 0 saying nothing changed and starts no adapter`() {
+        writeConfig()
+        assertEquals(0, runSince(*sinceArgs, git = FakeGit(root)))
+        assertTrue(out.toString().contains("nothing changed"), out.toString())
+        assertTrue(steps.isEmpty())
+    }
+
+    @Test
+    fun `since with changes only outside the target exits 0 nothing changed`() {
+        writeConfig()
+        val diff = "diff --git a/docs/x.md b/docs/x.md\n+++ b/docs/x.md\n@@ -1 +1 @@\n+x\n"
+        assertEquals(0, runSince(*sinceArgs, git = FakeGit(root, diff = diff)))
+        assertTrue(out.toString().contains("nothing changed"), out.toString())
+    }
+
+    @Test
+    fun `since with an unknown base exits 64 and says so`() {
+        writeConfig()
+        assertEquals(64, runSince(*sinceArgs, git = FakeGit(root, baseExists = false)))
+        assertTrue(err.toString().contains("origin/main"), err.toString())
+        assertTrue(steps.isEmpty())
+    }
+
+    @Test
+    fun `since outside a git work tree exits 64`() {
+        writeConfig()
+        val noGit = GitRunner { _, _ -> GitResult(128, "") }
+        assertEquals(64, runSince(*sinceArgs, git = noGit))
+    }
+
+    @Test
+    fun `a diff run with a survivor on the changed lines fails when a break is set`() {
+        writeConfig()
+        assertEquals(2, runSince(*sinceArgs, "--break", "10", git = FakeGit(root, diff = changeToA)), err.toString())
+        val entry = history().load().entries.single()
+        assertTrue(entry.subset)
+    }
+
+    @Test
+    fun `a diff run without a break does not gate`() {
+        writeConfig()
+        assertEquals(0, runSince(*sinceArgs, git = FakeGit(root, diff = changeToA)), err.toString())
+    }
+
+    @Test
+    fun `a diff run with every mutant detected passes`() {
+        writeConfig()
+        val killed = mapOf("run" to finishingRun(reportOf(mutant("1", 1, "Killed"), mutant("2", 2, "Killed"))))
+        assertEquals(0, runSince(*sinceArgs, "--break", "90", git = FakeGit(root, diff = changeToA), scripts = killed), err.toString())
+        assertTrue(out.toString().contains("no Survived or NoCoverage"), out.toString())
+    }
+
+    @Test
+    fun `a diff run that yields no mutants reports no coverage and exits 0`() {
+        writeConfig()
+        val none = mapOf("run" to finishingRun(reportOf()))
+        assertEquals(0, runSince(*sinceArgs, "--break", "90", git = FakeGit(root, diff = changeToA), scripts = none), err.toString())
+        assertTrue(out.toString().contains("no coverage"), out.toString())
+    }
+
+    @Test
+    fun `since needs a base ref`() {
+        listOf(listOf("--since"), listOf("--since", "--break")).forEach { tail ->
+            val error = runCatching { HeadlessOptions.parse(listOf("--workspace", "a", "--target", "t") + tail) }.exceptionOrNull()
+            assertTrue(error is IllegalArgumentException, "no rejection for $tail")
+        }
     }
 }

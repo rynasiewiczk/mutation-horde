@@ -72,6 +72,7 @@ object ExplorerLaunch {
 
     private val DESCRIPTIONS = mapOf(
         "Run" to "Run mutation testing on the selected folder or file",
+        ExplorerActions.RUN_SINCE to "Run mutation testing only on the lines changed since a base branch or commit, including uncommitted changes",
         "Run Outdated" to "Run mutation testing on every file below the selection whose inputs changed",
         "Copy as Prompt" to "Copy the selection's surviving mutants as a prompt for an AI assistant",
         "Needs Attention" to "Show only targets that are not run, outdated or have no related tests",

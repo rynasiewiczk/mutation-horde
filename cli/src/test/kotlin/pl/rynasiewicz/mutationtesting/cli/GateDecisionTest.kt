@@ -79,4 +79,40 @@ class GateDecisionTest {
     fun `covered score is null when nothing is covered`() {
         assertEquals(3, decide(metrics(noCoverage = 5), covered = true).exitCode)
     }
+
+    @Test
+    fun `a diff run with no valid mutant passes and says no coverage`() {
+        val d = GateDecision.decideDiff(metrics(compileError = 1), breakAt = 80, coveredScore = false)
+        assertEquals(0, d.exitCode)
+        assertTrue(d.reason.contains("no coverage"))
+    }
+
+    @Test
+    fun `a diff run with nothing undetected passes whatever the break`() {
+        assertEquals(0, GateDecision.decideDiff(metrics(killed = 2), breakAt = 100, coveredScore = false).exitCode)
+    }
+
+    @Test
+    fun `a diff run below the minimum mutant count fails on any survivor, not on a score`() {
+        val d = GateDecision.decideDiff(metrics(killed = 3, survived = 1), breakAt = 10, coveredScore = false)
+        assertEquals(2, d.exitCode)
+        assertTrue(d.reason.contains("fewer than ${GateDecision.MIN_DIFF_MUTANTS}"))
+    }
+
+    @Test
+    fun `a diff run at the minimum count is gated on the score`() {
+        assertEquals(0, GateDecision.decideDiff(metrics(killed = 4, survived = 1), breakAt = 80, coveredScore = false).exitCode)
+        assertEquals(2, GateDecision.decideDiff(metrics(killed = 4, survived = 1), breakAt = 81, coveredScore = false).exitCode)
+    }
+
+    @Test
+    fun `a diff run without a break never fails`() {
+        assertEquals(0, GateDecision.decideDiff(metrics(survived = 3), breakAt = null, coveredScore = false).exitCode)
+    }
+
+    @Test
+    fun `covered score ignores NoCoverage in a small diff run`() {
+        assertEquals(0, GateDecision.decideDiff(metrics(killed = 2, noCoverage = 1), breakAt = 50, coveredScore = true).exitCode)
+        assertEquals(2, GateDecision.decideDiff(metrics(killed = 2, noCoverage = 1), breakAt = 50, coveredScore = false).exitCode)
+    }
 }

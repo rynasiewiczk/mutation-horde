@@ -125,6 +125,21 @@ the workspace's `results.thresholds.break` config key. A score at or above it pa
 set there is no gate. Gates on the covered score when Gate on covered score is on (`--covered-score`).
 _Avoid_: Threshold, gate score, min score
 
+**Diff run**:
+A run that mutates only the lines changed against the merge-base of a base ref and HEAD, plus staged,
+unstaged and untracked changes (`--since <base>` in the CLI, "Run on changes since..." in the Explorer).
+It is stored as a subset: never the shown score, never clears Outdated, never a Reused result source.
+Gated on new Survived or NoCoverage mutants on the changed lines, with a minimum valid-mutant count (5)
+before a Break threshold score applies.
+_Avoid_: PR run, incremental run, changed-files run (that one is the `run.sh changed` script)
+
+**Reused result**:
+A mutant result carried over from an earlier full run for a file whose inputs (content hash, import closure,
+tests, fingerprint) did not change, instead of being tested again. The run's entry records how many files were
+reused; a file reused from a tool's own incremental state does not count as freshly verified. Off in the CLI
+unless `--reuse` is given; a Diff run applies none.
+_Avoid_: Cached result, skipped file
+
 **Ratchet** (planned, not shipped):
 A planned CI check that fails a run when a mutant newly survives against a Baseline run, or the
 score drops by more than a set number of points. It uses the Mutant key. ADR 0029's exit codes 5

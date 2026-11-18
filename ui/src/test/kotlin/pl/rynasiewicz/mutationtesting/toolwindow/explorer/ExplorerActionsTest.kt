@@ -19,6 +19,19 @@ class ExplorerActionsTest {
     }
 
     @Test
+    fun `Run on changes since makes a subset diff run over the typed base`() {
+        val run = pl.rynasiewicz.mutationtesting.runconfig.RunSettings(workspace = "app", target = "lib")
+        val diff = ExplorerActions.sinceSettings(run, " origin/main ")!!
+        assertEquals("origin/main", diff.since)
+        assertEquals(true, diff.subset)
+        assertEquals("lib", diff.target)
+        assertEquals(null, ExplorerActions.sinceSettings(run, "  "))
+        assertEquals(null, ExplorerActions.sinceSettings(run, "--upload-pack=x"))
+        assertFalse(ExplorerLaunch.description(ExplorerActions.RUN_SINCE).isBlank())
+        assertEquals("origin/main", pl.rynasiewicz.mutationtesting.runconfig.RunSettings.fromMap(diff.toMap()).since)
+    }
+
+    @Test
     fun `Run Survivors uses the rerun-failed icon`() {
         assertSame(AllIcons.RunConfigurations.RerunFailedTests, ExplorerActions.spec(SurvivorRun.TEXT).icon)
     }
