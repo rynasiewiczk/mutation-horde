@@ -65,7 +65,7 @@ class Variables(private val values: Map<String, String>, private val env: (Strin
 
         val KNOWN = setOf(
             "projectRoot", "configDir", "workspaceRoot", "target", "tests", "sample",
-            "timeout", "jobs", "reportPath", "eventsFile", "mutants", "os",
+            "timeout", "jobs", "reportPath", "eventsFile", "mutants", "os", "historyDir",
         )
 
         /** The variables known when a config file is read; run-time ones are added per run. */

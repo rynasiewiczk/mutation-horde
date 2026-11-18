@@ -81,6 +81,7 @@ class FingerprintTest {
 
     @Test
     fun `placeholders stay in the argv`() {
+        assertTrue(Fingerprint.ALLOWED_PLACEHOLDERS.contains("historyDir"))
         val argv = of(workspace("/p"), Path.of("/p")).keys.getValue(Fingerprint.RUN_ARGV)
         listOf("\${target}", "\${tests}", "\${eventsFile}", "\${timeout}").forEach { assertTrue(argv.contains(it), argv) }
     }

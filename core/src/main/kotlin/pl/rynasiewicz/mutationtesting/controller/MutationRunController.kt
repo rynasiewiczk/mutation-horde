@@ -89,7 +89,8 @@ class MutationRunController(private val runner: CommandRunner, private val clock
             observer.output(summary!!.text())
             return ControllerRun(result, run, store(run, merged.report, result), summary)
         }
-        val runContext = if (reuseState == null || reuseState.plan.reused.isEmpty()) context else context.copy(
+        val withHistory = historyContext(workspace, context, fingerprint)
+        val runContext = if (reuseState == null || reuseState.plan.reused.isEmpty()) withHistory else withHistory.copy(
             variables = context.variables + ("target" to reuseState.plan.retest.joinToString(",")),
             targetFiles = reuseState.plan.retest.map(context.workspaceRoot::resolve),
         )
@@ -130,6 +131,14 @@ class MutationRunController(private val runner: CommandRunner, private val clock
         }
         if (summary != null && result.outcome is RunOutcome.Finished) observer.output(summary.text())
         return ControllerRun(result, reconciled, record, summary)
+    }
+
+    /** [context] plus `${historyDir}` when a command of the adapter uses it; the directory is emptied first if the fingerprint changed. */
+    private fun historyContext(workspace: Workspace, context: RunContext, fingerprint: RunFingerprint?): RunContext {
+        if (!ToolHistoryDir.used(workspace.adapter!!)) return context
+        val adapterId = fingerprint?.keys?.get(AdapterDescription.ADAPTER_ID)?.takeIf { it != AdapterDescription.UNTRACKED } ?: "adapter"
+        val dir = ToolHistoryDir.prepare(context.workspaceRoot, adapterId, fingerprint)
+        return context.copy(variables = context.variables + (ToolHistoryDir.VARIABLE to dir.toAbsolutePath().toString()))
     }
 
     /** Whether a reuse request can be honoured; says why once when the adapter cannot test a chosen subset of files. */

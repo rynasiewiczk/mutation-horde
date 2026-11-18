@@ -245,4 +245,27 @@ class MutationRunControllerTest {
         assertEquals(mapOf("test/a_test.dart" to UsedTest(Watch.hash("t".toByteArray()), listOf("naming:a"))), stored.tests)
         assertEquals(mapOf("pubspec.lock" to Watch.hash("lock".toByteArray())), stored.manifests)
     }
+
+    private fun historyWorkspace() = workspace().let { it.copy(adapter = it.adapter!!.copy(env = mapOf("HIST" to "\${historyDir}"))) }
+
+    @Test
+    fun `historyDir expands to a per-adapter directory that is emptied when the fingerprint changes`() {
+        val scripts = mapOf("prepare" to Script(), "run" to runScript(), "cleanup" to Script())
+        fun fp(value: String) = RunFingerprint(mapOf(AdapterDescription.ADAPTER_ID to "stryker_net", "run.argv" to value))
+        controller(scripts).run(historyWorkspace(), "lib", context, RecordingObserver(), history, fingerprint = fp("a"))
+        val dir = Path.of(envs.getValue("run").getValue("HIST"))
+        assertEquals(root.resolve(".mutation/history/stryker_net/data").toAbsolutePath(), dir.toAbsolutePath())
+        dir.resolve("baseline.json").writeText("kept")
+        controller(scripts).run(historyWorkspace(), "lib", context, RecordingObserver(), history, fingerprint = fp("a"))
+        assertTrue(Files.exists(dir.resolve("baseline.json")))
+        controller(scripts).run(historyWorkspace(), "lib", context, RecordingObserver(), history, fingerprint = fp("b"))
+        assertFalse(Files.exists(dir.resolve("baseline.json")))
+    }
+
+    @Test
+    fun `an adapter without historyDir gets no history directory`() {
+        val scripts = mapOf("prepare" to Script(), "run" to runScript(), "cleanup" to Script())
+        controller(scripts).run(workspace(), "lib", context, RecordingObserver(), history, fingerprint = RunFingerprint(mapOf(AdapterDescription.ADAPTER_ID to "x")))
+        assertFalse(Files.exists(root.resolve(".mutation/history")))
+    }
 }

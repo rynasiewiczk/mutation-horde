@@ -47,7 +47,7 @@ object Fingerprint {
      * without changing what is mutated (`os` stays so the OS is recorded, never compared;
      * `${jobs}` elements are dropped). `${env:NAME}` is kept by name too. Every other variable is expanded.
      */
-    val ALLOWED_PLACEHOLDERS = setOf("target", "tests", "eventsFile", "timeout", "reportPath", "mutants", "sample", "os")
+    val ALLOWED_PLACEHOLDERS = setOf("target", "tests", "eventsFile", "timeout", "reportPath", "mutants", "sample", "os", "historyDir")
     private const val NONE = "none"
 
     private const val JOBS = "\${jobs}"
