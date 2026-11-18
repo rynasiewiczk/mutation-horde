@@ -68,6 +68,8 @@ data class RunContext(
     val journal: Path? = null,
     /** An audit run: the adapter gets [CommandRunner.AUDIT_ENV] and tests ignored mutants. */
     val audit: Boolean = false,
+    /** The file the adapter gets as [CommandRunner.CHANGED_LINES_ENV]; set by the controller only for adapters declaring changedLines. */
+    val changedLinesFile: Path? = null,
 )
 
 enum class PartialReason { CANCELLED, TIMED_OUT, CRASHED }
@@ -367,7 +369,8 @@ class CommandRunner(
         val variables = Variables(values, context.env)
         val nested = workspace.nestedRoots.takeIf { it.isNotEmpty() }?.let { mapOf(NESTED_ROOTS_ENV to it.joinToString("\n")) }.orEmpty()
         val audit = if (context.audit) mapOf(AUDIT_ENV to "1") else emptyMap()
-        return variables.expandArgv(if (parallel) argv else ArgvRules.withoutJobs(argv)) to nested + audit + adapter.env.orEmpty().mapValues { variables.expand(it.value) }
+        val changed = context.changedLinesFile?.let { mapOf(CHANGED_LINES_ENV to it.toAbsolutePath().toString()) }.orEmpty()
+        return variables.expandArgv(if (parallel) argv else ArgvRules.withoutJobs(argv)) to nested + audit + changed + adapter.env.orEmpty().mapValues { variables.expand(it.value) }
     }
 
     private fun pump(stream: InputStream, sink: (String) -> Unit): Thread = thread(isDaemon = true) {
@@ -389,6 +392,7 @@ class CommandRunner(
         const val NESTED_ROOTS_ENV = "MUTATION_NESTED_ROOTS"
         /** Set to `1` for an audit run, only for an adapter with the `audit` capability (ADR 0027). */
         const val AUDIT_ENV = "MUTATION_AUDIT"
+        const val CHANGED_LINES_ENV = "MUTATION_CHANGED_LINES"
 
         const val TIMEOUT = "timeout"
         private const val JOBS = "jobs"

@@ -141,6 +141,8 @@ enum class Capability {
     @JsonProperty("audit") AUDIT,
     /** Runs `${jobs}` mutants at once without them disturbing each other, e.g. each job in its own worktree. */
     @JsonProperty("parallelJobs") PARALLEL_JOBS,
+    /** Honours `MUTATION_CHANGED_LINES` (a JSON file of path to line ranges): drops mutants outside those lines before testing. */
+    @JsonProperty("changedLines") CHANGED_LINES,
 }
 
 /** Final-report statuses of the Stryker mutation-testing-report-schema; Pending never reaches a final report. */

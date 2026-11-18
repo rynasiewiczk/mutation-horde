@@ -18,7 +18,13 @@ import java.nio.file.Files
  * A whole run as the controller saw it: the commands' result, the reconciled mutants and what history did with them.
  * [reuse] is set when the run was asked to reuse earlier results.
  */
-data class ControllerRun(val run: RunResult, val reconciled: ReconciledRun?, val record: RecordResult?, val reuse: ReuseSummary? = null)
+data class ControllerRun(val run: RunResult, val reconciled: ReconciledRun?, val record: RecordResult?, val reuse: ReuseSummary? = null) {
+    /** Set to [ChangedLines.NOTHING_CHANGED] when a diff run found no changed line in the target and the adapter was not started. */
+    var skipped: String? = null
+        private set
+
+    internal fun skippedWith(reason: String): ControllerRun = apply { skipped = reason }
+}
 
 /** The earlier run a reuse draws on, and what [plan] decided for each target file. */
 private class ReuseState(val plan: ReusePlan, val entry: HistoryEntry, val report: MutationReport, val reusedKeys: Set<String>, val priorFiles: Map<String, PriorFile>) {
@@ -56,7 +62,9 @@ class MutationRunController(private val runner: CommandRunner, private val clock
         narrowed: Boolean = testsRestricted,
         reuse: ReuseRequest? = null,
         closures: Map<String, Map<String, String>>? = reuse?.let { ReuseWiring.closures(it.files) },
+        changed: ChangedLines? = null,
     ): ControllerRun {
+        if (changed != null) return runDiff(workspace, target, context, observer, history, cancel, testsRestricted, fingerprint, usedTests, changed)
         val capabilities = workspace.adapter!!.capabilities.orEmpty()
         val startedAt = clock()
         // Hashed before the run starts, so the tool's own in-place edits never count as a change.
@@ -131,6 +139,40 @@ class MutationRunController(private val runner: CommandRunner, private val clock
         }
         if (summary != null && result.outcome is RunOutcome.Finished) observer.output(summary.text())
         return ControllerRun(result, reconciled, record, summary)
+    }
+
+    /**
+     * A diff run: the target narrows to the changed files in it, an adapter declaring changedLines also gets the
+     * line ranges as `MUTATION_CHANGED_LINES`, and the run is stored as a subset, so it never clears staleness, is
+     * never the shown score and is never a reuse source. With no changed line the adapter is not started.
+     */
+    private fun runDiff(
+        workspace: Workspace, target: String, context: RunContext, observer: RunObserver, history: HistoryStore, cancel: CancelToken,
+        testsRestricted: Boolean, fingerprint: RunFingerprint?, usedTests: Map<String, List<String>>?, changed: ChangedLines,
+    ): ControllerRun {
+        val scope = context.targetFiles.map { context.workspaceRoot.relativize(it.toAbsolutePath()).joinToString("/") }.toSet()
+        val prefix = target.trim('/').takeIf { it.isNotEmpty() && it != "." }
+        val files = changed.files.filterValues { it.isNotEmpty() }.keys.filter { file ->
+            if (scope.isNotEmpty()) file in scope else prefix == null || file == prefix || file.startsWith("$prefix/")
+        }.sorted()
+        if (files.isEmpty()) {
+            observer.output(ChangedLines.NOTHING_CHANGED)
+            return ControllerRun(RunResult(RunOutcome.ConfigProblem(ChangedLines.NOTHING_CHANGED), emptyList(), invalid = false), null, RecordResult.Skipped(ChangedLines.NOTHING_CHANGED)).skippedWith(ChangedLines.NOTHING_CHANGED)
+        }
+        val capable = Capability.CHANGED_LINES in workspace.adapter!!.capabilities.orEmpty()
+        val file = if (capable) Files.createTempFile("mutation-changed-lines", ".json") else null
+        if (file != null) ChangedLines(changed.files.filterKeys { it in files }).write(file)
+        else observer.warning("The adapter does not declare changedLines, so every mutant in the changed files is tested, not only those on changed lines")
+        try {
+            val narrowed = context.copy(
+                variables = context.variables + ("target" to files.joinToString(",")),
+                targetFiles = files.map(context.workspaceRoot::resolve),
+                changedLinesFile = file,
+            )
+            return run(workspace, target, narrowed, observer, history, cancel, subset = true, testsRestricted = testsRestricted, fingerprint = fingerprint, usedTests = usedTests)
+        } finally {
+            file?.let(Files::deleteIfExists)
+        }
     }
 
     /** [context] plus `${historyDir}` when a command of the adapter uses it; the directory is emptied first if the fingerprint changed. */
