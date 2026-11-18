@@ -1,7 +1,9 @@
 # Mutation testing controller
 
-The IDE plugin that runs mutation tools through adapters and shows their results in the Mutation
-Explorer. A separate context from Photomatch (repo-root `CONTEXT.md`).
+The controller that runs mutation tools through adapters and records their results. Two front-ends
+share it (ADR 0029): the IDE plugin (`ui/`), which shows the results in the Mutation Explorer, and
+the headless CLI (`cli/`), which gates a build. The controller itself lives in `core/`, which has no
+IntelliJ dependency. A separate context from Photomatch (repo-root `CONTEXT.md`).
 
 ## Language
 

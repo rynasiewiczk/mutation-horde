@@ -15,6 +15,11 @@ check or `-- --dry-run` to count mutants.
 To drive this from Android Studio instead, build and install the plugin in
 [`ui/`](ui/README.md).
 
+The Gradle build has three projects (ADR 0029): `core/` (the headless controller, no IntelliJ
+dependency), `cli/` (the `mutation-controller` launcher, depends on `core` only) and `ui/` (the
+IntelliJ plugin, depends on `core`). Run `./gradlew test` from `tool/mutation/` for all three, or
+`./gradlew :ui:buildPlugin` for the plugin zip.
+
 dart_mutant ignores `--glob` and runs tests from `--path`, so the finest scope is a
 folder. Each mutant runs only the tests `tool/related_tests.dart` selects for the
 scoped files (every test that imports them, directly or transitively), not the whole
