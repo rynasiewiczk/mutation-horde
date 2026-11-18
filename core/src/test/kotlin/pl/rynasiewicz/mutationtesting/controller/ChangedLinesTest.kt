@@ -1,0 +1,93 @@
+package pl.rynasiewicz.mutationtesting.controller
+
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.Test
+import java.nio.file.Path
+
+class ChangedLinesTest {
+    private fun diff(vararg lines: String) = lines.joinToString("\n", postfix = "\n")
+
+    @Test
+    fun `an added hunk gives its new-side lines`() {
+        val parsed = ChangedLines.parseDiff(diff("diff --git a/lib/a.dart b/lib/a.dart", "--- a/lib/a.dart", "+++ b/lib/a.dart", "@@ -4,0 +5,3 @@", "+x", "+y", "+z"))
+        assertEquals(mapOf("lib/a.dart" to listOf(5..7)), parsed.files)
+    }
+
+    @Test
+    fun `a modified hunk with an omitted count is one line`() {
+        val parsed = ChangedLines.parseDiff(diff("diff --git a/a.dart b/a.dart", "--- a/a.dart", "+++ b/a.dart", "@@ -3 +3 @@", "-a", "+b", "@@ -10,2 +10,2 @@"))
+        assertEquals(mapOf("a.dart" to listOf(3..3, 10..11)), parsed.files)
+    }
+
+    @Test
+    fun `a deleted-only hunk yields no lines and the run counts as empty`() {
+        val parsed = ChangedLines.parseDiff(diff("diff --git a/a.dart b/a.dart", "--- a/a.dart", "+++ b/a.dart", "@@ -4,2 +3,0 @@", "-x", "-y"))
+        assertTrue(parsed.isEmpty)
+    }
+
+    @Test
+    fun `a renamed file is keyed by its new path`() {
+        val parsed = ChangedLines.parseDiff(
+            diff("diff --git a/old.dart b/new.dart", "similarity index 90%", "rename from old.dart", "rename to new.dart", "--- a/old.dart", "+++ b/new.dart", "@@ -2 +2 @@"),
+        )
+        assertEquals(setOf("new.dart"), parsed.files.keys)
+    }
+
+    @Test
+    fun `a binary file is skipped and does not leak into the next file`() {
+        val parsed = ChangedLines.parseDiff(
+            diff("diff --git a/i.png b/i.png", "Binary files a/i.png and b/i.png differ", "diff --git a/a.dart b/a.dart", "+++ b/a.dart", "@@ -1 +1 @@"),
+        )
+        assertEquals(setOf("a.dart"), parsed.files.keys)
+    }
+
+    @Test
+    fun `a deleted file has no new side`() {
+        val parsed = ChangedLines.parseDiff(diff("diff --git a/a.dart b/a.dart", "--- a/a.dart", "+++ /dev/null", "@@ -1,3 +0,0 @@"))
+        assertTrue(parsed.isEmpty)
+    }
+
+    @Test
+    fun `CRLF diff text parses the same`() {
+        val parsed = ChangedLines.parseDiff("diff --git a/a.dart b/a.dart\r\n+++ b/a.dart\r\n@@ -1 +1,2 @@\r\n")
+        assertEquals(mapOf("a.dart" to listOf(1..2)), parsed.files)
+    }
+
+    @Test
+    fun `no changes is empty`() {
+        assertTrue(ChangedLines.parseDiff("").isEmpty)
+    }
+
+    @Test
+    fun `an untracked file counts every line, and CRLF or a missing final newline do not miscount`() {
+        assertEquals(3, ChangedLines.countLines("a\r\nb\r\nc"))
+        assertEquals(2, ChangedLines.countLines("a\nb\n"))
+        assertEquals(0, ChangedLines.countLines(""))
+        assertEquals(mapOf("n.dart" to listOf(1..3)), ChangedLines.untracked("n.dart", 3).files)
+        assertTrue(ChangedLines.untracked("n.dart", 0).isEmpty)
+    }
+
+    @Test
+    fun `staged and unstaged changes to one file merge, overlapping and adjacent ranges join`() {
+        val staged = ChangedLines(mapOf("a.dart" to listOf(1..3)))
+        val unstaged = ChangedLines(mapOf("a.dart" to listOf(4..5, 9..9), "b.dart" to listOf(2..2)))
+        assertEquals(mapOf("a.dart" to listOf(1..5, 9..9), "b.dart" to listOf(2..2)), (staged + unstaged).files)
+    }
+
+    @Test
+    fun `files outside the workspace are dropped and the rest are workspace-relative`() {
+        val repo = Path.of("repo").toAbsolutePath()
+        val all = ChangedLines(mapOf("mobile/app/lib/a.dart" to listOf(1..1), "docs/x.md" to listOf(1..1), "mobile/app" to listOf(1..1)))
+        val kept = all.withinWorkspace(repo, repo.resolve("mobile/app"))
+        assertEquals(mapOf("lib/a.dart" to listOf(1..1)), kept.files)
+    }
+
+    @Test
+    fun `the json file lists ranges per file`() {
+        val json = ChangedLines(mapOf("lib/a.dart" to listOf(1..2, 5..5), "b.dart" to emptyList())).toJson()
+        assertEquals("""{"lib/a.dart":[[1,2],[5,5]]}""", json)
+        assertFalse(json.contains("b.dart"))
+    }
+}
