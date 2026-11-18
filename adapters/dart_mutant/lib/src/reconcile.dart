@@ -62,6 +62,10 @@ class Reconciled {
 /// RuntimeError (see [ignoreGuardReason]). In an [audit] run the shim tested
 /// every mutant, so there is no guard: a covered mutant keeps its status and
 /// its statusReason says whether the ignore is still needed.
+///
+/// An [outOfScope] edit is a mutant a diff run's shim skipped without a word
+/// (outside the changed lines): the report mutant with the same file, start
+/// and replacement is removed, not reported as anything.
 Reconciled reconcile({
   required Map<String, dynamic> report,
   required List<Map<String, dynamic>> events,
@@ -69,7 +73,9 @@ Reconciled reconcile({
   required String Function(String path) readSource,
   ShimIgnores? ignores,
   bool audit = false,
+  List<Edit> outOfScope = const [],
 }) {
+  final dropped = [...outOfScope];
   // dart_mutant can emit one edit twice; the shim tests each copy under the
   // same id, so an id holds one attempt per copy, in the order they ran.
   final edits = <String, Edit>{};
@@ -132,11 +138,22 @@ Reconciled reconcile({
               [
                 for (final e in edits.entries)
                   if (open(e.key)) e.value,
+                ...dropped,
               ],
             ) ??
             location['start'];
       }
       final want = minimalEdit(path, source, applyMutant(source, mutant));
+      final skippedAt = dropped.indexWhere(
+        (e) =>
+            e.file == path &&
+            e.start == want.start &&
+            e.replacement == want.replacement,
+      );
+      if (skippedAt >= 0) {
+        dropped.removeAt(skippedAt);
+        continue;
+      }
       final hit = edits.entries
           .where(
             (e) =>

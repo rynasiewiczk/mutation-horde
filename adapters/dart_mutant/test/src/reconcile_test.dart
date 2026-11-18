@@ -547,4 +547,30 @@ void main() {
     expect(m['statusReason'], unappliedReason);
     expect(unappliedCount(r.report), 1);
   });
+
+  group('out-of-scope mutants', () {
+    test(
+      'a report mutant the shim skipped as outside the hunks is dropped',
+      () {
+        final skipped = _edit(_mutated(lt, lt + 1, '<='));
+        final amp = _source.indexOf('&&');
+        final kept = _edit(_mutated(amp, amp + 2, '||'));
+        final r = reconcile(
+          report: _report([
+            _reportMutant(lt, lt + 1, '<='),
+            _reportMutant(amp, amp + 2, '||'),
+          ]),
+          events: [_tested(kept, 'Survived')],
+          outOfScope: [skipped],
+          workspaceRoot: r'C:\work\app',
+          readSource: (_) => _source,
+        );
+        final ms =
+            ((r.report['files'] as Map)[_file] as Map)['mutants'] as List;
+        expect(ms, hasLength(1));
+        expect((ms.single as Map)['id'], kept.id);
+        expect(r.unmatchedMutants, isEmpty);
+      },
+    );
+  });
 }

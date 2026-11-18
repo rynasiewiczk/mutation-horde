@@ -45,6 +45,10 @@ Future<void> main(List<String> args) async {
         throw FormatException('No such file or folder: $t');
       }
     }
+    ChangedLines.fromEnv(
+      Platform.environment,
+      read: (p) => File(p).existsSync() ? File(p).readAsStringSync() : null,
+    );
     scope = scopeOf(
       options.targets,
       lib: options.lib,

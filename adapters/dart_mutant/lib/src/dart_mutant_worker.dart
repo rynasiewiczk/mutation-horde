@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'diff.dart';
 import 'file_queue.dart';
 import 'mutant_timeout.dart';
 import 'no_mutants.dart';
@@ -144,6 +145,7 @@ class DartMutantWorker implements ShardWorker {
     // The shim snapshots lib/ on dart_mutant's first (baseline) test run;
     // a fresh snapshot per file keeps it from comparing against a stale one.
     File('$eventsPath.baseline.json').deleteIfExistsSync();
+    File('$eventsPath$outOfScopeSuffix').deleteIfExistsSync();
     final events = File(eventsPath);
     final from = events.existsSync() ? events.lengthSync() : 0;
     final out = Directory('$scratch/run${_runs++}')
@@ -228,6 +230,7 @@ class DartMutantWorker implements ShardWorker {
       readSource: (path) => File('$packageRoot/$path').readAsStringSync(),
       ignores: _ignores(),
       audit: audit,
+      outOfScope: _outOfScope(),
     );
     stdout.writeln(
       '${prefix}$file: ${r.matched} matched, ${r.reclassified} CompileError, '
@@ -239,6 +242,16 @@ class DartMutantWorker implements ShardWorker {
       ...r.report.cast<String, dynamic>(),
       if (_coverageUnavailable) 'coverageUnavailable': true,
     };
+  }
+
+  /// The edits the shim skipped as outside the changed lines in this run.
+  List<Edit> _outOfScope() {
+    final f = File('$eventsPath$outOfScopeSuffix');
+    if (!f.existsSync()) return const [];
+    return [
+      for (final id in f.readAsLinesSync())
+        if (Edit.fromId(id) case final e?) e,
+    ];
   }
 
   /// The ignores the shim applied, so reconcile can guard them; null when

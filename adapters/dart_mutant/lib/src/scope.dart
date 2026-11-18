@@ -1,3 +1,7 @@
+import 'dart:convert';
+
+import 'diff.dart';
+
 /// What dart_mutant is pointed at: it ignores `--glob` and runs tests from
 /// `--path`, so a path is always a folder and narrower targets are carved out
 /// of it with excludes.
@@ -83,3 +87,64 @@ List<String> targetFiles(
       if (!out.contains(f) && !excludes.any((g) => matchesGlob(g, f))) f,
   ]..sort();
 }
+
+/// The environment variable the controller sets to the absolute path of a
+/// JSON file `{"workspace/relative.dart": [[start, end], ...]}` of 1-based
+/// inclusive line ranges. Absent means no filtering.
+const changedLinesEnv = 'MUTATION_CHANGED_LINES';
+
+/// The line ranges a diff run may mutate.
+class ChangedLines {
+  ChangedLines(this._ranges);
+
+  /// Parses the controller's JSON; throws [FormatException] when malformed.
+  factory ChangedLines.parse(String json) {
+    final decoded = jsonDecode(json);
+    if (decoded is! Map) {
+      throw const FormatException('changed lines: expected a JSON object');
+    }
+    return ChangedLines({
+      for (final e in decoded.entries)
+        e.key as String: [
+          for (final r in e.value as List)
+            (((r as List)[0] as int), (r[1] as int)),
+        ],
+    });
+  }
+
+  /// The ranges named by [env], or null when [changedLinesEnv] is unset. A
+  /// file that cannot be read throws: silently testing every mutant would
+  /// turn a diff run into a full one.
+  static ChangedLines? fromEnv(
+    Map<String, String> env, {
+    required String? Function(String path) read,
+  }) {
+    final path = env[changedLinesEnv];
+    if (path == null) return null;
+    final text = read(path);
+    if (text == null) {
+      throw FormatException('changed lines file not readable: $path');
+    }
+    return ChangedLines.parse(text);
+  }
+
+  final Map<String, List<(int, int)>> _ranges;
+
+  /// Whether lines [first]..[last] of [file] touch a changed range; a file
+  /// the map does not name has none.
+  bool overlaps(String file, int first, int last) =>
+      [...?_ranges[file]].any((r) => first <= r.$2 && last >= r.$1);
+}
+
+/// Whether [edit] (taken against [baseline], the unmutated file text) lies
+/// wholly outside [changed]; false when [changed] is null.
+bool outsideChangedLines(Edit edit, String baseline, ChangedLines? changed) {
+  if (changed == null) return false;
+  final first = position(baseline, edit.start)['line']!;
+  final lastOffset = edit.end > edit.start ? edit.end - 1 : edit.start;
+  final last = position(baseline, lastOffset)['line']!;
+  return !changed.overlaps(edit.file, first, last);
+}
+
+/// Appended to a shard's events path: one skipped [Edit] id per line.
+const outOfScopeSuffix = '.outofscope';

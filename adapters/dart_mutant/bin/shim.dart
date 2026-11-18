@@ -15,6 +15,7 @@ import 'dart:io';
 import '../lib/src/classify.dart';
 import '../lib/src/diff.dart';
 import '../lib/src/orphans.dart';
+import '../lib/src/scope.dart';
 import '../lib/src/lcov.dart';
 import '../lib/src/shard_cancel.dart';
 import '../lib/src/shim_coverage.dart';
@@ -56,6 +57,19 @@ Future<void> main(List<String> args) async {
         before = baseline[file]!;
         mutated = now[file]!;
         edit = minimalEdit(file, before, mutated);
+        // A diff run drops a mutant outside the changed lines before it is
+        // tested and before any event: reconcile removes it from the report
+        // using the sidecar, and dart_mutant sees only the failing exit.
+        if (outsideChangedLines(
+          edit,
+          before,
+          ChangedLines.fromEnv(env, read: _readIfExists),
+        )) {
+          File(
+            '$eventsPath$outOfScopeSuffix',
+          ).writeAsStringSync('${edit.id}\n', mode: FileMode.append);
+          exit(1);
+        }
         _emit(eventsPath, {'type': 'mutantStarted', 'id': edit.id});
         final skip = skipEvent(
           edit,

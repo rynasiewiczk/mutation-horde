@@ -34,6 +34,7 @@ final class ControllerRun {
   final Path eventsFile;
   final Path reportPath;
   final Path workspaceRoot;
+  private final ChangedLines changedLines;
   private final List<String> targets;
   private final List<String> tests;
   private final String excludeDescriptions;
@@ -43,6 +44,12 @@ final class ControllerRun {
   private final Map<String, Smap> smaps = new HashMap<>();
 
   ControllerRun(Properties props, Collection<Path> sourceDirs, ClassPath classPath) {
+    this(props, sourceDirs, classPath, System.getenv());
+  }
+
+  ControllerRun(Properties props, Collection<Path> sourceDirs, ClassPath classPath,
+      Map<String, String> env) {
+    this.changedLines = ChangedLines.fromEnv(env);
     this.eventsFile = Path.of(required(props, "eventsFile"));
     this.reportPath = Path.of(required(props, "reportPath"));
     this.workspaceRoot = Path.of(required(props, "workspaceRoot")).toAbsolutePath().normalize();
@@ -100,11 +107,15 @@ final class ControllerRun {
     }
   }
 
-  /** Whether the mutant is in the run: inside a target and not excluded by description. */
+  /**
+   * Whether the mutant is in the run: inside a target, not excluded by description and, in a diff
+   * run (`MUTATION_CHANGED_LINES` set), on a changed line.
+   */
   boolean keeps(MutationDetails d) {
     if (excludeDescriptions != null && d.getDescription().matches(excludeDescriptions)) return false;
-    if (targets.isEmpty()) return true;
     String path = path(d);
+    if (changedLines != null && !changedLines.contains(path, d.getLineNumber())) return false;
+    if (targets.isEmpty()) return true;
     return targets.stream().anyMatch(t -> path.equals(t) || path.startsWith(t + "/"));
   }
 

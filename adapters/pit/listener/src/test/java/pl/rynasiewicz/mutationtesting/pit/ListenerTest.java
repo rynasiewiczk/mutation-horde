@@ -155,6 +155,46 @@ class ListenerTest {
     assertFalse(run("src/main/kotlin/a/b/C", null).keeps(details("a.b.C", 1, 1, "x")));
   }
 
+  private ControllerRun runWithChangedLines(String json) throws Exception {
+    Path src = root.resolve("src/main/kotlin");
+    Files.createDirectories(src.resolve("a/b"));
+    Files.writeString(src.resolve("a/b/C.kt"), "class C");
+    Properties props = new Properties();
+    props.setProperty("eventsFile", root.resolve("events").toString());
+    props.setProperty("reportPath", root.resolve("report.json").toString());
+    props.setProperty("workspaceRoot", root.toString());
+    Map<String, String> env = new LinkedHashMap<>();
+    if (json != null) {
+      Path file = root.resolve("changed.json");
+      Files.writeString(file, json);
+      env.put(ChangedLines.ENV, file.toString());
+    }
+    return new ControllerRun(props, List.of(src), null, env);
+  }
+
+  @Test
+  void aDiffRunKeepsMutantsOnChangedLinesAndDropsTheRest() throws Exception {
+    ControllerRun run = runWithChangedLines(
+        "{\"src/main/kotlin/a/b/C.kt\": [[3, 5], [9, 9]], \"other/D.kt\": [[1, 1]]}");
+    assertTrue(run.keeps(details("a.b.C", 1, 3, "x")));
+    assertTrue(run.keeps(details("a.b.C", 1, 5, "x")));
+    assertTrue(run.keeps(details("a.b.C", 1, 9, "x")));
+    assertFalse(run.keeps(details("a.b.C", 1, 2, "x")));
+    assertFalse(run.keeps(details("a.b.C", 1, 6, "x")));
+  }
+
+  @Test
+  void aDiffRunDropsEveryMutantOfAFileTheMapDoesNotName() throws Exception {
+    assertFalse(runWithChangedLines("{\"other/D.kt\": [[1, 9]]}")
+        .keeps(details("a.b.C", 1, 3, "x")));
+    assertFalse(runWithChangedLines("{}").keeps(details("a.b.C", 1, 3, "x")));
+  }
+
+  @Test
+  void withoutTheEnvVarNoMutantIsFilteredByLine() throws Exception {
+    assertTrue(runWithChangedLines(null).keeps(details("a.b.C", 1, 300, "x")));
+  }
+
   private ControllerRun runWithTests(String tests) {
     Properties props = new Properties();
     props.setProperty("eventsFile", root.resolve("events").toString());
