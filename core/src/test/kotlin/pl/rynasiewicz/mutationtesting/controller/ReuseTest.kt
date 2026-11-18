@@ -1,0 +1,165 @@
+package pl.rynasiewicz.mutationtesting.controller
+
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Test
+import pl.rynasiewicz.mutationtesting.history.HistoryEntry
+
+class ReuseTest {
+    private val file = "lib/a.dart"
+    private val test = "test/a_test.dart"
+    private val other = "test/b_test.dart"
+    private val config = mapOf(Fingerprint.RUN_ARGV to "run", "describe.ignoreFile" to "i1")
+    private val closure = mapOf(file to "s1", test to "t1", "test/fake.dart" to "f1")
+
+    private fun entry(
+        sources: Map<String, String> = mapOf(file to "s1"),
+        tests: Map<String, UsedTest> = mapOf(test to UsedTest("t1", listOf("import")), other to UsedTest("o1", listOf("import"))),
+        manifests: Map<String, String> = mapOf("pubspec.lock" to "m1"),
+        fingerprint: Map<String, String>? = config,
+        sampled: Boolean = false,
+        subset: Boolean = false,
+        audit: Boolean = false,
+        narrowed: Boolean = false,
+    ) = HistoryEntry(
+        runId = "1", target = file, sources = sources, tests = tests, manifests = manifests,
+        fingerprint = fingerprint?.let(::RunFingerprint), sampled = sampled, subset = subset, audit = audit,
+        narrowed = narrowed, stableIds = true,
+    )
+
+    private fun prior(vararg mutants: PriorMutant, closure: Map<String, String>? = this.closure) =
+        mapOf(file to PriorFile(mutants.toList().ifEmpty { listOf(PriorMutant(MutantStatus.Survived)) }, closure))
+
+    private fun now(
+        hashes: Map<String, String> = mapOf(file to "s1", test to "t1", other to "o1"),
+        fingerprint: Map<String, String> = config,
+        manifests: Map<String, String> = mapOf("pubspec.lock" to "m1"),
+    ) = CurrentInputs(fingerprint = fingerprint, manifests = manifests, hashFiles = { wanted -> hashes.filterKeys { it in wanted } })
+
+    private fun inputs(closure: Map<String, String>? = this.closure, tests: Set<String> = setOf(test)) = mapOf(file to FileInputs(tests, closure))
+
+    private fun plan(
+        last: HistoryEntry? = entry(),
+        priorFiles: Map<String, PriorFile> = prior(),
+        current: CurrentInputs = now(),
+        files: Map<String, FileInputs> = inputs(),
+    ) = reusePlan(last, priorFiles, current, files)
+
+    private fun assertRetest(reason: RetestReason, plan: ReusePlan) = assertEquals(reason, plan.reasonFor(file))
+
+    @Test
+    fun `all hashes equal reuses the file`() {
+        assertEquals(listOf(file), plan().reused)
+    }
+
+    @Test
+    fun `a changed source is re-tested for source`() {
+        assertRetest(RetestReason.SOURCE, plan(current = now(hashes = mapOf(file to "s2", test to "t1", other to "o1"))))
+    }
+
+    @Test
+    fun `a changed related test is re-tested for tests`() {
+        assertRetest(RetestReason.TESTS, plan(current = now(hashes = mapOf(file to "s1", test to "t2", other to "o1"))))
+    }
+
+    @Test
+    fun `a newly related test is re-tested for tests`() {
+        val added = "test/new_test.dart"
+        val hashes = mapOf(file to "s1", test to "t1", added to "n1")
+        assertRetest(RetestReason.TESTS, plan(current = now(hashes = hashes), files = inputs(tests = setOf(test, added))))
+    }
+
+    @Test
+    fun `a changed manifest re-tests every file`() {
+        val two = inputs() + ("lib/b.dart" to FileInputs(setOf(test), closure))
+        val result = plan(current = now(manifests = mapOf("pubspec.lock" to "m2")), files = two)
+        assertEquals(listOf(RetestReason.MANIFEST, RetestReason.MANIFEST), two.keys.map { result.reasonFor(it) })
+    }
+
+    @Test
+    fun `a changed fingerprint re-tests every file`() {
+        val two = inputs() + ("lib/b.dart" to FileInputs(setOf(test), closure))
+        val result = plan(current = now(fingerprint = config + (Fingerprint.RUN_ARGV to "other")), files = two)
+        assertEquals(listOf(RetestReason.SETTINGS, RetestReason.SETTINGS), two.keys.map { result.reasonFor(it) })
+    }
+
+    @Test
+    fun `a fingerprint key missing now is a settings mismatch`() {
+        assertRetest(RetestReason.SETTINGS, plan(current = now(fingerprint = mapOf(Fingerprint.RUN_ARGV to "run"))))
+    }
+
+    @Test
+    fun `an entry without a recorded fingerprint is re-tested for settings`() {
+        assertRetest(RetestReason.SETTINGS, plan(last = entry(fingerprint = null)))
+    }
+
+    @Test
+    fun `a partial previous run is never a reuse source`() {
+        listOf(entry(sampled = true), entry(subset = true), entry(audit = true), entry(narrowed = true)).forEach {
+            assertRetest(RetestReason.NO_PRIOR, plan(last = it))
+        }
+    }
+
+    @Test
+    fun `no previous run re-tests`() {
+        assertRetest(RetestReason.NO_PRIOR, plan(last = null))
+    }
+
+    @Test
+    fun `a file the previous run did not cover re-tests`() {
+        assertRetest(RetestReason.NO_PRIOR, plan(priorFiles = emptyMap()))
+    }
+
+    @Test
+    fun `Timeout and RuntimeError results are never reused`() {
+        listOf(MutantStatus.Timeout, MutantStatus.RuntimeError).forEach {
+            assertRetest(RetestReason.STATUS, plan(priorFiles = prior(PriorMutant(MutantStatus.Killed, setOf(test)), PriorMutant(it))))
+        }
+    }
+
+    @Test
+    fun `a changed import closure re-tests for deps`() {
+        assertRetest(RetestReason.DEPS, plan(files = inputs(closure = closure + ("test/fake.dart" to "f2"))))
+    }
+
+    @Test
+    fun `a missing import graph re-tests for deps`() {
+        assertRetest(RetestReason.DEPS, plan(files = inputs(closure = null)))
+        assertRetest(RetestReason.DEPS, plan(priorFiles = prior(closure = null)))
+    }
+
+    @Test
+    fun `Killed survives a change to a test that did not kill it`() {
+        val killed = prior(PriorMutant(MutantStatus.Killed, setOf(test)))
+        val hashes = mapOf(file to "s1", test to "t1", other to "o2")
+        assertEquals(listOf(file), plan(priorFiles = killed, current = now(hashes = hashes), files = inputs(tests = setOf(test, other))).reused)
+    }
+
+    @Test
+    fun `Killed is re-tested when its killing test changed or is gone`() {
+        val killed = prior(PriorMutant(MutantStatus.Killed, setOf(test)))
+        assertRetest(RetestReason.TESTS, plan(priorFiles = killed, current = now(hashes = mapOf(file to "s1", test to "t2", other to "o1"))))
+        assertRetest(RetestReason.TESTS, plan(priorFiles = killed, current = now(hashes = mapOf(file to "s1", other to "o1"))))
+    }
+
+    @Test
+    fun `Killed without a recorded killing test is re-tested once a test changed`() {
+        val killed = prior(PriorMutant(MutantStatus.Killed))
+        val hashes = mapOf(file to "s1", test to "t1", other to "o2")
+        assertRetest(RetestReason.TESTS, plan(priorFiles = killed, current = now(hashes = hashes), files = inputs(tests = setOf(test, other))))
+    }
+
+    @Test
+    fun `Survived is re-tested when any related test changed`() {
+        val survived = prior(PriorMutant(MutantStatus.Survived), PriorMutant(MutantStatus.NoCoverage))
+        val hashes = mapOf(file to "s1", test to "t1", other to "o2")
+        assertRetest(RetestReason.TESTS, plan(priorFiles = survived, current = now(hashes = hashes), files = inputs(tests = setOf(test, other))))
+    }
+
+    @Test
+    fun `an unrestricted run depends on every test`() {
+        val all = mapOf(test to UsedTest("t1", listOf(UsedTests.ALL)), other to UsedTest("o1", listOf(UsedTests.ALL)))
+        assertEquals(listOf(file), plan(last = entry(tests = all)).reused)
+        val hashes = mapOf(file to "s1", test to "t1", other to "o2")
+        assertRetest(RetestReason.TESTS, plan(last = entry(tests = all), current = now(hashes = hashes)))
+    }
+}
