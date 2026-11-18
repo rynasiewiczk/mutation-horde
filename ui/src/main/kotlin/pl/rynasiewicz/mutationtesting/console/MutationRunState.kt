@@ -29,6 +29,7 @@ import pl.rynasiewicz.mutationtesting.controller.RunSlots
 import pl.rynasiewicz.mutationtesting.discovery.DefaultDiscovery
 import pl.rynasiewicz.mutationtesting.discovery.Discovery
 import pl.rynasiewicz.mutationtesting.history.AttemptStore
+import pl.rynasiewicz.mutationtesting.history.HistoryEntry
 import pl.rynasiewicz.mutationtesting.history.HistoryStore
 import pl.rynasiewicz.mutationtesting.history.RecordResult
 import pl.rynasiewicz.mutationtesting.history.RunDelta
@@ -118,9 +119,7 @@ class MutationRunState(
                 AttemptStore(reports, workspace.name!!).record(request.target.orEmpty(), it)
                 project.messageBus.syncPublisher(RunStoredListener.TOPIC).runStored(workspace.name!!)
             }
-            (result.record as? RecordResult.Stored)?.let { stored ->
-                RunDelta.between(RunDelta.previous(history.load().entries, stored.entry), stored.entry)?.text?.let(converter::output)
-            }
+            deltaLine(result.record) { history.load().entries }?.let(converter::output)
             if (result.record is RecordResult.Stored) project.messageBus.syncPublisher(RunStoredListener.TOPIC).runStored(workspace.name!!)
             problem(result)?.let { converter.output(it) }
             converter.finish(end(result, request.sampleSize))
@@ -173,6 +172,12 @@ class MutationRunState(
                 Files.isDirectory(path) -> Files.walk(path).use { stream -> stream.filter { it.isRegularFile() }.toList() }
                 else -> sources().map { root.resolve(it).normalize() }
             }
+        }
+
+        /** The run-summary line against the previous run of the same target; null unless the run was stored and something changed. */
+        fun deltaLine(record: RecordResult?, entries: () -> List<HistoryEntry>): String? {
+            val stored = record as? RecordResult.Stored ?: return null
+            return RunDelta.between(RunDelta.previous(entries(), stored.entry), stored.entry)?.text
         }
 
         fun end(result: ControllerRun, sampleSize: Int?): RunEnd {
