@@ -4,15 +4,17 @@ using Xunit;
 namespace StrykerNetAdapter.Tests;
 
 /// <summary>A `dotnet stryker` stand-in: records the call and writes a canned report into `--output`.</summary>
-internal sealed class FakeStryker(Func<JsonObject?> report, string log = "[INF] Version: 5.0.0\n", int exitCode = 0, ProcessResult? build = null) : IProcessRunner
+internal sealed class FakeStryker(Func<JsonObject?> report, string log = "[INF] Version: 5.0.0\n", int exitCode = 0, ProcessResult? build = null, Func<IReadOnlyList<string>, ProcessResult>? git = null, Action<string>? onStryker = null) : IProcessRunner
 {
     public List<(string File, IReadOnlyList<string> Args, string Cwd, IReadOnlyDictionary<string, string>? Env)> Calls { get; } = [];
 
     public ProcessResult Run(string file, IReadOnlyList<string> args, string workingDirectory, IReadOnlyDictionary<string, string>? environment = null)
     {
         Calls.Add((file, args, workingDirectory, environment));
+        if (file == "git") return (git ?? CleanGit)(args);
         if (args.Count == 0 || args[0] != "stryker") return build ?? new ProcessResult(0, "Build succeeded.", "");
         var output = args[args.ToList().IndexOf("--output") + 1];
+        onStryker?.Invoke(output);
         if (report() is { } json)
         {
             Directory.CreateDirectory(Path.Combine(output, "reports"));
@@ -20,6 +22,15 @@ internal sealed class FakeStryker(Func<JsonObject?> report, string log = "[INF] 
         }
         return new ProcessResult(exitCode, log, "");
     }
+
+    /// <summary>A clean work tree on branch main, not shallow.</summary>
+    public static ProcessResult CleanGit(IReadOnlyList<string> args) => args[0] switch
+    {
+        "rev-parse" when args[1] == "--is-inside-work-tree" => new ProcessResult(0, "true\n", ""),
+        "rev-parse" => new ProcessResult(0, "false\n", ""),
+        "symbolic-ref" => new ProcessResult(0, "main\n", ""),
+        _ => new ProcessResult(0, "", ""),
+    };
 
     public (string File, IReadOnlyList<string> Args, string Cwd, IReadOnlyDictionary<string, string>? Env) StrykerCall =>
         Calls.Single(c => c.Args.Count > 0 && c.Args[0] == "stryker");
@@ -61,12 +72,13 @@ public class RunTests
 
     private sealed record Outcome(int Code, List<JsonNode> Events, JsonNode? Report, string Stderr, FakeStryker Stryker);
 
-    private static Outcome Execute(TempSolution s, FakeStryker stryker, string target = "src/Core/Calculator.cs", string tests = "", string jobs = "3", string? tfm = null)
+    private static Outcome Execute(TempSolution s, FakeStryker stryker, string target = "src/Core/Calculator.cs", string tests = "", string jobs = "3", string? tfm = null, string? baselineDir = null)
     {
         var events = Path.Combine(s.Root, "run", "events.jsonl");
         var report = Path.Combine(s.Root, "run", "report.json");
         var args = new List<string> { "run", "--workspace", s.Root, "--target", target, "--tests", tests, "--jobs", jobs, "--events", events, "--report", report };
         if (tfm is not null) args.AddRange(["--target-framework", tfm]);
+        if (baselineDir is not null) args.AddRange(["--baseline-dir", baselineDir]);
         var stdout = new StringWriter();
         var stderr = new StringWriter();
         var code = Program.Run([.. args], stryker, stdout, stderr);
@@ -76,6 +88,82 @@ public class RunTests
     }
 
     private static JsonArray Mutants(JsonNode report, string file) => report["files"]![file]!["mutants"]!.AsArray();
+
+    private static string BaselineDir(TempSolution s) => Path.Combine(s.Root, "kept-baseline");
+
+    private static void WriteBaselineFrom(string output) =>
+        File.WriteAllText(Path.Combine(Directory.CreateDirectory(Path.Combine(output, "Baselines", "main")).FullName, "stryker-report.json"), "{}");
+
+    [Fact]
+    public void WithoutABaselineDirTheRunNeverTouchesGitOrPassesWithBaseline()
+    {
+        using var s = Solution();
+        var o = Execute(s, new FakeStryker(() => Report()));
+        Assert.DoesNotContain("--with-baseline", o.Stryker.Args);
+        Assert.DoesNotContain(o.Stryker.Calls, c => c.File == "git");
+    }
+
+    [Fact]
+    public void AbsentBaselineRunsInFullWithTheFlagAndKeepsTheBaselineStrykerWrote()
+    {
+        using var s = Solution();
+        var o = Execute(s, new FakeStryker(() => Report((Abs(s, "src/Core/Calculator.cs"), [Mutant("0", "Killed")])), onStryker: WriteBaselineFrom), baselineDir: BaselineDir(s));
+        Assert.Equal(0, o.Code);
+        Assert.Contains("--with-baseline", o.Stryker.Args);
+        Assert.True(File.Exists(Path.Combine(BaselineDir(s), "main", "stryker-report.json")));
+        Assert.DoesNotContain(o.Events, e => ((string?)e["warnings"]?.ToJsonString())?.Contains("not freshly verified") == true);
+    }
+
+    [Fact]
+    public void PresentBaselineIsSeededIntoStrykerOutputAndTheRunSaysItsReuseIsNotVerified()
+    {
+        using var s = Solution();
+        Directory.CreateDirectory(Path.Combine(BaselineDir(s), "main"));
+        File.WriteAllText(Path.Combine(BaselineDir(s), "main", "stryker-report.json"), "{\"old\":true}");
+        var seen = false;
+        var o = Execute(s, new FakeStryker(() => Report((Abs(s, "src/Core/Calculator.cs"), [Mutant("0", "Killed")])),
+            onStryker: output => seen = File.Exists(Path.Combine(output, "Baselines", "main", "stryker-report.json"))), baselineDir: BaselineDir(s));
+        Assert.True(seen);
+        Assert.Contains("--with-baseline", o.Stryker.Args);
+        var finished = o.Events.Single(e => (string?)e["type"] == "runFinished");
+        Assert.Contains("not freshly verified", finished["warnings"]!.ToJsonString());
+    }
+
+    [Theory]
+    [InlineData("notgit", "not a git work tree")]
+    [InlineData("shallow", "shallow")]
+    [InlineData("detached", "detached")]
+    [InlineData("dirty", "uncommitted")]
+    public void UnsafeGitStateRunsInFullWithoutTheFlagAndSaysWhy(string state, string reason)
+    {
+        using var s = Solution();
+        Directory.CreateDirectory(Path.Combine(BaselineDir(s), "main"));
+        File.WriteAllText(Path.Combine(BaselineDir(s), "main", "stryker-report.json"), "{}");
+        ProcessResult Git(IReadOnlyList<string> a) => (state, a[0], a.Count > 1 ? a[1] : "") switch
+        {
+            ("notgit", "rev-parse", "--is-inside-work-tree") => new ProcessResult(128, "", "fatal"),
+            ("shallow", "rev-parse", "--is-shallow-repository") => new ProcessResult(0, "true\n", ""),
+            ("detached", "symbolic-ref", _) => new ProcessResult(1, "", ""),
+            ("dirty", "status", _) => new ProcessResult(0, " M src/Core/Calculator.cs\n", ""),
+            _ => FakeStryker.CleanGit(a),
+        };
+        var o = Execute(s, new FakeStryker(() => Report(), git: Git), baselineDir: BaselineDir(s));
+        Assert.DoesNotContain("--with-baseline", o.Stryker.Args);
+        var warnings = o.Events.Single(e => (string?)e["type"] == "runFinished")["warnings"]!.ToJsonString();
+        Assert.Contains("no baseline used", warnings);
+        Assert.Contains(reason, warnings);
+    }
+
+    [Fact]
+    public void FailedRunLeavesTheKeptBaselineUntouched()
+    {
+        using var s = Solution();
+        Directory.CreateDirectory(Path.Combine(BaselineDir(s), "main"));
+        File.WriteAllText(Path.Combine(BaselineDir(s), "main", "stryker-report.json"), "{\"old\":true}");
+        var o = Execute(s, new FakeStryker(() => null, exitCode: 1, onStryker: WriteBaselineFrom), baselineDir: BaselineDir(s));
+        Assert.Equal(1, o.Code);
+        Assert.Equal("{\"old\":true}", File.ReadAllText(Path.Combine(BaselineDir(s), "main", "stryker-report.json")));
+    }
 
     [Theory]
     [InlineData("Killed", "Killed")]

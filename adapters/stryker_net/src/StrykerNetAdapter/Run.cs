@@ -10,7 +10,8 @@ public sealed record RunOptions(
     string? Jobs,
     string? TargetFramework,
     string EventsFile,
-    string ReportPath);
+    string ReportPath,
+    string? BaselineDir = null);
 
 /// <summary>
 /// Runs Stryker.NET on one source project and turns its final report into the protocol's events and
@@ -50,6 +51,23 @@ public static class Run
             args.AddRange(Resolution.Arguments(target, root, output));
             foreach (var t in targets) args.AddRange(["-m", MutateGlob(target.Source, t)]);
             if (options.Jobs is { Length: > 0 } jobs) args.AddRange(["--concurrency", jobs]);
+            var baselineDir = options.BaselineDir is { Length: > 0 } dir ? Path.GetFullPath(dir) : null;
+            var withBaseline = false;
+            if (baselineDir is not null)
+            {
+                if (Baseline.FullRunReason(root, runner) is { } reason)
+                    warnings.Add($"stryker-net: full run, no baseline used: {reason}");
+                else
+                {
+                    withBaseline = true;
+                    args.Add("--with-baseline");
+                    if (Baseline.Present(baselineDir))
+                    {
+                        Baseline.Seed(baselineDir, output);
+                        warnings.Add(Baseline.ReuseWarning);
+                    }
+                }
+            }
 
             var result = runner.Run("dotnet", args, Resolution.WorkingDirectory(target, root), Cleanup.Environment);
             log.Write(result.Stdout);
@@ -68,6 +86,7 @@ public static class Run
             var stryker = File.Exists(reportFile) ? JsonNode.Parse(File.ReadAllText(reportFile))!.AsObject()
                 : Failure.NoMutants(result.Stdout) ? new JsonObject { ["schemaVersion"] = "2", ["files"] = new JsonObject() }
                 : throw new AdapterException($"Stryker.NET wrote no report to {reportFile} (exit code {result.ExitCode})");
+            if (withBaseline && baselineDir is not null) Baseline.Keep(output, baselineDir);
             var report = Mapping.Map(stryker, root, targets, filtered: target.TestCaseFilter is not null, warn: warnings.Add,
                 droppedTestFolders: target.SkippedMtp.Select(p => p.Path[..Math.Max(0, p.Path.LastIndexOf('/'))]).ToList());
             foreach (var w in warnings) log.WriteLine($"stryker-net adapter: warning: {w}");
