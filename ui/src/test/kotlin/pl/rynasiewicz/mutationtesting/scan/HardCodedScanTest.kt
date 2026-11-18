@@ -113,6 +113,13 @@ class HardCodedScanTest {
         ("config/ConfigLabels.kt" to "\"How a report status shows in the test tree. The score does not change.\"") to "settings-page help text; \"test\" is prose, not a path",
         ("report/Score.kt" to "100.0") to "a score is a percentage; Stryker's definition, which the spec fixes",
         ("controller/Reuse.kt" to "5") to "the MAX_REUSE_HOPS named const declaration (ADR 0030); the value is declared once, by name",
+        ("controller/ChangedLines.kt" to "\"\"\"^@@ -\\S+ \\+(\\d+)(?:,(\\d+))? @@\"\"\"") to "reads git's own hunk header; output syntax of git, not configuration",
+        ("controller/ChangedLines.kt" to "4") to "length of the `+++ ` file-header prefix in git's diff output; output syntax of git",
+        ("controller/ChangedLines.kt" to "2") to "capture group of the hunk-header regex holding the line count; syntax of git's output",
+        ("controller/GitChangedLines.kt" to "120L") to "seconds a git child may run before it is killed; plumbing, no effect on results",
+        ("controller/GitChangedLines.kt" to "127") to "exit code reported when git cannot be started; the shell convention, not configuration",
+        ("controller/GitChangedLines.kt" to "124") to "exit code reported when git is killed on timeout; the timeout(1) convention, not configuration",
+        ("controller/ToolHistoryDir.kt" to "\"[^A-Za-z0-9._-]\"") to "characters a directory name cannot keep; file-system syntax, not configuration",
     )
 
     /**
@@ -125,6 +132,11 @@ class HardCodedScanTest {
         ("wizard/ui/WizardDialog.kt" to "2") to "2 -> r.root",
         ("wizard/ui/WizardDialog.kt" to "4") to "FlowLayout.LEFT, 4, 0",
         ("controller/Reuse.kt" to "5") to "MAX_REUSE_HOPS = 5",
+        ("controller/ChangedLines.kt" to "4") to "substring(4)",
+        ("controller/ChangedLines.kt" to "2") to "groupValues[2]",
+        ("controller/GitChangedLines.kt" to "120L") to "TIMEOUT_SECONDS = 120L",
+        ("controller/GitChangedLines.kt" to "127") to "NOT_FOUND = 127",
+        ("controller/GitChangedLines.kt" to "124") to "TIMED_OUT = 124",
     )
 
     private fun lineText(v: Violation): String = Files.readAllLines(owner(v.file).resolve(v.file))[v.line - 1]

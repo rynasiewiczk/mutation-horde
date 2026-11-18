@@ -314,6 +314,7 @@ void _history(
     timeoutSeconds: options.timeoutSetting,
     sampleSize: options.sampleSetting,
     audit: auditRequested(Platform.environment),
+    diff: Platform.environment.containsKey(changedLinesEnv),
   );
   file.writeAsStringSync('$row\n', mode: FileMode.append);
 }

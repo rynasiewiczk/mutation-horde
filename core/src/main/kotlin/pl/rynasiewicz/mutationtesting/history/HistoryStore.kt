@@ -248,14 +248,19 @@ class HistoryStore(private val dir: Path, private val workspace: String, private
     /** The reconciled report stored with [entry]. */
     fun report(entry: HistoryEntry): MutationReport = MutationReport.read(Files.readString(dir.resolve(entry.report)))
 
-    /** Drops runs past `keepRuns` or older than `keepDays`, whichever is stricter; the newest run always stays. */
+    /**
+     * Drops runs past `keepRuns` or older than `keepDays`, whichever is stricter. The newest run always stays, and so
+     * does the newest full run of each target (neither partial nor audit): it is the reuse source and the staleness
+     * baseline, and a burst of diff or sampled runs must not push it out.
+     */
     fun prune() {
         val entries = load().entries
         val cutoff = storage.keepDays?.let { now().minus(Duration.ofDays(it.toLong())) }
-        entries.drop(1).filterIndexed { i, entry ->
-            val pastCount = storage.keepRuns?.let { i + 1 >= it } == true
+        val kept = entries.take(1).toSet() + entries.filter { !it.partial && !it.audit }.distinctBy { it.target }
+        entries.filterIndexed { i, entry ->
+            val pastCount = storage.keepRuns?.let { i >= it } == true
             val pastAge = cutoff?.let { entry.finishedAt.isBefore(it) } == true
-            pastCount || pastAge
+            entry !in kept && (pastCount || pastAge)
         }.forEach { entry ->
             Files.deleteIfExists(dir.resolve(entry.report))
             Files.deleteIfExists(dir.resolve(entry.report + ENTRY_SUFFIX))

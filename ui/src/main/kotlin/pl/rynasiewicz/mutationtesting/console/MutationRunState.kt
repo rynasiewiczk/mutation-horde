@@ -205,6 +205,7 @@ class MutationRunState(
 
         fun end(result: ControllerRun, sampleSize: Int?): RunEnd {
             result.reconciled?.let { return RunEnd.Reconciled(it, result.run.invalid, sampleSize) }
+            result.skipped?.let { return RunEnd.Skipped(it) }
             return when (result.run.outcome) {
                 is RunOutcome.Finished -> RunEnd.Rejected("the schema errors are listed above")
                 is RunOutcome.ConfigProblem, is RunOutcome.PrepareFailed, RunOutcome.Busy -> RunEnd.NotStarted
@@ -213,7 +214,7 @@ class MutationRunState(
         }
 
         /** Why a run produced no tree, for the output pane. */
-        fun problem(result: ControllerRun): String? = when (val outcome = result.run.outcome) {
+        fun problem(result: ControllerRun): String? = if (result.skipped != null) null else when (val outcome = result.run.outcome) {
             is RunOutcome.ConfigProblem -> "Config problem: ${outcome.message}"
             is RunOutcome.PrepareFailed -> "prepare exited with code ${outcome.exitCode}"
             RunOutcome.Busy -> "The workspace is already running as many runs as it allows"

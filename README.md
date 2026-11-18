@@ -198,13 +198,27 @@ mutation-controller run --workspace app --target lib --since origin/main --break
 - No changed line in the target: exit 0, "nothing changed", no adapter started.
 - A base ref that does not exist, a shallow clone without a merge-base, or no git work tree: exit 64
   with a message naming the base. Fetch more history and rerun.
-- A test-only change has no mutant on a changed line: exit 0, "no mutants on the changed lines (no coverage)".
+- A change that touches only test files has no mutant on a changed line: exit 0, "only tests changed: no
+  mutants on changed lines (no coverage claimed)". A run whose mutants are all CompileError or Ignored also
+  exits 0 and names that; a run whose only mutants are RuntimeErrors has no score and exits 3, as a full run does.
 - Gate: a diff run is stored as a subset and is never the shown score. With `--break`, any Survived or
   NoCoverage mutant on a changed line exits 2 while the run has fewer than 5 valid mutants (one survivor
   among 3 would otherwise read as 66%); from 5 valid mutants the score is compared with the break as usual.
-  Without a break nothing fails. `--covered-score` leaves NoCoverage out of the failing count.
+  Without a break, or with `--break 0`, nothing fails. `--covered-score` leaves NoCoverage out of the failing
+  count, and the 5-mutant minimum then counts covered mutants (killed, timed out or survived).
 - An adapter that declares the `changedLines` capability tests only the mutants on those lines; any other
-  adapter tests every mutant in the changed files and says so.
+  adapter tests every mutant in the changed files and says so. The controller also drops, by line number, any
+  mutant in the final report that lies outside the changed lines, and warns with how many it dropped.
+- Scope: a diff run mutates added and modified lines only. A hunk that only deletes lines mutates nothing, and
+  an edit can weaken coverage of code elsewhere that the diff does not touch, so a diff run never replaces a
+  full run. It is stored as a subset: it does not clear a stale badge, is not the shown score and is never a
+  reuse source. History pruning keeps the newest full run of each target however many diff runs follow it.
+- Git is run with every option that user config could change set explicitly (no path prefix, repository-root
+  paths, no textconv, no external diff, submodules as a one-line change), so the parse does not depend on
+  `diff.relative`, `diff.noprefix`, `diff.mnemonicPrefix` or similar settings.
+- PIT limit: PIT reports the line of the compiled bytecode, so a mutant in code that Kotlin inlined from another
+  file is matched against the line numbers of the file that holds the call, not the file that holds the code. A
+  mutant PIT reports under a path that is not in the workspace (package and directory differ) is dropped.
 
 ## Caveats
 

@@ -191,8 +191,9 @@ class HeadlessRun(
             Files.copy(history.reportPath(stored.entry), target, StandardCopyOption.REPLACE_EXISTING)
         }
         val metrics = reconciled.metrics ?: return incomplete("the run did not finish")
-        val gate = if (options.since != null) GateDecision.decideDiff(metrics, thresholds.`break`, thresholds.usesCoveredScore())
-        else GateDecision.decide(metrics, thresholds.`break`, thresholds.usesCoveredScore(), sampled = reconciled.sampled)
+        val gate = if (options.since != null) {
+            GateDecision.decideDiff(GateDecision.diffMetrics(reconciled) ?: metrics, thresholds.`break`, thresholds.usesCoveredScore())
+        } else GateDecision.decide(metrics, thresholds.`break`, thresholds.usesCoveredScore(), sampled = reconciled.sampled)
         (if (gate.exitCode == GateDecision.PASS) out else err).println(gate.reason)
         return gate.exitCode
     }

@@ -47,6 +47,9 @@ sealed interface RunEnd {
     /** No result at all (cancelled before a plan, crashed); the event tree is all there is. */
     data object Incomplete : RunEnd
 
+    /** A diff run with nothing to mutate; [reason] is already in the pane and is no failure, so no "No score" follows. */
+    data class Skipped(val reason: String) : RunEnd
+
     /** The run never reached the adapter's `run` (busy, config problem, `prepare` failed); the reason is already in the pane. */
     data object NotStarted : RunEnd
 }
@@ -105,6 +108,7 @@ class SmEventConverter(workspace: Workspace, private val sink: (SmEvent) -> Unit
         when (end) {
             is RunEnd.Incomplete -> partial()
             is RunEnd.NotStarted -> sink(SmEvent.Output("No score"))
+            is RunEnd.Skipped -> Unit
             is RunEnd.Rejected -> {
                 sink(SmEvent.RootLabel("report rejected"))
                 sink(SmEvent.Output("The final report was rejected: ${end.error}"))

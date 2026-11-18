@@ -1,5 +1,6 @@
 package pl.rynasiewicz.mutationtesting.controller
 
+import com.fasterxml.jackson.databind.node.ObjectNode
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNull
@@ -12,6 +13,7 @@ import pl.rynasiewicz.mutationtesting.config.Capability
 import pl.rynasiewicz.mutationtesting.config.Concurrency
 import pl.rynasiewicz.mutationtesting.config.EventChannel
 import pl.rynasiewicz.mutationtesting.config.Storage
+import pl.rynasiewicz.mutationtesting.config.TestFiles
 import pl.rynasiewicz.mutationtesting.config.Workspace
 import pl.rynasiewicz.mutationtesting.history.HistoryStore
 import pl.rynasiewicz.mutationtesting.history.RecordResult
@@ -33,6 +35,8 @@ class DiffRunTest {
     private var argv: List<String>? = null
     private var envFileBody: String? = null
     private var started = false
+    private var reportMutants = arrayOf(ProtocolFixtures.mutant("1", 3, "Killed"), ProtocolFixtures.mutant("2", 4, "Survived"))
+    private var liveEvents = emptyList<ObjectNode>()
 
     private inner class Launcher : ProcessLauncher {
         override fun start(argv: List<String>, env: Map<String, String>, workingDir: Path): AdapterProcess {
@@ -41,8 +45,8 @@ class DiffRunTest {
             this@DiffRunTest.env = env
             env[CommandRunner.CHANGED_LINES_ENV]?.let { envFileBody = Path.of(it).readText() }
             Files.createDirectories(root.resolve("out"))
-            root.resolve("out/report.json").writeText(ProtocolFixtures.report().toString())
-            val out = "$prefix${ProtocolFixtures.runFinished("out/report.json")}\n"
+            root.resolve("out/report.json").writeText(ProtocolFixtures.report("2", *reportMutants).toString())
+            val out = (liveEvents + listOf(ProtocolFixtures.runFinished("out/report.json"))).joinToString("") { "$prefix$it\n" }
             val node = FakeNode("run")
             return object : AdapterProcess {
                 override val stdout: InputStream = ByteArrayInputStream(out.toByteArray())
@@ -91,7 +95,7 @@ class DiffRunTest {
         run(workspace(), observer = observer)
         assertFalse(CommandRunner.CHANGED_LINES_ENV in env!!)
         assertEquals(listOf("run", "lib/a.dart,lib/b.dart"), argv)
-        assertEquals(1, observer.warnings.size)
+        assertEquals(1, observer.warnings.size, observer.warnings.toString())
         assertTrue("changedLines" in observer.warnings.single())
     }
 
@@ -133,15 +137,92 @@ class DiffRunTest {
         root.resolve("lib/new.dart").writeText("a\r\nb\r\n")
         val git = FakeGit(mapOf(
             "--show-toplevel" to GitResult(0, "$root\n"),
+            "--verify" to GitResult(0, "def456\n"),
             "merge-base" to GitResult(0, "abc123\n"),
-            "diff" to GitResult(0, "diff --git a/lib/a.dart b/lib/a.dart\n+++ b/lib/a.dart\n@@ -1,0 +5,2 @@\n"),
-            "ls-files" to GitResult(0, "lib/new.dart\n"),
+            "diff" to GitResult(0, "diff --git lib/a.dart lib/a.dart\n+++ lib/a.dart\n@@ -1,0 +5,2 @@\n"),
+            "ls-files" to GitResult(0, "lib/new.dart\u0000"),
         ))
         val lines = GitChangedLines.compute(root, "origin/main", git)
         assertEquals(listOf(5..6), lines.files["lib/a.dart"])
         assertEquals(listOf(1..2), lines.files["lib/new.dart"])
         val diff = git.calls.single { "diff" in it }
-        assertTrue(diff.containsAll(listOf("--find-renames", "--no-ext-diff", "--no-color", "abc123")) && "core.quotePath=false" in diff)
+        listOf(
+            "--find-renames", "--no-ext-diff", "--no-textconv", "--no-color", "--no-prefix", "--no-relative", "--submodule=short", "--unified=0",
+            "core.quotePath=false", "abc123",
+        ).forEach { assertTrue(it in diff, "diff lacks $it: $diff") }
+        val merge = git.calls.single { "merge-base" in it }
+        assertEquals("def456", merge[merge.indexOf("merge-base") + 1])
+        val ls = git.calls.single { "ls-files" in it }
+        assertTrue("-z" in ls && "--others" in ls && "--exclude-standard" in ls, "ls-files: $ls")
+    }
+
+    @Test
+    fun `the base ref is resolved after end-of-options and a ref that looks like an option is refused`() {
+        val git = FakeGit(mapOf("--show-toplevel" to GitResult(0, "$root\n"), "--verify" to GitResult(0, "def456\n"), "merge-base" to GitResult(0, "abc123\n")))
+        GitChangedLines.compute(root, "origin/main", git)
+        val verify = git.calls.single { "--verify" in it }
+        assertTrue(verify.indexOf("--end-of-options") in 0 until verify.indexOf("origin/main^{commit}"), "$verify")
+        listOf("--upload-pack=x", "-x", " ").forEach { bad ->
+            assertThrows(DiffBaseException::class.java) { GitChangedLines.compute(root, bad, FakeGit(emptyMap())) }
+        }
+    }
+
+    @Test
+    fun `a failing ls-files is a typed error carrying git's own message, not an empty list`() {
+        val git = FakeGit(mapOf(
+            "--show-toplevel" to GitResult(0, "$root\n"), "--verify" to GitResult(0, "def456\n"), "merge-base" to GitResult(0, "abc123\n"),
+            "ls-files" to GitResult(128, "", "fatal: index file corrupt"),
+        ))
+        val error = assertThrows(DiffBaseException::class.java) { GitChangedLines.compute(root, "origin/main", git) }
+        assertTrue("index file corrupt" in error.message.orEmpty(), error.message)
+    }
+
+    @Test
+    fun `untracked file names are split on NUL so a name with a quote is not mangled`() {
+        Files.createDirectories(root.resolve("lib"))
+        val odd = "lib/we\"ird name.dart"
+        if (runCatching { root.resolve(odd).writeText("a\n") }.isFailure) return
+        val git = FakeGit(mapOf(
+            "--show-toplevel" to GitResult(0, "$root\n"), "--verify" to GitResult(0, "def456\n"), "merge-base" to GitResult(0, "abc123\n"),
+            "ls-files" to GitResult(0, "$odd\u0000"),
+        ))
+        assertEquals(listOf(1..1), GitChangedLines.compute(root, "origin/main", git).files[odd])
+    }
+
+    @Test
+    fun `a mutant off the changed lines that the adapter left in the report is dropped with a warning`() {
+        reportMutants = arrayOf(ProtocolFixtures.mutant("1", 3, "Killed"), ProtocolFixtures.mutant("2", 4, "Survived"), ProtocolFixtures.mutant("9", 40, "Killed"))
+        liveEvents = listOf(ProtocolFixtures.planReady(*reportMutants))
+        val observer = RecordingObserver()
+        val result = run(workspace(Capability.CHANGED_LINES), observer = observer)
+        assertEquals(listOf("1", "2"), result.reconciled!!.mutants.map { it.mutant.mutant.id })
+        assertEquals(0, result.reconciled!!.lost)
+        assertTrue(observer.warnings.any { it.startsWith("1 mutant(s) outside the changed lines") }, observer.warnings.toString())
+        val stored = history.report((result.record as RecordResult.Stored).entry)
+        assertEquals(listOf("1", "2"), stored.mutants.map { it.mutant.id })
+    }
+
+    @Test
+    fun `a report inside the changed lines is kept whole and raises no warning`() {
+        val observer = RecordingObserver()
+        val result = run(workspace(Capability.CHANGED_LINES), observer = observer)
+        assertEquals(2, result.reconciled!!.mutants.size)
+        assertTrue(observer.warnings.isEmpty())
+    }
+
+    @Test
+    fun `a diff run whose only changes are tests says so instead of nothing changed`() {
+        val ws = workspace(Capability.CHANGED_LINES).copy(tests = TestFiles(include = listOf("test/**")))
+        val result = run(ws, ChangedLines(mapOf("test/a_test.dart" to listOf(1..2))))
+        assertFalse(started)
+        assertEquals(ChangedLines.ONLY_TESTS_CHANGED, result.skipped)
+        assertTrue("no coverage claimed" in result.skipped!!)
+    }
+
+    @Test
+    fun `a skipped diff run keeps its reason through copy`() {
+        val result = run(workspace(Capability.CHANGED_LINES), ChangedLines(emptyMap()))
+        assertEquals(ChangedLines.NOTHING_CHANGED, result.copy(reuse = null).skipped)
     }
 
     @Test
@@ -152,7 +233,7 @@ class DiffRunTest {
 
     @Test
     fun `a shallow clone without a merge-base is a typed error`() {
-        val git = FakeGit(mapOf("--show-toplevel" to GitResult(0, "$root\n"), "merge-base" to GitResult(1, "")))
+        val git = FakeGit(mapOf("--show-toplevel" to GitResult(0, "$root\n"), "--verify" to GitResult(0, "def456\n"), "merge-base" to GitResult(1, "")))
         assertThrows(DiffBaseException::class.java) { GitChangedLines.compute(root, "origin/main", git) }
     }
 

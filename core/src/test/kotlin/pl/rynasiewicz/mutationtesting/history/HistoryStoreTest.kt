@@ -330,6 +330,21 @@ class HistoryStoreTest {
     }
 
     @Test
+    fun `pruning keeps the newest full run of a target however many subset runs follow it`() {
+        val store = store(storage = storage.copy(keepRuns = 2))
+        val report = report("Killed", "Survived")
+        val full = (store.record(Reconciler.reconcile(emptyList(), report, false), report, false, true, null, target = "lib") as RecordResult.Stored).entry
+        repeat(4) {
+            now = now.plus(Duration.ofMinutes(1))
+            store.record(Reconciler.reconcile(emptyList(), report, false), report, false, true, null, target = "lib", subset = true)
+        }
+        val kept = store.load().entries
+        assertTrue(kept.any { it.runId == full.runId }, "the full run was pruned")
+        assertEquals(3, kept.size)
+        assertEquals(full.runId, store.lastFullFor("lib")?.runId)
+    }
+
+    @Test
     fun `keepDays prunes, never the newest`() {
         val store = store(storage = storage.copy(keepDays = 7))
         record(store)

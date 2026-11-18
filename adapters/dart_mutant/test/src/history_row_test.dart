@@ -103,6 +103,48 @@ Appended by `tool/mutation/run.sh`, one row per folder run. Score = (killed + ti
     expect(extra(audit: false), '-');
   });
 
+  test('a diff run is marked in Extra args and latestPerFolder skips it', () {
+    String extra({bool diff = false, bool audit = false, String args = ''}) =>
+        historyRow(
+          at: DateTime.utc(2026, 10, 31, 9, 5),
+          folder: 'lib',
+          nested: false,
+          commit: 'c',
+          tests: 1,
+          report: _report(['Killed']),
+          extra: args,
+          outcome: 'ok',
+          shards: 1,
+          wall: Duration.zero,
+          audit: audit,
+          diff: diff,
+        ).split(' | ')[12];
+    expect(extra(diff: true), diffMark);
+    expect(extra(diff: true, args: '--sample 5'), '$diffMark --sample 5');
+    expect(extra(diff: true, audit: true), '$auditMark $diffMark');
+    expect(extra(), '-');
+
+    String row(DateTime at, {required bool diff}) => historyRow(
+      at: at,
+      folder: 'lib',
+      nested: false,
+      commit: 'c',
+      tests: 1,
+      report: _report(['Killed']),
+      extra: '',
+      outcome: 'ok',
+      shards: 1,
+      wall: Duration.zero,
+      diff: diff,
+    );
+    final rows = parseHistory(
+      '$historyHeader${row(DateTime.utc(2026, 10, 31, 9, 5), diff: false)}\n'
+      '${row(DateTime.utc(2026, 11, 1, 9, 5), diff: true)}\n',
+    );
+    expect(rows.last.diff, isTrue);
+    expect(latestPerFolder(rows)['lib']!.diff, isFalse);
+  });
+
   test('a row counts statuses and scores (killed + timeout) / scored', () {
     final row = historyRow(
       at: DateTime.utc(2026, 10, 31, 9, 5),

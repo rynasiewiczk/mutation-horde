@@ -30,6 +30,10 @@ data class ChangedLines(val files: Map<String, List<IntRange>>) {
         return target
     }
 
+    /** Whether a mutant of workspace-relative [file] spanning [location] touches a changed line. */
+    fun covers(file: String, location: Location): Boolean =
+        files[file].orEmpty().any { it.first <= location.end.line && location.start.line <= it.last }
+
     /** Keeps files inside [workspace], re-keyed relative to it; [repoRoot] is what git paths are relative to. */
     fun withinWorkspace(repoRoot: Path, workspace: Path): ChangedLines {
         val base = workspace.toAbsolutePath().normalize()
@@ -49,21 +53,36 @@ data class ChangedLines(val files: Map<String, List<IntRange>>) {
 
     companion object {
         const val NOTHING_CHANGED = "nothing changed"
+        const val ONLY_TESTS_CHANGED = "only tests changed: no mutants on changed lines (no coverage claimed)"
         private val HUNK = Regex("""^@@ -\S+ \+(\d+)(?:,(\d+))? @@""")
 
-        /** Parses `git diff --unified=0` output; renamed files appear under their new path, binary files are skipped. */
+        /**
+         * Parses `git diff --unified=0 --no-prefix` output (paths carry no `a/` or `b/`); renamed files appear
+         * under their new path, binary files are skipped.
+         */
         fun parseDiff(diff: String): ChangedLines {
             val result = LinkedHashMap<String, MutableList<IntRange>>()
             var current: String? = null
+            // A "+++ " line is a file header only before the file's first hunk; below it, it is an added line.
+            var inHeader = true
             for (raw in diff.split('\n')) {
                 val line = raw.removeSuffix("\r")
                 when {
-                    line.startsWith("diff --git ") || line.startsWith("Binary files ") || line.startsWith("GIT binary patch") -> current = null
-                    line.startsWith("+++ ") -> current = line.substring(4).substringBefore('\t').takeIf { it != "/dev/null" }?.removePrefix("b/")
-                    current != null -> HUNK.find(line)?.let { match ->
-                        val start = match.groupValues[1].toInt()
-                        val count = match.groupValues[2].ifEmpty { "1" }.toInt()
-                        if (count > 0) result.getOrPut(current) { mutableListOf() }.add(start until start + count)
+                    line.startsWith("diff --git ") -> {
+                        current = null
+                        inHeader = true
+                    }
+                    line.startsWith("Binary files ") || line.startsWith("GIT binary patch") -> current = null
+                    inHeader && line.startsWith("+++ ") -> current = line.substring(4).substringBefore('\t').takeIf { it != "/dev/null" }
+                    line.startsWith("@@ ") -> {
+                        inHeader = false
+                        val file = current
+                        val match = HUNK.find(line)
+                        if (file != null && match != null) {
+                            val start = match.groupValues[1].toInt()
+                            val count = match.groupValues[2].ifEmpty { "1" }.toInt()
+                            if (count > 0) result.getOrPut(file) { mutableListOf() }.add(start until start + count)
+                        }
                     }
                 }
             }

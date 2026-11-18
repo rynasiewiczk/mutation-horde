@@ -11,26 +11,44 @@ class ChangedLinesTest {
 
     @Test
     fun `an added hunk gives its new-side lines`() {
-        val parsed = ChangedLines.parseDiff(diff("diff --git a/lib/a.dart b/lib/a.dart", "--- a/lib/a.dart", "+++ b/lib/a.dart", "@@ -4,0 +5,3 @@", "+x", "+y", "+z"))
+        val parsed = ChangedLines.parseDiff(diff("diff --git lib/a.dart lib/a.dart", "--- lib/a.dart", "+++ lib/a.dart", "@@ -4,0 +5,3 @@", "+x", "+y", "+z"))
         assertEquals(mapOf("lib/a.dart" to listOf(5..7)), parsed.files)
     }
 
     @Test
     fun `a modified hunk with an omitted count is one line`() {
-        val parsed = ChangedLines.parseDiff(diff("diff --git a/a.dart b/a.dart", "--- a/a.dart", "+++ b/a.dart", "@@ -3 +3 @@", "-a", "+b", "@@ -10,2 +10,2 @@"))
+        val parsed = ChangedLines.parseDiff(diff("diff --git a.dart a.dart", "--- a.dart", "+++ a.dart", "@@ -3 +3 @@", "-a", "+b", "@@ -10,2 +10,2 @@"))
         assertEquals(mapOf("a.dart" to listOf(3..3, 10..11)), parsed.files)
     }
 
     @Test
+    fun `an added line that starts with two pluses is a line, not a file header`() {
+        val parsed = ChangedLines.parseDiff(
+            diff("diff --git a.dart a.dart", "--- a.dart", "+++ a.dart", "@@ -1,0 +1,2 @@", "+++ junk", "+x", "@@ -9 +10 @@", "-old", "+new"),
+        )
+        assertEquals(mapOf("a.dart" to listOf(1..2, 10..10)), parsed.files)
+    }
+
+    @Test
+    fun `a mutant location covers a change when any of its lines is inside a range`() {
+        val lines = ChangedLines(mapOf("a.dart" to listOf(5..7)))
+        fun at(start: Int, end: Int) = Location(Position(start, 1), Position(end, 1))
+        assertTrue(lines.covers("a.dart", at(7, 9)))
+        assertTrue(lines.covers("a.dart", at(1, 5)))
+        assertFalse(lines.covers("a.dart", at(8, 9)))
+        assertFalse(lines.covers("b.dart", at(5, 5)))
+    }
+
+    @Test
     fun `a deleted-only hunk yields no lines and the run counts as empty`() {
-        val parsed = ChangedLines.parseDiff(diff("diff --git a/a.dart b/a.dart", "--- a/a.dart", "+++ b/a.dart", "@@ -4,2 +3,0 @@", "-x", "-y"))
+        val parsed = ChangedLines.parseDiff(diff("diff --git a.dart a.dart", "--- a.dart", "+++ a.dart", "@@ -4,2 +3,0 @@", "-x", "-y"))
         assertTrue(parsed.isEmpty)
     }
 
     @Test
     fun `a renamed file is keyed by its new path`() {
         val parsed = ChangedLines.parseDiff(
-            diff("diff --git a/old.dart b/new.dart", "similarity index 90%", "rename from old.dart", "rename to new.dart", "--- a/old.dart", "+++ b/new.dart", "@@ -2 +2 @@"),
+            diff("diff --git old.dart new.dart", "similarity index 90%", "rename from old.dart", "rename to new.dart", "--- old.dart", "+++ new.dart", "@@ -2 +2 @@"),
         )
         assertEquals(setOf("new.dart"), parsed.files.keys)
     }
@@ -38,20 +56,20 @@ class ChangedLinesTest {
     @Test
     fun `a binary file is skipped and does not leak into the next file`() {
         val parsed = ChangedLines.parseDiff(
-            diff("diff --git a/i.png b/i.png", "Binary files a/i.png and b/i.png differ", "diff --git a/a.dart b/a.dart", "+++ b/a.dart", "@@ -1 +1 @@"),
+            diff("diff --git i.png i.png", "Binary files i.png and i.png differ", "diff --git a.dart a.dart", "+++ a.dart", "@@ -1 +1 @@"),
         )
         assertEquals(setOf("a.dart"), parsed.files.keys)
     }
 
     @Test
     fun `a deleted file has no new side`() {
-        val parsed = ChangedLines.parseDiff(diff("diff --git a/a.dart b/a.dart", "--- a/a.dart", "+++ /dev/null", "@@ -1,3 +0,0 @@"))
+        val parsed = ChangedLines.parseDiff(diff("diff --git a.dart a.dart", "--- a.dart", "+++ /dev/null", "@@ -1,3 +0,0 @@"))
         assertTrue(parsed.isEmpty)
     }
 
     @Test
     fun `CRLF diff text parses the same`() {
-        val parsed = ChangedLines.parseDiff("diff --git a/a.dart b/a.dart\r\n+++ b/a.dart\r\n@@ -1 +1,2 @@\r\n")
+        val parsed = ChangedLines.parseDiff("diff --git a.dart a.dart\r\n+++ a.dart\r\n@@ -1 +1,2 @@\r\n")
         assertEquals(mapOf("a.dart" to listOf(1..2)), parsed.files)
     }
 

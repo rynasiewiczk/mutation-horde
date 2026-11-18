@@ -65,6 +65,10 @@ class HistoryRow {
   /// An audit run (ignores tested, not skipped); its counts are not the
   /// folder's real result. The adapter marks it in Extra args.
   bool get audit => extraArgs?.startsWith('[audit]') ?? false;
+
+  /// A diff run (only changed lines mutated); its counts cover those lines
+  /// alone, so it is never a folder's result. The adapter marks it in Extra args.
+  bool get diff => extraArgs?.contains('[diff]') ?? false;
 }
 
 final _dateRe = RegExp(r'^(\d{4})-(\d\d)-(\d\d) (\d\d):(\d\d)$');
@@ -137,7 +141,7 @@ List<HistoryRow> parseHistory(String markdown) {
 Map<String, HistoryRow> latestPerFolder(Iterable<HistoryRow> rows) {
   final latest = <String, HistoryRow>{};
   for (final row in rows) {
-    if (row.audit) continue;
+    if (row.audit || row.diff) continue;
     final seen = latest[row.folder];
     if (seen == null || !row.date.isBefore(seen.date)) latest[row.folder] = row;
   }

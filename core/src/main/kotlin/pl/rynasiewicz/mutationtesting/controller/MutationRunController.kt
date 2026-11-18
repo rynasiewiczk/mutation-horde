@@ -3,6 +3,7 @@ package pl.rynasiewicz.mutationtesting.controller
 import pl.rynasiewicz.mutationtesting.decoration.ReportKeys
 import pl.rynasiewicz.mutationtesting.config.Capability
 import pl.rynasiewicz.mutationtesting.config.Workspace
+import pl.rynasiewicz.mutationtesting.discovery.DefaultDiscovery
 import pl.rynasiewicz.mutationtesting.history.HistoryEntry
 import pl.rynasiewicz.mutationtesting.history.HistoryStore
 import pl.rynasiewicz.mutationtesting.history.RecordResult
@@ -16,15 +17,16 @@ import java.nio.file.Files
 
 /**
  * A whole run as the controller saw it: the commands' result, the reconciled mutants and what history did with them.
- * [reuse] is set when the run was asked to reuse earlier results.
+ * [reuse] is set when the run was asked to reuse earlier results. [skipped] is why a diff run did not start the
+ * adapter (no changed line in the target); it is not a failure.
  */
-data class ControllerRun(val run: RunResult, val reconciled: ReconciledRun?, val record: RecordResult?, val reuse: ReuseSummary? = null) {
-    /** Set to [ChangedLines.NOTHING_CHANGED] when a diff run found no changed line in the target and the adapter was not started. */
-    var skipped: String? = null
-        private set
-
-    internal fun skippedWith(reason: String): ControllerRun = apply { skipped = reason }
-}
+data class ControllerRun(
+    val run: RunResult,
+    val reconciled: ReconciledRun?,
+    val record: RecordResult?,
+    val reuse: ReuseSummary? = null,
+    val skipped: String? = null,
+)
 
 /** The earlier run a reuse draws on, and what [plan] decided for each target file. */
 private class ReuseState(val plan: ReusePlan, val entry: HistoryEntry, val report: MutationReport, val reusedKeys: Set<String>, val priorFiles: Map<String, PriorFile>) {
@@ -65,6 +67,27 @@ class MutationRunController(private val runner: CommandRunner, private val clock
         changed: ChangedLines? = null,
     ): ControllerRun {
         if (changed != null) return runDiff(workspace, target, context, observer, history, cancel, testsRestricted, fingerprint, usedTests, changed)
+        return execute(workspace, target, context, observer, history, cancel, sampleSize, subset, testsRestricted, fingerprint, usedTests, narrowed, reuse, closures, scope = null)
+    }
+
+    /** One run through the seams; [scope], set by a diff run, is the changed lines the stored report is cut down to. */
+    private fun execute(
+        workspace: Workspace,
+        target: String,
+        context: RunContext,
+        observer: RunObserver,
+        history: HistoryStore,
+        cancel: CancelToken,
+        sampleSize: Int?,
+        subset: Boolean,
+        testsRestricted: Boolean,
+        fingerprint: RunFingerprint?,
+        usedTests: Map<String, List<String>>?,
+        narrowed: Boolean,
+        reuse: ReuseRequest?,
+        closures: Map<String, Map<String, String>>?,
+        scope: ChangedLines?,
+    ): ControllerRun {
         val capabilities = workspace.adapter!!.capabilities.orEmpty()
         val startedAt = clock()
         // Hashed before the run starts, so the tool's own in-place edits never count as a change.
@@ -111,14 +134,19 @@ class MutationRunController(private val runner: CommandRunner, private val clock
                 if (outcome is RunOutcome.Partial) reconciled = Reconciler.reconcile(result.events, null, sampleSize != null)
                 return@run
             }
-            val fresh = try {
+            val read = try {
                 MutationReport.read(Files.readString(context.workspaceRoot.resolve(outcome.report)))
             } catch (e: Exception) {
                 observer.warning("The final report ${outcome.report} was rejected: ${e.message}")
                 record = RecordResult.Skipped("the report failed validation")
                 return@run
             }
-            val run = Reconciler.reconcile(result.events, fresh, sampleSize != null)
+            // The adapter is asked to leave out mutants off the changed lines; whatever it let through is cut here
+            // by line number, so a mutant it failed to match or drop can never count towards the diff score.
+            val cut = scope?.let { cutToScope(it, workspace.adapter.reportRoot, read, result.events) }
+            cut?.dropped?.takeIf { it > 0 }?.let { observer.warning("$it mutant(s) outside the changed lines were dropped from the report") }
+            val fresh = cut?.report ?: read
+            val run = Reconciler.reconcile(cut?.events ?: result.events, fresh, sampleSize != null)
             if (reuseState == null || reuseState.plan.reused.isEmpty()) {
                 reconciled = run
                 record = store(run, fresh, result)
@@ -144,7 +172,9 @@ class MutationRunController(private val runner: CommandRunner, private val clock
     /**
      * A diff run: the target narrows to the changed files in it, an adapter declaring changedLines also gets the
      * line ranges as `MUTATION_CHANGED_LINES`, and the run is stored as a subset, so it never clears staleness, is
-     * never the shown score and is never a reuse source. With no changed line the adapter is not started.
+     * never the shown score and is never a reuse source. With no changed line the adapter is not started: the run is
+     * skipped, saying "only tests changed" when every change is a test. A diff run never samples, reuses or records
+     * import closures, so those arguments of [run] do not apply to it.
      */
     private fun runDiff(
         workspace: Workspace, target: String, context: RunContext, observer: RunObserver, history: HistoryStore, cancel: CancelToken,
@@ -156,23 +186,50 @@ class MutationRunController(private val runner: CommandRunner, private val clock
             if (scope.isNotEmpty()) file in scope else prefix == null || file == prefix || file.startsWith("$prefix/")
         }.sorted()
         if (files.isEmpty()) {
-            observer.output(ChangedLines.NOTHING_CHANGED)
-            return ControllerRun(RunResult(RunOutcome.ConfigProblem(ChangedLines.NOTHING_CHANGED), emptyList(), invalid = false), null, RecordResult.Skipped(ChangedLines.NOTHING_CHANGED)).skippedWith(ChangedLines.NOTHING_CHANGED)
+            val reason = if (onlyTestsChanged(workspace, changed)) ChangedLines.ONLY_TESTS_CHANGED else ChangedLines.NOTHING_CHANGED
+            observer.output(reason)
+            return ControllerRun(RunResult(RunOutcome.ConfigProblem(reason), emptyList(), invalid = false), null, RecordResult.Skipped(reason), skipped = reason)
         }
         val capable = Capability.CHANGED_LINES in workspace.adapter!!.capabilities.orEmpty()
         val file = if (capable) Files.createTempFile("mutation-changed-lines", ".json") else null
         if (file != null) ChangedLines(changed.files.filterKeys { it in files }).write(file)
         else observer.warning("The adapter does not declare changedLines, so every mutant in the changed files is tested, not only those on changed lines")
         try {
-            val narrowed = context.copy(
+            val scoped = context.copy(
                 variables = context.variables + ("target" to files.joinToString(",")),
                 targetFiles = files.map(context.workspaceRoot::resolve),
                 changedLinesFile = file,
             )
-            return run(workspace, target, narrowed, observer, history, cancel, subset = true, testsRestricted = testsRestricted, fingerprint = fingerprint, usedTests = usedTests)
+            return execute(
+                workspace, target, scoped, observer, history, cancel, sampleSize = null, subset = true, testsRestricted = testsRestricted,
+                fingerprint = fingerprint, usedTests = usedTests, narrowed = testsRestricted, reuse = null, closures = null,
+                scope = ChangedLines(changed.files.filterKeys { it in files }),
+            )
         } finally {
             file?.let(Files::deleteIfExists)
         }
+    }
+
+    /** Whether something changed and every changed file is a test of the workspace, which must declare its tests. */
+    private fun onlyTestsChanged(workspace: Workspace, changed: ChangedLines): Boolean {
+        val paths = changed.files.filterValues { it.isNotEmpty() }.keys
+        return workspace.tests?.include != null && paths.isNotEmpty() && paths.all { DefaultDiscovery.isCandidateTest(workspace, it) }
+    }
+
+    private class Cut(val report: MutationReport, val events: List<AdapterEvent>, val dropped: Int)
+
+    /** [report] and [events] without the mutants whose lines miss [scope]; [Cut.dropped] counts the report's. */
+    private fun cutToScope(scope: ChangedLines, reportRoot: String?, report: MutationReport, events: List<AdapterEvent>): Cut {
+        fun keeps(file: String, mutant: MutantResult) = scope.covers(ReportKeys.toWorkspace(file, reportRoot), mutant.location)
+        val kept = report.retaining(::keeps)
+        val cutEvents = events.mapNotNull { event ->
+            when (event) {
+                is AdapterEvent.PlanReady -> event.copy(mutants = event.mutants.filter { keeps(it.file, it.mutant) })
+                is AdapterEvent.MutantTested -> event.takeIf { keeps(it.mutant.file, it.mutant.mutant) }
+                else -> event
+            }
+        }
+        return Cut(kept, cutEvents, report.mutants.size - kept.mutants.size)
     }
 
     /** [context] plus `${historyDir}` when a command of the adapter uses it; the directory is emptied first if the fingerprint changed. */

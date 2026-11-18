@@ -8,6 +8,7 @@ import org.junit.jupiter.api.io.TempDir
 import pl.rynasiewicz.mutationtesting.config.Storage
 import pl.rynasiewicz.mutationtesting.controller.AdapterProcess
 import pl.rynasiewicz.mutationtesting.controller.CancelToken
+import pl.rynasiewicz.mutationtesting.controller.GitChangedLines
 import pl.rynasiewicz.mutationtesting.controller.GitResult
 import pl.rynasiewicz.mutationtesting.controller.GitRunner
 import pl.rynasiewicz.mutationtesting.controller.ProcNode
@@ -272,17 +273,20 @@ class HeadlessRunTest {
         private const val POLL_MILLIS = 20L
     }
 
+    /** Answers like git, but a diff asked without every protective flag fails, so dropping one breaks the tests. */
     private class FakeGit(val top: Path, val baseExists: Boolean = true, val diff: String = "") : GitRunner {
         override fun run(dir: Path, args: List<String>): GitResult = when {
             "--show-toplevel" in args -> GitResult(0, top.toString())
-            "--verify" in args -> GitResult(if (baseExists) 0 else 1, "")
+            "--verify" in args -> GitResult(if (baseExists) 0 else 1, if (baseExists) "def456\n" else "")
             "merge-base" in args -> GitResult(0, "abc123\n")
-            "diff" in args -> GitResult(0, diff)
+            "diff" in args ->
+                if (GitChangedLines.DIFF_FLAGS.all { it in args } && "core.quotePath=false" in args && "abc123" in args) GitResult(0, diff)
+                else GitResult(129, "", "diff run without every protective flag: $args")
             else -> GitResult(0, "")
         }
     }
 
-    private val changeToA = "diff --git a/lib/a.dart b/lib/a.dart\n--- a/lib/a.dart\n+++ b/lib/a.dart\n@@ -1 +1 @@\n-x\n+int a() => 1 + 2;\n"
+    private val changeToA = "diff --git lib/a.dart lib/a.dart\n--- lib/a.dart\n+++ lib/a.dart\n@@ -1,2 +1,2 @@\n-x\n+int a() => 1 + 2;\n"
 
     private fun runSince(vararg args: String, git: GitRunner, scripts: Map<String, Script> = mapOf("run" to finishingRun())): Int =
         HeadlessRun(root, PrintStream(out), PrintStream(err), FakeLauncher(scripts), { null }, git).run(HeadlessOptions.parse(args.toList()))
@@ -300,9 +304,19 @@ class HeadlessRunTest {
     @Test
     fun `since with changes only outside the target exits 0 nothing changed`() {
         writeConfig()
-        val diff = "diff --git a/docs/x.md b/docs/x.md\n+++ b/docs/x.md\n@@ -1 +1 @@\n+x\n"
+        val diff = "diff --git docs/x.md docs/x.md\n+++ docs/x.md\n@@ -1 +1 @@\n+x\n"
         assertEquals(0, runSince(*sinceArgs, git = FakeGit(root, diff = diff)))
         assertTrue(out.toString().contains("nothing changed"), out.toString())
+    }
+
+    @Test
+    fun `since with only a test file changed exits 0 and claims no coverage`() {
+        writeConfig()
+        val diff = "diff --git test/a_test.dart test/a_test.dart\n--- test/a_test.dart\n+++ test/a_test.dart\n@@ -1 +1 @@\n+void main() {}\n"
+        assertEquals(0, runSince(*sinceArgs, "--break", "90", git = FakeGit(root, diff = diff)), err.toString())
+        assertTrue(out.toString().contains("only tests changed"), out.toString())
+        assertTrue(out.toString().contains("no coverage claimed"), out.toString())
+        assertTrue(steps.isEmpty())
     }
 
     @Test

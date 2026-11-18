@@ -48,6 +48,11 @@ String migrateHistory(String text) {
 /// such rows when it picks a folder's latest run.
 const auditMark = '[audit]';
 
+/// The Extra args cell's mark on a diff run's row (only the changed lines were
+/// mutated); `history.dart` skips such rows like audit rows, because the score
+/// covers those lines alone and is never a folder's result.
+const diffMark = '[diff]';
+
 /// One HISTORY.md row for a reconciled [report]. Errors are CompileError and
 /// RuntimeError. [timeoutSeconds] is the run's `--timeout` cap and [sampleSize] its `--sample` per file.
 String historyRow({
@@ -64,6 +69,7 @@ String historyRow({
   int? timeoutSeconds,
   int? sampleSize,
   bool audit = false,
+  bool diff = false,
 }) {
   final counts = <String, int>{};
   for (final file in (report['files'] as Map).values) {
@@ -99,9 +105,12 @@ String historyRow({
     n('Ignored'),
     n('CompileError') + n('RuntimeError'),
     score,
-    audit
-        ? [auditMark, if (extra.isNotEmpty) extra, ?unavailable].join(' ')
-        : [if (extra.isNotEmpty) extra, ?unavailable].join(' ').ifEmpty('-'),
+    [
+      if (audit) auditMark,
+      if (diff) diffMark,
+      if (extra.isNotEmpty) extra,
+      ?unavailable,
+    ].join(' ').ifEmpty('-'),
     outcome,
     shards,
     wall.inSeconds,

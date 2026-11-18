@@ -270,6 +270,17 @@ class SmEventConverterTest {
     }
 
     @Test
+    fun `a skipped diff run is neither a config problem nor a missing score`() {
+        val outcome = RunOutcome.ConfigProblem("nothing changed")
+        val result = ControllerRun(RunResult(outcome, emptyList(), invalid = false), null, null, skipped = "nothing changed")
+        assertEquals(RunEnd.Skipped("nothing changed"), MutationRunState.end(result, null))
+        assertEquals(null, MutationRunState.problem(result))
+        converter().finish(RunEnd.Skipped("nothing changed"))
+        assertTrue("No score" !in outputs())
+        assertTrue(of<SmEvent.RootLabel>().isEmpty())
+    }
+
+    @Test
     fun `directory grouping nests file suites under their directory`() {
         val c = converter(Workspace(tree = TreeOptions(grouping = Grouping.DIRECTORY)))
         c.event(AdapterEvent.MutantTested(mutant("1", "Killed", file = "lib/x/a.dart")))
