@@ -3,20 +3,33 @@ package pl.rynasiewicz.mutationtesting.controller
 import pl.rynasiewicz.mutationtesting.decoration.ReportKeys
 import pl.rynasiewicz.mutationtesting.config.Capability
 import pl.rynasiewicz.mutationtesting.config.Workspace
+import pl.rynasiewicz.mutationtesting.history.HistoryEntry
 import pl.rynasiewicz.mutationtesting.history.HistoryStore
 import pl.rynasiewicz.mutationtesting.history.RecordResult
+import pl.rynasiewicz.mutationtesting.report.MutantState
 import pl.rynasiewicz.mutationtesting.report.MutationReport
 import pl.rynasiewicz.mutationtesting.report.ReconciledRun
 import pl.rynasiewicz.mutationtesting.report.Reconciler
+import pl.rynasiewicz.mutationtesting.report.RunMutant
 import java.nio.file.Files
 
-/** A whole run as the controller saw it: the commands' result, the reconciled mutants and what history did with them. */
-data class ControllerRun(val run: RunResult, val reconciled: ReconciledRun?, val record: RecordResult?)
+/**
+ * A whole run as the controller saw it: the commands' result, the reconciled mutants and what history did with them.
+ * [reuse] is set when the run was asked to reuse earlier results.
+ */
+data class ControllerRun(val run: RunResult, val reconciled: ReconciledRun?, val record: RecordResult?, val reuse: ReuseSummary? = null)
+
+/** The earlier run a reuse draws on, and what [plan] decided for each target file. */
+private class ReuseState(val plan: ReusePlan, val entry: HistoryEntry, val report: MutationReport, val reusedKeys: Set<String>)
 
 /**
  * Sequences one run through the seams: prepare and run (through [runner]), then, before `cleanup`,
  * the final report is read, reconciled with the events and stored. No IDE class is involved, so the
  * whole cycle runs in a plain JVM.
+ *
+ * With a [ReuseRequest] a full run over files whose inputs have not changed since the last full run of the same
+ * target does not test them again: the adapter gets only the rest as `${target}`, and the earlier statuses are merged
+ * into the report that is stored. When nothing needs testing the adapter is not started.
  */
 class MutationRunController(private val runner: CommandRunner, private val clock: () -> Long = System::currentTimeMillis) {
     fun run(
@@ -32,6 +45,7 @@ class MutationRunController(private val runner: CommandRunner, private val clock
         fingerprint: RunFingerprint? = null,
         usedTests: Map<String, List<String>>? = null,
         narrowed: Boolean = testsRestricted,
+        reuse: ReuseRequest? = null,
     ): ControllerRun {
         val capabilities = workspace.adapter!!.capabilities.orEmpty()
         val startedAt = clock()
@@ -43,30 +57,88 @@ class MutationRunController(private val runner: CommandRunner, private val clock
         // what was mutated, and the target list never means a walk of the whole workspace.
         val targetKeys = context.targetFiles.map { context.workspaceRoot.relativize(it.toAbsolutePath()).joinToString("/") }.toSet()
         val targetSources = Watch.hashFiles(context.workspaceRoot, targetKeys)
+        val stable = Capability.STABLE_IDS in capabilities
+        val closures = reuse?.files?.mapNotNull { (path, inputs) -> inputs.closure?.let { path to it } }?.toMap()?.ifEmpty { null }
+        val reuseState = reuse
+            ?.takeIf { canReuse(capabilities, targetKeys, sampleSize != null || subset || narrowed || context.audit, observer) }
+            ?.let { planReuse(it, workspace, target, targetKeys, history) }
+        val summary = reuseState?.let { ReuseSummary(it.plan.reused.size, it.plan.decisions.size) }
+
+        fun store(run: ReconciledRun, report: MutationReport, result: RunResult): RecordResult {
+            val reported = report.files.keys.map { ReportKeys.toWorkspace(it, workspace.adapter.reportRoot) }.toSet()
+            // Report files outside the target are hashed here, for highlights: in-place edits are already
+            // restored before this callback, and walking the target ("" is the whole workspace) would
+            // read build output.
+            val sources = targetSources + Watch.hashFiles(context.workspaceRoot, reported - targetKeys)
+            return history.record(run, report, result.invalid, stable, sampleSize, target, watched, testsRestricted = testsRestricted, subset = subset, sources = sources, fingerprint = fingerprint, tests = tests, manifests = manifests, narrowed = narrowed, startedAtMillis = startedAt, warnings = result.events.filterIsInstance<AdapterEvent.Warning>().map { it.toRunWarning() }, audit = context.audit, closures = closures)
+        }
+
+        if (reuseState != null && reuseState.plan.retest.isEmpty()) {
+            val merged = ReportMerge.merge(null, reuseState.report, reuseState.reusedKeys)
+            val run = ReconciledRun(merged.report.mutants.map { RunMutant(it, MutantState.REPORTED) }, partial = false, sampled = false, lost = 0, added = 0, changed = 0, testFiles = merged.report.testFiles)
+            val result = RunResult(RunOutcome.Finished(reuseState.entry.report, 0), emptyList(), invalid = false)
+            observer.output(summary!!.text())
+            return ControllerRun(result, run, store(run, merged.report, result), summary)
+        }
+        val runContext = if (reuseState == null || reuseState.plan.reused.isEmpty()) context else context.copy(
+            variables = context.variables + ("target" to reuseState.plan.retest.joinToString(",")),
+            targetFiles = reuseState.plan.retest.map(context.workspaceRoot::resolve),
+        )
+
         var reconciled: ReconciledRun? = null
         var record: RecordResult? = null
-        val result = runner.run(workspace, context, observer, cancel) { result ->
+        val result = runner.run(workspace, runContext, observer, cancel) { result ->
             val outcome = result.outcome
             if (outcome !is RunOutcome.Finished) {
                 if (outcome is RunOutcome.Partial) reconciled = Reconciler.reconcile(result.events, null, sampleSize != null)
                 return@run
             }
-            val report = try {
+            val fresh = try {
                 MutationReport.read(Files.readString(context.workspaceRoot.resolve(outcome.report)))
             } catch (e: Exception) {
                 observer.warning("The final report ${outcome.report} was rejected: ${e.message}")
                 record = RecordResult.Skipped("the report failed validation")
                 return@run
             }
-            val run = Reconciler.reconcile(result.events, report, sampleSize != null)
-            reconciled = run
-            val reported = report.files.keys.map { ReportKeys.toWorkspace(it, workspace.adapter.reportRoot) }.toSet()
-            // Report files outside the target are hashed here, for highlights: in-place edits are already
-            // restored before this callback, and walking the target ("" is the whole workspace) would
-            // read build output.
-            val sources = targetSources + Watch.hashFiles(context.workspaceRoot, reported - targetKeys)
-            record = history.record(run, report, result.invalid, Capability.STABLE_IDS in capabilities, sampleSize, target, watched, testsRestricted = testsRestricted, subset = subset, sources = sources, fingerprint = fingerprint, tests = tests, manifests = manifests, narrowed = narrowed, startedAtMillis = startedAt, warnings = result.events.filterIsInstance<AdapterEvent.Warning>().map { it.toRunWarning() }, audit = context.audit)
+            val run = Reconciler.reconcile(result.events, fresh, sampleSize != null)
+            if (reuseState == null || reuseState.plan.reused.isEmpty()) {
+                reconciled = run
+                record = store(run, fresh, result)
+                return@run
+            }
+            val merged = try {
+                ReportMerge.merge(fresh, reuseState.report, reuseState.reusedKeys)
+            } catch (e: Exception) {
+                observer.warning("The reused results could not be merged into the report: ${e.message}")
+                record = RecordResult.Skipped("the reused results could not be merged")
+                reconciled = run
+                return@run
+            }
+            val whole = run.copy(mutants = run.mutants + merged.reused.map { RunMutant(it, MutantState.REPORTED) }, testFiles = merged.report.testFiles)
+            reconciled = whole
+            record = store(whole, merged.report, result)
         }
-        return ControllerRun(result, reconciled, record)
+        if (summary != null && result.outcome is RunOutcome.Finished) observer.output(summary.text())
+        return ControllerRun(result, reconciled, record, summary)
+    }
+
+    /** Whether a reuse request can be honoured; says why once when the adapter cannot test a chosen subset of files. */
+    private fun canReuse(capabilities: List<Capability>, targetKeys: Set<String>, notFull: Boolean, observer: RunObserver): Boolean {
+        if (notFull || targetKeys.isEmpty()) return false
+        if (Capability.FILE_TARGET !in capabilities) {
+            observer.output("Reuse is off: the adapter does not declare fileTarget, so every file is tested again")
+            return false
+        }
+        return true
+    }
+
+    /** The earlier full run for [target], when one can be read, and the per-file decision against it. */
+    private fun planReuse(request: ReuseRequest, workspace: Workspace, target: String, targetKeys: Set<String>, history: HistoryStore): ReuseState? {
+        val entry = history.lastFullFor(target) ?: return null
+        val report = runCatching { history.report(entry) }.getOrNull() ?: return null
+        val reportRoot = workspace.adapter!!.reportRoot
+        val files = targetKeys.associateWith { request.files[it] ?: FileInputs(emptySet(), null) }
+        val plan = reusePlan(entry, priorFilesOf(entry, report, reportRoot), request.current, files)
+        return ReuseState(plan, entry, report, report.files.keys.filter { ReportKeys.toWorkspace(it, reportRoot) in plan.reused }.toSet())
     }
 }

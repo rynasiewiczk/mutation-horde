@@ -1,6 +1,11 @@
 package pl.rynasiewicz.mutationtesting.controller
 
+import com.fasterxml.jackson.databind.JsonNode
+import com.fasterxml.jackson.databind.node.ArrayNode
+import com.fasterxml.jackson.databind.node.ObjectNode
+import pl.rynasiewicz.mutationtesting.decoration.ReportKeys
 import pl.rynasiewicz.mutationtesting.history.HistoryEntry
+import pl.rynasiewicz.mutationtesting.report.MutationReport
 
 /** Why a file is tested again instead of carrying its previous statuses forward. */
 enum class RetestReason {
@@ -105,4 +110,107 @@ private fun testsChanged(prior: HistoryEntry, previous: PriorFile, now: FileInpu
     if (!anyChange) return false
     val killedOnly = previous.mutants.all { it.status == MutantStatus.Killed && it.killedBy.isNotEmpty() && it.killedBy.all(::intact) }
     return !killedOnly
+}
+
+/** What a caller supplies to let a run reuse earlier results: the inputs as they are now, and what is known per target file. */
+data class ReuseRequest(val current: CurrentInputs, val files: Map<String, FileInputs>)
+
+/** How many of a run's [total] target files kept their earlier statuses. */
+data class ReuseSummary(val reused: Int, val total: Int) {
+    fun text() = "Reused $reused of $total files"
+}
+
+private fun JsonNode?.items(): List<JsonNode> = this?.toList().orEmpty()
+
+/** Marks a killing test whose id the earlier report's `testFiles` did not list; never equal to a real, unchanged test. */
+private const val UNRESOLVED_KILLER = "?"
+
+/**
+ * The per-file results [report] recorded, by workspace path, for [reusePlan]. A `killedBy` id is resolved to its
+ * test file's workspace path through the report's `testFiles`; an id it cannot resolve stands for a test that is never intact.
+ */
+fun priorFilesOf(entry: HistoryEntry, report: MutationReport, reportRoot: String?): Map<String, PriorFile> {
+    val testPaths = report.testFiles?.properties().orEmpty().flatMap { (key, file) ->
+        file["tests"].items().map { it["id"].asText() to ReportKeys.toWorkspace(key, reportRoot) }
+    }.toMap()
+    return report.files.entries.associate { (key, file) ->
+        val path = ReportKeys.toWorkspace(key, reportRoot)
+        path to PriorFile(
+            file.mutants.map { mutant ->
+                PriorMutant(mutant.status, mutant.raw["killedBy"].items().map { testPaths[it.asText()] ?: UNRESOLVED_KILLER }.toSet())
+            },
+            entry.closures?.get(path),
+        )
+    }
+}
+
+/** A final report built from a fresh one and the reused files of an earlier one; [reused] are the carried-over mutants as they stand in [report]. */
+class MergedReport(val report: MutationReport, val reused: List<FileMutant>)
+
+/**
+ * Merges the files [reuse] (report file keys) of [prior] into [fresh], the report of the run that tested the rest, or
+ * into nothing when no run was needed. Mutant ids and test ids are only unique within one report, so each carried-over
+ * id that the merged report already uses is replaced by an unused one, and `killedBy` / `coveredBy` follow their tests:
+ * a test the fresh report also lists (same file, same name) keeps the fresh id, any other is copied in.
+ */
+object ReportMerge {
+    fun merge(fresh: MutationReport?, prior: MutationReport, reuse: Set<String>): MergedReport {
+        val root = (fresh ?: prior).toJson() as ObjectNode
+        if (fresh == null) {
+            root.putObject("files")
+            root.remove("testFiles")
+        }
+        val files = root["files"] as ObjectNode
+        val usedMutantIds = files.properties().flatMap { (_, f) -> f["mutants"].map { it["id"].asText() } }.toMutableSet()
+        val tests = TestIds(root, prior)
+        val priorJson = prior.toJson()
+        val freshKeys = files.properties().map { it.key }.toSet()
+        val carried = reuse.filter { it in prior.files && it !in freshKeys }
+        for (key in carried) {
+            val node = (priorJson["files"][key] as ObjectNode).deepCopy()
+            val mutants = node.putArray("mutants")
+            prior.files.getValue(key).mutants.forEach { mutant ->
+                val copy = mutant.raw.deepCopy<ObjectNode>()
+                val id = mutant.id.takeIf { it !in usedMutantIds } ?: unused(usedMutantIds)
+                usedMutantIds += id
+                copy.put("id", id)
+                for (field in listOf("killedBy", "coveredBy")) {
+                    val ids = copy[field] as? ArrayNode ?: continue
+                    val mapped = ids.mapNotNull { tests.map(it.asText()) }
+                    copy.putArray(field).also { array -> mapped.forEach(array::add) }
+                }
+                mutants.add(copy)
+            }
+            files.set<ObjectNode>(key, node)
+        }
+        val merged = MutationReport.read(root)
+        return MergedReport(merged, merged.mutants.filter { it.file in carried })
+    }
+
+    private fun unused(used: Set<String>): String = generateSequence(used.size) { it + 1 }.map { it.toString() }.first { it !in used }
+
+    /** Maps a test id of the earlier report to its id in the merged one, adding the test to the merged `testFiles` when it is not there. */
+    private class TestIds(private val root: ObjectNode, prior: MutationReport) {
+        private val priorTests = prior.testFiles?.properties().orEmpty().flatMap { (key, file) -> file["tests"].items().map { it["id"].asText() to (key to file) } }.toMap()
+        private val mapped = HashMap<String, String?>()
+        private val used = (root["testFiles"]?.properties().orEmpty().flatMap { (_, f) -> f["tests"].items().map { it["id"].asText() } }).toMutableSet()
+
+        fun map(priorId: String): String? = mapped.getOrPut(priorId) { add(priorId) }
+
+        private fun add(priorId: String): String? {
+            val (key, file) = priorTests[priorId] ?: return null
+            val test = file["tests"].first { it["id"].asText() == priorId } as ObjectNode
+            val testFiles = root["testFiles"] as? ObjectNode ?: root.putObject("testFiles")
+            val target = testFiles[key] as? ObjectNode ?: testFiles.putObject(key).also { node ->
+                (file as ObjectNode).properties().filter { it.key != "tests" }.forEach { node.set<JsonNode>(it.key, it.value.deepCopy()) }
+                node.putArray("tests")
+            }
+            val tests = target["tests"] as ArrayNode
+            tests.firstOrNull { it["name"].asText() == test["name"].asText() }?.let { return it["id"].asText() }
+            val id = priorId.takeIf { it !in used } ?: unused(used)
+            used += id
+            tests.add(test.deepCopy().put("id", id))
+            return id
+        }
+    }
 }

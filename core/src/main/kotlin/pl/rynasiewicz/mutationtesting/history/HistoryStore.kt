@@ -56,6 +56,8 @@ data class HistoryEntry(
     val audit: Boolean = false,
     /** [MutantKeys.VERSION] the [statuses] keys are in; empty for an entry written before the composite key. */
     val keyVersion: String = "",
+    /** Content hashes of each file's import closure when the run started, by workspace path; null when none was known. */
+    val closures: Map<String, Map<String, String>>? = null,
 ) {
     /** Its keys can be joined to another run's: id keys always, position keys only once re-keyed. */
     @get:JsonIgnore
@@ -117,6 +119,7 @@ class HistoryStore(private val dir: Path, private val workspace: String, private
         startedAtMillis: Long? = null,
         warnings: List<RunWarning> = emptyList(),
         audit: Boolean = false,
+        closures: Map<String, Map<String, String>>? = null,
     ): RecordResult {
         when {
             run.partial -> return RecordResult.Skipped("the run ended without runFinished")
@@ -151,6 +154,7 @@ class HistoryStore(private val dir: Path, private val workspace: String, private
             warnings = warnings,
             audit = audit,
             keyVersion = MutantKeys.VERSION,
+            closures = closures,
         )
         Files.write(dir.resolve(name + ENTRY_SUFFIX), ConfigJson.mapper.writeValueAsBytes(entry))
         prune()

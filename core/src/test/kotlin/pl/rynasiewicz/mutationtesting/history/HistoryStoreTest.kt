@@ -53,6 +53,16 @@ class HistoryStoreTest {
             .also { now = now.plus(Duration.ofMinutes(1)) }
 
     @Test
+    fun `import closure hashes round-trip and an entry without them reads as none`() {
+        val store = store()
+        val report = report("Killed")
+        val closures = mapOf("lib/a.dart" to mapOf("lib/a.dart" to "h1", "lib/b.dart" to "h2"))
+        store.record(Reconciler.reconcile(emptyList(), report, false), report, invalid = false, stableIds = true, sampleSize = null, closures = closures)
+        assertEquals(closures, store.load().entries.single().closures)
+        assertEquals(null, HistoryEntry().closures)
+    }
+
+    @Test
     fun `an audit run round-trips and is never the shown score, a staleness baseline or a run-to-run change`() {
         val store = store()
         val normal = recordFor(store, report("Survived", "Survived"), audit = false)
