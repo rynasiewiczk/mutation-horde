@@ -2,6 +2,7 @@ package pl.rynasiewicz.mutationtesting.cli
 
 import pl.rynasiewicz.mutationtesting.config.Capability
 import pl.rynasiewicz.mutationtesting.config.ConfigLoader
+import pl.rynasiewicz.mutationtesting.config.ConfigSchema
 import pl.rynasiewicz.mutationtesting.config.Thresholds
 import pl.rynasiewicz.mutationtesting.config.Workspace
 import pl.rynasiewicz.mutationtesting.controller.AdapterEvent
@@ -21,6 +22,7 @@ import pl.rynasiewicz.mutationtesting.controller.RunSlots
 import pl.rynasiewicz.mutationtesting.discovery.DefaultDiscovery
 import pl.rynasiewicz.mutationtesting.discovery.Discovery
 import pl.rynasiewicz.mutationtesting.discovery.RelatedTests
+import pl.rynasiewicz.mutationtesting.discovery.TestSelection
 import pl.rynasiewicz.mutationtesting.history.HistoryStore
 import pl.rynasiewicz.mutationtesting.history.RecordResult
 import java.io.PrintStream
@@ -52,6 +54,8 @@ data class HeadlessOptions(
             while (i < args.size) {
                 when (val arg = args[i]) {
                     COVERED_SCORE -> covered = true
+                    "$COVERED_SCORE=true" -> covered = true
+                    "$COVERED_SCORE=false" -> covered = false
                     WORKSPACE, TARGET, BREAK, REPORT_OUT -> {
                         require(i + 1 < args.size) { "$arg needs a value" }
                         values[arg] = args[++i]
@@ -97,38 +101,48 @@ class HeadlessRun(
     }
 
     fun run(options: HeadlessOptions, cancel: CancelToken = CancelToken()): Int {
-        val load = ConfigLoader.load(projectRoot, emptyList())
-        val config = load.config ?: return usage(load.errors.joinToString("\n") { "${it.pointer}: ${it.message}".trim(' ', ':') })
-        val workspace = config.workspaces.orEmpty().firstOrNull { it.name == options.workspace }
-            ?: return usage("unknown workspace '${options.workspace}'; the config has: ${config.workspaces.orEmpty().joinToString { it.name.orEmpty() }}")
-        val adapter = workspace.adapter?.takeIf { it.run != null }
-        if (adapter == null) return usage("workspace '${options.workspace}' declares no adapter run command")
-        val root = projectRoot.resolve(workspace.root.orEmpty()).toAbsolutePath().normalize()
-        val targetFiles = targetFiles(root, options.target)
-        if (adapter.mutatesInPlace == true && targetFiles.isEmpty()) {
-            return usage("target '${options.target}' names no file under $root, and the adapter mutates in place")
-        }
-        val thresholds = (workspace.results?.thresholds ?: Thresholds()).withOverrides(options.breakAt, options.coveredScore)
-        val reports = root.resolve(workspace.storage!!.reports!!)
-        val history = HistoryStore(reports, workspace.name!!, workspace.storage!!)
-        val commands = CommandRunner(launcher, RunSlots(), NoLock)
-        val events = Files.createTempFile("mutation-events", ".jsonl")
-        val report = Files.createTempFile("mutation-report", ".json").also(Files::delete)
+        var events: Path? = null
+        var report: Path? = null
         try {
+            val load = ConfigLoader.load(projectRoot, emptyList())
+            val config = load.config ?: return usage(load.errors.joinToString("\n") { "${it.pointer}: ${it.message}".trim(' ', ':') })
+            load.merged?.let(ConfigSchema::warnings)?.forEach { err.println("warning: ${it.pointer}: ${it.message}") }
+            val workspace = config.workspaces.orEmpty().firstOrNull { it.name == options.workspace }
+                ?: return usage("unknown workspace '${options.workspace}'; the config has: ${config.workspaces.orEmpty().joinToString { it.name.orEmpty() }}")
+            val adapter = workspace.adapter?.takeIf { it.run != null }
+            if (adapter == null) return usage("workspace '${options.workspace}' declares no adapter run command")
+            val root = projectRoot.resolve(workspace.root.orEmpty()).toAbsolutePath().normalize()
+            val targetFiles = targetFiles(root, options.target)
+            if (adapter.mutatesInPlace == true && targetFiles.isEmpty()) {
+                return usage("target '${options.target}' names no file under $root, and the adapter mutates in place")
+            }
+            val selection = selectTests(workspace, root, options.target)
+            if (selection.tests.isEmpty()) return usage("No related tests for ${options.target}: nothing to run")
+            val thresholds = (workspace.results?.thresholds ?: Thresholds()).withOverrides(options.breakAt, options.coveredScore)
+            val storage = workspace.storage
+            val reports = root.resolve(storage?.reports ?: return usage("workspace '${options.workspace}' declares no storage.reports"))
+            val history = HistoryStore(reports, workspace.name.orEmpty(), storage)
+            val commands = CommandRunner(launcher, RunSlots(), NoLock)
+            val eventsFile = Files.createTempFile("mutation-events", ".jsonl").also { events = it }
+            val reportFile = Files.createTempFile("mutation-report", ".json").also { report = it }.also(Files::delete)
+            val sample = workspace.defaults?.sample?.takeIf { Capability.SAMPLE in adapter.capabilities.orEmpty() }
             val context = RunContext(
                 workspaceRoot = root,
-                variables = variables(workspace, root, options.target, events, report),
+                variables = variables(workspace, options.target, selection.tests, sample, eventsFile, reportFile),
                 env = env,
                 targetFiles = targetFiles,
                 journal = reports.resolve(workspace.name + ".journal"),
             )
-            val result = MutationRunController(commands).run(workspace, options.target, context, Printer(), history, cancel)
+            val result = MutationRunController(commands).run(
+                workspace, options.target, context, Printer(), history, cancel,
+                sampleSize = sample, testsRestricted = selection.restricted, narrowed = false,
+            )
             return verdict(result, thresholds, options, cancel, history)
         } catch (e: Exception) {
             return crash(e.toString())
         } finally {
-            Files.deleteIfExists(events)
-            Files.deleteIfExists(report)
+            events?.let(Files::deleteIfExists)
+            report?.let(Files::deleteIfExists)
         }
     }
 
@@ -138,7 +152,10 @@ class HeadlessRun(
             is RunOutcome.Finished -> Unit
             is RunOutcome.Partial -> return when (outcome.reason) {
                 PartialReason.CANCELLED -> EXIT_INTERRUPTED
-                PartialReason.CRASHED -> crash("the adapter ended without finishing the run (exit ${outcome.exitCode})")
+                // A non-zero exit means the adapter broke; a clean exit without runFinished is an unfinished run.
+                PartialReason.CRASHED ->
+                    if (outcome.exitCode == 0) incomplete("the adapter exited without finishing the run")
+                    else crash("the adapter ended without finishing the run (exit ${outcome.exitCode})")
                 PartialReason.TIMED_OUT -> incomplete("the run timed out")
             }
             is RunOutcome.PrepareFailed -> return crash("prepare failed with exit ${outcome.exitCode}")
@@ -153,7 +170,7 @@ class HeadlessRun(
             Files.copy(history.reportPath(stored.entry), target, StandardCopyOption.REPLACE_EXISTING)
         }
         val metrics = reconciled.metrics ?: return incomplete("the run did not finish")
-        val gate = GateDecision.decide(metrics, thresholds.`break` ?: 0, thresholds.usesCoveredScore(), complete = true, sampled = reconciled.sampled)
+        val gate = GateDecision.decide(metrics, thresholds.`break`, thresholds.usesCoveredScore(), sampled = reconciled.sampled)
         (if (gate.exitCode == GateDecision.PASS) out else err).println(gate.reason)
         return gate.exitCode
     }
@@ -173,14 +190,19 @@ class HeadlessRun(
         return GateDecision.INCOMPLETE
     }
 
-    private fun variables(workspace: Workspace, root: Path, target: String, events: Path, report: Path): Map<String, String> {
+    /** The tests a run on [target] passes; each comma-separated target is selected on its own. */
+    private fun selectTests(workspace: Workspace, root: Path, target: String): TestSelection {
+        val discovery = discovery(workspace, root)
+        val selections = target.split(',').map(discovery::select)
+        return TestSelection(selections.flatMap { it.tests }.distinct().sorted(), selections.all { it.restricted })
+    }
+
+    private fun variables(workspace: Workspace, target: String, tests: List<String>, sample: Int?, events: Path, report: Path): Map<String, String> {
         val defaults = workspace.defaults
-        val tests = runCatching { discovery(workspace, root).select(target).tests.distinct().sorted().joinToString(";") }.getOrDefault("")
-        val declaresSample = Capability.SAMPLE in workspace.adapter?.capabilities.orEmpty()
         return listOfNotNull(
             "target" to target,
-            tests.takeIf { it.isNotEmpty() }?.let { "tests" to it },
-            defaults?.sample?.takeIf { declaresSample }?.let { "sample" to it.toString() },
+            "tests" to tests.joinToString(";"),
+            sample?.let { "sample" to it.toString() },
             defaults?.jobs?.let { "jobs" to it.toString() },
             defaults?.timeout?.let { "timeout" to it.toString() },
             "eventsFile" to events.toString(),

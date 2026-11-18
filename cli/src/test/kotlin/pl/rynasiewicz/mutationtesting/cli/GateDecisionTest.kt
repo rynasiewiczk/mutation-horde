@@ -18,11 +18,10 @@ class GateDecisionTest {
 
     private fun decide(
         m: Metrics,
-        breakAt: Int = 70,
+        breakAt: Int? = 70,
         covered: Boolean = false,
-        complete: Boolean = true,
         sampled: Boolean = false,
-    ) = GateDecision.decide(m, breakAt, covered, complete, sampled)
+    ) = GateDecision.decide(m, breakAt, covered, sampled)
 
     @Test
     fun `score at the break passes`() {
@@ -46,10 +45,15 @@ class GateDecisionTest {
     }
 
     @Test
-    fun `a partial run is incomplete even above the break`() {
-        val d = decide(metrics(killed = 10), complete = false)
-        assertEquals(4, d.exitCode)
-        assertEquals("incomplete: the run did not finish", d.reason)
+    fun `no break threshold passes and says so`() {
+        val d = decide(metrics(killed = 1, survived = 9), breakAt = null)
+        assertEquals(0, d.exitCode)
+        assertEquals("score 10.00 (no break threshold)", d.reason)
+    }
+
+    @Test
+    fun `no break threshold with no score still exits 3`() {
+        assertEquals(3, decide(metrics(compileError = 2), breakAt = null).exitCode)
     }
 
     @Test

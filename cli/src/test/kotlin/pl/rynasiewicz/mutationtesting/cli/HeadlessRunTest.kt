@@ -21,6 +21,7 @@ import java.nio.file.Path
 import java.time.Duration
 import kotlin.concurrent.thread
 import kotlin.io.path.readBytes
+import kotlin.io.path.writeBytes
 import kotlin.io.path.writeText
 
 class HeadlessRunTest {
@@ -68,22 +69,27 @@ class HeadlessRunTest {
     private fun mutant(id: String, line: Int, status: String) =
         """{"id":"$id","mutatorName":"ArithmeticOperator","replacement":"x","status":"$status","location":{"start":{"line":$line,"column":1},"end":{"line":$line,"column":4}}}"""
 
-    private val report = """{"schemaVersion":"2","thresholds":{"high":80,"low":60},"files":{"lib/a.dart":{"language":"dart","source":"int a() => 1 + 2;\nint b() => 3;\n","mutants":[${mutant("1", 1, "Killed")},${mutant("2", 2, "Survived")}]}}}"""
+    private fun reportOf(vararg mutants: String) =
+        """{"schemaVersion":"2","thresholds":{"high":80,"low":60},"files":{"lib/a.dart":{"language":"dart","source":"int a() => 1 + 2;\nint b() => 3;\n","mutants":[${mutants.joinToString(",")}]}}}"""
 
-    private fun finishingRun() = Script(
+    private val report = reportOf(mutant("1", 1, "Killed"), mutant("2", 2, "Survived"))
+
+    private fun finishingRun(report: String = this.report) = Script(
         stdout = """$prefix{"type":"mutantTested","file":"lib/a.dart","mutant":${mutant("1", 1, "Killed")}}""" + "\n$prefix{\"type\":\"runFinished\",\"report\":\"out/report.json\"}\n",
         onStart = { root.resolve("out").also(Files::createDirectories).resolve("report.json").writeText(report) },
     )
 
-    private fun writeConfig(name: String = "app") {
+    private fun writeConfig(name: String = "app", extra: String = "", capabilities: String = "") {
         root.resolve(".mutation-controller.json").writeText(
             """{"configVersion":1,"protocolVersion":1,"workspaces":[{"name":"$name","root":".",
-                "sources":{"include":["lib/**/*.dart"]},"tests":{"include":["test/**/*_test.dart"]},
-                "adapter":{"run":["run"],"events":"stdout","eventPrefix":"$prefix"},
-                "storage":{"reports":"runs","reportName":"{runId}.json"}}]}""",
+                "sources":{"include":["lib/**/*.dart"]},"tests":{"include":["test/**/*_test.dart"],"preset":"dart"},
+                "adapter":{"run":["run"],"events":"stdout","eventPrefix":"$prefix"$capabilities},
+                "storage":{"reports":"runs","reportName":"{runId}.json"}$extra}]}""",
         )
         Files.createDirectories(root.resolve("lib"))
+        Files.createDirectories(root.resolve("test"))
         root.resolve("lib/a.dart").writeText("int a() => 1 + 2;\n")
+        root.resolve("test/a_test.dart").writeText("void main() {}\n")
     }
 
     private fun run(vararg args: String, scripts: Map<String, Script> = mapOf("run" to finishingRun()), cancel: CancelToken = CancelToken()): Int =
@@ -133,11 +139,27 @@ class HeadlessRunTest {
     }
 
     @Test
-    fun `an adapter that dies without runFinished exits 1 and stores nothing`() {
+    fun `an adapter that exits non-zero without runFinished exits 1 and stores nothing`() {
         writeConfig()
         val code = run("--workspace", "app", "--target", "lib", scripts = mapOf("run" to Script(stdout = "", exit = 3)))
         assertEquals(1, code, err.toString())
         assertTrue(history().load().entries.isEmpty())
+    }
+
+    @Test
+    fun `an adapter that exits 0 without runFinished is incomplete and exits 4`() {
+        writeConfig()
+        val code = run("--workspace", "app", "--target", "lib", scripts = mapOf("run" to Script(stdout = "", exit = 0)))
+        assertEquals(4, code, err.toString())
+        assertTrue(history().load().entries.isEmpty())
+    }
+
+    @Test
+    fun `a run that outlasts the run timeout exits 4`() {
+        writeConfig(extra = ""","timeouts":{"run":1}""")
+        val code = run("--workspace", "app", "--target", "lib", scripts = mapOf("run" to Script(exit = null)))
+        assertEquals(4, code, err.toString())
+        assertTrue(err.toString().contains("timed out"))
     }
 
     @Test
@@ -154,10 +176,76 @@ class HeadlessRunTest {
     @Test
     fun `the covered-score flag reaches the gate`() {
         writeConfig()
-        val options = HeadlessOptions.parse(listOf("--workspace", "app", "--target", "lib", "--covered-score", "--break", "60"))
+        val scripts = mapOf("run" to finishingRun(reportOf(mutant("1", 1, "Killed"), mutant("2", 2, "Survived"), mutant("3", 1, "NoCoverage"), mutant("4", 2, "NoCoverage"))))
+        val options = HeadlessOptions.parse(listOf("--workspace", "app", "--target", "lib", "--covered-score", "--break", "40"))
         assertEquals(true, options.coveredScore)
-        assertEquals(60, options.breakAt)
-        assertEquals(2, run("--workspace", "app", "--target", "lib", "--covered-score", "--break", "60"))
+        assertEquals(40, options.breakAt)
+        assertEquals(2, run("--workspace", "app", "--target", "lib", "--break", "60", scripts = scripts))
+        assertEquals(0, run("--workspace", "app", "--target", "lib", "--covered-score", "--break", "40", scripts = scripts))
+    }
+
+    @Test
+    fun `covered-score can be switched off from the command line`() {
+        assertEquals(false, HeadlessOptions.parse(listOf("--workspace", "a", "--target", "t", "--covered-score=false")).coveredScore)
+        assertEquals(true, HeadlessOptions.parse(listOf("--workspace", "a", "--target", "t", "--covered-score=true")).coveredScore)
+        assertEquals(null, HeadlessOptions.parse(listOf("--workspace", "a", "--target", "t")).coveredScore)
+    }
+
+    @Test
+    fun `without a break there is no gate and the reason says so`() {
+        writeConfig()
+        assertEquals(0, run("--workspace", "app", "--target", "lib"))
+        assertTrue(out.toString().contains("(no break threshold)"), out.toString())
+        assertFalse(out.toString().contains("break 0"))
+    }
+
+    @Test
+    fun `a break from the config is used when no flag is given`() {
+        writeConfig(extra = ""","results":{"thresholds":{"break":51}}""")
+        assertEquals(2, run("--workspace", "app", "--target", "lib"))
+        assertTrue(err.toString().contains("break 51"), err.toString())
+        assertEquals(0, run("--workspace", "app", "--target", "lib", "--break", "50"))
+    }
+
+    @Test
+    fun `a break above the built-in low is warned about on stderr`() {
+        writeConfig(extra = ""","results":{"thresholds":{"break":70}}""")
+        run("--workspace", "app", "--target", "lib")
+        assertTrue(err.toString().contains("warning: ") && err.toString().contains("thresholds.break (70) is above thresholds.low (60)"), err.toString())
+    }
+
+    @Test
+    fun `a sampled run is stored as sampled with its size and the gate says so`() {
+        writeConfig(extra = ""","defaults":{"sample":5}""", capabilities = ""","capabilities":["sample"]""")
+        assertEquals(0, run("--workspace", "app", "--target", "lib", "--break", "50"), err.toString())
+        val entry = history().load().entries.single()
+        assertTrue(entry.sampled)
+        assertEquals(5, entry.sampleSize)
+        assertTrue(out.toString().trim().endsWith("(sampled)"), out.toString())
+    }
+
+    @Test
+    fun `a run narrowed by discovery is stored as tests-restricted`() {
+        writeConfig()
+        assertEquals(0, run("--workspace", "app", "--target", "lib"), err.toString())
+        assertTrue(history().load().entries.single().testsRestricted)
+    }
+
+    @Test
+    fun `a target with no related tests exits 64 with nothing to run`() {
+        writeConfig()
+        Files.delete(root.resolve("test/a_test.dart"))
+        assertEquals(64, run("--workspace", "app", "--target", "lib"))
+        assertTrue(err.toString().contains("No related tests for lib: nothing to run"), err.toString())
+        assertTrue(steps.isEmpty())
+    }
+
+    @Test
+    fun `an exception before the run is an error line and exit 1`() {
+        root.resolve(".mutation-controller.json").writeBytes(byteArrayOf(0x7b, 0xC3.toByte(), 0x28, 0x7d))
+        val code = run("--workspace", "app", "--target", "lib")
+        assertEquals(1, code)
+        assertTrue(err.toString().startsWith("error: "), err.toString())
     }
 
     @Test
@@ -167,7 +255,8 @@ class HeadlessRunTest {
         val cancel = CancelToken()
         val scripts = mapOf("run" to Script(exit = null, node = node))
         val canceller = thread {
-            while (steps.isEmpty()) Thread.sleep(10)
+            val giveUp = System.nanoTime() + Duration.ofSeconds(10).toNanos()
+            while (steps.isEmpty() && System.nanoTime() < giveUp) Thread.sleep(10)
             cancel.cancel()
         }
         val code = run("--workspace", "app", "--target", "lib", scripts = scripts, cancel = cancel)

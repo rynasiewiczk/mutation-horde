@@ -9,7 +9,7 @@ import kotlin.system.exitProcess
 /** The CLI exit code for a usage error (ADR 0029). */
 const val EXIT_USAGE = 64
 
-private const val USAGE = "usage: mutation-controller run --workspace <name> --target <target> [--break <0-100>] [--covered-score] [--report-out <file>]"
+private const val USAGE = "usage: mutation-controller run --workspace <name> --target <target> [--break <0-100>] [--covered-score[=true|false]] [--report-out <file>]"
 private const val INTERRUPT_WAIT_SECONDS = 15L
 
 /** Entry point of the `mutation-controller` launcher. The project is the working directory. */
@@ -32,7 +32,7 @@ fun main(args: Array<String>) {
         Thread {
             if (done.count > 0) {
                 cancel.cancel()
-                done.await(INTERRUPT_WAIT_SECONDS, TimeUnit.SECONDS)
+                if (!done.await(INTERRUPT_WAIT_SECONDS, TimeUnit.SECONDS)) System.err.println("interrupted; cleanup did not finish")
                 Runtime.getRuntime().halt(HeadlessRun.EXIT_INTERRUPTED)
             }
         },
