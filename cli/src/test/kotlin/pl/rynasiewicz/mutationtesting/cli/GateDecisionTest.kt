@@ -1,0 +1,78 @@
+package pl.rynasiewicz.mutationtesting.cli
+
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.Test
+import pl.rynasiewicz.mutationtesting.controller.MutantStatus
+import pl.rynasiewicz.mutationtesting.report.Metrics
+
+class GateDecisionTest {
+    private fun metrics(killed: Int = 0, survived: Int = 0, noCoverage: Int = 0, compileError: Int = 0) = Metrics(
+        mapOf(
+            MutantStatus.Killed to killed,
+            MutantStatus.Survived to survived,
+            MutantStatus.NoCoverage to noCoverage,
+            MutantStatus.CompileError to compileError,
+        ),
+    )
+
+    private fun decide(
+        m: Metrics,
+        breakAt: Int = 70,
+        covered: Boolean = false,
+        complete: Boolean = true,
+        sampled: Boolean = false,
+    ) = GateDecision.decide(m, breakAt, covered, complete, sampled)
+
+    @Test
+    fun `score at the break passes`() {
+        val d = decide(metrics(killed = 7, survived = 3))
+        assertEquals(0, d.exitCode)
+        assertEquals("score 70.00 >= break 70", d.reason)
+    }
+
+    @Test
+    fun `score below the break fails with 2`() {
+        val d = decide(metrics(killed = 69, survived = 31))
+        assertEquals(2, d.exitCode)
+        assertEquals("score 69.00 < break 70", d.reason)
+    }
+
+    @Test
+    fun `no valid mutants is no score and never passes`() {
+        val d = decide(metrics(compileError = 4))
+        assertEquals(3, d.exitCode)
+        assertEquals("no score: no valid mutants", d.reason)
+    }
+
+    @Test
+    fun `a partial run is incomplete even above the break`() {
+        val d = decide(metrics(killed = 10), complete = false)
+        assertEquals(4, d.exitCode)
+        assertEquals("incomplete: the run did not finish", d.reason)
+    }
+
+    @Test
+    fun `a sampled run still gates and says sampled`() {
+        val pass = decide(metrics(killed = 10), sampled = true)
+        assertEquals(0, pass.exitCode)
+        assertTrue(pass.reason.endsWith("(sampled)"))
+        val fail = decide(metrics(killed = 1, survived = 9), sampled = true)
+        assertEquals(2, fail.exitCode)
+        assertTrue(fail.reason.endsWith("(sampled)"))
+    }
+
+    @Test
+    fun `covered score leaves out NoCoverage`() {
+        val m = metrics(killed = 8, survived = 2, noCoverage = 10)
+        assertEquals(2, decide(m).exitCode)
+        val d = decide(m, covered = true)
+        assertEquals(0, d.exitCode)
+        assertEquals("covered score 80.00 >= break 70", d.reason)
+    }
+
+    @Test
+    fun `covered score is null when nothing is covered`() {
+        assertEquals(3, decide(metrics(noCoverage = 5), covered = true).exitCode)
+    }
+}
