@@ -116,3 +116,22 @@ _Avoid_: Jobs, workers, concurrency
 Whether a run's target includes its subfolders (config `nested`; the adapter's recursive versus
 `--no-recursive`). Empty or Default uses the config files' value.
 _Avoid_: Higher-order mutation, mutants inside mutants, recursive
+
+### CI gate
+
+**Break threshold**:
+The score below which a headless `mutation-controller run` exits 2: the `--break <0-100>` flag, or
+the workspace's `results.thresholds.break` config key. A score at or above it passes. With no break
+set there is no gate. Gates on the covered score when Gate on covered score is on (`--covered-score`).
+_Avoid_: Threshold, gate score, min score
+
+**Ratchet** (planned, not shipped):
+A planned CI check that fails a run when a mutant newly survives against a Baseline run, or the
+score drops by more than a set number of points. It uses the Mutant key. ADR 0029's exit codes 5
+(regression) and 6 (no baseline) are reserved for it and are not implemented.
+_Avoid_: Regression gate, delta check
+
+**Baseline run** (planned, not shipped):
+The earlier stored run that a Ratchet compares against. Which run counts as the baseline is not
+decided here; it is set by the Ratchet task.
+_Avoid_: Reference run, last run

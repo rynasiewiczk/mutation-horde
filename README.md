@@ -164,6 +164,27 @@ PATH="$PWD/tool/mutation/bin:$PATH" DART_MUTANT_TESTS="test/a_test.dart;test/b_t
 With `DART_MUTANT_TESTS` unset, the whole suite runs per mutant. That's far too slow
 for the full 6.5k mutants.
 
+## CI
+
+`mutation-controller run` is the headless front-end (ADR 0029). Run it from the project root.
+It stores the run in the workspace history, like an IDE run:
+
+```bash
+mutation-controller run --workspace <name> --target lib/comparison --break 70
+```
+
+- `--workspace` and `--target` are required. `--target` is a path under the workspace root: a
+  folder, or a comma-separated list of files.
+- `--break <0-100>` sets the gate. A score below it exits 2. Without the flag, the workspace's
+  `results.thresholds.break` is used. With neither, there is no gate and a scored run exits 0.
+- `--covered-score` gates on the covered score instead of the mutation score. `--covered-score=false`
+  overrides a `results.thresholds.coveredScore` set in config.
+- `--report-out <file>` copies the run's JSON report.
+
+Exit codes: `0` passed or no gate, `2` score below break, `3` no score (no valid mutants),
+`4` incomplete run (no finished run, or timed out), `64` usage error, `1` crash, `130` interrupted.
+A sampled run gates too, and its summary says `(sampled)`.
+
 ## Caveats
 
 - dart_mutant mutates files in place, so use `-j 1`. Parallel jobs on one tree can

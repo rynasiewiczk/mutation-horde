@@ -18,7 +18,7 @@ Entry format: `- **Name** (source, date): what and why.`
 - **Per-run dialog configuration layer** (controller spec, Configuration).
 - **MSP as a second transport** (controller spec, StrykerJS spike): a built-in bridge that turns
   MSP notifications into contract events and synthesises the report.
-- **VS Code or CLI front-end** (controller spec, Out of scope): the contract keeps it possible.
+- **VS Code front-end** (controller spec, Out of scope): the contract keeps it possible.
 - **Adapters as ecosystem packages** (wizard spec, decision 3, 2026-11-07): publish dart_mutant as
   a pub package and PIT as a Maven/Gradle artifact. The wizard then adds a dependency instead of
   extracting bundled files. This is the target state recorded in ADR 0027.
