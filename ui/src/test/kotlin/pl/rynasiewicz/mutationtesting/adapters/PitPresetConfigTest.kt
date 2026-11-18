@@ -17,10 +17,15 @@ class PitPresetConfigTest {
     fun `a PIT preset validates and declares liveEvents, not stableIds, mutantTimeout or mutantTarget`(root: String) {
         val result = ConfigLoader.load(Path.of(root).toAbsolutePath().normalize(), emptyList())
         assertEquals(emptyList<LocatedError>(), result.errors)
-        val adapter = result.config!!.workspaces!!.single().adapter!!
-        val capabilities = adapter.capabilities.orEmpty()
-        assertTrue(Capability.LIVE_EVENTS in capabilities)
-        assertFalse(Capability.STABLE_IDS in capabilities || Capability.MUTANT_TIMEOUT in capabilities || Capability.MUTANT_TARGET in capabilities)
-        assertFalse(adapter.mutatesInPlace == true)
+        // The ui config declares several workspaces (ui and core), each on the same PIT preset; check every one.
+        val workspaces = result.config!!.workspaces!!
+        assertTrue(workspaces.isNotEmpty())
+        for (workspace in workspaces) {
+            val adapter = workspace.adapter!!
+            val capabilities = adapter.capabilities.orEmpty()
+            assertTrue(Capability.LIVE_EVENTS in capabilities)
+            assertFalse(Capability.STABLE_IDS in capabilities || Capability.MUTANT_TIMEOUT in capabilities || Capability.MUTANT_TARGET in capabilities)
+            assertFalse(adapter.mutatesInPlace == true)
+        }
     }
 }

@@ -112,6 +112,7 @@ class HardCodedScanTest {
         ("config/ConfigLabels.kt" to "\"The test-side pattern of one naming rule.\"") to "settings-page help text; \"test\" is prose, not a path",
         ("config/ConfigLabels.kt" to "\"How a report status shows in the test tree. The score does not change.\"") to "settings-page help text; \"test\" is prose, not a path",
         ("report/Score.kt" to "100.0") to "a score is a percentage; Stryker's definition, which the spec fixes",
+        ("controller/Reuse.kt" to "5") to "the MAX_REUSE_HOPS named const declaration (ADR 0030); the value is declared once, by name",
     )
 
     /**
@@ -123,6 +124,7 @@ class HardCodedScanTest {
         ("wizard/ui/WizardDialog.kt" to "10") to "SpinnerNumberModel(t, 1, 86_400, 10)",
         ("wizard/ui/WizardDialog.kt" to "2") to "2 -> r.root",
         ("wizard/ui/WizardDialog.kt" to "4") to "FlowLayout.LEFT, 4, 0",
+        ("controller/Reuse.kt" to "5") to "MAX_REUSE_HOPS = 5",
     )
 
     private fun lineText(v: Violation): String = Files.readAllLines(owner(v.file).resolve(v.file))[v.line - 1]
