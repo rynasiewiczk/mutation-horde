@@ -4,7 +4,10 @@ import pl.rynasiewicz.mutationtesting.config.Os
 import pl.rynasiewicz.mutationtesting.controller.DescribeCache
 import com.intellij.openapi.components.Service
 import com.intellij.openapi.components.service
+import pl.rynasiewicz.mutationtesting.controller.EntryPoint
 import pl.rynasiewicz.mutationtesting.controller.Fingerprint
+import pl.rynasiewicz.mutationtesting.controller.ReuseWiring
+import pl.rynasiewicz.mutationtesting.controller.Watch
 import pl.rynasiewicz.mutationtesting.controller.UsedTests
 import pl.rynasiewicz.mutationtesting.protocol.ProtocolSchema
 import com.intellij.execution.DefaultExecutionResult
@@ -110,10 +113,18 @@ class MutationRunState(
             )
             val history = HistoryStore(reports, workspace.name!!, workspace.storage!!)
             val describeCache = project.service<ProjectDescribeCache>().cache
-            val described = describeCache.get(workspace, request.workspaceRoot) { commands.describe(it, context, converter) }
+            val reuse = ReuseWiring.wanted(EntryPoint.IDE)
+            val described = ReuseWiring.described(describeCache, workspace, request.workspaceRoot, fresh = reuse) { commands.describe(it, context, converter) }
             described.problem?.let { converter.output("The run fingerprint is untracked: $it") }
             val fingerprint = Fingerprint.of(workspace, projectRoot, described.keys, ProtocolSchema.protocolVersion, Os.current(), request.workspaceRoot, audit = request.audit)
-            val result = MutationRunController(commands).run(workspace, request.target.orEmpty(), context, converter, history, cancel, request.sampleSize, request.subset, request.testsRestricted, fingerprint, usedTests(request), request.narrowed)
+            val discovery = discovered ?: WorkspaceDiscovery.of(slots, workspace, request.workspaceRoot).also { discovered = it }
+            val fileKeys = targetFiles.map { request.workspaceRoot.relativize(it.toAbsolutePath()).joinToString("/") }
+            val files = ReuseWiring.inputs(commands, workspace, context, converter, fileKeys, { discovery.select(it).tests.toSet() }) { Watch.hashFiles(request.workspaceRoot, it) }
+            val current = ReuseWiring.current(workspace, request.workspaceRoot, fingerprint.keys, DefaultDiscovery.testSet(workspace, request.workspaceRoot).second)
+            val result = MutationRunController(commands).run(
+                workspace, request.target.orEmpty(), context, converter, history, cancel, request.sampleSize, request.subset, request.testsRestricted, fingerprint, usedTests(request), request.narrowed,
+                reuse = ReuseWiring.request(reuse, current, files), closures = ReuseWiring.closures(files),
+            )
             describeCache.invalidate()
             AttemptStore.summary(result)?.let {
                 AttemptStore(reports, workspace.name!!).record(request.target.orEmpty(), it)

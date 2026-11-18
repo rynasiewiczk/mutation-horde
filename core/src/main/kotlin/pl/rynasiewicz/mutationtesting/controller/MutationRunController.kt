@@ -37,6 +37,8 @@ private class ReuseState(val plan: ReusePlan, val entry: HistoryEntry, val repor
  * With a [ReuseRequest] a full run over files whose inputs have not changed since the last full run of the same
  * target does not test them again: the adapter gets only the rest as `${target}`, and the earlier statuses are merged
  * into the report that is stored. When nothing needs testing the adapter is not started.
+ * [closures] are stored with every run, reusing or not, so a later run can compare import closures; they default to
+ * the [reuse] request's.
  */
 class MutationRunController(private val runner: CommandRunner, private val clock: () -> Long = System::currentTimeMillis) {
     fun run(
@@ -53,6 +55,7 @@ class MutationRunController(private val runner: CommandRunner, private val clock
         usedTests: Map<String, List<String>>? = null,
         narrowed: Boolean = testsRestricted,
         reuse: ReuseRequest? = null,
+        closures: Map<String, Map<String, String>>? = reuse?.let { ReuseWiring.closures(it.files) },
     ): ControllerRun {
         val capabilities = workspace.adapter!!.capabilities.orEmpty()
         val startedAt = clock()
@@ -65,7 +68,6 @@ class MutationRunController(private val runner: CommandRunner, private val clock
         val targetKeys = context.targetFiles.map { context.workspaceRoot.relativize(it.toAbsolutePath()).joinToString("/") }.toSet()
         val targetSources = Watch.hashFiles(context.workspaceRoot, targetKeys)
         val stable = Capability.STABLE_IDS in capabilities
-        val closures = reuse?.files?.mapNotNull { (path, inputs) -> inputs.closure?.let { path to it } }?.toMap()?.ifEmpty { null }
         val reuseState = reuse
             ?.takeIf { canReuse(capabilities, targetKeys, sampleSize != null || subset || narrowed || context.audit, observer) }
             ?.let { planReuse(it, workspace, target, targetKeys, history) }
