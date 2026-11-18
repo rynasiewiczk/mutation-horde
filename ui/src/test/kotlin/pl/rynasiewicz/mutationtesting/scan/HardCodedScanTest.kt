@@ -49,6 +49,14 @@ class HardCodedScanTest {
         ("toolwindow/explorer/ExplorerPanel.kt" to "20") to "minimum wrap width in chars for the setup text; layout only, no effect on results",
         ("toolwindow/explorer/ExplorerPanel.kt" to "0.6f") to "initial splitter proportion; layout only, no effect on results",
         ("toolwindow/explorer/ExplorerPanel.kt" to "0.5f") to "initial split between related tests and survivors; layout only, no effect on results",
+        ("toolwindow/explorer/ExplorerPanel.kt" to "0.17f") to "PassedBadge tick geometry as a fraction of the icon size; drawing only, no effect on results",
+        ("toolwindow/explorer/ExplorerPanel.kt" to "0.25") to "PassedBadge tick geometry as a fraction of the icon size; drawing only, no effect on results",
+        ("toolwindow/explorer/ExplorerPanel.kt" to "0.53") to "PassedBadge tick geometry as a fraction of the icon size; drawing only, no effect on results",
+        ("toolwindow/explorer/ExplorerPanel.kt" to "0.43") to "PassedBadge tick geometry as a fraction of the icon size; drawing only, no effect on results",
+        ("toolwindow/explorer/ExplorerPanel.kt" to "0.71") to "PassedBadge tick geometry as a fraction of the icon size; drawing only, no effect on results",
+        ("toolwindow/explorer/ExplorerPanel.kt" to "0.76") to "PassedBadge tick geometry as a fraction of the icon size; drawing only, no effect on results",
+        ("toolwindow/explorer/ExplorerPanel.kt" to "0.31") to "PassedBadge tick geometry as a fraction of the icon size; drawing only, no effect on results",
+        ("toolwindow/explorer/ExplorerPanel.kt" to "11") to "PassedBadge icon size in px; drawing only, no effect on results",
         ("toolwindow/explorer/ExplorerStatus.kt" to "\"Write a test, or add a related-test pattern\"") to "a tooltip action sentence; \"test\" is prose, not a path",
         ("toolwindow/explorer/ExplorerLaunch.kt" to "\"The selection has no related tests; add a test that covers it, then Refresh\"") to "a disabled-Run reason; \"test\" is prose, not a path",
         ("toolwindow/explorer/ExplorerLaunch.kt" to "\"Tick at least one related test to run\"") to "a disabled-Run reason; \"test\" is prose, not a path",
@@ -111,6 +119,7 @@ class HardCodedScanTest {
      * code fragment, so the same number used elsewhere in the file is still reported.
      */
     private val anchors = mapOf(
+        ("toolwindow/explorer/ExplorerPanel.kt" to "11") to "SIZE = 11",
         ("wizard/ui/WizardDialog.kt" to "10") to "SpinnerNumberModel(t, 1, 86_400, 10)",
         ("wizard/ui/WizardDialog.kt" to "2") to "2 -> r.root",
         ("wizard/ui/WizardDialog.kt" to "4") to "FlowLayout.LEFT, 4, 0",
