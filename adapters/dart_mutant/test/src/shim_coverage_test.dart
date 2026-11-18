@@ -2,12 +2,12 @@ import 'dart:io';
 
 import 'package:test/test.dart';
 
-import '../lib/src/dart_mutant_worker.dart';
-import '../lib/src/diff.dart';
-import '../lib/src/lcov.dart';
-import '../lib/src/reconcile.dart';
-import '../lib/src/shim_coverage.dart';
-import '../lib/src/shim_ignore.dart';
+import '../../lib/src/dart_mutant_worker.dart';
+import '../../lib/src/diff.dart';
+import '../../lib/src/lcov.dart';
+import '../../lib/src/reconcile.dart';
+import '../../lib/src/shim_coverage.dart';
+import '../../lib/src/shim_ignore.dart';
 
 const _src = 'a\nb\nc\nd\n';
 

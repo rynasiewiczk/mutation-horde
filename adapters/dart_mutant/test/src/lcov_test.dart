@@ -1,6 +1,6 @@
 import 'package:test/test.dart';
 
-import '../lib/src/lcov.dart';
+import '../../lib/src/lcov.dart';
 
 String rec(String sf, List<String> da) =>
     'SF:$sf\n${da.map((d) => 'DA:$d').join('\n')}\nend_of_record\n';

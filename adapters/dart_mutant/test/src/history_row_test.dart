@@ -1,7 +1,7 @@
 import 'package:test/test.dart';
 
-import '../../../history.dart';
-import '../lib/src/history_row.dart';
+import '../../../../history.dart';
+import '../../lib/src/history_row.dart';
 
 Map<String, Object?> _report(List<String> statuses) => {
   'files': {
