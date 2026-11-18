@@ -52,6 +52,8 @@ object ConfigLabels {
         add("defaults/nested", "Include subfolders", "Also mutate the subfolders of the chosen folder.", ConfigGroup.RUN_DEFAULTS)
         add("results/thresholds/high", "High score threshold", "A score at or above this shows as good.", ConfigGroup.RUN_DEFAULTS, "%")
         add("results/thresholds/low", "Low score threshold", "A score below this shows as poor.", ConfigGroup.RUN_DEFAULTS, "%")
+        add("results/thresholds/break", "Break score threshold", "A run scoring below this fails with a non-zero exit. Empty means no gate.", ConfigGroup.RUN_DEFAULTS, "%")
+        add("results/thresholds/coveredScore", "Gate on covered score", "Score the gate on covered mutants only instead of all mutants.", ConfigGroup.RUN_DEFAULTS)
 
         add("name", "Workspace name", "Identifies the workspace across the config files.", ConfigGroup.FILES)
         add("root", "Workspace root", "The folder this workspace covers.", ConfigGroup.FILES)

@@ -34,6 +34,18 @@ object ConfigSchema {
     /** Validates one layer file, which may leave required keys to other layers. */
     fun validateLayer(tree: JsonNode): List<ConfigError> = errors(layer, tree) + duplicateNameErrors(tree.path("workspaces"))
 
+    /** Problems that do not block a run: `thresholds.break` above `thresholds.low` gates on a score already shown as poor. */
+    fun warnings(tree: JsonNode): List<ConfigError> = tree.path("workspaces").flatMapIndexed { i, workspace ->
+        val thresholds = workspace.path("results").path("thresholds")
+        val gate = thresholds.path("break")
+        val low = thresholds.path("low")
+        if (gate.isInt && low.isInt && gate.asInt() > low.asInt()) {
+            listOf(ConfigError("/workspaces/$i/results/thresholds/break", "thresholds.break (${gate.asInt()}) is above thresholds.low (${low.asInt()})"))
+        } else {
+            emptyList()
+        }
+    }
+
     private fun compile(text: String): JsonSchema {
         val config = SchemaValidatorsConfig.builder().pathType(PathType.JSON_POINTER).build()
         return JsonSchemaFactory.getInstance(SpecVersion.VersionFlag.V202012).getSchema(text, config)

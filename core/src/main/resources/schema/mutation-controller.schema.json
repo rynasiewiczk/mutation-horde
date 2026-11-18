@@ -142,7 +142,9 @@
               "description": "Stryker score thresholds, in percent; low must not exceed high.",
               "properties": {
                 "high": { "type": "integer", "minimum": 0, "maximum": 100 },
-                "low": { "type": "integer", "minimum": 0, "maximum": 100 }
+                "low": { "type": "integer", "minimum": 0, "maximum": 100 },
+                "break": { "type": "integer", "minimum": 0, "maximum": 100, "description": "A run scoring below this fails (non-zero exit). Absent means no gate. Normally not above low." },
+                "coveredScore": { "type": "boolean", "description": "false (default): the gated score has all mutants in its denominator. true: only mutants some test covers." }
               }
             }
           }

@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.JsonNode
 import com.fasterxml.jackson.databind.node.ArrayNode
 import com.fasterxml.jackson.databind.node.ObjectNode
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.params.ParameterizedTest
@@ -118,6 +119,57 @@ class ConfigSchemaTest {
     fun `a threshold above 100 is rejected`() {
         val tree = example().apply { (workspace().at("/results/thresholds") as ObjectNode).put("high", 101) }
         assertEquals(listOf("/workspaces/0/results/thresholds/high"), pointers(tree))
+    }
+
+    private fun withThresholds(block: ObjectNode.() -> Unit) =
+        example().apply { (workspace().at("/results/thresholds") as ObjectNode).block() }
+
+    @Test
+    fun `no break means no gate and no warning`() {
+        val tree = example()
+        assertNull(MutationConfig.fromJson(tree).workspaces!![0].results!!.thresholds!!.`break`)
+        assertEquals(emptyList<ConfigError>(), ConfigSchema.validate(tree))
+        assertEquals(emptyList<ConfigError>(), ConfigSchema.warnings(tree))
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = [0, 70, 100])
+    fun `a break from 0 to 100 is accepted`(value: Int) {
+        assertEquals(emptyList<ConfigError>(), ConfigSchema.validate(withThresholds { put("break", value) }))
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = [-1, 101])
+    fun `a break outside 0 to 100 is rejected at its pointer`(value: Int) {
+        assertEquals(listOf("/workspaces/0/results/thresholds/break"), pointers(withThresholds { put("break", value) }))
+    }
+
+    @Test
+    fun `a break above low is valid but warned`() {
+        val tree = withThresholds { put("break", 75) }
+        assertEquals(emptyList<ConfigError>(), ConfigSchema.validate(tree))
+        assertEquals(listOf("/workspaces/0/results/thresholds/break"), ConfigSchema.warnings(tree).map { it.pointer })
+    }
+
+    @Test
+    fun `a break at or below low is not warned`() {
+        assertEquals(emptyList<ConfigError>(), ConfigSchema.warnings(withThresholds { put("break", 60) }))
+    }
+
+    @Test
+    fun `coveredScore must be a boolean`() {
+        assertEquals(emptyList<ConfigError>(), ConfigSchema.validate(withThresholds { put("coveredScore", true) }))
+        assertEquals(listOf("/workspaces/0/results/thresholds/coveredScore"), pointers(withThresholds { put("coveredScore", "yes") }))
+    }
+
+    @Test
+    fun `CLI flags beat the configured gate and covered-score choice`() {
+        val configured = Thresholds(high = 80, low = 60, `break` = 50, coveredScore = false)
+        assertEquals(70, configured.withOverrides(breakFlag = 70).`break`)
+        assertEquals(true, configured.withOverrides(coveredScoreFlag = true).coveredScore)
+        assertEquals(configured, configured.withOverrides())
+        assertEquals(false, Thresholds().usesCoveredScore())
+        assertEquals(true, Thresholds(coveredScore = true).usesCoveredScore())
     }
 
     @Test

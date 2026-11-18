@@ -90,7 +90,23 @@ data class OsOverride(
 
 data class Results(val statusMap: Map<ReportStatus, Display>? = null, val thresholds: Thresholds? = null)
 
-data class Thresholds(val high: Int? = null, val low: Int? = null)
+/**
+ * [break] is the CI gate: a score below it fails the run; absent means no gate. [coveredScore] picks the
+ * denominator the gate uses: false (the default) all mutants, true only covered ones.
+ */
+data class Thresholds(
+    val high: Int? = null,
+    val low: Int? = null,
+    val `break`: Int? = null,
+    val coveredScore: Boolean? = null,
+) {
+    /** The CLI flags beat the configured values; a flag that is not given leaves the configured value. */
+    fun withOverrides(breakFlag: Int? = null, coveredScoreFlag: Boolean? = null): Thresholds =
+        copy(`break` = breakFlag ?: `break`, coveredScore = coveredScoreFlag ?: coveredScore)
+
+    /** True when the gate scores on covered mutants only. */
+    fun usesCoveredScore(): Boolean = coveredScore == true
+}
 
 data class Storage(val reports: String? = null, val reportName: String? = null, val keepRuns: Int? = null, val keepDays: Int? = null)
 
