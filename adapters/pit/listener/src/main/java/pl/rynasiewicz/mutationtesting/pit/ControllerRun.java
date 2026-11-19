@@ -39,7 +39,7 @@ final class ControllerRun {
   private final List<String> tests;
   private final String excludeDescriptions;
   private final Collection<Path> sourceDirs;
-  private final ClassPath classPath;
+  private final ClassBytes classBytes;
   private final Map<String, List<String>> sources = new HashMap<>();
   private final Map<String, Smap> smaps = new HashMap<>();
 
@@ -48,6 +48,16 @@ final class ControllerRun {
   }
 
   ControllerRun(Properties props, Collection<Path> sourceDirs, ClassPath classPath,
+      Map<String, String> env) {
+    this(props, sourceDirs, classPath == null ? name -> null : classPath::getClassData, env);
+  }
+
+  /** The bytes of a class by Java name, null when unknown. */
+  interface ClassBytes {
+    byte[] get(String className) throws IOException;
+  }
+
+  ControllerRun(Properties props, Collection<Path> sourceDirs, ClassBytes classBytes,
       Map<String, String> env) {
     this.changedLines = ChangedLines.fromEnv(env);
     this.eventsFile = Path.of(required(props, "eventsFile"));
@@ -61,7 +71,7 @@ final class ControllerRun {
     String exclude = props.getProperty("excludeDescriptions", "");
     this.excludeDescriptions = exclude.isEmpty() ? null : exclude;
     this.sourceDirs = sourceDirs;
-    this.classPath = classPath;
+    this.classBytes = classBytes == null ? name -> null : classBytes;
   }
 
   /** The comma-separated entries of [value], trimmed, empty ones dropped. */
@@ -114,9 +124,28 @@ final class ControllerRun {
   boolean keeps(MutationDetails d) {
     if (excludeDescriptions != null && d.getDescription().matches(excludeDescriptions)) return false;
     String path = path(d);
-    if (changedLines != null && !changedLines.contains(path, d.getLineNumber())) return false;
+    if (changedLines != null && !onChangedLine(d, path)) return false;
     if (targets.isEmpty()) return true;
     return targets.stream().anyMatch(t -> path.equals(t) || path.startsWith(t + "/"));
+  }
+
+  /**
+   * Whether the mutant's report line (PIT's line mapped through the SMAP, as in the report) is
+   * changed. A line that cannot be mapped is kept, with a warning: dropping it would hide a
+   * mutant in code that may have changed.
+   */
+  private boolean onChangedLine(MutationDetails d, String path) {
+    int line = d.getLineNumber();
+    if (line > lines(path).size()) {
+      Smap smap = smap(d.getClassName().asJavaName());
+      if (!smap.covers(line)) {
+        System.err.println("mutation controller: cannot map line " + line + " of " + path
+            + " to a source line; keeping the mutant in the diff run");
+        return true;
+      }
+      line = smap.callSite(line);
+    }
+    return changedLines.contains(path, line);
   }
 
   /**
@@ -163,7 +192,7 @@ final class ControllerRun {
   private synchronized Smap smap(String className) {
     return smaps.computeIfAbsent(className, name -> {
       try {
-        return Smap.fromClass(classPath.getClassData(name));
+        return Smap.fromClass(classBytes.get(name));
       } catch (IOException e) {
         return Smap.EMPTY;
       }

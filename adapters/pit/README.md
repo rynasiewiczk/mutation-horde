@@ -13,3 +13,24 @@ and the rest are passed to PIT as `${target}`.
 
 The descriptors (`core/src/main/resources/adapters/pit-gradle.json`, `pit-maven.json`) are strict
 JSON with no comment syntax, so this note lives here rather than in them.
+
+## Diff mode
+
+A diff run gives the listener `MUTATION_CHANGED_LINES`, a JSON file of workspace-relative path to
+1-based line ranges. The listener (`ControllerRun.keeps`, PIT's main process) drops every mutant whose
+report line is outside those ranges, before any mutant is tested.
+
+- **Line used:** the same as the report: PIT's `MutationDetails` line, and when it is past the end of
+  the source file, mapped through the class's `KotlinDebug` SMAP to the call site (`Smap.callSite`).
+  A mutant in code inlined into a changed line is kept; one inlined into an unchanged line is dropped.
+- **Unmappable lines:** a line past the end of the file with no SMAP range covering it (no `KotlinDebug`
+  stratum, or a gap) is kept and a warning is written to stderr, never dropped silently.
+- **Gradle:** the pitest task is a `JavaExec`, so the variable reaches PIT's JVM by inheritance. Check it
+  with `MUTATION_CHANGED_LINES=x ./gradlew checkChangedLinesPassthrough` in `presets/gradle`. Minions
+  never see it and do not need it.
+- **Limits:** the filter is per mutant line, so a mutant on an unchanged line whose behaviour changed
+  because of an edit elsewhere (a changed callee, constant or type) is not tested. Whole-line
+  granularity: PIT reports no columns. A file the map does not name has no changed lines. Java
+  `static final` constant inlining across files is not tracked. The preset's own end-to-end `pitest` run
+  compiles `ui/` and currently fails with unresolved `core` references (the preset does not put
+  `core` on its classpath); that predates diff mode.

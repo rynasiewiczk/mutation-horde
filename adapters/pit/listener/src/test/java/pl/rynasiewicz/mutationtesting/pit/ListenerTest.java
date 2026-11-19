@@ -158,7 +158,7 @@ class ListenerTest {
   private ControllerRun runWithChangedLines(String json) throws Exception {
     Path src = root.resolve("src/main/kotlin");
     Files.createDirectories(src.resolve("a/b"));
-    Files.writeString(src.resolve("a/b/C.kt"), "class C");
+    Files.writeString(src.resolve("a/b/C.kt"), "class C\n".repeat(10));
     Properties props = new Properties();
     props.setProperty("eventsFile", root.resolve("events").toString());
     props.setProperty("reportPath", root.resolve("report.json").toString());
@@ -169,7 +169,7 @@ class ListenerTest {
       Files.writeString(file, json);
       env.put(ChangedLines.ENV, file.toString());
     }
-    return new ControllerRun(props, List.of(src), null, env);
+    return new ControllerRun(props, List.of(src), (ControllerRun.ClassBytes) null, env);
   }
 
   @Test
@@ -193,6 +193,52 @@ class ListenerTest {
   @Test
   void withoutTheEnvVarNoMutantIsFilteredByLine() throws Exception {
     assertTrue(runWithChangedLines(null).keeps(details("a.b.C", 1, 300, "x")));
+  }
+
+  private ControllerRun runWithSmap(String changed, String smap, String source) throws Exception {
+    Path src = root.resolve("src/main/kotlin");
+    Files.createDirectories(src.resolve("a/b"));
+    Files.writeString(src.resolve("a/b/C.kt"), source);
+    Path file = root.resolve("changed.json");
+    Files.writeString(file, changed);
+    Properties props = new Properties();
+    props.setProperty("eventsFile", root.resolve("events").toString());
+    props.setProperty("reportPath", root.resolve("report.json").toString());
+    props.setProperty("workspaceRoot", root.toString());
+    byte[] bytes = smap == null ? null : classWithSmap(smap);
+    return new ControllerRun(props, List.of(src), name -> bytes,
+        Map.of(ChangedLines.ENV, file.toString()));
+  }
+
+  private static final String INLINE_SMAP = "SMAP\nC.kt\nKotlin\n*S Kotlin\n*F\n+ 1 C.kt\na/b/C\n*L\n"
+      + "1#1,5:1\n*E\n*S KotlinDebug\n*F\n+ 1 C.kt\na/b/C\n*L\n4#1:33,3\n*E\n";
+  private static final String FIVE_LINES = "a\nb\nc\nfour()\ne\n";
+
+  @Test
+  void aMutantInCodeInlinedIntoAChangedLineIsKept() throws Exception {
+    ControllerRun run = runWithSmap("{\"src/main/kotlin/a/b/C.kt\": [[4, 4]]}", INLINE_SMAP, FIVE_LINES);
+    assertTrue(run.keeps(details("a.b.C", 1, 34, "x")));
+  }
+
+  @Test
+  void aMutantInCodeInlinedIntoAnUnchangedLineIsDropped() throws Exception {
+    ControllerRun run = runWithSmap("{\"src/main/kotlin/a/b/C.kt\": [[1, 2]]}", INLINE_SMAP, FIVE_LINES);
+    assertFalse(run.keeps(details("a.b.C", 1, 34, "x")));
+  }
+
+  @Test
+  void aMutantWhoseLineCannotBeMappedIsKeptWithAWarning() throws Exception {
+    java.io.PrintStream original = System.err;
+    java.io.ByteArrayOutputStream captured = new java.io.ByteArrayOutputStream();
+    System.setErr(new java.io.PrintStream(captured, true));
+    try {
+      String changed = "{\"src/main/kotlin/a/b/C.kt\": [[1, 1]]}";
+      assertTrue(runWithSmap(changed, null, FIVE_LINES).keeps(details("a.b.C", 1, 99, "x")));
+      assertTrue(runWithSmap(changed, INLINE_SMAP, FIVE_LINES).keeps(details("a.b.C", 1, 99, "x")));
+    } finally {
+      System.setErr(original);
+    }
+    assertTrue(captured.toString().contains("cannot map line 99"), captured.toString());
   }
 
   private ControllerRun runWithTests(String tests) {

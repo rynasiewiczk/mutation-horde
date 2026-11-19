@@ -69,4 +69,12 @@ final class Smap {
     }
     return line;
   }
+
+  /** Whether a range maps [line] back to a call site. */
+  boolean covers(int line) {
+    for (int[] r : ranges) {
+      if (line >= r[1] && line < r[1] + r[2]) return true;
+    }
+    return false;
+  }
 }

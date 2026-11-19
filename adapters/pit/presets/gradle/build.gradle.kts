@@ -120,3 +120,19 @@ val describe by tasks.registering(JavaExec::class) {
     mainClass = "pl.rynasiewicz.mutationtesting.pit.Describe"
     args(listOf("--mutators", pitest.mutators.getOrElse(emptySet()).joinToString(","), "--input", buildFile.absolutePath))
 }
+
+// Diff runs: the listener filters in PIT's main process, which is this JavaExec's child, so the
+// controller's MUTATION_CHANGED_LINES must reach it unchanged. Fails when the task's environment
+// drops or rewrites the variable. Needs no compile: `MUTATION_CHANGED_LINES=x ./gradlew checkChangedLinesPassthrough`.
+val checkChangedLinesPassthrough by tasks.registering {
+    val pitestTask = tasks.named<info.solidsoft.gradle.pitest.PitestTask>("pitest")
+    val expected = providers.environmentVariable("MUTATION_CHANGED_LINES")
+    doLast {
+        val want = expected.orNull ?: throw GradleException("set MUTATION_CHANGED_LINES to check the passthrough")
+        val got = pitestTask.get().environment["MUTATION_CHANGED_LINES"]
+        if (got != want) {
+            throw GradleException("pitest's environment has MUTATION_CHANGED_LINES=$got, expected $want")
+        }
+        println("MUTATION_CHANGED_LINES reaches the pitest JVM")
+    }
+}
