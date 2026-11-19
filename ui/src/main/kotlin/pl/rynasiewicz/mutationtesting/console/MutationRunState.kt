@@ -24,6 +24,7 @@ import pl.rynasiewicz.mutationtesting.controller.CancelToken
 import pl.rynasiewicz.mutationtesting.controller.CommandRunner
 import pl.rynasiewicz.mutationtesting.controller.DiffBaseException
 import pl.rynasiewicz.mutationtesting.controller.GitChangedLines
+import pl.rynasiewicz.mutationtesting.controller.ProcessGitRunner
 import pl.rynasiewicz.mutationtesting.controller.ControllerRun
 import pl.rynasiewicz.mutationtesting.controller.JavaProcessLauncher
 import pl.rynasiewicz.mutationtesting.controller.MutationRunController
@@ -125,7 +126,7 @@ class MutationRunState(
             val current = ReuseWiring.current(workspace, request.workspaceRoot, fingerprint.keys, DefaultDiscovery.testSet(workspace, request.workspaceRoot).second)
             val changed = request.since?.let { base ->
                 try {
-                    GitChangedLines.compute(request.workspaceRoot, base)
+                    GitChangedLines.compute(request.workspaceRoot, base, ProcessGitRunner(cancel))
                 } catch (e: DiffBaseException) {
                     throw ExecutionException(e.message ?: "The diff base '$base' cannot be used", e)
                 }

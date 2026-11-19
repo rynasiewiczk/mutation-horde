@@ -13,24 +13,41 @@ fun interface GitRunner {
     fun run(dir: Path, args: List<String>): GitResult
 }
 
-/** Runs the real `git` executable; a git that outlives [TIMEOUT_SECONDS] is killed and reported as exit 124. */
-object ProcessGitRunner : GitRunner {
-    const val TIMEOUT_SECONDS = 120L
-    private const val NOT_FOUND = 127
-    private const val TIMED_OUT = 124
-
+/**
+ * Runs the real `git` executable; a git that outlives [TIMEOUT_SECONDS] is killed and reported as exit 124, and one
+ * running when [cancel] fires is killed and reported as exit 130, so Stop returns without waiting for git.
+ * [executable] is the command line git is started with, a parameter only so a test can substitute a slow process.
+ */
+class ProcessGitRunner(
+    private val cancel: CancelToken = CancelToken(),
+    private val executable: List<String> = listOf("git"),
+) : GitRunner {
     override fun run(dir: Path, args: List<String>): GitResult = try {
-        val process = ProcessBuilder(listOf("git") + args).directory(dir.toFile()).start()
+        val process = ProcessBuilder(executable + args).directory(dir.toFile()).start()
         val out = CompletableFuture.supplyAsync { process.inputStream.readBytes().toString(Charsets.UTF_8) }
         val err = CompletableFuture.supplyAsync { process.errorStream.readBytes().toString(Charsets.UTF_8) }
-        if (process.waitFor(TIMEOUT_SECONDS, TimeUnit.SECONDS)) {
-            GitResult(process.exitValue(), out.get(), err.get())
-        } else {
-            process.destroyForcibly()
-            GitResult(TIMED_OUT, "", "git did not finish within $TIMEOUT_SECONDS seconds")
+        val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(TIMEOUT_SECONDS)
+        var result: GitResult? = null
+        while (result == null) {
+            result = when {
+                process.waitFor(POLL_MILLIS, TimeUnit.MILLISECONDS) -> GitResult(process.exitValue(), out.get(), err.get())
+                cancel.cancelled -> GitResult(CANCELLED, "", "git was cancelled")
+                System.nanoTime() >= deadline -> GitResult(TIMED_OUT, "", "git did not finish within $TIMEOUT_SECONDS seconds")
+                else -> null
+            }
         }
+        if (process.isAlive) process.destroyForcibly()
+        result
     } catch (e: java.io.IOException) {
         GitResult(NOT_FOUND, "", e.message.orEmpty())
+    }
+
+    companion object {
+        const val TIMEOUT_SECONDS = 120L
+        const val CANCELLED = 130
+        private const val POLL_MILLIS = 50L
+        private const val NOT_FOUND = 127
+        private const val TIMED_OUT = 124
     }
 }
 
@@ -53,11 +70,13 @@ object GitChangedLines {
     private fun failure(what: String, result: GitResult): DiffBaseException =
         DiffBaseException(listOf(what, result.stderr.trim().takeIf { it.isNotEmpty() }).filterNotNull().joinToString(": "))
 
-    fun compute(workspaceRoot: Path, base: String, git: GitRunner = ProcessGitRunner): ChangedLines {
+    fun compute(workspaceRoot: Path, base: String, git: GitRunner = ProcessGitRunner()): ChangedLines {
         if (base.isBlank() || base.startsWith("-")) throw DiffBaseException("'$base' is not a base ref")
-        val top = git.run(workspaceRoot, OPTIONS + listOf("rev-parse", "--show-toplevel"))
-        if (top.exitCode != 0) throw failure("not inside a git work tree (or git is not installed)", top)
-        val repoRoot = Path.of(top.stdout.trim())
+        // The workspace's own position in the repository, as git reports it; no path is compared across two spellings
+        // of the same directory (junction, subst drive, symlink, drive-letter case).
+        val located = git.run(workspaceRoot, OPTIONS + listOf("rev-parse", "--show-prefix"))
+        if (located.exitCode != 0) throw failure("not inside a git work tree (or git is not installed)", located)
+        val prefix = located.stdout.trim().replace('\\', '/')
         val verified = git.run(workspaceRoot, OPTIONS + listOf("rev-parse", "--verify", "--quiet", "--end-of-options", "$base^{commit}"))
         val baseCommit = verified.stdout.trim()
         if (verified.exitCode != 0 || baseCommit.isEmpty()) {
@@ -74,10 +93,18 @@ object GitChangedLines {
         if (untracked.exitCode != 0) throw failure("git could not list the untracked files (exit ${untracked.exitCode})", untracked)
         var changed = ChangedLines.parseDiff(diff.stdout)
         for (file in untracked.stdout.split('\u0000').filter { it.isNotEmpty() }) {
-            val bytes = runCatching { Files.readAllBytes(repoRoot.resolve(file)) }.getOrNull() ?: continue
+            val inside = ChangedLines.relativeTo(prefix, file) ?: continue
+            val bytes = runCatching { Files.readAllBytes(workspaceRoot.resolve(inside)) }.getOrNull() ?: continue
             if (bytes.any { it == 0.toByte() }) continue
             changed += ChangedLines.untracked(file, ChangedLines.countLines(bytes.toString(Charsets.UTF_8)))
         }
-        return changed.withinWorkspace(repoRoot, workspaceRoot)
+        val within = changed.withinPrefix(prefix)
+        if (changed.files.isNotEmpty() && within.files.isEmpty()) {
+            throw DiffBaseException(
+                "git reports changes (${changed.files.keys.take(3).joinToString()}) but none is under this workspace " +
+                    "('${prefix.ifEmpty { "." }}' in the repository); refusing to call that 'nothing changed'",
+            )
+        }
+        return within
     }
 }

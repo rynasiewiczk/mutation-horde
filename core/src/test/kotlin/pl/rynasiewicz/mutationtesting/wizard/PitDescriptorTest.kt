@@ -45,6 +45,12 @@ class PitDescriptorTest {
 
     @ParameterizedTest
     @ValueSource(strings = ["pit-gradle", "pit-maven"])
+    fun `changedLines is declared so a diff run scopes mutants to the changed lines`(id: String) {
+        assertTrue(descriptor(id).workspace["adapter"]["capabilities"].any { it.asText() == "changedLines" })
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = ["pit-gradle", "pit-maven"])
     fun `it does not mutate in place and extracts only the listener`(id: String) {
         val descriptor = descriptor(id)
         assertEquals(false, descriptor.workspace["adapter"]["mutatesInPlace"].asBoolean())

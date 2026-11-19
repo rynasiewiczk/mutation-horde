@@ -34,14 +34,10 @@ data class ChangedLines(val files: Map<String, List<IntRange>>) {
     fun covers(file: String, location: Location): Boolean =
         files[file].orEmpty().any { it.first <= location.end.line && location.start.line <= it.last }
 
-    /** Keeps files inside [workspace], re-keyed relative to it; [repoRoot] is what git paths are relative to. */
-    fun withinWorkspace(repoRoot: Path, workspace: Path): ChangedLines {
-        val base = workspace.toAbsolutePath().normalize()
+    /** Keeps files under [prefix] (the workspace's repository-relative directory, `""` for the root), re-keyed relative to it. */
+    fun withinPrefix(prefix: String): ChangedLines {
         val kept = LinkedHashMap<String, List<IntRange>>()
-        files.forEach { (file, ranges) ->
-            val resolved = repoRoot.toAbsolutePath().resolve(file).normalize()
-            if (resolved.startsWith(base) && resolved != base) kept[base.relativize(resolved).toString().replace('\\', '/')] = ranges
-        }
+        files.forEach { (file, ranges) -> relativeTo(prefix, file)?.let { kept[it] = ranges } }
         return ChangedLines(kept)
     }
 
@@ -87,6 +83,13 @@ data class ChangedLines(val files: Map<String, List<IntRange>>) {
                 }
             }
             return ChangedLines(result.mapValues { merge(it.value) })
+        }
+
+        /** [file] relative to the directory [prefix] (both repository-relative, `/`-separated); null when it lies outside it. */
+        fun relativeTo(prefix: String, file: String): String? {
+            val dir = prefix.trim('/')
+            val rest = if (dir.isEmpty()) file else if (file.startsWith("$dir/")) file.substring(dir.length + 1) else return null
+            return rest.takeIf { it.isNotEmpty() }
         }
 
         /** A file git does not track yet: every line counts as changed. */

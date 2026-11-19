@@ -96,9 +96,8 @@ class ChangedLinesTest {
 
     @Test
     fun `files outside the workspace are dropped and the rest are workspace-relative`() {
-        val repo = Path.of("repo").toAbsolutePath()
         val all = ChangedLines(mapOf("mobile/app/lib/a.dart" to listOf(1..1), "docs/x.md" to listOf(1..1), "mobile/app" to listOf(1..1)))
-        val kept = all.withinWorkspace(repo, repo.resolve("mobile/app"))
+        val kept = all.withinPrefix("mobile/app/")
         assertEquals(mapOf("lib/a.dart" to listOf(1..1)), kept.files)
     }
 

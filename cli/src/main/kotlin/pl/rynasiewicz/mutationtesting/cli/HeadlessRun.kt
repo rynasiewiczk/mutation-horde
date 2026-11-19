@@ -113,7 +113,7 @@ class HeadlessRun(
     private val err: PrintStream,
     private val launcher: ProcessLauncher = JavaProcessLauncher(),
     private val env: (String) -> String? = System::getenv,
-    private val git: GitRunner = ProcessGitRunner,
+    private val git: GitRunner? = null,
 ) {
     private class Prepared(val fingerprint: RunFingerprint, val usedTests: Map<String, List<String>>?, val reuse: ReuseRequest?, val closures: Map<String, Map<String, String>>?)
 
@@ -144,7 +144,7 @@ class HeadlessRun(
             if (adapter.mutatesInPlace == true && targetFiles.isEmpty()) {
                 return usage("target '${options.target}' names no file under $root, and the adapter mutates in place")
             }
-            val changed = options.since?.let { GitChangedLines.compute(root, it, git) }
+            val changed = options.since?.let { GitChangedLines.compute(root, it, git ?: ProcessGitRunner(cancel)) }
             if (changed != null && changed.isEmpty) {
                 out.println(ChangedLines.NOTHING_CHANGED)
                 return GateDecision.PASS

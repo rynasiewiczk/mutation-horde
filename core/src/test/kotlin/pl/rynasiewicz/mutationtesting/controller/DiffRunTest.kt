@@ -239,6 +239,53 @@ class DiffRunTest {
 
     @Test
     fun `outside a git work tree is a typed error`() {
-        assertThrows(DiffBaseException::class.java) { GitChangedLines.compute(root, "main", FakeGit(mapOf("--show-toplevel" to GitResult(128, "")))) }
+        assertThrows(DiffBaseException::class.java) { GitChangedLines.compute(root, "main", FakeGit(mapOf("--show-prefix" to GitResult(128, "")))) }
+    }
+
+    @Test
+    fun `the workspace is located by git's own prefix, so a top-level spelled differently cannot drop every file`() {
+        val git = FakeGit(mapOf(
+            "--show-toplevel" to GitResult(0, "Z:/junction/other/spelling\n"),
+            "--show-prefix" to GitResult(0, "mobile/app/\n"),
+            "--verify" to GitResult(0, "def456\n"), "merge-base" to GitResult(0, "abc123\n"),
+            "diff" to GitResult(0, "diff --git mobile/app/lib/a.dart mobile/app/lib/a.dart\n+++ mobile/app/lib/a.dart\n@@ -1 +1,2 @@\n+x\n"),
+            "ls-files" to GitResult(0, "mobile/app/lib/new.dart\u0000docs/x.md\u0000"),
+        ))
+        Files.createDirectories(root.resolve("lib"))
+        root.resolve("lib/new.dart").writeText("a\nb\nc\n")
+        val lines = GitChangedLines.compute(root, "origin/main", git)
+        assertEquals(listOf(1..2), lines.files["lib/a.dart"])
+        assertEquals(listOf(1..3), lines.files["lib/new.dart"])
+        assertEquals(setOf("lib/a.dart", "lib/new.dart"), lines.files.keys)
+    }
+
+    @Test
+    fun `a non-empty diff with nothing inside the workspace is an error, never nothing changed`() {
+        val git = FakeGit(mapOf(
+            "--show-prefix" to GitResult(0, "mobile/app/\n"), "--verify" to GitResult(0, "def456\n"), "merge-base" to GitResult(0, "abc123\n"),
+            "diff" to GitResult(0, "diff --git docs/x.md docs/x.md\n+++ docs/x.md\n@@ -1 +1 @@\n+x\n"),
+        ))
+        val error = assertThrows(DiffBaseException::class.java) { GitChangedLines.compute(root, "origin/main", git) }
+        assertTrue("docs/x.md" in error.message.orEmpty(), error.message)
+    }
+
+    @Test
+    fun `an empty diff is still an empty result`() {
+        val git = FakeGit(mapOf("--show-prefix" to GitResult(0, "mobile/app/\n"), "--verify" to GitResult(0, "def456\n"), "merge-base" to GitResult(0, "abc123\n")))
+        assertTrue(GitChangedLines.compute(root, "origin/main", git).isEmpty)
+    }
+
+    @Test
+    fun `the real git runner kills a git that is running when Stop is pressed`() {
+        val sleeper = root.resolve("Sleep.java")
+        sleeper.writeText("public class Sleep { public static void main(String[] a) throws Exception { Thread.sleep(60000); } }")
+        val java = Path.of(System.getProperty("java.home"), "bin", "java").toString()
+        val cancel = CancelToken()
+        val runner = ProcessGitRunner(cancel, listOf(java, sleeper.toString()))
+        Thread { Thread.sleep(300); cancel.cancel() }.start()
+        val started = System.nanoTime()
+        val result = runner.run(root, emptyList())
+        assertEquals(ProcessGitRunner.CANCELLED, result.exitCode)
+        assertTrue(System.nanoTime() - started < 20_000_000_000L, "Stop must not wait for git")
     }
 }

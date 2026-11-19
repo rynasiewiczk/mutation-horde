@@ -8,6 +8,7 @@ import org.junit.jupiter.api.io.TempDir
 import pl.rynasiewicz.mutationtesting.config.Storage
 import pl.rynasiewicz.mutationtesting.controller.AdapterProcess
 import pl.rynasiewicz.mutationtesting.controller.CancelToken
+import pl.rynasiewicz.mutationtesting.controller.ChangedLines
 import pl.rynasiewicz.mutationtesting.controller.GitChangedLines
 import pl.rynasiewicz.mutationtesting.controller.GitResult
 import pl.rynasiewicz.mutationtesting.controller.GitRunner
@@ -274,9 +275,9 @@ class HeadlessRunTest {
     }
 
     /** Answers like git, but a diff asked without every protective flag fails, so dropping one breaks the tests. */
-    private class FakeGit(val top: Path, val baseExists: Boolean = true, val diff: String = "") : GitRunner {
+    private class FakeGit(val top: Path, val baseExists: Boolean = true, val diff: String = "", val prefix: String = "") : GitRunner {
         override fun run(dir: Path, args: List<String>): GitResult = when {
-            "--show-toplevel" in args -> GitResult(0, top.toString())
+            "--show-prefix" in args -> GitResult(0, "$prefix\n")
             "--verify" in args -> GitResult(if (baseExists) 0 else 1, if (baseExists) "def456\n" else "")
             "merge-base" in args -> GitResult(0, "abc123\n")
             "diff" in args ->
@@ -307,6 +308,16 @@ class HeadlessRunTest {
         val diff = "diff --git docs/x.md docs/x.md\n+++ docs/x.md\n@@ -1 +1 @@\n+x\n"
         assertEquals(0, runSince(*sinceArgs, git = FakeGit(root, diff = diff)))
         assertTrue(out.toString().contains("nothing changed"), out.toString())
+    }
+
+    @Test
+    fun `since with a diff that has nothing inside the workspace fails loudly instead of passing as nothing changed`() {
+        writeConfig()
+        val diff = "diff --git docs/x.md docs/x.md\n+++ docs/x.md\n@@ -1 +1 @@\n+x\n"
+        assertEquals(64, runSince(*sinceArgs, git = FakeGit(root, diff = diff, prefix = "mobile/app/")))
+        assertFalse(out.toString().contains(ChangedLines.NOTHING_CHANGED), out.toString())
+        assertTrue(err.toString().contains("docs/x.md"), err.toString())
+        assertTrue(steps.isEmpty())
     }
 
     @Test
