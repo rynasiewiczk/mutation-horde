@@ -528,13 +528,15 @@ class ExplorerPanel(private val project: Project) : SimpleToolWindowPanel(true, 
 
     private fun showBanner() {
         bannerHost.removeAll()
-        val model = SurvivorBanner.of(survivorList.warnings, updateNotice, warningsExpanded)
+        val flaky = ExplorerBadges.flaky(survivorList.warnings)
+        val model = SurvivorBanner.of(flaky?.rest ?: survivorList.warnings, updateNotice, warningsExpanded)
+        bannerHost.toolTipText = flaky?.tooltip
         bannerHost.isVisible = model != null
         if (model != null) {
             val esc = com.intellij.openapi.util.text.StringUtil::escapeXmlEntities
             val banner = com.intellij.ui.InlineBanner(com.intellij.ui.EditorNotificationPanel.Status.Warning)
             banner.showCloseButton(false)
-            banner.setMessage((listOfNotNull(model.updateNotice, model.summary) + model.details).joinToString("<br>", "<html>", "</html>") { esc(it) })
+            banner.setMessage((listOfNotNull(model.updateNotice, flaky?.label, model.summary) + model.details).joinToString("<br>", "<html>", "</html>") { esc(it) })
             if (model.updateNotice != null) banner.addAction("Update") { rerunWizard(forUpdate = true) }
             model.toggle?.let { verb ->
                 banner.addAction(verb) { warningsExpanded = !warningsExpanded; showBanner() }

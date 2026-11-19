@@ -189,4 +189,25 @@ class ExplorerBadgesTest {
         assertEquals("Outdated: tests changed", ExplorerBadges.badge(file("lib/a.dart", StaleReason.TESTS_CHANGED, "test/a_test.dart")))
         assertTrue(ExplorerBadges.tooltip(added, null).contains("test/new_test.dart"))
     }
+
+    @Test
+    fun `no flaky warning shows nothing`() {
+        assertNull(ExplorerBadges.flaky(emptyList()))
+        assertNull(ExplorerBadges.flaky(listOf("run exited with code 1", "mutator selection not supported")))
+    }
+
+    @Test
+    fun `one flaky test and many are worded apart`() {
+        assertEquals("1 flaky test", ExplorerBadges.flaky(listOf("flaky test: a"))!!.label)
+        assertEquals("2 flaky tests", ExplorerBadges.flaky(listOf("flaky test: a", "flaky test: b"))!!.label)
+    }
+
+    @Test
+    fun `flaky names are listed in the tooltip, once each, shard prefix dropped`() {
+        val note = ExplorerBadges.flaky(listOf("shard 0 warning: flaky test: b_test", "flaky test: a_test", "flaky test: b_test", "other"))!!
+        assertEquals("2 flaky tests", note.label)
+        assertEquals(listOf("a_test", "b_test"), note.names)
+        assertEquals("Flaky tests (statuses are not changed):\na_test\nb_test", note.tooltip)
+        assertEquals(listOf("other"), note.rest)
+    }
 }

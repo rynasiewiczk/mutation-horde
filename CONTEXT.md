@@ -140,6 +140,19 @@ reused; a file reused from a tool's own incremental state does not count as fres
 unless `--reuse` is given; a Diff run applies none.
 _Avoid_: Cached result, skipped file
 
+**Mutator selection**:
+The choice of which mutation operators an adapter applies in a run. An adapter that cannot honour it
+says so in a warning and uses every mutator.
+_Avoid_: Operator filter, mutator profile
+
+**Flaky test**:
+A test whose outcome differs between two green baseline runs of the same shard. It is only flagged: the
+run's warnings name it and the Explorer shows "N flaky tests" with the names in a tooltip. A flaky test never
+changes a mutant's status and nothing is re-run.
+_Avoid_: Unstable test, intermittent test. "Flaky kill" (re-running a Killed mutant whose only failing test
+is flaky and reporting it as a RuntimeError) is not used: the flag-only decision of 2026-11-19 rejected it,
+so the term is not to be reintroduced.
+
 **Ratchet** (planned, not shipped):
 A planned CI check that fails a run when a mutant newly survives against a Baseline run, or the
 score drops by more than a set number of points. It uses the Mutant key. ADR 0029's exit codes 5
