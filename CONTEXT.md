@@ -146,7 +146,7 @@ says so in a warning and uses every mutator.
 _Avoid_: Operator filter, mutator profile
 
 **Flaky test**:
-A test whose outcome differs between two green baseline runs of the same shard. It is only flagged: the
+A test whose outcome differs between two baseline runs of the same shard. It is only flagged: the
 run's warnings name it and the Explorer shows "N flaky tests" with the names in a tooltip. A flaky test never
 changes a mutant's status and nothing is re-run.
 _Avoid_: Unstable test, intermittent test. "Flaky kill" (re-running a Killed mutant whose only failing test

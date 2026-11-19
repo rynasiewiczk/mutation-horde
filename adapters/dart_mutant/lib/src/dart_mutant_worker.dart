@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'diff.dart';
+import 'event_merge.dart' show warningEvent;
 import 'file_queue.dart';
 import 'flaky.dart';
 import 'mutant_timeout.dart';
@@ -31,7 +32,8 @@ class DartMutantWorker implements ShardWorker {
     this.audit = false,
     SharedBaseline? baselines,
     this.baselineRuns = 2,
-  }) : baselines = baselines ?? SharedBaseline();
+  }) : assert(baselineRuns >= 1, 'baselineRuns must be at least 1'),
+       baselines = baselines ?? SharedBaseline();
 
   final int index;
 
@@ -59,7 +61,7 @@ class DartMutantWorker implements ShardWorker {
   final bool audit;
   var _runs = 0;
 
-  /// Green baseline runs per shard; two or more flag flaky tests.
+  /// Baseline runs per shard, at least 1; two or more flag flaky tests.
   final int baselineRuns;
 
   /// Shared by every shard of a run; see [SharedBaseline].
@@ -89,7 +91,8 @@ class DartMutantWorker implements ShardWorker {
     _coverageUnavailable = false;
     // A leftover report from an earlier run must never pass for this one's.
     deleteStaleLcov(packageRoot);
-    final outcomes = <Map<String, TestOutcome>>[];
+    final runs = <BaselineRun>[];
+    final reported = baselineRuns > 1;
     for (var run = 0; run < baselineRuns; run++) {
       final reportPath = '$scratch/baseline_$index.$run.json';
       final clock = Stopwatch()..start();
@@ -99,36 +102,55 @@ class DartMutantWorker implements ShardWorker {
           'test',
           if (!audit) '--coverage',
           '--concurrency=$testConcurrency',
-          if (baselineRuns > 1) '--file-reporter=json:$reportPath',
+          if (reported) '--file-reporter=json:$reportPath',
           ...options.tests,
         ],
         workingDirectory: packageRoot,
         runInShell: true,
       );
+      Map<String, TestOutcome>? outcomes;
+      if (reported) {
+        final f = File(reportPath);
+        if (f.existsSync()) {
+          outcomes = parseTestOutcomes(f.readAsStringSync());
+          f.deleteSync();
+        }
+      }
+      runs.add(BaselineRun(exitCode: r.exitCode, outcomes: outcomes));
       if (r.exitCode != 0) {
-        stderr.writeln('shard $index baseline is red:\n${r.stdout}${r.stderr}');
-        return false;
+        stderr.writeln(
+          'shard $index baseline run ${run + 1} failed:'
+          '\n${r.stdout}${r.stderr}',
+        );
+        if (!reported) return false;
+        continue;
       }
       measuredBaseline = clock.elapsed;
       stdout.writeln('shard $index baseline ${clock.elapsed.inSeconds}s');
-      if (baselineRuns > 1) {
-        final f = File(reportPath);
-        outcomes.add(
-          f.existsSync()
-              ? parseTestOutcomes(f.readAsStringSync())
-              : <String, TestOutcome>{},
-        );
-        if (f.existsSync()) f.deleteSync();
-      }
     }
-    if (outcomes.length > 1) {
-      final report = detectFlaky(outcomes.first, outcomes.last);
-      for (final t in report.flaky.toList()..sort()) {
-        stderr.writeln('shard $index warning: flaky test: $t');
-      }
+    final verdict = combineBaselines(runs, reported: reported);
+    for (final t in verdict.flaky) {
+      _warn('flaky test: $t');
+    }
+    verdict.warnings.forEach(_warn);
+    if (!verdict.green) {
+      stderr.writeln(
+        'shard $index baseline is red'
+        '${verdict.failures.isEmpty ? '' : ': failed in every run: ${verdict.failures.join(', ')}'}',
+      );
+      return false;
     }
     if (!audit) _readCoverage();
     return true;
+  }
+
+  /// Reports a warning on stderr and as a protocol warning event in this
+  /// shard's events file, which the adapter forwards to the run's events.
+  void _warn(String message) {
+    stderr.writeln('shard $index warning: $message');
+    File(
+      eventsPath,
+    ).writeAsStringSync('${warningEvent(message)}\n', mode: FileMode.append);
   }
 
   /// Reads the lcov file the baseline's `--coverage` wrote. This shard's
@@ -373,9 +395,10 @@ extension on File {
   }
 }
 
-/// Test id (name) to outcome from `flutter test` JSON-reporter output. Hidden
+/// Test id (suite path and name) to outcome from `flutter test` JSON-reporter output. Hidden
 /// (loading) and skipped entries are ignored; a failure or error is failed.
 Map<String, TestOutcome> parseTestOutcomes(String jsonLines) {
+  final suites = <int, String>{};
   final names = <int, String>{};
   final out = <String, TestOutcome>{};
   for (final line in const LineSplitter().convert(jsonLines)) {
@@ -386,10 +409,18 @@ Map<String, TestOutcome> parseTestOutcomes(String jsonLines) {
       continue;
     }
     if (e is! Map) continue;
-    if (e['type'] == 'testStart') {
+    if (e['type'] == 'suite') {
+      final s = e['suite'];
+      if (s is Map && s['id'] is int && s['path'] is String) {
+        suites[s['id'] as int] = s['path'] as String;
+      }
+    } else if (e['type'] == 'testStart') {
       final t = e['test'];
       if (t is Map && t['id'] is int && t['name'] is String) {
-        names[t['id'] as int] = t['name'] as String;
+        final suite = suites[t['suiteID']];
+        names[t['id'] as int] = suite == null
+            ? t['name'] as String
+            : '$suite: ${t['name']}';
       }
     } else if (e['type'] == 'testDone') {
       final name = names[e['testID']];

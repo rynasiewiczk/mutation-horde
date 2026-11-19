@@ -46,6 +46,7 @@ Future<void> main(List<String> args) async {
         throw FormatException('No such file or folder: $t');
       }
     }
+    baselineRunsFrom(Platform.environment);
     ChangedLines.fromEnv(
       Platform.environment,
       read: (p) => File(p).existsSync() ? File(p).readAsStringSync() : null,
@@ -158,6 +159,7 @@ Future<void> main(List<String> args) async {
                 ignoreFile: ignoreFile,
                 audit: auditRequested(Platform.environment),
                 baselines: baselines,
+                baselineRuns: baselineRunsFrom(Platform.environment),
               ),
           ],
           forward: (line) =>

@@ -15,6 +15,8 @@ What it compensates for (spec decision 12 of track `mobile_mutationcontroller_20
 - **`dart test` only.** dart_mutant ignores `--test-command`. `bin/shim.dart` is compiled
   to `build/shim/dart(.exe)` and put first on PATH: `dart test` becomes `flutter test` on
   the selected tests, anything else goes to the real SDK.
+- **Baseline runs.** Each shard runs `flutter test` `MUTATION_BASELINE_RUNS` times (default 2, minimum 1) and
+  warns of tests that pass in one run and fail in another; red only if a test fails in every run.
 - **No live events.** The shim snapshots the lib dir at the baseline and diffs it before
   each mutant to find the applied one, then writes `mutantStarted` / `mutantTested`.
   dart_mutant has no mutant list before testing, so an event carries the minimal diff:

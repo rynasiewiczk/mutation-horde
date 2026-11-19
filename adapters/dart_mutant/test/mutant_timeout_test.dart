@@ -150,30 +150,162 @@ void main() {
       expect(out, {'a': TestOutcome.passed, 'b': TestOutcome.failed});
     });
 
-    test(
-      'a flaky test is named in the report; baselineRuns 1 reports none',
-      () {
-        final first = parseTestOutcomes(
-          start(1, 'flaky one') + done(1, 'success'),
-        );
-        final second = parseTestOutcomes(
-          start(1, 'flaky one') + done(1, 'error'),
-        );
-        expect(detectFlaky(first, second).flaky, {'flaky one'});
-        expect(detectFlaky(first, first).isFlaky, isFalse);
-      },
-    );
-
-    test('flaky tests never alter a mutant status', () {
-      // Flakiness is warning-only: the report carries test ids, no statuses,
-      // so Killed, Survived, NoCoverage, Timeout, CompileError and Ignored
-      // mutants are untouched by construction.
-      final report = detectFlaky(
-        {'t': TestOutcome.passed},
-        {'t': TestOutcome.failed},
+    test('the suite path keys a test, so same-named tests stay apart', () {
+      String suite(int id, String path) =>
+          '{"type":"suite","suite":{"id":$id,"path":"$path"}}\n';
+      String startIn(int id, int suiteId, String name) =>
+          '{"type":"testStart","test":{"id":$id,"suiteID":$suiteId,'
+          '"name":"$name"}}\n';
+      final out = parseTestOutcomes(
+        suite(0, 'a_test.dart') +
+            suite(1, 'b_test.dart') +
+            startIn(1, 0, 'same') +
+            done(1, 'success') +
+            startIn(2, 1, 'same') +
+            done(2, 'error'),
       );
-      expect(report.flaky, {'t'});
-      expect(report.baselineFailures, isEmpty);
+      expect(out, {
+        'a_test.dart: same': TestOutcome.passed,
+        'b_test.dart: same': TestOutcome.failed,
+      });
+    });
+  });
+
+  group('combineBaselines', () {
+    const pass = TestOutcome.passed;
+    const fail = TestOutcome.failed;
+    BaselineRun ok(Map<String, TestOutcome> o) =>
+        BaselineRun(exitCode: 0, outcomes: o);
+    BaselineRun red(Map<String, TestOutcome> o) =>
+        BaselineRun(exitCode: 1, outcomes: o);
+
+    test('a test red in one run and green in the other is flaky, not red', () {
+      final v = combineBaselines([
+        red({'t': fail, 'u': pass}),
+        ok({'t': pass, 'u': pass}),
+      ], reported: true);
+      expect(v.green, isTrue);
+      expect(v.flaky, ['t']);
+    });
+
+    test('a test red in both runs makes the baseline red', () {
+      final v = combineBaselines([
+        red({'t': fail}),
+        red({'t': fail}),
+      ], reported: true);
+      expect(v.green, isFalse);
+      expect(v.failures, ['t']);
+      expect(v.flaky, isEmpty);
+    });
+
+    test('a run that crashed with no report is red', () {
+      expect(
+        combineBaselines([
+          const BaselineRun(exitCode: 1),
+          ok({'t': pass}),
+        ], reported: true).green,
+        isFalse,
+      );
+      expect(
+        combineBaselines([
+          red({}),
+          ok({'t': pass}),
+        ], reported: true).green,
+        isFalse,
+      );
+    });
+
+    test('two clean runs report nothing', () {
+      final v = combineBaselines([
+        ok({'t': pass}),
+        ok({'t': pass}),
+      ], reported: true);
+      expect(v.green, isTrue);
+      expect(v.flaky, isEmpty);
+      expect(v.warnings, isEmpty);
+    });
+
+    test('a missing report on a green run warns and detects nothing', () {
+      final v = combineBaselines([
+        ok({'t': pass}),
+        const BaselineRun(exitCode: 0),
+      ], reported: true);
+      expect(v.green, isTrue);
+      expect(v.flaky, isEmpty);
+      expect(v.warnings.single, contains('run 2'));
+    });
+
+    test('one run, no reports: the exit code decides', () {
+      expect(
+        combineBaselines([const BaselineRun(exitCode: 0)], reported: false),
+        isA<BaselineVerdict>().having((v) => v.green, 'green', isTrue),
+      );
+      final v = combineBaselines([
+        const BaselineRun(exitCode: 1),
+      ], reported: false);
+      expect(v.green, isFalse);
+      expect(v.flaky, isEmpty);
+    });
+
+    test('three runs: failing in all of them is red, in some is flaky', () {
+      final v = combineBaselines([
+        red({'a': fail, 'b': fail}),
+        red({'a': fail, 'b': pass}),
+        ok({'a': fail, 'b': pass}),
+      ], reported: true);
+      expect(v.green, isFalse);
+      expect(v.failures, ['a']);
+    });
+  });
+
+  group('baselineRunsFrom', () {
+    test('defaults to 2 and reads the environment', () {
+      expect(baselineRunsFrom({}), 2);
+      expect(baselineRunsFrom({baselineRunsEnv: '1'}), 1);
+      expect(baselineRunsFrom({baselineRunsEnv: '3'}), 3);
+    });
+
+    test('rejects values below 1 or not a number', () {
+      for (final bad in ['0', '-1', 'two']) {
+        expect(
+          () => baselineRunsFrom({baselineRunsEnv: bad}),
+          throwsFormatException,
+        );
+      }
+    });
+  });
+
+  group('DartMutantWorker', () {
+    test('rejects baselineRuns below 1', () {
+      expect(() => _worker(0), throwsA(isA<AssertionError>()));
+      expect(() => _worker(1), returnsNormally);
     });
   });
 }
+
+DartMutantWorker _worker(int runs) => DartMutantWorker(
+  index: 0,
+  packageRoot: '.',
+  eventsPath: 'e.ndjson',
+  scratch: 's',
+  options: Options.parse([
+    '--lib',
+    'lib',
+    '--test-dir',
+    'test',
+    '--package',
+    'p',
+    '--target',
+    'lib/a.dart',
+    '--tests',
+    'test/a_test.dart',
+    '--report',
+    'r.json',
+  ]),
+  excludes: const [],
+  shimDir: 'shim',
+  testConcurrency: 1,
+  resync: () async {},
+  processes: ShardProcesses(sweep: () async {}),
+  baselineRuns: runs,
+);
