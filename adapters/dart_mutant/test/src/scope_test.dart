@@ -1,7 +1,7 @@
 import 'package:test/test.dart';
 
-import '../lib/src/diff.dart';
-import '../lib/src/scope.dart';
+import '../../lib/src/diff.dart';
+import '../../lib/src/scope.dart';
 
 const _files = [
   'lib/a/x.dart',
