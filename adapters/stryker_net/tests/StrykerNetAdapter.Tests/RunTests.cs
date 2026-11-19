@@ -72,7 +72,7 @@ public class RunTests
 
     private sealed record Outcome(int Code, List<JsonNode> Events, JsonNode? Report, string Stderr, FakeStryker Stryker);
 
-    private static Outcome Execute(TempSolution s, FakeStryker stryker, string target = "src/Core/Calculator.cs", string tests = "", string jobs = "3", string? tfm = null, string? baselineDir = null)
+    private static Outcome Execute(TempSolution s, FakeStryker stryker, string target = "src/Core/Calculator.cs", string tests = "", string jobs = "3", string? tfm = null, string? baselineDir = null, string? mutators = null)
     {
         var events = Path.Combine(s.Root, "run", "events.jsonl");
         var report = Path.Combine(s.Root, "run", "report.json");
@@ -81,7 +81,11 @@ public class RunTests
         if (baselineDir is not null) args.AddRange(["--baseline-dir", baselineDir]);
         var stdout = new StringWriter();
         var stderr = new StringWriter();
-        var code = Program.Run([.. args], stryker, stdout, stderr);
+        var previous = Environment.GetEnvironmentVariable(MutatorSelection.EnvName);
+        Environment.SetEnvironmentVariable(MutatorSelection.EnvName, mutators);
+        int code;
+        try { code = Program.Run([.. args], stryker, stdout, stderr); }
+        finally { Environment.SetEnvironmentVariable(MutatorSelection.EnvName, previous); }
         Assert.DoesNotContain("\"type\"", stdout.ToString());
         var lines = File.Exists(events) ? File.ReadAllLines(events).Where(l => l.Length > 0).Select(l => JsonNode.Parse(l)!).ToList() : [];
         return new Outcome(code, lines, File.Exists(report) ? JsonNode.Parse(File.ReadAllText(report)) : null, stderr.ToString(), stryker);
@@ -314,6 +318,18 @@ public class RunTests
         Assert.Equal("Ignored", (string?)m["status"]);
         Assert.Equal("not covered by the selected tests", (string?)m["statusReason"]);
         Assert.Contains("-f", o.Stryker.Args);
+    }
+
+    [Fact]
+    public void A_mutator_selection_reaches_stryker_as_ignore_mutations_and_an_unknown_name_warns()
+    {
+        using var s = Solution();
+        var o = Execute(s, new FakeStryker(() => Report((Abs(s, "src/Core/Calculator.cs"), [Mutant("0", "Killed")]))),
+            mutators: "{\"exclude\":[\"String\",\"Nonsense\"]}");
+        Assert.Equal(0, o.Code);
+        var config = JsonNode.Parse(File.ReadAllText(o.Stryker.Args[o.Stryker.Args.ToList().IndexOf("-f") + 1]))!;
+        Assert.Equal(["String"], config["stryker-config"]!["ignore-mutations"]!.AsArray().Select(n => (string?)n));
+        Assert.Contains("Nonsense", string.Join(" ", o.Events.Last()["warnings"]!.AsArray().Select(w => (string?)w)));
     }
 
     [Fact]

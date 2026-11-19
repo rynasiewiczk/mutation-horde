@@ -11,7 +11,8 @@ public sealed record RunOptions(
     string? TargetFramework,
     string EventsFile,
     string ReportPath,
-    string? BaselineDir = null);
+    string? BaselineDir = null,
+    string? Mutators = null);
 
 /// <summary>
 /// Runs Stryker.NET on one source project and turns its final report into the protocol's events and
@@ -48,7 +49,7 @@ public static class Run
             var output = OutputDirectory(options.ReportPath);
             if (Directory.Exists(output)) Directory.Delete(output, recursive: true);
             var args = new List<string> { "stryker", "--output", output, "-r", "json" };
-            args.AddRange(Resolution.Arguments(target, root, output));
+            args.AddRange(Resolution.Arguments(target, root, output, MutatorSelection.IgnoreList(options.Mutators, warnings.Add)));
             foreach (var t in targets) args.AddRange(["-m", MutateGlob(target.Source, t)]);
             if (options.Jobs is { Length: > 0 } jobs) args.AddRange(["--concurrency", jobs]);
             var baselineDir = options.BaselineDir is { Length: > 0 } dir ? Path.GetFullPath(dir) : null;

@@ -13,3 +13,7 @@ and the rest are passed to PIT as `${target}`.
 
 The descriptors (`core/src/main/resources/adapters/pit-gradle.json`, `pit-maven.json`) are strict
 JSON with no comment syntax, so this note lives here rather than in them.
+
+## Mutator selection
+
+With the `mutatorSelection` capability the controller sets `MUTATION_MUTATORS` (`{"include":[...],"exclude":[...]}`, case-insensitive globs over PIT mutator ids and groups such as `DEFAULTS`). The listener drops non-matching mutants from the plan, so they are never tested or reported; exclude wins, and an unknown name is a `warning` event.

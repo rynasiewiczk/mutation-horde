@@ -35,6 +35,7 @@ final class ControllerRun {
   final Path reportPath;
   final Path workspaceRoot;
   private final ChangedLines changedLines;
+  private final MutatorSelection mutators;
   private final List<String> targets;
   private final List<String> tests;
   private final String excludeDescriptions;
@@ -50,6 +51,7 @@ final class ControllerRun {
   ControllerRun(Properties props, Collection<Path> sourceDirs, ClassPath classPath,
       Map<String, String> env) {
     this.changedLines = ChangedLines.fromEnv(env);
+    this.mutators = MutatorSelection.fromEnv(env);
     this.eventsFile = Path.of(required(props, "eventsFile"));
     this.reportPath = Path.of(required(props, "reportPath"));
     this.workspaceRoot = Path.of(required(props, "workspaceRoot")).toAbsolutePath().normalize();
@@ -107,12 +109,19 @@ final class ControllerRun {
     }
   }
 
+  /** Warnings about the mutator selection (unknown names), for the plan to report. */
+  List<String> selectionWarnings() {
+    return mutators == null ? List.of() : mutators.warnings();
+  }
+
   /**
-   * Whether the mutant is in the run: inside a target, not excluded by description and, in a diff
+   * Whether the mutant is in the run: inside a target, not excluded by description or by the
+   * mutator selection (`MUTATION_MUTATORS`) and, in a diff
    * run (`MUTATION_CHANGED_LINES` set), on a changed line.
    */
   boolean keeps(MutationDetails d) {
     if (excludeDescriptions != null && d.getDescription().matches(excludeDescriptions)) return false;
+    if (mutators != null && !mutators.keeps(d.getMutator())) return false;
     String path = path(d);
     if (changedLines != null && !changedLines.contains(path, d.getLineNumber())) return false;
     if (targets.isEmpty()) return true;

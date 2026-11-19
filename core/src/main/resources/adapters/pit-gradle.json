@@ -110,7 +110,8 @@
       "capabilities": [
         "testSelection",
         "liveEvents",
-        "fileTarget"
+        "fileTarget",
+        "mutatorSelection"
       ],
       "windows": {
         "prepare": [

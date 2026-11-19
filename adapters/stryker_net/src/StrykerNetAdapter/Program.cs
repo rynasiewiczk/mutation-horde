@@ -41,7 +41,8 @@ public static class Program
                         NullIfEmpty(options.GetValueOrDefault("--target-framework")),
                         options.GetValueOrDefault("--events") ?? throw new AdapterException("run needs --events"),
                         options.GetValueOrDefault("--report") ?? throw new AdapterException("run needs --report"),
-                        NullIfEmpty(options.GetValueOrDefault("--baseline-dir"))), runner, stderr);
+                        NullIfEmpty(options.GetValueOrDefault("--baseline-dir")),
+                        NullIfEmpty(Environment.GetEnvironmentVariable(MutatorSelection.EnvName))), runner, stderr);
                 case "cleanup":
                     if (Cleanup.Rebuild(Path.GetFullPath(workspace), runner) is { } warning) stderr.WriteLine($"stryker-net adapter: warning: {warning}");
                     return 0;

@@ -45,3 +45,7 @@ Observed in the spike and not overridden:
 - `dotnet test tests/StrykerNetAdapter.Tests`: unit tests plus the `adapter`-category tests. Those run
   the real Stryker.NET on a copy of `../../spikes/stryker_net/fixture` and are skipped without `dotnet`.
 - `./gradlew adapterContractTest` (from `../../ui`): the protocol contract suite over the same fixture.
+
+## Mutator selection
+
+With the `mutatorSelection` capability the controller sets `MUTATION_MUTATORS` (`{"include":[...],"exclude":[...]}`, case-insensitive globs over Stryker.NET mutator types such as `String`, `Linq`). Stryker.NET has only an exclude option, so the adapter writes `ignore-mutations` into the generated `-f` config: include becomes every known type not matched, exclude is added on top (exclude wins). An unknown name is a run warning.
