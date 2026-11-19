@@ -180,7 +180,7 @@ List<String> unmatchedMutatorWarnings(
       for (final g in globs)
         if (!seen.contains('$key:$g'))
           warningEvent(
-            "unknown mutator '$g' in mutators.$key: it matched no mutant",
+            "mutator '$g' in mutators.$key: it matched no mutant in this run",
           ),
   ];
 }

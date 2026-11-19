@@ -198,21 +198,49 @@ void main() {
       expect(v.flaky, isEmpty);
     });
 
-    test('a run that crashed with no report is red', () {
-      expect(
-        combineBaselines([
-          const BaselineRun(exitCode: 1),
-          ok({'t': pass}),
-        ], reported: true).green,
-        isFalse,
-      );
-      expect(
-        combineBaselines([
-          red({}),
-          ok({'t': pass}),
-        ], reported: true).green,
-        isFalse,
-      );
+    test('a crashed run is dropped with a warning, not red', () {
+      final v = combineBaselines([
+        const BaselineRun(exitCode: 1),
+        ok({'t': pass}),
+      ], reported: true);
+      expect(v.green, isTrue);
+      expect(v.flaky, isEmpty);
+      expect(v.warnings.single, contains('run 1 crashed'));
+      final v2 = combineBaselines([
+        ok({'t': pass}),
+        red({}),
+      ], reported: true);
+      expect(v2.green, isTrue);
+      expect(v2.warnings.single, contains('run 2 crashed'));
+    });
+
+    test('every run crashing is red', () {
+      final v = combineBaselines([
+        const BaselineRun(exitCode: 1),
+        red({'t': pass}),
+      ], reported: true);
+      expect(v.green, isFalse);
+      expect(v.warnings, hasLength(2));
+    });
+
+    test('one usable run that names a failure is red', () {
+      final v = combineBaselines([
+        const BaselineRun(exitCode: 1),
+        red({'t': fail, 'u': pass}),
+      ], reported: true);
+      expect(v.green, isFalse);
+      expect(v.failures, ['t']);
+    });
+
+    test('a crashed run does not hide a flaky test among the others', () {
+      final v = combineBaselines([
+        ok({'t': pass}),
+        const BaselineRun(exitCode: 1),
+        red({'t': fail}),
+      ], reported: true);
+      expect(v.green, isTrue);
+      expect(v.flaky, ['t']);
+      expect(v.warnings.single, contains('run 2 crashed'));
     });
 
     test('two clean runs report nothing', () {

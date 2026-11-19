@@ -5,6 +5,7 @@ import 'diff.dart';
 import 'event_merge.dart' show warningEvent;
 import 'file_queue.dart';
 import 'flaky.dart';
+import 'lcov.dart';
 import 'mutant_timeout.dart';
 import 'no_mutants.dart';
 import 'options.dart';
@@ -92,6 +93,9 @@ class DartMutantWorker implements ShardWorker {
     // A leftover report from an earlier run must never pass for this one's.
     deleteStaleLcov(packageRoot);
     final runs = <BaselineRun>[];
+    // Each run's lcov, copied before the next run overwrites it; null when
+    // the run wrote none.
+    final lcovCopies = <String?>[];
     final reported = baselineRuns > 1;
     for (var run = 0; run < baselineRuns; run++) {
       final reportPath = '$scratch/baseline_$index.$run.json';
@@ -117,6 +121,7 @@ class DartMutantWorker implements ShardWorker {
         }
       }
       runs.add(BaselineRun(exitCode: r.exitCode, outcomes: outcomes));
+      lcovCopies.add(_stashLcov('$scratch/baseline_$index.$run.lcov'));
       if (r.exitCode != 0) {
         stderr.writeln(
           'shard $index baseline run ${run + 1} failed:'
@@ -140,7 +145,12 @@ class DartMutantWorker implements ShardWorker {
       );
       return false;
     }
-    if (!audit) _readCoverage();
+    if (!audit) {
+      _readCoverage([
+        for (var i = 0; i < runs.length; i++)
+          if (!runs[i].crashed) lcovCopies[i],
+      ]);
+    }
     return true;
   }
 
@@ -153,13 +163,32 @@ class DartMutantWorker implements ShardWorker {
     ).writeAsStringSync('${warningEvent(message)}\n', mode: FileMode.append);
   }
 
-  /// Reads the lcov file the baseline's `--coverage` wrote. This shard's
-  /// coverage only: shards never share or union it. Anything but a whole
-  /// report leaves [_lcovPath] null, so the shim tests every mutant.
-  void _readCoverage() {
+  /// Moves the lcov a baseline run just wrote to [to] and returns its text,
+  /// or null when the run wrote none. Moving it keeps a later run that dies
+  /// before writing one from passing for this run's.
+  String? _stashLcov(String to) {
     final file = File('$packageRoot/coverage/lcov.info');
+    if (!file.existsSync()) return null;
+    final text = file.readAsStringSync();
+    File(to).writeAsStringSync(text);
+    file.deleteSync();
+    return text;
+  }
+
+  /// Reads the coverage the baseline's `--coverage` runs wrote: [lcovs] is
+  /// the report of every run that did not crash (null for a run that wrote
+  /// none). A line counts as hit when any whole report hit it. This shard's
+  /// coverage only: shards never share or union it. With no whole report
+  /// [_lcovPath] stays null, so the shim tests every mutant.
+  void _readCoverage(List<String?> lcovs) {
+    final whole = [
+      for (final l in lcovs)
+        if (l != null && !loadCoverage(l, workspace: packageRoot).unavailable)
+          l,
+    ];
+    final merged = whole.isEmpty ? null : unionLcov(whole);
     final load = loadCoverage(
-      file.existsSync() ? file.readAsStringSync() : null,
+      merged ?? (lcovs.whereType<String>().firstOrNull ?? ''),
       workspace: packageRoot,
     );
     if (load.unavailable) {
@@ -167,7 +196,9 @@ class DartMutantWorker implements ShardWorker {
       stderr.writeln('shard $index warning: ${load.warning}');
       return;
     }
-    _lcovPath = file.absolute.path.replaceAll(r'\', '/');
+    final out = File('$scratch/baseline_$index.union.lcov');
+    out.writeAsStringSync(merged!);
+    _lcovPath = out.absolute.path.replaceAll(r'\', '/');
   }
 
   /// The lcov file the shim reads; null when coverage is unavailable or the

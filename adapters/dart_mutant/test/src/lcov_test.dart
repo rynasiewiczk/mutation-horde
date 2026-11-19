@@ -111,4 +111,48 @@ void main() {
     expect(c.rangeUnreached('lib/a.dart', 1, 2), isFalse);
     expect(c.rangeUnreached('lib/a.dart', 3, 3), isFalse);
   });
+
+  group('unionLcov', () {
+    test('a line hit in any report is hit in the union', () {
+      final u = unionLcov([
+        rec('lib/a.dart', ['1,0', '2,4']),
+        rec('lib/a.dart', ['1,2', '2,0']),
+      ]);
+      final c = parseLcov(u, workspace: ws);
+      expect(c.hit['lib/a.dart'], {1, 2});
+      expect(c.unhit['lib/a.dart'], isNull);
+    });
+
+    test('a line unhit in every report stays unhit', () {
+      final u = unionLcov([
+        rec('lib/a.dart', ['1,0']),
+        rec('lib/a.dart', ['1,0']),
+      ]);
+      final c = parseLcov(u, workspace: ws);
+      expect(c.isUnhit('lib/a.dart', 1), isTrue);
+    });
+
+    test('files and lines present in only some reports are all kept', () {
+      final u = unionLcov([
+        rec('lib/a.dart', ['1,1']),
+        rec('lib/b.dart', ['5,0']),
+      ]);
+      final c = parseLcov(u, workspace: ws);
+      expect(c.hit['lib/a.dart'], {1});
+      expect(c.unhit['lib/b.dart'], {5});
+    });
+
+    test('the union is a whole report', () {
+      expect(
+        parseLcov(
+          unionLcov([
+            rec('lib/a.dart', ['1,1']),
+          ]),
+          workspace: ws,
+        ).failed,
+        isFalse,
+      );
+      expect(unionLcov([]), isEmpty);
+    });
+  });
 }

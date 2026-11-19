@@ -141,13 +141,16 @@ unless `--reuse` is given; a Diff run applies none.
 _Avoid_: Cached result, skipped file
 
 **Mutator selection**:
-The choice of which mutation operators an adapter applies in a run. An adapter that cannot honour it
+The choice of which mutation operators an adapter applies in a run. The requested value is the workspace's
+`mutators` config (include/exclude globs); the effective set is what the adapter reports via `describe`. The names
+differ per adapter: PIT ids and groups, Stryker.NET mutation types, dart_mutant `orig->repl` diffs. A glob that
+matches no mutant in the run is warned about, not an error. An adapter that cannot honour the selection
 says so in a warning and uses every mutator.
 _Avoid_: Operator filter, mutator profile
 
 **Flaky test**:
 A test whose outcome differs between two baseline runs of the same shard. It is only flagged: the
-run's warnings name it and the Explorer shows "N flaky tests" with the names in a tooltip. A flaky test never
+run's warnings name it and the Explorer shows "N flaky tests" with the names in an expandable list. A flaky test never
 changes a mutant's status and nothing is re-run.
 _Avoid_: Unstable test, intermittent test. "Flaky kill" (re-running a Killed mutant whose only failing test
 is flaky and reporting it as a RuntimeError) is not used: the flag-only decision of 2026-11-19 rejected it,

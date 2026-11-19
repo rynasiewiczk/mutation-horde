@@ -260,9 +260,14 @@ void main() {
       expect(warnings, hasLength(2));
       expect(
         warnings[0]['message'],
-        contains("'Nonsense' in mutators.include"),
+        "mutator 'Nonsense' in mutators.include: "
+        'it matched no mutant in this run',
       );
-      expect(warnings[1]['message'], contains("'nope' in mutators.exclude"));
+      expect(
+        warnings[1]['message'],
+        "mutator 'nope' in mutators.exclude: "
+        'it matched no mutant in this run',
+      );
     });
 
     test('ignore rules still apply to the mutants that remain', () {

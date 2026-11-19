@@ -41,6 +41,12 @@ class BaselineRun {
 
   final int exitCode;
   final Map<String, TestOutcome>? outcomes;
+
+  /// Exited non-zero with no failing test named: the run died, so neither its
+  /// outcomes nor its coverage describe the tests.
+  bool get crashed =>
+      exitCode != 0 &&
+      (outcomes == null || !outcomes!.containsValue(TestOutcome.failed));
 }
 
 /// What a shard's baseline runs add up to.
@@ -67,10 +73,15 @@ class BaselineVerdict {
   final List<String> failures;
 }
 
-/// Combines a shard's baseline [runs]. A run that exits non-zero does not
-/// make the baseline red on its own: a test that fails in one run and passes
-/// in another is flaky. The baseline is red only when a test fails in every
-/// run, or a run failed with no report naming a failing test (a crash).
+/// Combines a shard's baseline [runs]. A run that exits non-zero with a
+/// named failing test does not make the baseline red on its own: a test that
+/// fails in one run and passes in another is flaky. A run that exits non-zero
+/// with no named failing test crashed ([BaselineRun.crashed]); it is dropped
+/// from the comparison with a warning. The baseline is red when every run
+/// crashed, when a test fails in every usable run, or when only one usable run
+/// remains and it names a failure. With 3 or more usable runs each is compared
+/// with the first usable run and the failure sets are intersected, so a test
+/// is red only when it failed in all of them.
 /// With [reported] false no reports were requested, so exit codes decide.
 /// Pure.
 BaselineVerdict combineBaselines(
@@ -80,27 +91,46 @@ BaselineVerdict combineBaselines(
   if (!reported || runs.length < 2) {
     return BaselineVerdict(green: runs.every((r) => r.exitCode == 0));
   }
-  bool noFailureNamed(BaselineRun r) =>
-      r.exitCode != 0 &&
-      (r.outcomes == null || !r.outcomes!.containsValue(TestOutcome.failed));
-  if (runs.any(noFailureNamed)) return const BaselineVerdict(green: false);
-  final unreadable = [
+  final warnings = <String>[
     for (var i = 0; i < runs.length; i++)
-      if (runs[i].outcomes == null) i + 1,
+      if (runs[i].crashed)
+        'baseline run ${i + 1} crashed (exit code ${runs[i].exitCode}, no '
+            'failing test named); dropped from the flaky comparison',
+  ];
+  final usable = <(int, BaselineRun)>[
+    for (var i = 0; i < runs.length; i++)
+      if (!runs[i].crashed) (i + 1, runs[i]),
+  ];
+  if (usable.isEmpty) return BaselineVerdict(green: false, warnings: warnings);
+  if (usable.length == 1) {
+    final only = usable.single.$2;
+    if (only.exitCode != 0) {
+      return BaselineVerdict(
+        green: false,
+        warnings: warnings,
+        failures: _failed(only.outcomes!),
+      );
+    }
+    return BaselineVerdict(green: true, warnings: warnings);
+  }
+  final unreadable = [
+    for (final (n, r) in usable)
+      if (r.outcomes == null) n,
   ];
   if (unreadable.isNotEmpty) {
     return BaselineVerdict(
       green: true,
       warnings: [
+        ...warnings,
         'baseline run ${unreadable.join(', ')} wrote no readable test report; '
             'flaky test detection is off',
       ],
     );
   }
-  final first = runs.first.outcomes!;
+  final first = usable.first.$2.outcomes!;
   final flaky = <String>{};
   Set<String>? failures;
-  for (final r in runs.skip(1)) {
+  for (final (_, r) in usable.skip(1)) {
     final report = detectFlaky(first, r.outcomes!);
     flaky.addAll(report.flaky);
     failures = failures == null
@@ -108,7 +138,20 @@ BaselineVerdict combineBaselines(
         : failures.intersection(report.baselineFailures);
   }
   if (failures!.isNotEmpty) {
-    return BaselineVerdict(green: false, failures: failures.toList()..sort());
+    return BaselineVerdict(
+      green: false,
+      warnings: warnings,
+      failures: failures.toList()..sort(),
+    );
   }
-  return BaselineVerdict(green: true, flaky: flaky.toList()..sort());
+  return BaselineVerdict(
+    green: true,
+    flaky: flaky.toList()..sort(),
+    warnings: warnings,
+  );
 }
+
+List<String> _failed(Map<String, TestOutcome> outcomes) => [
+  for (final e in outcomes.entries)
+    if (e.value == TestOutcome.failed) e.key,
+]..sort();
