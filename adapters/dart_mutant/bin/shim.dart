@@ -62,12 +62,21 @@ Future<void> main(List<String> args) async {
         // using the sidecar, and dart_mutant sees only the failing exit.
         // A mutator the workspace excludes is dropped the same way: never
         // tested, never reported.
+        final selection = MutatorSelection.fromEnv(env);
+        if (selection != null) {
+          final hits = mutatorHits(edit, before, selection);
+          if (hits.isNotEmpty) {
+            File(
+              '$eventsPath$mutatorHitsSuffix',
+            ).writeAsStringSync('${hits.join('\n')}\n', mode: FileMode.append);
+          }
+        }
         if (outsideChangedLines(
               edit,
               before,
               ChangedLines.fromEnv(env, read: _readIfExists),
             ) ||
-            mutatorExcluded(edit, before, MutatorSelection.fromEnv(env))) {
+            mutatorExcluded(edit, before, selection)) {
           File(
             '$eventsPath$outOfScopeSuffix',
           ).writeAsStringSync('${edit.id}\n', mode: FileMode.append);

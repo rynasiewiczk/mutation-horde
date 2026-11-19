@@ -231,6 +231,40 @@ void main() {
       expect(() => MutatorSelection.parse('[]'), throwsFormatException);
     });
 
+    test('an unreadable MUTATION_MUTATORS filters nothing and is reported', () {
+      for (final bad in ['{', '[]', '{"exclude":[1]}', '{"include":"x"}']) {
+        final env = {mutatorsEnv: bad};
+        expect(MutatorSelection.fromEnv(env), isNull, reason: bad);
+        expect(MutatorSelection.problem(env), contains(mutatorsEnv));
+        expect(
+          mutatorExcluded(lt, source, MutatorSelection.fromEnv(env)),
+          isFalse,
+        );
+      }
+      expect(MutatorSelection.problem(const {}), isNull);
+      expect(MutatorSelection.problem({mutatorsEnv: '{}'}), isNull);
+    });
+
+    test('mutatorHits names the globs a mutant matches', () {
+      final s = sel('{"include":["<→*","x→y"],"exclude":["<→<="]}');
+      expect(mutatorHits(lt, source, s), ['include:<→*', 'exclude:<→<=']);
+      expect(mutatorHits(gt, source, s), isEmpty);
+    });
+
+    test('a glob that matched no mutant is a warning, the others are not', () {
+      final s = sel('{"include":["<→*","Nonsense"],"exclude":["nope"]}');
+      final warnings = unmatchedMutatorWarnings(s, [
+        ...mutatorHits(lt, source, s),
+      ]).map((w) => jsonDecode(w) as Map).toList();
+      expect(warnings.map((w) => w['type']).toSet(), {'warning'});
+      expect(warnings, hasLength(2));
+      expect(
+        warnings[0]['message'],
+        contains("'Nonsense' in mutators.include"),
+      );
+      expect(warnings[1]['message'], contains("'nope' in mutators.exclude"));
+    });
+
     test('ignore rules still apply to the mutants that remain', () {
       final ignores = _load('{"rules":[{"path":"lib/**","reason":"r"}]}');
       final s = sel('{"exclude":["<→<="]}');
