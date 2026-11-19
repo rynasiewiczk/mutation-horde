@@ -52,6 +52,7 @@ final class MutatorSelection {
       {"EXPERIMENTAL_MEMBER_VARIABLE", "MemberVariableMutator"},
       {"EXPERIMENTAL_NAKED_RECEIVER", "NakedReceiverMutator"},
       {"EXPERIMENTAL_SWITCH", "SwitchMutator"},
+      {"REMOVE_SWITCH", "RemoveSwitchMutator"},
     };
     for (String[] id : ids) CLASS_NAMES.put(id[0], id[1]);
     List<String> returns =
@@ -164,7 +165,8 @@ final class MutatorSelection {
     String simple = mutator.substring(mutator.lastIndexOf('.') + 1);
     String id = null;
     for (Map.Entry<String, String> e : CLASS_NAMES.entrySet()) {
-      if (e.getValue().equals(simple)) id = e.getKey();
+      // RemoveSwitchMutator names its mutants with a trailing _<case index>.
+      if (e.getValue().equals(simple) || simple.startsWith(e.getValue() + "_")) id = e.getKey();
     }
     if (id != null && exclude.contains(id)) return false;
     // A mutator outside the table (a plugin's) cannot be named by an id, so only an include drops it.

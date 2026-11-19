@@ -216,6 +216,17 @@ void main() {
       expect(s.include, isEmpty);
     });
 
+    test('a non-string glob is a FormatException, not a cast error', () {
+      expect(
+        () => MutatorSelection.parse('{"exclude":[1]}'),
+        throwsFormatException,
+      );
+      expect(
+        () => MutatorSelection.parse('{"include":"x"}'),
+        throwsFormatException,
+      );
+    });
+
     test('malformed JSON throws rather than testing every mutant', () {
       expect(() => MutatorSelection.parse('[]'), throwsFormatException);
     });

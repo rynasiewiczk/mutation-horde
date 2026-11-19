@@ -110,4 +110,13 @@ class MutatorSelectionTest {
     assertFalse(run.keeps(math));
     assertTrue(run.keeps(boundary));
   }
+
+  @Test
+  void aNumberedRemoveSwitchMutantIsNamedByRemoveSwitch() {
+    String switchMutant = PKG + "experimental.RemoveSwitchMutator_3";
+    assertFalse(of("{\"exclude\":[\"REMOVE_SWITCH\"]}").keeps(switchMutant));
+    assertTrue(of("{\"include\":[\"remove_switch\"]}").keeps(switchMutant));
+    assertFalse(of("{\"include\":[\"MATH\"]}").keeps(switchMutant));
+    assertTrue(of("{\"include\":[\"ALL\"]}").keeps(switchMutant));
+  }
 }

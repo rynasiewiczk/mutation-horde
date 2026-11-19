@@ -95,9 +95,14 @@ class MutatorSelection {
     if (decoded is! Map) {
       throw const FormatException('mutators: expected a JSON object');
     }
-    List<String> list(String key) => [
-      for (final g in (decoded[key] as List?) ?? const []) g as String,
-    ];
+    List<String> list(String key) {
+      final value = decoded[key];
+      if (value == null) return const [];
+      if (value is! List || value.any((g) => g is! String)) {
+        throw FormatException('mutators.$key: expected a list of strings');
+      }
+      return value.cast<String>();
+    }
     return MutatorSelection(include: list('include'), exclude: list('exclude'));
   }
 
