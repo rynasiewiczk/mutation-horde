@@ -371,4 +371,40 @@ class HeadlessRunTest {
             assertTrue(error is IllegalArgumentException, "no rejection for $tail")
         }
     }
+
+    @Test
+    fun `reuse is an option and the usage line lists it`() {
+        val base = listOf("--workspace", "a", "--target", "t")
+        assertFalse(HeadlessOptions.parse(base).reuse)
+        assertTrue(HeadlessOptions.parse(base + "--reuse").reuse)
+        assertTrue(USAGE.contains("--reuse"))
+    }
+
+    private fun reuseConfig() = writeConfig(capabilities = ""","capabilities":["fileTarget"],"describe":["describe"],"listImports":["imports"]""")
+
+    private fun reuseScripts() = mapOf(
+        "run" to finishingRun(),
+        "describe" to Script(stdout = """{"adapter":{"id":"fake","version":"1"},"tool":{"name":"fake","version":"1"},"sdk":{"name":"dart","version":"3"},"mutators":["a"],"inputs":[]}"""),
+        "imports" to Script(stdout = """{"lib/a.dart":[],"test/a_test.dart":["lib/a.dart"]}"""),
+    )
+
+    @Test
+    fun `a run stores closures with or without reuse and only reuses when asked`() {
+        reuseConfig()
+        val args = arrayOf("--workspace", "app", "--target", "lib")
+        assertEquals(0, run(*args, scripts = reuseScripts()), err.toString())
+        val first = history().load().entries.single()
+        assertEquals(setOf("lib/a.dart"), first.closures!!.keys)
+        assertTrue("test/a_test.dart" in first.closures!!.getValue("lib/a.dart"))
+
+        steps.clear()
+        assertEquals(0, run(*args, scripts = reuseScripts()), err.toString())
+        assertTrue("run" in steps, "without --reuse the adapter runs again")
+        assertEquals(null, history().load().entries.first().reused)
+
+        steps.clear()
+        assertEquals(0, run(*args, "--reuse", scripts = reuseScripts()), err.toString())
+        assertFalse("run" in steps, "with --reuse an unchanged file is not tested again")
+        assertEquals(setOf("lib/a.dart"), history().load().entries.first().reused!!.keys)
+    }
 }

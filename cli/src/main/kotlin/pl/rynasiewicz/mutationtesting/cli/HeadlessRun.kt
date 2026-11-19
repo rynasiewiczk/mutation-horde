@@ -3,6 +3,7 @@ package pl.rynasiewicz.mutationtesting.cli
 import pl.rynasiewicz.mutationtesting.config.Capability
 import pl.rynasiewicz.mutationtesting.config.ConfigLoader
 import pl.rynasiewicz.mutationtesting.config.ConfigSchema
+import pl.rynasiewicz.mutationtesting.config.Os
 import pl.rynasiewicz.mutationtesting.config.Thresholds
 import pl.rynasiewicz.mutationtesting.config.Workspace
 import pl.rynasiewicz.mutationtesting.controller.AdapterEvent
@@ -12,7 +13,10 @@ import pl.rynasiewicz.mutationtesting.controller.ChangedLines
 import pl.rynasiewicz.mutationtesting.controller.CommandRunner
 import pl.rynasiewicz.mutationtesting.controller.ControllerRun
 import pl.rynasiewicz.mutationtesting.controller.DiffBaseException
+import pl.rynasiewicz.mutationtesting.controller.DescribeCache
 import pl.rynasiewicz.mutationtesting.controller.EditorLock
+import pl.rynasiewicz.mutationtesting.controller.EntryPoint
+import pl.rynasiewicz.mutationtesting.controller.Fingerprint
 import pl.rynasiewicz.mutationtesting.controller.GitChangedLines
 import pl.rynasiewicz.mutationtesting.controller.GitRunner
 import pl.rynasiewicz.mutationtesting.controller.JavaProcessLauncher
@@ -23,13 +27,19 @@ import pl.rynasiewicz.mutationtesting.controller.ProcessLauncher
 import pl.rynasiewicz.mutationtesting.controller.RunContext
 import pl.rynasiewicz.mutationtesting.controller.RunObserver
 import pl.rynasiewicz.mutationtesting.controller.RunOutcome
+import pl.rynasiewicz.mutationtesting.controller.ReuseRequest
+import pl.rynasiewicz.mutationtesting.controller.ReuseWiring
+import pl.rynasiewicz.mutationtesting.controller.RunFingerprint
 import pl.rynasiewicz.mutationtesting.controller.RunSlots
+import pl.rynasiewicz.mutationtesting.controller.UsedTests
+import pl.rynasiewicz.mutationtesting.controller.Watch
 import pl.rynasiewicz.mutationtesting.discovery.DefaultDiscovery
 import pl.rynasiewicz.mutationtesting.discovery.Discovery
 import pl.rynasiewicz.mutationtesting.discovery.RelatedTests
 import pl.rynasiewicz.mutationtesting.discovery.TestSelection
 import pl.rynasiewicz.mutationtesting.history.HistoryStore
 import pl.rynasiewicz.mutationtesting.history.RecordResult
+import pl.rynasiewicz.mutationtesting.protocol.ProtocolSchema
 import java.io.PrintStream
 import java.nio.file.Files
 import java.nio.file.Path
@@ -44,6 +54,8 @@ data class HeadlessOptions(
     val reportOut: Path?,
     /** A diff run: only lines changed against the merge-base with this ref are mutated. */
     val since: String? = null,
+    /** Reuse earlier results for files whose inputs are unchanged (ADR 0030); off unless asked for. */
+    val reuse: Boolean = false,
 ) {
     companion object {
         const val WORKSPACE = "--workspace"
@@ -52,18 +64,21 @@ data class HeadlessOptions(
         const val COVERED_SCORE = "--covered-score"
         const val REPORT_OUT = "--report-out"
         const val SINCE = "--since"
+        const val REUSE = "--reuse"
         private const val MAX_BREAK = 100
 
         /** Throws [IllegalArgumentException] with a one-line message for anything the command cannot run with. */
         fun parse(args: List<String>): HeadlessOptions {
             val values = mutableMapOf<String, String>()
             var covered: Boolean? = null
+            var reuse: Boolean? = null
             var i = 0
             while (i < args.size) {
                 when (val arg = args[i]) {
                     COVERED_SCORE -> covered = true
                     "$COVERED_SCORE=true" -> covered = true
                     "$COVERED_SCORE=false" -> covered = false
+                    REUSE -> reuse = true
                     WORKSPACE, TARGET, BREAK, REPORT_OUT, SINCE -> {
                         require(i + 1 < args.size) { "$arg needs a value" }
                         values[arg] = args[++i]
@@ -82,6 +97,7 @@ data class HeadlessOptions(
                 coveredScore = covered,
                 reportOut = values[REPORT_OUT]?.let(Path::of),
                 since = values[SINCE]?.also { require(it.isNotBlank() && !it.startsWith("-")) { "$SINCE needs a base ref, not '$it'" } },
+                reuse = ReuseWiring.wanted(EntryPoint.CLI, explicit = reuse),
             )
         }
     }
@@ -99,6 +115,8 @@ class HeadlessRun(
     private val env: (String) -> String? = System::getenv,
     private val git: GitRunner = ProcessGitRunner,
 ) {
+    private class Prepared(val fingerprint: RunFingerprint, val usedTests: Map<String, List<String>>?, val reuse: ReuseRequest?, val closures: Map<String, Map<String, String>>?)
+
     private object NoLock : EditorLock {
         override fun lock(files: List<Path>) = Unit
         override fun unlock(files: List<Path>) = Unit
@@ -148,9 +166,22 @@ class HeadlessRun(
                 targetFiles = targetFiles,
                 journal = reports.resolve(workspace.name + ".journal"),
             )
+            val printer = Printer()
+            // The same preparation as the IDE run; a diff run is a subset that never reuses or is reused, so it skips it.
+            val prepared = if (changed == null) {
+                val described = ReuseWiring.described(DescribeCache(), workspace, root, fresh = options.reuse) { commands.describe(it, context, printer) }
+                described.problem?.let { printer.output("The run fingerprint is untracked: $it") }
+                val fingerprint = Fingerprint.of(workspace, projectRoot, described.keys, ProtocolSchema.protocolVersion, Os.current(), root)
+                val fileKeys = targetFiles.map { root.relativize(it.toAbsolutePath()).joinToString("/") }
+                val discovery = discovery(workspace, root)
+                val files = ReuseWiring.inputs(commands, workspace, context, printer, fileKeys, { discovery.select(it).tests.toSet() }) { Watch.hashFiles(root, it) }
+                val allTests = DefaultDiscovery.testSet(workspace, root).second
+                Prepared(fingerprint, UsedTests.select(selection.restricted, selection.provenance, if (selection.restricted) emptyList() else allTests), ReuseWiring.request(options.reuse, ReuseWiring.current(workspace, root, fingerprint.keys, allTests), files), ReuseWiring.closures(files))
+            } else null
             val result = MutationRunController(commands).run(
-                workspace, options.target, context, Printer(), history, cancel,
-                sampleSize = sample, testsRestricted = selection.restricted, narrowed = false, changed = changed,
+                workspace, options.target, context, printer, history, cancel,
+                sampleSize = sample, testsRestricted = selection.restricted, fingerprint = prepared?.fingerprint, usedTests = prepared?.usedTests,
+                narrowed = false, reuse = prepared?.reuse, closures = prepared?.closures, changed = changed,
             )
             return verdict(result, thresholds, options, cancel, history)
         } catch (e: DiffBaseException) {
@@ -217,7 +248,10 @@ class HeadlessRun(
     private fun selectTests(workspace: Workspace, root: Path, target: String): TestSelection {
         val discovery = discovery(workspace, root)
         val selections = target.split(',').map(discovery::select)
-        return TestSelection(selections.flatMap { it.tests }.distinct().sorted(), selections.all { it.restricted })
+        return TestSelection(
+            selections.flatMap { it.tests }.distinct().sorted(), selections.all { it.restricted },
+            selections.flatMap { it.provenance.entries }.groupBy({ it.key }, { it.value }).mapValues { (_, v) -> v.flatten().distinct() },
+        )
     }
 
     private fun variables(workspace: Workspace, target: String, tests: List<String>, sample: Int?, events: Path, report: Path): Map<String, String> {

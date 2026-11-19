@@ -182,6 +182,8 @@ mutation-controller run --workspace <name> --target lib/comparison --break 70
 - `--report-out <file>` copies the run's JSON report.
 - `--since <base-ref>` makes it a Diff run: only lines changed against the merge-base of
   `<base-ref>` and HEAD are mutated, plus staged, unstaged and untracked changes. See below.
+- `--reuse` skips files whose inputs are unchanged since the last full run of the same target and carries
+  their results over (ADR 0030). Off by default in the CLI; the IDE reuses by default. See below.
 
 Exit codes: `0` passed or no gate, `2` score below break, `3` no score (no valid mutants),
 `4` incomplete run (no finished run, or timed out), `64` usage error, `1` crash, `130` interrupted.
@@ -219,6 +221,21 @@ mutation-controller run --workspace app --target lib --since origin/main --break
 - PIT limit: PIT reports the line of the compiled bytecode, so a mutant in code that Kotlin inlined from another
   file is matched against the line numbers of the file that holds the call, not the file that holds the code. A
   mutant PIT reports under a path that is not in the workspace (package and directory differ) is dropped.
+
+### Reusing results (`--reuse`)
+
+Every full CLI run stores each file's import closure; only `--reuse` acts on it. A run with `--reuse` prints
+"Reused N of M files" and tests the rest. Reuse needs the adapter to declare `fileTarget`, `describe` and
+`listImports`; without any of them every file is tested again. Diff, sampled, narrowed and audit runs never reuse.
+
+- Generate code (build_runner and the like) before the run. Generated files are inputs like any other, and a
+  closure that names a file missing from the tree is never equal to a stored one, so the file is tested again.
+- Restore the history directory only from a full, non-diff run on the base branch. A diff run is a subset and is
+  never a reuse source; history restored from a feature branch would reuse results for code the base lacks.
+- Run a nightly job without `--reuse` on the base branch and keep its history as the next baseline. It refreshes
+  every file, so no result is carried more than five runs without being verified again.
+- Closure hashes are of file content as read. If checkouts differ in line endings between OSes, keep history per
+  OS or normalise line endings in the checkout.
 
 ## Caveats
 
