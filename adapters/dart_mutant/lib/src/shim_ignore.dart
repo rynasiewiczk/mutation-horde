@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'diff.dart';
@@ -77,4 +78,45 @@ String snapshotIgnoreFile(String real, String scratch) {
   final source = File(real);
   if (source.existsSync()) source.copySync(copy.path);
   return copy.absolute.path.replaceAll(r'\', '/');
+}
+
+/// The environment variable holding the workspace's mutator selection as
+/// `{"include":[globs],"exclude":[globs]}` (`mutatorSelection` capability).
+const mutatorsEnv = 'MUTATION_MUTATORS';
+
+/// Which mutators a run generates: a mutant is kept when it matches [include]
+/// (empty means all) and does not match [exclude]; exclude wins.
+class MutatorSelection {
+  MutatorSelection({this.include = const [], this.exclude = const []});
+
+  /// Parses the controller's JSON; throws [FormatException] when malformed.
+  factory MutatorSelection.parse(String json) {
+    final decoded = jsonDecode(json);
+    if (decoded is! Map) {
+      throw const FormatException('mutators: expected a JSON object');
+    }
+    List<String> list(String key) => [
+      for (final g in (decoded[key] as List?) ?? const []) g as String,
+    ];
+    return MutatorSelection(include: list('include'), exclude: list('exclude'));
+  }
+
+  /// The selection named by [env], or null when [mutatorsEnv] is unset.
+  static MutatorSelection? fromEnv(Map<String, String> env) {
+    final json = env[mutatorsEnv];
+    return json == null ? null : MutatorSelection.parse(json);
+  }
+
+  final List<String> include;
+  final List<String> exclude;
+}
+
+/// Whether [selection] leaves [edit] (taken against [baseline], the unmutated
+/// file text) out of the run; false when [selection] is null.
+bool mutatorExcluded(Edit edit, String baseline, MutatorSelection? selection) {
+  if (selection == null) return false;
+  bool any(List<String> globs) =>
+      globs.any((g) => mutatorGlobMatches(g, edit, baseline));
+  if (any(selection.exclude)) return true;
+  return selection.include.isNotEmpty && !any(selection.include);
 }

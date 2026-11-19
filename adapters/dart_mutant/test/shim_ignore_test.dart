@@ -172,4 +172,59 @@ void main() {
       expect(File(copy).existsSync(), isFalse);
     });
   });
+
+  group('mutator selection', () {
+    const source = 'bool f(int a, int b) => a < b && a > b;\n';
+    final lt = _edit(source, '<', '<=');
+    final gt = _edit(source, ' > ', ' >= ');
+
+    MutatorSelection sel(String json) => MutatorSelection.parse(json);
+
+    test('no selection keeps every mutant', () {
+      expect(mutatorExcluded(lt, source, null), isFalse);
+      expect(mutatorExcluded(lt, source, sel('{}')), isFalse);
+    });
+
+    test('an excluded mutator is dropped and the others stay', () {
+      final s = sel('{"exclude":["<→<="]}');
+      expect(mutatorExcluded(lt, source, s), isTrue);
+      expect(mutatorExcluded(gt, source, s), isFalse);
+    });
+
+    test('an include list keeps only matching mutators', () {
+      final s = sel('{"include":[">→*"]}');
+      expect(mutatorExcluded(gt, source, s), isFalse);
+      expect(mutatorExcluded(lt, source, s), isTrue);
+    });
+
+    test('exclude wins over include', () {
+      final s = sel('{"include":["*"],"exclude":["<→<="]}');
+      expect(mutatorExcluded(lt, source, s), isTrue);
+      expect(mutatorExcluded(gt, source, s), isFalse);
+    });
+
+    test('an include list matching nothing excludes every mutant', () {
+      final s = sel('{"include":["nothing→nothing"]}');
+      expect(mutatorExcluded(lt, source, s), isTrue);
+      expect(mutatorExcluded(gt, source, s), isTrue);
+    });
+
+    test('fromEnv reads MUTATION_MUTATORS and is null when unset', () {
+      expect(MutatorSelection.fromEnv(const {}), isNull);
+      final s = MutatorSelection.fromEnv({mutatorsEnv: '{"exclude":["a"]}'});
+      expect(s!.exclude, ['a']);
+      expect(s.include, isEmpty);
+    });
+
+    test('malformed JSON throws rather than testing every mutant', () {
+      expect(() => MutatorSelection.parse('[]'), throwsFormatException);
+    });
+
+    test('ignore rules still apply to the mutants that remain', () {
+      final ignores = _load('{"rules":[{"path":"lib/**","reason":"r"}]}');
+      final s = sel('{"exclude":["<→<="]}');
+      expect(mutatorExcluded(gt, source, s), isFalse);
+      expect(ignoredEvent(gt, source, ignores), isNotNull);
+    });
+  });
 }

@@ -60,11 +60,14 @@ Future<void> main(List<String> args) async {
         // A diff run drops a mutant outside the changed lines before it is
         // tested and before any event: reconcile removes it from the report
         // using the sidecar, and dart_mutant sees only the failing exit.
+        // A mutator the workspace excludes is dropped the same way: never
+        // tested, never reported.
         if (outsideChangedLines(
-          edit,
-          before,
-          ChangedLines.fromEnv(env, read: _readIfExists),
-        )) {
+              edit,
+              before,
+              ChangedLines.fromEnv(env, read: _readIfExists),
+            ) ||
+            mutatorExcluded(edit, before, MutatorSelection.fromEnv(env))) {
           File(
             '$eventsPath$outOfScopeSuffix',
           ).writeAsStringSync('${edit.id}\n', mode: FileMode.append);
