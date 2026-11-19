@@ -60,14 +60,22 @@ object ReuseWiring {
 
     /**
      * Content hashes of [file], its [tests] and everything they import, transitively. Null when [graph] has no entry
-     * for [file]: an unknown graph never counts as an unchanged one.
+     * for [file], or when any file of the closure is missing or unreadable: an unknown input never counts as an
+     * unchanged one. A path dependency's source is hashed like any other file once the graph has an edge to it
+     * (a `..`-relative path when the package lies outside the workspace).
      */
-    fun closure(graph: Map<String, List<String>>, file: String, tests: Set<String>, hashFiles: (Set<String>) -> Map<String, String>): Map<String, String>? {
+    fun closure(
+        graph: Map<String, List<String>>,
+        file: String,
+        tests: Set<String>,
+        hashFiles: (Set<String>) -> Map<String, String>,
+    ): Map<String, String>? {
         if (file !in graph) return null
         val seen = linkedSetOf(file).also { it += tests }
         val pending = ArrayDeque(seen)
         while (pending.isNotEmpty()) graph[pending.removeFirst()].orEmpty().filter(seen::add).forEach(pending::add)
-        return hashFiles(seen)
+        val hashed = hashFiles(seen)
+        return hashed.takeIf { seen.all { it in hashed } }
     }
 
     /** The closures to store with a run, by file; null when none is known. */

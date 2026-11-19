@@ -64,8 +64,12 @@ object Watch {
         hash?.let { path to it }
     }.toMap()
 
+    /** SHA-256 of [bytes] with every CRLF read as LF, so a checkout with other line endings hashes the same. */
     fun hash(bytes: ByteArray): String =
-        MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
+        MessageDigest.getInstance("SHA-256").digest(normalizeLineEndings(bytes)).joinToString("") { "%02x".format(it) }
+
+    private fun normalizeLineEndings(bytes: ByteArray): ByteArray =
+        String(bytes, Charsets.ISO_8859_1).replace("\r\n", "\n").toByteArray(Charsets.ISO_8859_1)
 }
 
 /**
@@ -188,18 +192,26 @@ data class DepsCheck(
 
 /** An adapter's `listImports` output: a JSON object of workspace path to the paths it imports. */
 object ImportGraph {
-    /** The graph, or an empty one when the output is not that shape, so DEPS_MAYBE stays silent rather than wrong. */
+    /**
+     * The graph, or an empty one when the output is not that shape or names a path that is not workspace-relative
+     * with `/` separators (absolute, drive-lettered, or with a backslash), so DEPS_MAYBE stays
+     * silent rather than wrong.
+     */
     fun parse(output: String): Map<String, List<String>> = runCatching {
         val tree = ConfigJson.mapper.readTree(output)
         require(tree.isObject)
         tree.fields().asSequence().associate { (file, imports) ->
             require(imports.isArray && imports.all { it.isTextual })
+            require(workspaceRelative(file) && imports.all { workspaceRelative(it.asText()) })
             file to imports.map { it.asText() }
         }
     }.getOrDefault(emptyMap())
 }
 
-private fun changes(run: HistoryEntry, now: CurrentInputs, scope: StaleScope?): Staleness {
+private fun workspaceRelative(path: String): Boolean =
+    path.isNotEmpty() && '\\' !in path && !path.startsWith("/") && path.getOrNull(1) != ':'
+
+private fun changes(run:HistoryEntry, now: CurrentInputs, scope: StaleScope?): Staleness {
     val (entry, current) = scoped(run, now, scope)
     return listOfNotNull(
         sourceChange(entry, current),

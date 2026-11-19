@@ -138,6 +138,47 @@ class ReuseWiringTest {
     }
 
     @Test
+    fun `a missing import fails the closure`() {
+        sources()
+        val graph = mapOf("lib/a.dart" to listOf("lib/util.dart", "lib/gone.dart"), "lib/util.dart" to emptyList(), testPath to emptyList())
+        assertNull(ReuseWiring.closure(graph, "lib/a.dart", setOf(testPath), hash))
+        java.nio.file.Files.delete(root.resolve(testPath))
+        assertNull(ReuseWiring.closure(mapOf("lib/a.dart" to emptyList()), "lib/a.dart", setOf(testPath), hash))
+    }
+
+    @Test
+    fun `an edit in a path dependency changes the closure`() {
+        sources()
+        val dep = "dep_${root.fileName}"
+        write("../$dep/lib/core.dart", "v1")
+        try {
+            val graph = mapOf("lib/a.dart" to listOf("../$dep/lib/core.dart"), testPath to emptyList())
+            fun closure() = ReuseWiring.closure(graph, "lib/a.dart", setOf(testPath), hash)!!
+            val before = closure()
+            assertTrue("../$dep/lib/core.dart" in before.keys)
+            write("../$dep/lib/core.dart", "v2")
+            assertTrue(before != closure())
+        } finally {
+            root.resolveSibling(dep).toFile().deleteRecursively()
+        }
+    }
+
+    @Test
+    fun `an import graph with a path that is not workspace relative is no graph`() {
+        for (bad in listOf("""{"lib\\a.dart":[]}""", """{"lib/a.dart":["lib\\b.dart"]}""", """{"lib/a.dart":["/abs/b.dart"]}""",
+            """{"C:/a.dart":[]}""")) {
+            assertEquals(emptyMap<String, List<String>>(), ImportGraph.parse(bad), bad)
+        }
+        assertEquals(mapOf("lib/a.dart" to listOf("lib/b.dart")), ImportGraph.parse("""{"lib/a.dart":["lib/b.dart"]}"""))
+    }
+
+    @Test
+    fun `content hashes ignore line endings`() {
+        assertEquals(Watch.hash("a\nb\n".toByteArray()), Watch.hash("a\r\nb\r\n".toByteArray()))
+        assertTrue(Watch.hash("a\nb".toByteArray()) != Watch.hash("a b".toByteArray()))
+    }
+
+    @Test
     fun `a file the graph does not know has no closure`() {
         sources()
         assertNull(ReuseWiring.closure(mapOf("lib/b.dart" to emptyList()), "lib/a.dart", emptySet(), hash))

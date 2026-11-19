@@ -136,7 +136,7 @@ _Avoid_: PR run, incremental run, changed-files run (that one is the `run.sh cha
 **Reused result**:
 A mutant result carried over from an earlier full run for a file whose inputs (content hash, import closure,
 tests, fingerprint) did not change, instead of being tested again. The run's entry records how many files were
-reused; a file reused from a tool's own incremental state does not count as freshly verified. Off in the CLI
+reused. Reuse from a tool's own incremental state (planned; no adapter uses tool reuse today) would not count as freshly verified. Off in the CLI
 unless `--reuse` is given; a Diff run applies none.
 _Avoid_: Cached result, skipped file
 
