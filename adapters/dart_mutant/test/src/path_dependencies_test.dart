@@ -156,4 +156,45 @@ dependencies:
       });
     },
   );
+
+  test('overrides declared by a depended-on package are ignored', () {
+    write(
+      'app/pubspec.yaml',
+      'name: app\ndependencies:\n  dep:\n    path: ../dep\n',
+    );
+    write('app/lib/a.dart', "import 'package:dep/x.dart';\n");
+    write(
+      'dep/pubspec.yaml',
+      'name: dep\ndependencies:\n  deeper:\n    path: ../deeper\n'
+          'dependency_overrides:\n  deeper:\n    path: ../other\n',
+    );
+    write('dep/lib/x.dart', "import 'package:deeper/z.dart';\n");
+    write('deeper/lib/z.dart', '');
+    write('other/lib/z.dart', '');
+    expect(declaredPathDependencies('${tmp.path}/dep', overrides: false), {
+      'deeper': '../deeper',
+    });
+    final g = forwardGraphWithPathDependencies(app, package: 'app');
+    expect(g['../dep/lib/x.dart'], {'../deeper/lib/z.dart'});
+    expect(g.containsKey('../other/lib/z.dart'), isFalse);
+  });
+
+  test('the root override applies to a dependency of a dependency', () {
+    write(
+      'app/pubspec.yaml',
+      'name: app\ndependencies:\n  dep:\n    path: ../dep\n'
+          'dependency_overrides:\n  deeper:\n    path: ../other\n',
+    );
+    write('app/lib/a.dart', "import 'package:dep/x.dart';\n");
+    write(
+      'dep/pubspec.yaml',
+      'name: dep\ndependencies:\n  deeper:\n    path: ../deeper\n',
+    );
+    write('dep/lib/x.dart', "import 'package:deeper/z.dart';\n");
+    write('deeper/lib/z.dart', '');
+    write('other/lib/z.dart', '');
+    final g = forwardGraphWithPathDependencies(app, package: 'app');
+    expect(g['../dep/lib/x.dart'], {'../other/lib/z.dart'});
+    expect(g.containsKey('../deeper/lib/z.dart'), isFalse);
+  });
 }

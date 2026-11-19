@@ -227,18 +227,15 @@ class ListenerTest {
   }
 
   @Test
-  void aMutantWhoseLineCannotBeMappedIsKeptWithAWarning() throws Exception {
-    java.io.PrintStream original = System.err;
-    java.io.ByteArrayOutputStream captured = new java.io.ByteArrayOutputStream();
-    System.setErr(new java.io.PrintStream(captured, true));
-    try {
-      String changed = "{\"src/main/kotlin/a/b/C.kt\": [[1, 1]]}";
-      assertTrue(runWithSmap(changed, null, FIVE_LINES).keeps(details("a.b.C", 1, 99, "x")));
-      assertTrue(runWithSmap(changed, INLINE_SMAP, FIVE_LINES).keeps(details("a.b.C", 1, 99, "x")));
-    } finally {
-      System.setErr(original);
-    }
-    assertTrue(captured.toString().contains("cannot map line 99"), captured.toString());
+  void aMutantWhoseLineCannotBeMappedIsDroppedAndCounted() throws Exception {
+    String changed = "{\"src/main/kotlin/a/b/C.kt\": [[1, 1], [99, 99]]}";
+    ControllerRun noSmap = runWithSmap(changed, null, FIVE_LINES);
+    assertFalse(noSmap.keeps(details("a.b.C", 1, 99, "x")));
+    assertEquals(1, noSmap.unmapped());
+    ControllerRun gap = runWithSmap(changed, INLINE_SMAP, FIVE_LINES);
+    assertFalse(gap.keeps(details("a.b.C", 1, 99, "x")));
+    assertTrue(gap.keeps(details("a.b.C", 1, 1, "x")));
+    assertEquals(1, gap.unmapped());
   }
 
   private ControllerRun runWithTests(String tests) {

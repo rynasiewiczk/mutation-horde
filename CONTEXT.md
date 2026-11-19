@@ -134,7 +134,7 @@ _Avoid_: PR run, incremental run, changed-files run (that one is the `run.sh cha
 
 **Diff gate**:
 The CI gate of a Diff run: `--max-survivors <n>` fails the run (exit 2) when more than `n` mutants are
-undetected on the changed lines (Survived plus NoCoverage; Survived only with `--covered-score`). It is a count,
+undetected on the changed lines (Survived plus NoCoverage; Survived only with the `--covered-score` flag; the config's `coveredScore` does not apply). It is a count,
 never a percentage, and every counted mutant is listed. Without it a Diff run only reports. A full run is
 gated by the Break threshold instead; `--break` with `--since` is a usage error.
 _Avoid_: Diff score, diff break

@@ -199,7 +199,7 @@ class MutationRunController(private val runner: CommandRunner, private val clock
         else observer.warning("The adapter does not declare changedLines, so every mutant in the changed files is tested, not only those on changed lines")
         try {
             val scoped = context.copy(
-                variables = context.variables + ("target" to files.joinToString(",")),
+                variables = context.variables - "sample" + ("target" to files.joinToString(",")),
                 targetFiles = files.map(context.workspaceRoot::resolve),
                 changedLinesFile = file,
             )

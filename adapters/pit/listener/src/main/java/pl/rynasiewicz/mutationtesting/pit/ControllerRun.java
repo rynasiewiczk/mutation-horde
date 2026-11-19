@@ -42,6 +42,7 @@ final class ControllerRun {
   private final ClassBytes classBytes;
   private final Map<String, List<String>> sources = new HashMap<>();
   private final Map<String, Smap> smaps = new HashMap<>();
+  private int unmapped;
 
   ControllerRun(Properties props, Collection<Path> sourceDirs, ClassPath classPath) {
     this(props, sourceDirs, classPath, System.getenv());
@@ -121,7 +122,7 @@ final class ControllerRun {
    * Whether the mutant is in the run: inside a target, not excluded by description and, in a diff
    * run (`MUTATION_CHANGED_LINES` set), on a changed line.
    */
-  boolean keeps(MutationDetails d) {
+  synchronized boolean keeps(MutationDetails d) {
     if (excludeDescriptions != null && d.getDescription().matches(excludeDescriptions)) return false;
     String path = path(d);
     if (changedLines != null && !onChangedLine(d, path)) return false;
@@ -131,21 +132,26 @@ final class ControllerRun {
 
   /**
    * Whether the mutant's report line (PIT's line mapped through the SMAP, as in the report) is
-   * changed. A line that cannot be mapped is kept, with a warning: dropping it would hide a
-   * mutant in code that may have changed.
+   * changed. A line that cannot be mapped is dropped and counted ([unmapped]): the report would
+   * show PIT's raw line, which the controller's own line cut then drops, so keeping it would test
+   * a mutant that is never reported or gated.
    */
   private boolean onChangedLine(MutationDetails d, String path) {
     int line = d.getLineNumber();
     if (line > lines(path).size()) {
       Smap smap = smap(d.getClassName().asJavaName());
       if (!smap.covers(line)) {
-        System.err.println("mutation controller: cannot map line " + line + " of " + path
-            + " to a source line; keeping the mutant in the diff run");
-        return true;
+        unmapped++;
+        return false;
       }
       line = smap.callSite(line);
     }
     return changedLines.contains(path, line);
+  }
+
+  /** The number of mutants [keeps] dropped because their line could not be mapped to a source line. */
+  synchronized int unmapped() {
+    return unmapped;
   }
 
   /**

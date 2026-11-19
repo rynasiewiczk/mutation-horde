@@ -24,6 +24,10 @@ public final class PlanInterceptorFactory implements ProjectMutationInterceptorF
       @Override
       public Collection<MutationDetails> intercept(Collection<MutationDetails> all) {
         Collection<MutationDetails> kept = all.stream().filter(run::keeps).collect(Collectors.toList());
+        if (run.unmapped() > 0) {
+          System.err.println("mutation controller: dropped " + run.unmapped()
+              + " mutant(s) whose line cannot be mapped to a source line (no SMAP range)");
+        }
         String planned = kept.stream()
             .map(d -> "{\"file\":" + Json.str(run.path(d)) + ",\"mutant\":"
                 + run.mutant(d, Optional.empty()) + "}")

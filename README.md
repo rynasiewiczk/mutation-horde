@@ -209,10 +209,11 @@ mutation-controller run --workspace app --target lib --since origin/main --max-s
   exits 0 and names that; a run whose only mutants are RuntimeErrors has no score and exits 3, as a full run does.
 - Gate: a diff run is stored as a subset and is never the shown score. It has no percentage: with
   `--max-survivors N`, the run fails (exit 2) when Survived plus NoCoverage mutants on the changed lines exceed
-  `N`, and every counted mutant is printed as `file:line · mutator · replacement`. `--covered-score` counts
-  Survived only. Killed, Timeout, CompileError, RuntimeError and Ignored (including mutants an ignore matched)
+  `N`, and every counted mutant is printed as `file:line · mutator[ · replacement]`. The `--covered-score`
+  flag counts Survived only; a diff run takes it from the flag alone, so `results.thresholds.coveredScore` in config
+  (which is for a full run's score) does not narrow it. Killed, Timeout, CompileError, RuntimeError and Ignored (including mutants an ignore matched)
   never count. Without `--max-survivors` the run only reports ("diff run not gated: N undetected on changed
-  lines") and exits 0. A `results.thresholds.break` in config does not apply to a diff run.
+  lines") and exits 0. A `results.thresholds.break` in config does not apply to a diff run. A diff run never samples.
 - An adapter that declares the `changedLines` capability tests only the mutants on those lines; any other
   adapter tests every mutant in the changed files and says so. The controller also drops, by line number, any
   mutant in the final report that lies outside the changed lines, and warns with how many it dropped.
@@ -225,7 +226,9 @@ mutation-controller run --workspace app --target lib --since origin/main --max-s
   `diff.relative`, `diff.noprefix`, `diff.mnemonicPrefix` or similar settings.
 - PIT limit: PIT reports the line of the compiled bytecode, so a mutant in code that Kotlin inlined from another
   file is matched against the line numbers of the file that holds the call, not the file that holds the code. A
-  mutant PIT reports under a path that is not in the workspace (package and directory differ) is dropped.
+  mutant PIT reports under a path that is not in the workspace (package and directory differ) is dropped, and so is
+  one whose line cannot be mapped back to a source line (see the PIT adapter README).
+- Unverified: a mutant inside a Kotlin `inline` function's own body may be NoCoverage and fail a zero-tolerance gate.
 
 ### Reusing results (`--reuse`)
 

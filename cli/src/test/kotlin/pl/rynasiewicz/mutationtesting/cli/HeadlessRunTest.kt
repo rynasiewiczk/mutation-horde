@@ -355,6 +355,24 @@ class HeadlessRunTest {
     }
 
     @Test
+    fun `the config's covered score does not narrow a diff run, only the flag does`() {
+        writeConfig(extra = ""","results":{"thresholds":{"coveredScore":true}}""")
+        val uncovered = mapOf("run" to finishingRun(reportOf(mutant("1", 1, "Killed"), mutant("2", 2, "NoCoverage"))))
+        assertEquals(2, runSince(*sinceArgs, "--max-survivors", "0", git = FakeGit(root, diff = changeToA), scripts = uncovered), err.toString())
+        assertTrue(err.toString().contains("1 undetected on changed lines > max 0"), err.toString())
+        assertEquals(0, runSince(*sinceArgs, "--max-survivors", "0", "--covered-score", git = FakeGit(root, diff = changeToA), scripts = uncovered), err.toString())
+    }
+
+    @Test
+    fun `a diff run is never sampled even when the workspace samples`() {
+        writeConfig(extra = ""","defaults":{"sample":5}""", capabilities = ""","capabilities":["sample"]""")
+        assertEquals(0, runSince(*sinceArgs, "--max-survivors", "1", git = FakeGit(root, diff = changeToA)), err.toString())
+        val entry = history().load().entries.single()
+        assertTrue(entry.subset)
+        assertFalse(entry.sampled)
+    }
+
+    @Test
     fun `a diff run under the maximum passes`() {
         writeConfig()
         assertEquals(0, runSince(*sinceArgs, "--max-survivors", "1", git = FakeGit(root, diff = changeToA)), err.toString())

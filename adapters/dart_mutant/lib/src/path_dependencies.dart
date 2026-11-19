@@ -14,47 +14,65 @@ final _packageImportRe = RegExp(
 );
 
 /// name -> path of every `path:` dependency (and dev dependency) declared in
-/// `<dir>/pubspec.yaml`, relative to [dir] as written. A `dependency_overrides:`
-/// entry replaces the same-named entry above it (and drops it when the override
-/// is not a path). Empty when the pubspec is missing; a pubspec that does not
-/// parse yields empty and a message through [warn] (default: stderr).
+/// `<dir>/pubspec.yaml`, relative to [dir] as written. With [overrides] (the
+/// default) a `dependency_overrides:` entry replaces the same-named entry above
+/// it (and drops it when the override is not a path); pub honours overrides of
+/// the root package only, so a depended-on package is read with it off. Empty
+/// when the pubspec is missing; a pubspec that does not parse yields empty and
+/// a message through [warn] (default: stderr).
 Map<String, String> declaredPathDependencies(
   String dir, {
   void Function(String message)? warn,
+  bool overrides = true,
 }) {
-  final pubspec = File('$dir/pubspec.yaml');
-  if (!pubspec.existsSync()) return const {};
-  final Object? doc;
-  try {
-    doc = loadYaml(pubspec.readAsStringSync());
-  } on YamlException catch (e) {
-    (warn ?? stderr.writeln)(
-      'warning: cannot parse ${pubspec.path}: ${e.message}',
-    );
-    return const {};
-  }
-  if (doc is! Map) return const {};
+  final doc = _loadPubspec(dir, warn);
+  if (doc == null) return const {};
   final found = <String, String>{};
-  for (final section in const [
+  for (final section in [
     'dependencies',
     'dev_dependencies',
-    'dependency_overrides',
+    if (overrides) 'dependency_overrides',
   ]) {
-    final deps = doc[section];
-    if (deps is! Map) continue;
-    deps.forEach((name, spec) {
-      final path =
-          spec is Map && spec['path'] is String && !spec.containsKey('git')
-          ? spec['path'] as String
-          : null;
+    _pathEntries(doc[section]).forEach((name, path) {
       if (path != null) {
-        found['$name'] = path;
+        found[name] = path;
       } else if (section == 'dependency_overrides') {
-        found.remove('$name');
+        found.remove(name);
       }
     });
   }
   return found;
+}
+
+/// The `dependency_overrides:` of `<dir>/pubspec.yaml`: name -> path, or null
+/// for an override that is not a path dependency.
+Map<String, String?> _declaredOverrides(String dir) =>
+    _pathEntries(_loadPubspec(dir, null)?['dependency_overrides']);
+
+Map<String, String?> _pathEntries(Object? deps) => deps is! Map
+    ? const {}
+    : {
+        for (final e in deps.entries)
+          '${e.key}':
+              e.value is Map &&
+                  (e.value as Map)['path'] is String &&
+                  !(e.value as Map).containsKey('git')
+              ? (e.value as Map)['path'] as String
+              : null,
+      };
+
+YamlMap? _loadPubspec(String dir, void Function(String message)? warn) {
+  final pubspec = File('$dir/pubspec.yaml');
+  if (!pubspec.existsSync()) return null;
+  try {
+    final doc = loadYaml(pubspec.readAsStringSync());
+    return doc is YamlMap ? doc : null;
+  } on YamlException catch (e) {
+    (warn ?? stderr.writeln)(
+      'warning: cannot parse ${pubspec.path}: ${e.message}',
+    );
+    return null;
+  }
 }
 
 /// The forward graph of [root]'s package extended with each path dependency's
@@ -86,6 +104,13 @@ Map<String, Set<String>> forwardGraphWithPathDependencies(
     }
   }
 
+  // Pub applies the root's overrides wherever a package is used, and ignores
+  // those declared by depended-on packages.
+  final rootOverrides = {
+    for (final e in _declaredOverrides(base).entries)
+      e.key: e.value == null ? null : _normalize(e.value!),
+  };
+
   void visit(
     String dirFromRoot,
     Map<String, String> declared,
@@ -96,6 +121,15 @@ Map<String, Set<String>> forwardGraphWithPathDependencies(
       final dir = _normalize(dirFromRoot == '.' ? path : '$dirFromRoot/$path');
       if (Directory('$base/$dir').existsSync()) deps[name] = dir;
     });
+    if (dirFromRoot != '.') {
+      rootOverrides.forEach((name, dir) {
+        if (dir == null) {
+          deps.remove(name);
+        } else if (Directory('$base/$dir').existsSync()) {
+          deps[name] = dir;
+        }
+      });
+    }
     addEdges(deps, keys);
     for (final entry in deps.entries) {
       if (!visited.add(entry.value)) continue;
@@ -111,7 +145,11 @@ Map<String, Set<String>> forwardGraphWithPathDependencies(
             if (t.startsWith('lib/')) '$dir/$t',
         };
       });
-      visit(dir, declaredPathDependencies('$base/$dir'), depKeys);
+      visit(
+        dir,
+        declaredPathDependencies('$base/$dir', overrides: false),
+        depKeys,
+      );
     }
   }
 

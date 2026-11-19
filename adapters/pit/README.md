@@ -24,9 +24,11 @@ report line is outside those ranges, before any mutant is tested.
   the source file, mapped through the class's `KotlinDebug` SMAP to the call site (`Smap.callSite`).
   A mutant in code inlined into a changed line is kept; one inlined into an unchanged line is dropped.
 - **Unmappable lines:** a line past the end of the file with no SMAP range covering it (no `KotlinDebug`
-  stratum, or a gap) is kept and a warning is written to stderr, never dropped silently.
+  stratum, or a gap) is dropped, because the report would show the raw line that the controller then cuts. One stderr line counts them.
 - **Gradle:** the pitest task is a `JavaExec`, so the variable reaches PIT's JVM by inheritance. Check it
-  with `MUTATION_CHANGED_LINES=x ./gradlew checkChangedLinesPassthrough` in `presets/gradle`. Minions
+  with `MUTATION_CHANGED_LINES=x ./gradlew checkChangedLinesPassthrough` in `presets/gradle`. This is a manual
+  check: no test, script or CI step runs it, and it reads the task graph at execution time, so it is not
+  configuration-cache safe (run it with `--no-configuration-cache`). Minions
   never see it and do not need it.
 - **Limits:** the filter is per mutant line, so a mutant on an unchanged line whose behaviour changed
   because of an edit elsewhere (a changed callee, constant or type) is not tested. Whole-line

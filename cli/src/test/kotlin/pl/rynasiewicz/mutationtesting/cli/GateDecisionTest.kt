@@ -144,12 +144,13 @@ class GateDecisionTest {
         assertEquals("diff run not gated: 3 undetected on changed lines", d.reason)
     }
 
-    private fun reported(status: String, reason: String? = null): RunMutant {
+    private fun reported(status: String, reason: String? = null, line: Int = 1, mutator: String = "x", replacement: String? = null, state: MutantState = MutantState.REPORTED): RunMutant {
         val node = ConfigJson.read(
-            """{"id":"m","mutatorName":"x","status":"$status","location":{"start":{"line":1,"column":1},"end":{"line":1,"column":2}}}""",
+            """{"id":"m$line$mutator","mutatorName":"$mutator","status":"$status","location":{"start":{"line":$line,"column":1},"end":{"line":$line,"column":2}}}""",
         ) as ObjectNode
         reason?.let { node.put("statusReason", it) }
-        return RunMutant(FileMutant("lib/a.dart", MutantResult.fromJson(node)), MutantState.REPORTED)
+        replacement?.let { node.put("replacement", it) }
+        return RunMutant(FileMutant("lib/a.dart", MutantResult.fromJson(node)), state)
     }
 
     @Test
@@ -164,15 +165,41 @@ class GateDecisionTest {
         assertEquals(null, GateDecision.diffMetrics(run.copy(partial = true)))
     }
 
+    private val dot = "·"
+
+    private fun mixedRun() = ReconciledRun(
+        listOf(
+            reported("Survived", line = 3, mutator = "a", replacement = "false"),
+            reported("NoCoverage", line = 4, mutator = "b"),
+            reported("Killed", line = 5, mutator = "c"),
+            reported("Timeout", line = 6, mutator = "d"),
+            reported("CompileError", line = 7, mutator = "e"),
+            reported("Ignored", line = 8, mutator = "f"),
+            reported("Survived", line = 9, mutator = "g", state = MutantState.LOST),
+        ),
+        partial = false, sampled = false, lost = 0, added = 0, changed = 0,
+    )
+
     @Test
-    fun `survivors lists every counted mutant as file line mutator replacement`() {
-        val run = ReconciledRun(
-            listOf(reported("Survived"), reported("NoCoverage"), reported("Killed"), reported("Timeout"), reported("CompileError"), reported("Ignored")),
-            partial = false, sampled = false, lost = 0, added = 0, changed = 0,
-        )
-        val dot = "\u00B7"
-        assertEquals(listOf("lib/a.dart:1 $dot x $dot ", "lib/a.dart:1 $dot x $dot "), GateDecision.survivors(run, coveredScore = false))
-        assertEquals(1, GateDecision.survivors(run, coveredScore = true).size)
-        assertEquals(emptyList<String>(), GateDecision.survivors(run.copy(partial = true), coveredScore = false))
+    fun `survivors lists exactly the counted mutants, with the replacement only when there is one`() {
+        assertEquals(listOf("lib/a.dart:3 $dot a $dot false", "lib/a.dart:4 $dot b"), GateDecision.survivors(mixedRun(), coveredScore = false))
+        assertEquals(listOf("lib/a.dart:3 $dot a $dot false"), GateDecision.survivors(mixedRun(), coveredScore = true))
+        assertEquals(emptyList<String>(), GateDecision.survivors(mixedRun().copy(partial = true), coveredScore = false))
+    }
+
+    @Test
+    fun `the listed survivors are as many as the gate counts`() {
+        for (covered in listOf(false, true)) {
+            val run = mixedRun()
+            val listed = GateDecision.survivors(run, covered).size
+            val reason = GateDecision.decideDiff(GateDecision.diffMetrics(run)!!, maxSurvivors = null, coveredScore = covered).reason
+            assertEquals("diff run not gated: $listed ${if (covered) "surviving" else "undetected"} on changed lines", reason)
+        }
+    }
+
+    @Test
+    fun `the covered count is labelled surviving`() {
+        val d = diff(metrics(survived = 2, noCoverage = 3), max = 1, covered = true)
+        assertEquals("diff gate: 2 surviving on changed lines > max 1", d.reason)
     }
 }

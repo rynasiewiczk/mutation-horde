@@ -167,7 +167,8 @@ class HeadlessRun(
             val commands = CommandRunner(launcher, RunSlots(), NoLock)
             val eventsFile = Files.createTempFile("mutation-events", ".jsonl").also { events = it }
             val reportFile = Files.createTempFile("mutation-report", ".json").also { report = it }.also(Files::delete)
-            val sample = workspace.defaults?.sample?.takeIf { Capability.SAMPLE in adapter.capabilities.orEmpty() }
+            // A diff run is never sampled: it would be gated as complete.
+            val sample = workspace.defaults?.sample?.takeIf { changed == null && Capability.SAMPLE in adapter.capabilities.orEmpty() }
             val context = RunContext(
                 workspaceRoot = root,
                 variables = variables(workspace, options.target, selection.tests, sample, eventsFile, reportFile),
@@ -232,8 +233,10 @@ class HeadlessRun(
         }
         val metrics = reconciled.metrics ?: return incomplete("the run did not finish")
         val gate = if (options.since != null) {
-            GateDecision.survivors(reconciled, thresholds.usesCoveredScore()).forEach(out::println)
-            GateDecision.decideDiff(GateDecision.diffMetrics(reconciled) ?: metrics, options.maxSurvivors, thresholds.usesCoveredScore())
+            // Only the flag selects the covered count of a diff run; the config's coveredScore is for the full run's score.
+            val covered = options.coveredScore == true
+            GateDecision.survivors(reconciled, covered).forEach(out::println)
+            GateDecision.decideDiff(GateDecision.diffMetrics(reconciled) ?: metrics, options.maxSurvivors, covered)
         } else GateDecision.decide(metrics, thresholds.`break`, thresholds.usesCoveredScore(), sampled = reconciled.sampled)
         (if (gate.exitCode == GateDecision.PASS) out else err).println(gate.reason)
         return gate.exitCode

@@ -44,20 +44,24 @@ data class GateDecision(val exitCode: Int, val reason: String) {
                 return GateDecision(PASS, "no valid mutants on the changed lines: $compile compile errors, $ignored ignored (no coverage claimed)")
             }
             val missed = if (coveredScore) metrics.count(MutantStatus.Survived) else metrics.undetected
-            if (maxSurvivors == null) return GateDecision(PASS, "diff run not gated: $missed undetected on changed lines")
+            val what = if (coveredScore) "surviving" else "undetected"
+            if (maxSurvivors == null) return GateDecision(PASS, "diff run not gated: $missed $what on changed lines")
             return if (missed <= maxSurvivors) {
-                GateDecision(PASS, "diff gate: $missed undetected on changed lines <= max $maxSurvivors")
+                GateDecision(PASS, "diff gate: $missed $what on changed lines <= max $maxSurvivors")
             } else {
-                GateDecision(OVER_MAX_SURVIVORS, "diff gate: $missed undetected on changed lines > max $maxSurvivors")
+                GateDecision(OVER_MAX_SURVIVORS, "diff gate: $missed $what on changed lines > max $maxSurvivors")
             }
         }
 
-        /** The mutants [decideDiff] counts, one `file:line · mutator · replacement` line each; empty for a partial run. */
+        /** The mutants [decideDiff] counts, one `file:line · mutator[ · replacement]` line each; empty for a partial run. */
         fun survivors(run: ReconciledRun, coveredScore: Boolean): List<String> {
             if (run.partial) return emptyList()
             return run.mutants.filter { it.state == MutantState.REPORTED }.map { it.mutant }.filter {
                 it.mutant.status == MutantStatus.Survived || (!coveredScore && it.mutant.status == MutantStatus.NoCoverage)
-            }.map { "${it.file}:${it.mutant.location.start.line} · ${it.mutant.mutatorName} · ${it.mutant.replacement.orEmpty()}" }
+            }.map {
+                val replacement = it.mutant.replacement?.takeIf(String::isNotEmpty)?.let { r -> " · $r" }.orEmpty()
+                "${it.file}:${it.mutant.location.start.line} · ${it.mutant.mutatorName}$replacement"
+            }
         }
 
         /** A null score never passes; a sampled run gates but says so. */
