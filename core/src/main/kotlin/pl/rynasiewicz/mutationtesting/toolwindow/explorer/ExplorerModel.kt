@@ -124,6 +124,8 @@ data class ExplorerTarget(
     val testChange: TestChange = TestChange.CHANGED,
     /** Whether the user dismissed this file's "tests changed" badge; its [staleness] then reads FRESH. */
     val dismissed: Boolean = false,
+    /** "reused - verified <date> (hop k/5)" when the shown score carries this file's results over from an earlier run. */
+    val reuseNote: String? = null,
 ) : ExplorerNode
 
 /** A folder of targets; its score sums the counts of the files below it in the run that covers it. */
@@ -228,6 +230,7 @@ object ExplorerModel {
         val score = attempted(view, path, scored) ?: shownEntry?.let { entry ->
             val from = entry.target.orEmpty().split(',').takeIf { path !in it }?.firstOrNull { ReportKeys.encloses(it, path) }
             val label = label(metricsOf(entry), entry, view.thresholds).copy(source = from)
+                .let { l -> l.copy(tooltip = ReuseText.join(l.tooltip, ReuseText.scoreNote(entry.reused.orEmpty().values.toList(), view.history.report(entry).files.size))) }
             val slice = sampledNewer?.let(::metricsOf)
             val estimate = slice?.mutationScore?.takeIf { label.level != null }
             if (estimate == null) label else label.copy(text = label.text + " · " + ScoreText.sampledNote(percent(estimate), slice.detected + slice.undetected))
@@ -238,7 +241,8 @@ object ExplorerModel {
         val key = TestsChangedDismissal.key(path, computed, view.sourceHashes)
         val shown = TestsChangedDismissal.apply(computed, key, view.dismissed)
         val change = TestChange.of(shown.changedPaths, full?.tests?.keys.orEmpty(), full?.manifests?.keys.orEmpty())
-        return ExplorerTarget(path, shown, score, tests, note, key.takeIf { shown === computed }, change, dismissed = shown !== computed)
+        val reuseNote = shownEntry?.takeIf { score.level != null }?.reused?.get(path)?.let(ReuseText::fileNote)
+        return ExplorerTarget(path, shown, score, tests, note, key.takeIf { shown === computed }, change, dismissed = shown !== computed, reuseNote = reuseNote)
     }
 
     /** The newest unscored run of [path] when it is newer than [scored]: the reason it has no score. */

@@ -851,6 +851,7 @@ class ExplorerPanel(private val project: Project) : SimpleToolWindowPanel(true, 
                     val badge = if (t is ExplorerFolder) ExplorerBadges.rollUp(t) else ExplorerBadges.badge(t as ExplorerTarget)
                     val tone = StatusStyle.badgeColor(presentation.tone)
                     badge?.let { append("  $it", if (t is ExplorerFolder || tone == null) SimpleTextAttributes.GRAYED_ITALIC_ATTRIBUTES else SimpleTextAttributes(SimpleTextAttributes.STYLE_ITALIC, themeColour(tone))) }
+                    (t as? ExplorerTarget)?.reuseNote?.let { append("  $it", SimpleTextAttributes.GRAYED_ATTRIBUTES) }
                     if (row == hovered() && ExplorerActions.dismissOnHover(t)) append("  Dismiss", SimpleTextAttributes.LINK_PLAIN_ATTRIBUTES, DISMISS_TAG)
                 }
             }

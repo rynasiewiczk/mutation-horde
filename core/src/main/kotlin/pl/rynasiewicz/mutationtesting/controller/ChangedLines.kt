@@ -50,6 +50,12 @@ data class ChangedLines(val files: Map<String, List<IntRange>>) {
     companion object {
         const val NOTHING_CHANGED = "nothing changed"
         const val ONLY_TESTS_CHANGED = "only tests changed: no mutants on changed lines (no coverage claimed)"
+
+        /** The one sentence the IDE and the CLI show for a skipped diff run; [reason] is [NOTHING_CHANGED] or [ONLY_TESTS_CHANGED]. */
+        fun skipSentence(reason: String, target: String, base: String): String =
+            if (reason == ONLY_TESTS_CHANGED) "Only tests changed since $base; no mutants on changed lines."
+            else "No changed lines in ${target.ifBlank { "the workspace" }} since $base; nothing to mutate."
+
         private val HUNK = Regex("""^@@ -\S+ \+(\d+)(?:,(\d+))? @@""")
 
         /**

@@ -20,6 +20,7 @@ import com.intellij.execution.testframework.sm.SMTestRunnerConnectionUtil
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.util.Disposer
 import pl.rynasiewicz.mutationtesting.config.ConfigLoader
+import pl.rynasiewicz.mutationtesting.controller.ChangedLines
 import pl.rynasiewicz.mutationtesting.controller.CancelToken
 import pl.rynasiewicz.mutationtesting.controller.CommandRunner
 import pl.rynasiewicz.mutationtesting.controller.DiffBaseException
@@ -150,7 +151,7 @@ class MutationRunState(
             }
             if (result.record is RecordResult.Stored) project.messageBus.syncPublisher(RunStoredListener.TOPIC).runStored(workspace.name!!)
             afterRunLines(result) { history.load().entries }.forEach(converter::output)
-            converter.finish(end(result, request.sampleSize))
+            converter.finish(end(result, request.sampleSize, request.target.orEmpty(), request.since))
             return LastRun(result.reconciled, result.run.invalid)
         } catch (e: Throwable) {
             converter.output("The run failed: $e")
@@ -223,9 +224,9 @@ class MutationRunState(
         fun afterRunLines(result: ControllerRun, entries: () -> List<HistoryEntry>): List<String> =
             listOfNotNull(deltaLine(result.record, entries), problem(result))
 
-        fun end(result: ControllerRun, sampleSize: Int?): RunEnd {
+        fun end(result: ControllerRun, sampleSize: Int?, target: String = "", base: String? = null): RunEnd {
             result.reconciled?.let { return RunEnd.Reconciled(it, result.run.invalid, sampleSize) }
-            result.skipped?.let { return RunEnd.Skipped(it) }
+            result.skipped?.let { return RunEnd.Skipped(ChangedLines.skipSentence(it, target, base.orEmpty())) }
             return when (result.run.outcome) {
                 is RunOutcome.Finished -> RunEnd.Rejected("the schema errors are listed above")
                 is RunOutcome.ConfigProblem, is RunOutcome.PrepareFailed, RunOutcome.Busy -> RunEnd.NotStarted

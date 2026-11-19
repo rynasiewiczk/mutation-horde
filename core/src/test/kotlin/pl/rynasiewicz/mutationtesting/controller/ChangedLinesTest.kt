@@ -107,4 +107,15 @@ class ChangedLinesTest {
         assertEquals("""{"lib/a.dart":[[1,2],[5,5]]}""", json)
         assertFalse(json.contains("b.dart"))
     }
+
+    @Test
+    fun `the skip sentence names the target and base, or only the base when tests changed`() {
+        assertEquals("No changed lines in lib since origin/main; nothing to mutate.", ChangedLines.skipSentence(ChangedLines.NOTHING_CHANGED, "lib", "origin/main"))
+        assertEquals("Only tests changed since origin/main; no mutants on changed lines.", ChangedLines.skipSentence(ChangedLines.ONLY_TESTS_CHANGED, "lib", "origin/main"))
+    }
+
+    @Test
+    fun `a blank target reads as the whole workspace`() {
+        assertEquals("No changed lines in the workspace since main; nothing to mutate.", ChangedLines.skipSentence(ChangedLines.NOTHING_CHANGED, "", "main"))
+    }
 }

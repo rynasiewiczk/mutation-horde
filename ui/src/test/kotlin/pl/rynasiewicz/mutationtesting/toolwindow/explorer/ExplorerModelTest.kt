@@ -24,6 +24,7 @@ import pl.rynasiewicz.mutationtesting.discovery.RelatedTest
 import pl.rynasiewicz.mutationtesting.history.Attempt
 import pl.rynasiewicz.mutationtesting.history.HistoryEntry
 import pl.rynasiewicz.mutationtesting.history.HistoryStore
+import pl.rynasiewicz.mutationtesting.history.ReusedFile
 import pl.rynasiewicz.mutationtesting.protocol.ProtocolFixtures
 import pl.rynasiewicz.mutationtesting.report.MutationReport
 import pl.rynasiewicz.mutationtesting.decoration.FolderScores
@@ -127,6 +128,24 @@ class ExplorerModelTest {
         val v = view(discovery = discovery(DiscoveredTarget("lib/nav/x.dart", emptyList())), attempts = mapOf("lib/nav" to attempt))
         val lib = ExplorerModel.roots(listOf(v)).single().nodes.single() as ExplorerFolder
         assertEquals(attempt.summary, lib.children.filterIsInstance<ExplorerFolder>().single().score.text)
+    }
+
+    @Test
+    fun `a file whose results were carried over shows where they were verified and notes it on the score`() {
+        val reused = ReusedFile("r0", 2, 1_700_000_000_000L)
+        val run = HistoryEntry(runId = "2", target = "lib/a.dart", watched = watched, reused = mapOf("lib/a.dart" to reused))
+        val t = target(view(runs = listOf(run to report("lib/a.dart" to listOf("Killed")))))
+        assertEquals(ReuseText.fileNote(reused), t.reuseNote)
+        assertEquals("100.00%", t.score.text)
+        assertTrue(t.score.tooltip!!.endsWith(ReuseText.scoreNote(listOf(reused), 1)!!), t.score.tooltip)
+    }
+
+    @Test
+    fun `a file tested afresh has no reuse note`() {
+        val run = HistoryEntry(runId = "1", target = "lib/a.dart", watched = watched)
+        val t = target(view(runs = listOf(run to report("lib/a.dart" to listOf("Killed")))))
+        assertNull(t.reuseNote)
+        assertFalse(t.score.tooltip.orEmpty().contains("reused"))
     }
 
     @Test

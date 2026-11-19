@@ -371,7 +371,7 @@ void main() {
       tests: ['test/a_test.dart'],
     );
     final fixture = File(
-      '../../ui/src/test/resources/merged-report/report.json',
+      '../../core/src/test/resources/merged-report/report.json',
     );
     if (Platform.environment['UPDATE_FIXTURE'] != null) {
       fixture.createSync(recursive: true);

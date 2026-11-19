@@ -298,7 +298,7 @@ class HeadlessRunTest {
     fun `since with no changes exits 0 saying nothing changed and starts no adapter`() {
         writeConfig()
         assertEquals(0, runSince(*sinceArgs, git = FakeGit(root)))
-        assertTrue(out.toString().contains("nothing changed"), out.toString())
+        assertTrue(out.toString().contains("No changed lines in lib since origin/main; nothing to mutate."), out.toString())
         assertTrue(steps.isEmpty())
     }
 
@@ -307,7 +307,7 @@ class HeadlessRunTest {
         writeConfig()
         val diff = "diff --git docs/x.md docs/x.md\n+++ docs/x.md\n@@ -1 +1 @@\n+x\n"
         assertEquals(0, runSince(*sinceArgs, git = FakeGit(root, diff = diff)))
-        assertTrue(out.toString().contains("nothing changed"), out.toString())
+        assertTrue(out.toString().contains("No changed lines in lib since origin/main; nothing to mutate."), out.toString())
     }
 
     @Test
@@ -325,8 +325,7 @@ class HeadlessRunTest {
         writeConfig()
         val diff = "diff --git test/a_test.dart test/a_test.dart\n--- test/a_test.dart\n+++ test/a_test.dart\n@@ -1 +1 @@\n+void main() {}\n"
         assertEquals(0, runSince(*sinceArgs, "--break", "90", git = FakeGit(root, diff = diff)), err.toString())
-        assertTrue(out.toString().contains("only tests changed"), out.toString())
-        assertTrue(out.toString().contains("no coverage claimed"), out.toString())
+        assertTrue(out.toString().contains("Only tests changed since origin/main; no mutants on changed lines."), out.toString())
         assertTrue(steps.isEmpty())
     }
 

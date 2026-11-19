@@ -146,7 +146,7 @@ class HeadlessRun(
             }
             val changed = options.since?.let { GitChangedLines.compute(root, it, git ?: ProcessGitRunner(cancel)) }
             if (changed != null && changed.isEmpty) {
-                out.println(ChangedLines.NOTHING_CHANGED)
+                out.println(ChangedLines.skipSentence(ChangedLines.NOTHING_CHANGED, options.target, options.since.orEmpty()))
                 return GateDecision.PASS
             }
             val selection = selectTests(workspace, root, options.target)
@@ -197,7 +197,7 @@ class HeadlessRun(
     private fun verdict(result: ControllerRun, thresholds: Thresholds, options: HeadlessOptions, cancel: CancelToken, history: HistoryStore): Int {
         if (cancel.cancelled) return EXIT_INTERRUPTED
         result.skipped?.let {
-            out.println(it)
+            out.println(ChangedLines.skipSentence(it, options.target, options.since.orEmpty()))
             return GateDecision.PASS
         }
         when (val outcome = result.run.outcome) {

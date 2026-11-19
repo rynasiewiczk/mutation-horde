@@ -14,6 +14,7 @@ import pl.rynasiewicz.mutationtesting.config.Results
 import pl.rynasiewicz.mutationtesting.config.TreeOptions
 import pl.rynasiewicz.mutationtesting.config.Workspace
 import pl.rynasiewicz.mutationtesting.controller.AdapterEvent
+import pl.rynasiewicz.mutationtesting.controller.ChangedLines
 import pl.rynasiewicz.mutationtesting.controller.ControllerRun
 import pl.rynasiewicz.mutationtesting.controller.FileMutant
 import pl.rynasiewicz.mutationtesting.controller.MutantResult
@@ -273,11 +274,21 @@ class SmEventConverterTest {
     fun `a skipped diff run is neither a config problem nor a missing score`() {
         val outcome = RunOutcome.ConfigProblem("nothing changed")
         val result = ControllerRun(RunResult(outcome, emptyList(), invalid = false), null, null, skipped = "nothing changed")
-        assertEquals(RunEnd.Skipped("nothing changed"), MutationRunState.end(result, null))
+        val sentence = "No changed lines in lib since main; nothing to mutate."
+        assertEquals(RunEnd.Skipped(sentence), MutationRunState.end(result, null, "lib", "main"))
         assertEquals(null, MutationRunState.problem(result))
-        converter().finish(RunEnd.Skipped("nothing changed"))
+        converter().finish(RunEnd.Skipped(sentence))
         assertTrue("No score" !in outputs())
-        assertTrue(of<SmEvent.RootLabel>().isEmpty())
+        assertEquals(listOf("Skipped"), of<SmEvent.RootLabel>().map { it.text })
+        assertTrue(sentence in outputs())
+    }
+
+    @Test
+    fun `a diff run where only tests changed says so with the base`() {
+        val outcome = RunOutcome.ConfigProblem(ChangedLines.ONLY_TESTS_CHANGED)
+        val result = ControllerRun(RunResult(outcome, emptyList(), invalid = false), null, null, skipped = ChangedLines.ONLY_TESTS_CHANGED)
+        val end = MutationRunState.end(result, null, "lib", "main")
+        assertEquals(RunEnd.Skipped("Only tests changed since main; no mutants on changed lines."), end)
     }
 
     @Test

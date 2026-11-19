@@ -179,7 +179,22 @@ class MergedReport(val report: MutationReport, val reused: List<FileMutant>, val
  * mutants stand and a warning says so.
  */
 object ReportMerge {
-    fun merge(fresh: MutationReport?, prior: MutationReport, reuse: Set<String>, stableIds: Boolean = false): MergedReport {
+    /** Marks where a carried mutant's status was verified; stripped before a re-stamp so provenance never stacks. */
+    private const val PROVENANCE = "Reused from run "
+    private const val SEPARATOR = "; "
+
+    private fun stamped(reason: String?, from: String): String {
+        val own = reason.orEmpty().let { if (it.startsWith(PROVENANCE)) it.substringAfter(SEPARATOR, "") else it }
+        return PROVENANCE + from + if (own.isEmpty()) "" else SEPARATOR + own
+    }
+
+    fun merge(
+        fresh: MutationReport?,
+        prior: MutationReport,
+        reuse: Set<String>,
+        stableIds: Boolean = false,
+        reusedFrom: Map<String, String> = emptyMap(),
+    ): MergedReport {
         val root = (fresh ?: prior).toJson() as ObjectNode
         if (fresh == null) {
             root.putObject("files")
@@ -205,6 +220,7 @@ object ReportMerge {
                 val id = mutant.id.takeIf { it !in usedMutantIds } ?: unused(usedMutantIds)
                 usedMutantIds += id
                 copy.put("id", id)
+                reusedFrom[key]?.let { copy.put("statusReason", stamped(copy["statusReason"]?.asText(), it)) }
                 for (field in listOf("killedBy", "coveredBy")) {
                     val ids = copy[field] as? ArrayNode ?: continue
                     val mapped = ids.mapNotNull { tests.map(it.asText()) }

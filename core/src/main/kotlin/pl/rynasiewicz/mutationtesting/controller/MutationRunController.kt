@@ -35,6 +35,10 @@ private class ReuseState(val plan: ReusePlan, val entry: HistoryEntry, val repor
         val before = priorFiles[path]?.reused
         ReusedFile(before?.from ?: entry.runId, (before?.hops ?: 0) + 1, before?.verifiedAtMillis ?: entry.startedAtMillis ?: entry.finishedAtMillis)
     }
+
+    /** The run that verified each reused file, by report file key. */
+    fun reusedFrom(reportRoot: String?): Map<String, String> =
+        reusedKeys.mapNotNull { key -> records[ReportKeys.toWorkspace(key, reportRoot)]?.let { key to it.from } }.toMap()
 }
 
 /**
@@ -114,7 +118,7 @@ class MutationRunController(private val runner: CommandRunner, private val clock
         }
 
         if (reuseState != null && reuseState.plan.retest.isEmpty()) {
-            val merged = ReportMerge.merge(null, reuseState.report, reuseState.reusedKeys, stable)
+            val merged = ReportMerge.merge(null, reuseState.report, reuseState.reusedKeys, stable, reuseState.reusedFrom(workspace.adapter.reportRoot))
             val run = ReconciledRun(merged.report.mutants.map { RunMutant(it, MutantState.REPORTED) }, partial = false, sampled = false, lost = 0, added = 0, changed = 0, testFiles = merged.report.testFiles)
             val result = RunResult(RunOutcome.Finished(history.reportPath(reuseState.entry).toString(), 0), emptyList(), invalid = false)
             observer.output(summary!!.text())
@@ -153,7 +157,7 @@ class MutationRunController(private val runner: CommandRunner, private val clock
                 return@run
             }
             val merged = try {
-                ReportMerge.merge(fresh, reuseState.report, reuseState.reusedKeys, stable)
+                ReportMerge.merge(fresh, reuseState.report, reuseState.reusedKeys, stable, reuseState.reusedFrom(workspace.adapter.reportRoot))
             } catch (e: Exception) {
                 observer.warning("The reused results could not be merged into the report: ${e.message}")
                 record = RecordResult.Skipped("the reused results could not be merged")
@@ -187,7 +191,6 @@ class MutationRunController(private val runner: CommandRunner, private val clock
         }.sorted()
         if (files.isEmpty()) {
             val reason = if (onlyTestsChanged(workspace, changed)) ChangedLines.ONLY_TESTS_CHANGED else ChangedLines.NOTHING_CHANGED
-            observer.output(reason)
             return ControllerRun(RunResult(RunOutcome.ConfigProblem(reason), emptyList(), invalid = false), null, RecordResult.Skipped(reason), skipped = reason)
         }
         val capable = Capability.CHANGED_LINES in workspace.adapter!!.capabilities.orEmpty()
