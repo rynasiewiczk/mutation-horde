@@ -56,11 +56,12 @@ public class MutatorSelectionTests
     }
 
     [Fact]
-    public void An_include_of_only_unknown_names_does_not_ignore_everything()
+    public void An_include_of_only_unknown_names_ignores_every_type_and_warns()
     {
         var warnings = new List<string>();
-        Assert.Empty(Ignore("{\"include\":[\"Nonsense\"]}", warnings));
-        Assert.Single(warnings);
+        Assert.Equal(MutatorSelection.KnownTypes.Count, Ignore("{\"include\":[\"Nonsense\"]}", warnings).Count);
+        Assert.Equal(2, warnings.Count);
+        Assert.Contains("no mutants will run", warnings[1]);
     }
 
     [Fact]

@@ -178,6 +178,12 @@ public static class Mapping
     private static readonly StringComparison PathComparison =
         OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
 
+    /// <summary>
+    /// The statusReason Stryker.NET gives a mutant of an `ignore-mutations` type. Such a mutant is never tested, so
+    /// it is dropped rather than reported as Ignored.
+    /// </summary>
+    public const string MutationTypeFilterReason = "Removed by mutation type filter";
+
     /// <param name="droppedTestFolders">Workspace-relative folders whose `testFiles` entries are dropped (skipped MTP projects).</param>
     public static JsonObject Map(JsonObject stryker, string root, IReadOnlyList<string> targets, bool filtered, Action<string> warn,
         IReadOnlyList<string>? droppedTestFolders = null)
@@ -195,6 +201,9 @@ public static class Mapping
             var target = targets.FirstOrDefault(t => string.Equals(t, relative, PathComparison));
             if (target is null) continue;
             var file = value!.DeepClone().AsObject();
+            if (file["mutants"] is JsonArray all)
+                foreach (var removed in all.Where(m => (string?)m!["statusReason"] == MutationTypeFilterReason).ToList())
+                    all.Remove(removed);
             foreach (var mutant in file["mutants"]?.AsArray() ?? [])
             {
                 var m = mutant!.AsObject();

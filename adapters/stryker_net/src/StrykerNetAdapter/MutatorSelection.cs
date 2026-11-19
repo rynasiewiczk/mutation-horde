@@ -13,7 +13,7 @@ public static class MutatorSelection
 {
     public const string EnvName = "MUTATION_MUTATORS";
 
-    /// <summary>The legal `ignore-mutations` values of Stryker.NET 5.0.0 (read from its validation message).</summary>
+    /// <summary>The legal `ignore-mutations` values of Stryker.NET 5.0.0 (its validation message lists them; the option parses them case-insensitively).</summary>
     public static readonly IReadOnlyList<string> KnownTypes =
     [
         "Statement", "Arithmetic", "Block", "Equality", "Boolean", "Logical", "Assignment", "Unary", "Update", "Checked",
@@ -29,9 +29,12 @@ public static class MutatorSelection
         try { root = JsonNode.Parse(json); }
         catch (System.Text.Json.JsonException e) { warn($"ignored an unreadable {EnvName}: {e.Message}"); return []; }
         var include = Names(root?["include"], "include", warn);
+        var includeGiven = (root?["include"]?.AsArray() ?? []).Any(n => !string.IsNullOrWhiteSpace((string?)n));
         var exclude = Names(root?["exclude"], "exclude", warn);
         var ignored = new List<string>();
-        if (include.Count > 0) ignored.AddRange(KnownTypes.Where(t => !include.Contains(t)));
+        // An include naming nothing known selects nothing: every type is ignored, so the run has zero mutants.
+        if (includeGiven && include.Count == 0) warn($"stryker-net: no name in mutators.include is a known mutator; no mutants will run");
+        if (includeGiven) ignored.AddRange(KnownTypes.Where(t => !include.Contains(t)));
         ignored.AddRange(KnownTypes.Where(t => exclude.Contains(t) && !ignored.Contains(t)));
         return ignored;
     }

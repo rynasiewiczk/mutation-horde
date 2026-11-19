@@ -195,6 +195,16 @@ public class RunTests
     }
 
     [Fact]
+    public void Mutants_removed_by_the_mutation_type_filter_are_neither_reported_nor_counted()
+    {
+        using var s = Solution();
+        var o = Execute(s, new FakeStryker(() => Report((Abs(s, "src/Core/Calculator.cs"),
+            [Mutant("0", "Ignored", Mapping.MutationTypeFilterReason), Mutant("1", "Killed"), Mutant("2", "Ignored", "Removed by mutate filter")]))));
+        Assert.Equal(["1", "2"], Mutants(o.Report!, "src/Core/Calculator.cs").Select(m => (string?)m!["id"]));
+        Assert.DoesNotContain(o.Events, e => (string?)e["id"] == "0" || (string?)e["mutant"]?["id"] == "0");
+    }
+
+    [Fact]
     public void Ignored_keeps_its_reason()
     {
         using var s = Solution();
