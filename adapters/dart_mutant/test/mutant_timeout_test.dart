@@ -2,6 +2,7 @@ import 'package:test/test.dart';
 
 import '../lib/src/classify.dart';
 import '../lib/src/dart_mutant_worker.dart';
+import '../lib/src/flaky.dart';
 import '../lib/src/mutant_timeout.dart';
 import '../lib/src/options.dart';
 import '../lib/src/shard_cancel.dart';
@@ -94,6 +95,14 @@ void main() {
       expect(mid.timeoutSeconds, 20);
     });
 
+    test('two baselines of one shard derive from the slower', () {
+      final w = worker()
+        ..measuredBaseline = const Duration(seconds: 4)
+        ..measuredBaseline = const Duration(seconds: 10)
+        ..measuredBaseline = const Duration(seconds: 6);
+      expect(w.timeoutSeconds, 20);
+    });
+
     test('dart_mutant gets the configured ceiling, not the derived value', () {
       final w = worker()..measuredBaseline = const Duration(seconds: 4);
       expect(w.dartMutantTimeoutSeconds, 60);
@@ -111,6 +120,60 @@ void main() {
 
     test('is null until a baseline is recorded', () {
       expect(SharedBaseline().value, isNull);
+    });
+  });
+
+  group('parseTestOutcomes', () {
+    String start(int id, String name) =>
+        '{"type":"testStart","test":{"id":$id,"name":"$name"}}\n';
+    String done(
+      int id,
+      String result, {
+      bool hidden = false,
+      bool skipped = false,
+    }) =>
+        '{"type":"testDone","testID":$id,"result":"$result",'
+        '"hidden":$hidden,"skipped":$skipped}\n';
+
+    test('maps names to outcomes, ignoring hidden and skipped entries', () {
+      final out = parseTestOutcomes(
+        start(1, 'loading x') +
+            done(1, 'success', hidden: true) +
+            start(2, 'a') +
+            done(2, 'success') +
+            start(3, 'b') +
+            done(3, 'error') +
+            start(4, 'c') +
+            done(4, 'success', skipped: true) +
+            'not json\n',
+      );
+      expect(out, {'a': TestOutcome.passed, 'b': TestOutcome.failed});
+    });
+
+    test(
+      'a flaky test is named in the report; baselineRuns 1 reports none',
+      () {
+        final first = parseTestOutcomes(
+          start(1, 'flaky one') + done(1, 'success'),
+        );
+        final second = parseTestOutcomes(
+          start(1, 'flaky one') + done(1, 'error'),
+        );
+        expect(detectFlaky(first, second).flaky, {'flaky one'});
+        expect(detectFlaky(first, first).isFlaky, isFalse);
+      },
+    );
+
+    test('flaky tests never alter a mutant status', () {
+      // Flakiness is warning-only: the report carries test ids, no statuses,
+      // so Killed, Survived, NoCoverage, Timeout, CompileError and Ignored
+      // mutants are untouched by construction.
+      final report = detectFlaky(
+        {'t': TestOutcome.passed},
+        {'t': TestOutcome.failed},
+      );
+      expect(report.flaky, {'t'});
+      expect(report.baselineFailures, isEmpty);
     });
   });
 }

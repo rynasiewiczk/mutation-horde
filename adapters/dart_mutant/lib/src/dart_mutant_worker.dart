@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'diff.dart';
 import 'file_queue.dart';
+import 'flaky.dart';
 import 'mutant_timeout.dart';
 import 'no_mutants.dart';
 import 'options.dart';
@@ -29,6 +30,7 @@ class DartMutantWorker implements ShardWorker {
     this.ignoreFile,
     this.audit = false,
     SharedBaseline? baselines,
+    this.baselineRuns = 2,
   }) : baselines = baselines ?? SharedBaseline();
 
   final int index;
@@ -57,6 +59,9 @@ class DartMutantWorker implements ShardWorker {
   final bool audit;
   var _runs = 0;
 
+  /// Green baseline runs per shard; two or more flag flaky tests.
+  final int baselineRuns;
+
   /// Shared by every shard of a run; see [SharedBaseline].
   final SharedBaseline baselines;
 
@@ -84,27 +89,46 @@ class DartMutantWorker implements ShardWorker {
     _coverageUnavailable = false;
     // A leftover report from an earlier run must never pass for this one's.
     deleteStaleLcov(packageRoot);
-    final clock = Stopwatch()..start();
-    final r = await Process.run(
-      'flutter',
-      [
-        'test',
-        if (!audit) '--coverage',
-        '--concurrency=$testConcurrency',
-        ...options.tests,
-      ],
-      workingDirectory: packageRoot,
-      runInShell: true,
-    );
-    if (r.exitCode == 0) {
+    final outcomes = <Map<String, TestOutcome>>[];
+    for (var run = 0; run < baselineRuns; run++) {
+      final reportPath = '$scratch/baseline_$index.$run.json';
+      final clock = Stopwatch()..start();
+      final r = await Process.run(
+        'flutter',
+        [
+          'test',
+          if (!audit) '--coverage',
+          '--concurrency=$testConcurrency',
+          if (baselineRuns > 1) '--file-reporter=json:$reportPath',
+          ...options.tests,
+        ],
+        workingDirectory: packageRoot,
+        runInShell: true,
+      );
+      if (r.exitCode != 0) {
+        stderr.writeln('shard $index baseline is red:\n${r.stdout}${r.stderr}');
+        return false;
+      }
       measuredBaseline = clock.elapsed;
       stdout.writeln('shard $index baseline ${clock.elapsed.inSeconds}s');
-      if (!audit) _readCoverage();
+      if (baselineRuns > 1) {
+        final f = File(reportPath);
+        outcomes.add(
+          f.existsSync()
+              ? parseTestOutcomes(f.readAsStringSync())
+              : <String, TestOutcome>{},
+        );
+        if (f.existsSync()) f.deleteSync();
+      }
     }
-    if (r.exitCode != 0) {
-      stderr.writeln('shard $index baseline is red:\n${r.stdout}${r.stderr}');
+    if (outcomes.length > 1) {
+      final report = detectFlaky(outcomes.first, outcomes.last);
+      for (final t in report.flaky.toList()..sort()) {
+        stderr.writeln('shard $index warning: flaky test: $t');
+      }
     }
-    return r.exitCode == 0;
+    if (!audit) _readCoverage();
+    return true;
   }
 
   /// Reads the lcov file the baseline's `--coverage` wrote. This shard's
@@ -347,4 +371,36 @@ extension on File {
   void deleteIfExistsSync() {
     if (existsSync()) deleteSync();
   }
+}
+
+/// Test id (name) to outcome from `flutter test` JSON-reporter output. Hidden
+/// (loading) and skipped entries are ignored; a failure or error is failed.
+Map<String, TestOutcome> parseTestOutcomes(String jsonLines) {
+  final names = <int, String>{};
+  final out = <String, TestOutcome>{};
+  for (final line in const LineSplitter().convert(jsonLines)) {
+    final Object? e;
+    try {
+      e = jsonDecode(line);
+    } on FormatException {
+      continue;
+    }
+    if (e is! Map) continue;
+    if (e['type'] == 'testStart') {
+      final t = e['test'];
+      if (t is Map && t['id'] is int && t['name'] is String) {
+        names[t['id'] as int] = t['name'] as String;
+      }
+    } else if (e['type'] == 'testDone') {
+      final name = names[e['testID']];
+      if (name == null || e['hidden'] == true || e['skipped'] == true) {
+        continue;
+      }
+      final failed = e['result'] != 'success';
+      if (failed || out[name] == null) {
+        out[name] = failed ? TestOutcome.failed : TestOutcome.passed;
+      }
+    }
+  }
+  return out;
 }
