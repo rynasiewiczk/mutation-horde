@@ -14,6 +14,7 @@
       "adapter": {
         "describe": ["dart", "run", "${workspaceRoot}/.mutation/adapters/dart_mutant/bin/describe.dart"],
         "listTargets": ["dart", "run", "${workspaceRoot}/.mutation/adapters/dart_mutant/bin/list_targets.dart", "--package", "wizard_fixture", "--workspace", "${workspaceRoot}"],
+        "listImports": ["dart", "run", "${workspaceRoot}/.mutation/adapters/dart_mutant/bin/list_imports.dart", "--package", "wizard_fixture", "--workspace", "${workspaceRoot}"],
         "run": [
           "dart", "run", "${workspaceRoot}/.mutation/adapters/dart_mutant/bin/adapter.dart",
           "--lib", "lib", "--test-dir", "test", "--package", "wizard_fixture",

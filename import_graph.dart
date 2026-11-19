@@ -14,21 +14,47 @@ Map<String, Set<String>> reverseImportGraph(
   String root, {
   required String package,
 }) {
-  final base = root.replaceAll(r'\', '/');
   final graph = <String, Set<String>>{};
+  _scan(root, package).forEach((from, targets) {
+    for (final target in targets) {
+      (graph[target] ??= <String>{}).add(from);
+    }
+  });
+  return graph;
+}
+
+/// file -> the in-package files it imports, exports or `part`s, over every
+/// .dart file under `<root>/lib` and `<root>/test`. Every scanned file is a
+/// key (with an empty set when it imports nothing); an edge to a file that
+/// does not exist is dropped.
+Map<String, Set<String>> forwardImportGraph(
+  String root, {
+  required String package,
+}) {
+  final edges = _scan(root, package);
+  return {
+    for (final e in edges.entries)
+      e.key: e.value.where(edges.containsKey).toSet(),
+  };
+}
+
+Map<String, Set<String>> _scan(String root, String package) {
+  final base = root.replaceAll(r'\', '/');
+  final edges = <String, Set<String>>{};
   for (final dir in ['lib', 'test']) {
     final d = Directory('$base/$dir');
     if (!d.existsSync()) continue;
     for (final entity in d.listSync(recursive: true)) {
       if (entity is! File || !entity.path.endsWith('.dart')) continue;
       final from = entity.path.replaceAll(r'\', '/').substring(base.length + 1);
+      final targets = edges[from] = <String>{};
       for (final match in _importRe.allMatches(entity.readAsStringSync())) {
         final target = _resolve(from, match.group(1)!, package);
-        if (target != null) (graph[target] ??= <String>{}).add(from);
+        if (target != null) targets.add(target);
       }
     }
   }
-  return graph;
+  return edges;
 }
 
 /// [files] plus every file that reaches one of them through any import chain.

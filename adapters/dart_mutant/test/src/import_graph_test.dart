@@ -48,6 +48,28 @@ void main() {
     });
   });
 
+  group('forwardImportGraph', () {
+    test('maps each file to the in-package files it imports', () {
+      write('lib/a.dart', "import 'package:pkg/b.dart';\nimport 'dart:io';\n");
+      write('lib/b.dart', "export 'sub/c.dart';\n");
+      write('lib/sub/c.dart', '');
+      write('test/a_test.dart', "import '../lib/a.dart';\n");
+      expect(forwardImportGraph(root.path, package: 'pkg'), {
+        'lib/a.dart': {'lib/b.dart'},
+        'lib/b.dart': {'lib/sub/c.dart'},
+        'lib/sub/c.dart': <String>{},
+        'test/a_test.dart': {'lib/a.dart'},
+      });
+    });
+
+    test('drops an edge to a file that does not exist', () {
+      write('lib/a.dart', "import 'gone.g.dart';\n");
+      expect(forwardImportGraph(root.path, package: 'pkg'), {
+        'lib/a.dart': <String>{},
+      });
+    });
+  });
+
   group('dependentsOf', () {
     final graph = {
       'lib/b.dart': {'lib/a.dart'},

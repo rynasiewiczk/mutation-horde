@@ -48,6 +48,9 @@ What it compensates for (spec decision 12 of track `mobile_mutationcontroller_20
   carries the `testFiles` map and each tested mutant's `coveredBy` lists the selected tests (all
   run against every mutant), so the controller's learned discovery forms `covered` links. No
   `killedBy` is emitted.
+- **Import graph.** `bin/list_imports.dart` is the protocol's `listImports`: a JSON object of each `lib/`
+  and `test/` file to the in-package files it imports, exports or `part`s (workspace-relative `/`
+  paths). The controller hashes each file's import closure from it, so an unchanged file is reused.
 
 ```bash
 dart pub get && dart test     # unit tests, from this folder
