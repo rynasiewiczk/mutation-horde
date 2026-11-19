@@ -4,6 +4,8 @@
 // are not part of the workspace and get no edge.
 import 'dart:io';
 
+import 'package:yaml/yaml.dart';
+
 import 'import_graph.dart';
 
 final _packageImportRe = RegExp(
@@ -12,38 +14,45 @@ final _packageImportRe = RegExp(
 );
 
 /// name -> path of every `path:` dependency (and dev dependency) declared in
-/// `<dir>/pubspec.yaml`, relative to [dir] as written. Empty when the pubspec
-/// is missing.
-Map<String, String> declaredPathDependencies(String dir) {
+/// `<dir>/pubspec.yaml`, relative to [dir] as written. A `dependency_overrides:`
+/// entry replaces the same-named entry above it (and drops it when the override
+/// is not a path). Empty when the pubspec is missing; a pubspec that does not
+/// parse yields empty and a message through [warn] (default: stderr).
+Map<String, String> declaredPathDependencies(
+  String dir, {
+  void Function(String message)? warn,
+}) {
   final pubspec = File('$dir/pubspec.yaml');
   if (!pubspec.existsSync()) return const {};
+  final Object? doc;
+  try {
+    doc = loadYaml(pubspec.readAsStringSync());
+  } on YamlException catch (e) {
+    (warn ?? stderr.writeln)(
+      'warning: cannot parse ${pubspec.path}: ${e.message}',
+    );
+    return const {};
+  }
+  if (doc is! Map) return const {};
   final found = <String, String>{};
-  var inDeps = false;
-  String? current;
-  for (final raw in pubspec.readAsLinesSync()) {
-    final line = raw.replaceFirst(RegExp(r'\s+#.*$'), '');
-    if (line.trim().isEmpty || line.trim().startsWith('#')) continue;
-    final indent = line.length - line.trimLeft().length;
-    final text = line.trim();
-    if (indent == 0) {
-      inDeps = text == 'dependencies:' || text == 'dev_dependencies:';
-      current = null;
-      continue;
-    }
-    if (!inDeps) continue;
-    final entry = RegExp(r'^([\w.]+):\s*(.*)$').firstMatch(text);
-    if (entry == null) continue;
-    if (indent <= 2) {
-      current = entry.group(1);
-      final inline = RegExp(
-        r'''path:\s*['"]?([^'",}\s]+)''',
-      ).firstMatch(entry.group(2)!);
-      if (inline != null) found[current!] = inline.group(1)!;
-    } else if (entry.group(1) == 'path' && current != null) {
-      found[current] = entry
-          .group(2)!
-          .replaceAll(RegExp(r'''^['"]|['"]$'''), '');
-    }
+  for (final section in const [
+    'dependencies',
+    'dev_dependencies',
+    'dependency_overrides',
+  ]) {
+    final deps = doc[section];
+    if (deps is! Map) continue;
+    deps.forEach((name, spec) {
+      final path =
+          spec is Map && spec['path'] is String && !spec.containsKey('git')
+          ? spec['path'] as String
+          : null;
+      if (path != null) {
+        found['$name'] = path;
+      } else if (section == 'dependency_overrides') {
+        found.remove('$name');
+      }
+    });
   }
   return found;
 }

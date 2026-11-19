@@ -38,6 +38,69 @@ dev_dependencies:
     });
   });
 
+  group('pubspec parsing', () {
+    test('four-space block indent and quoted paths', () {
+      write('app/pubspec.yaml', '''
+name: app
+dependencies:
+    wide:
+        path: ../wide
+    quoted:
+        path: '../quoted'
+''');
+      expect(declaredPathDependencies(app), {
+        'wide': '../wide',
+        'quoted': '../quoted',
+      });
+    });
+
+    test('dependency_overrides path wins over a dependencies entry', () {
+      write('app/pubspec.yaml', '''
+name: app
+dependencies:
+  dep:
+    path: ../old
+  other: ^1.0.0
+dependency_overrides:
+  dep:
+    path: ../new
+  other:
+    path: ../other
+''');
+      expect(declaredPathDependencies(app), {
+        'dep': '../new',
+        'other': '../other',
+      });
+    });
+
+    test('git and sdk dependencies are ignored', () {
+      write('app/pubspec.yaml', '''
+name: app
+dependencies:
+  g:
+    git:
+      url: https://example.invalid/g.git
+      path: sub/dir
+  s:
+    sdk: flutter
+''');
+      expect(declaredPathDependencies(app), isEmpty);
+    });
+
+    test('malformed pubspec yields nothing and warns on stderr', () {
+      write('app/pubspec.yaml', 'name: app\ndependencies: [unclosed\n  x: {');
+      final warnings = <String>[];
+      final result = declaredPathDependencies(app, warn: warnings.add);
+      expect(result, isEmpty);
+      expect(warnings, hasLength(1));
+      expect(warnings.single, contains('pubspec.yaml'));
+    });
+
+    test('missing pubspec yields empty', () {
+      expect(declaredPathDependencies(app), isEmpty);
+    });
+  });
+
   test('importing files get edges into the dependency lib files', () {
     write(
       'app/pubspec.yaml',

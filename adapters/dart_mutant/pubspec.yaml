@@ -10,3 +10,4 @@ dev_dependencies:
 
 dependencies:
   analyzer: ^10.1.0
+  yaml: ^3.1.4
