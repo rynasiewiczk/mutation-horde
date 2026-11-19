@@ -89,68 +89,59 @@ class GateDecisionTest {
         assertEquals(3, decide(metrics(noCoverage = 5), covered = true).exitCode)
     }
 
+    private fun diff(m: Metrics, max: Int? = 0, covered: Boolean = false) = GateDecision.decideDiff(m, max, covered)
+
     @Test
     fun `a diff run with no mutant at all passes and claims no coverage`() {
-        val d = GateDecision.decideDiff(metrics(), breakAt = 80, coveredScore = false)
+        val d = diff(metrics())
         assertEquals(0, d.exitCode)
         assertEquals("no mutants on the changed lines (no coverage claimed)", d.reason)
     }
 
     @Test
     fun `a diff run with only compile errors or ignored mutants passes and names why`() {
-        val d = GateDecision.decideDiff(metrics(compileError = 2, ignored = 1), breakAt = 80, coveredScore = false)
+        val d = diff(metrics(compileError = 2, ignored = 1))
         assertEquals(0, d.exitCode)
         assertTrue(d.reason.contains("2 compile errors, 1 ignored"), d.reason)
     }
 
     @Test
     fun `a diff run whose only mutants are runtime errors has no score, as a full run`() {
-        val d = GateDecision.decideDiff(metrics(runtimeError = 3), breakAt = 80, coveredScore = false)
-        assertEquals(3, d.exitCode)
+        assertEquals(3, diff(metrics(runtimeError = 3)).exitCode)
         assertEquals(3, decide(metrics(runtimeError = 3)).exitCode)
     }
 
     @Test
-    fun `a diff run with break 0 never fails`() {
-        assertEquals(0, GateDecision.decideDiff(metrics(killed = 1, survived = 1), breakAt = 0, coveredScore = false).exitCode)
+    fun `max survivors 0 fails on one survivor`() {
+        val d = diff(metrics(killed = 5, survived = 1), max = 0)
+        assertEquals(GateDecision.OVER_MAX_SURVIVORS, d.exitCode)
+        assertEquals("diff gate: 1 undetected on changed lines > max 0", d.reason)
     }
 
     @Test
-    fun `covered score in a diff run needs the minimum count of covered mutants, not of valid ones`() {
-        val d = GateDecision.decideDiff(metrics(survived = 1, noCoverage = 4), breakAt = 50, coveredScore = true)
-        assertEquals(2, d.exitCode)
-        assertTrue(d.reason.contains("fewer than ${GateDecision.MIN_DIFF_MUTANTS}"), d.reason)
-        assertEquals(0, GateDecision.decideDiff(metrics(killed = 4, survived = 1, noCoverage = 4), breakAt = 80, coveredScore = true).exitCode)
-        assertEquals(2, GateDecision.decideDiff(metrics(killed = 4, survived = 1, noCoverage = 4), breakAt = 81, coveredScore = true).exitCode)
+    fun `the count is compared with the maximum, equal passes`() {
+        assertEquals(0, diff(metrics(killed = 1, survived = 1, noCoverage = 1), max = 2).exitCode)
+        assertEquals(2, diff(metrics(killed = 1, survived = 2, noCoverage = 1), max = 2).exitCode)
     }
 
     @Test
-    fun `a diff run with nothing undetected passes whatever the break`() {
-        assertEquals(0, GateDecision.decideDiff(metrics(killed = 2), breakAt = 100, coveredScore = false).exitCode)
+    fun `covered score counts Survived only`() {
+        val m = metrics(killed = 2, survived = 1, noCoverage = 3)
+        assertEquals(0, diff(m, max = 1, covered = true).exitCode)
+        assertEquals(2, diff(m, max = 1, covered = false).exitCode)
     }
 
     @Test
-    fun `a diff run below the minimum mutant count fails on any survivor, not on a score`() {
-        val d = GateDecision.decideDiff(metrics(killed = 3, survived = 1), breakAt = 10, coveredScore = false)
-        assertEquals(2, d.exitCode)
-        assertTrue(d.reason.contains("fewer than ${GateDecision.MIN_DIFF_MUTANTS}"))
+    fun `Killed Timeout compile runtime and ignored never count`() {
+        val m = Metrics(mapOf(MutantStatus.Killed to 2, MutantStatus.Timeout to 2, MutantStatus.CompileError to 2, MutantStatus.RuntimeError to 2, MutantStatus.Ignored to 2))
+        assertEquals(0, diff(m, max = 0).exitCode)
     }
 
     @Test
-    fun `a diff run at the minimum count is gated on the score`() {
-        assertEquals(0, GateDecision.decideDiff(metrics(killed = 4, survived = 1), breakAt = 80, coveredScore = false).exitCode)
-        assertEquals(2, GateDecision.decideDiff(metrics(killed = 4, survived = 1), breakAt = 81, coveredScore = false).exitCode)
-    }
-
-    @Test
-    fun `a diff run without a break never fails`() {
-        assertEquals(0, GateDecision.decideDiff(metrics(survived = 3), breakAt = null, coveredScore = false).exitCode)
-    }
-
-    @Test
-    fun `covered score ignores NoCoverage in a small diff run`() {
-        assertEquals(0, GateDecision.decideDiff(metrics(killed = 2, noCoverage = 1), breakAt = 50, coveredScore = true).exitCode)
-        assertEquals(2, GateDecision.decideDiff(metrics(killed = 2, noCoverage = 1), breakAt = 50, coveredScore = false).exitCode)
+    fun `a diff run without a maximum is not gated and says how many are undetected`() {
+        val d = diff(metrics(killed = 1, survived = 2, noCoverage = 1), max = null)
+        assertEquals(0, d.exitCode)
+        assertEquals("diff run not gated: 3 undetected on changed lines", d.reason)
     }
 
     private fun reported(status: String, reason: String? = null): RunMutant {
@@ -171,5 +162,17 @@ class GateDecisionTest {
         assertEquals(1, metrics.count(MutantStatus.Ignored))
         assertEquals(1, metrics.count(MutantStatus.RuntimeError))
         assertEquals(null, GateDecision.diffMetrics(run.copy(partial = true)))
+    }
+
+    @Test
+    fun `survivors lists every counted mutant as file line mutator replacement`() {
+        val run = ReconciledRun(
+            listOf(reported("Survived"), reported("NoCoverage"), reported("Killed"), reported("Timeout"), reported("CompileError"), reported("Ignored")),
+            partial = false, sampled = false, lost = 0, added = 0, changed = 0,
+        )
+        val dot = "\u00B7"
+        assertEquals(listOf("lib/a.dart:1 $dot x $dot ", "lib/a.dart:1 $dot x $dot "), GateDecision.survivors(run, coveredScore = false))
+        assertEquals(1, GateDecision.survivors(run, coveredScore = true).size)
+        assertEquals(emptyList<String>(), GateDecision.survivors(run.copy(partial = true), coveredScore = false))
     }
 }

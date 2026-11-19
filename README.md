@@ -175,13 +175,17 @@ mutation-controller run --workspace <name> --target lib/comparison --break 70
 
 - `--workspace` and `--target` are required. `--target` is a path under the workspace root: a
   folder, or a comma-separated list of files.
-- `--break <0-100>` sets the gate. A score below it exits 2. Without the flag, the workspace's
+- Two gates. A full run gates on a score: `--break <0-100>`. A diff run (`--since`) gates on a count:
+  `--max-survivors <n>`. `--break` with `--since`, and `--max-survivors` without `--since`, exit 64.
+- `--break <0-100>` sets the full-run gate. A score below it exits 2. Without the flag, the workspace's
   `results.thresholds.break` is used. With neither, there is no gate and a scored run exits 0.
 - `--covered-score` gates on the covered score instead of the mutation score. `--covered-score=false`
   overrides a `results.thresholds.coveredScore` set in config.
 - `--report-out <file>` copies the run's JSON report.
 - `--since <base-ref>` makes it a Diff run: only lines changed against the merge-base of
   `<base-ref>` and HEAD are mutated, plus staged, unstaged and untracked changes. See below.
+- `--max-survivors <n>` (with `--since`) is the diff gate: more than `n` undetected mutants on the changed
+  lines exits 2. `n` is a whole number, 0 or more.
 - `--reuse` skips files whose inputs are unchanged since the last full run of the same target and carries
   their results over (ADR 0030). Off by default in the CLI; the IDE reuses by default. See below.
 
@@ -194,7 +198,7 @@ A sampled run gates too, and its summary says `(sampled)`.
 ```bash
 # CI: the checkout needs the base branch and enough history for a merge-base.
 git fetch origin main --depth=200      # or fetch-depth: 0 in the checkout step
-mutation-controller run --workspace app --target lib --since origin/main --break 70
+mutation-controller run --workspace app --target lib --since origin/main --max-survivors 0
 ```
 
 - No changed line in the target: exit 0, "nothing changed", no adapter started.
@@ -203,11 +207,12 @@ mutation-controller run --workspace app --target lib --since origin/main --break
 - A change that touches only test files has no mutant on a changed line: exit 0, "only tests changed: no
   mutants on changed lines (no coverage claimed)". A run whose mutants are all CompileError or Ignored also
   exits 0 and names that; a run whose only mutants are RuntimeErrors has no score and exits 3, as a full run does.
-- Gate: a diff run is stored as a subset and is never the shown score. With `--break`, any Survived or
-  NoCoverage mutant on a changed line exits 2 while the run has fewer than 5 valid mutants (one survivor
-  among 3 would otherwise read as 66%); from 5 valid mutants the score is compared with the break as usual.
-  Without a break, or with `--break 0`, nothing fails. `--covered-score` leaves NoCoverage out of the failing
-  count, and the 5-mutant minimum then counts covered mutants (killed, timed out or survived).
+- Gate: a diff run is stored as a subset and is never the shown score. It has no percentage: with
+  `--max-survivors N`, the run fails (exit 2) when Survived plus NoCoverage mutants on the changed lines exceed
+  `N`, and every counted mutant is printed as `file:line · mutator · replacement`. `--covered-score` counts
+  Survived only. Killed, Timeout, CompileError, RuntimeError and Ignored (including mutants an ignore matched)
+  never count. Without `--max-survivors` the run only reports ("diff run not gated: N undetected on changed
+  lines") and exits 0. A `results.thresholds.break` in config does not apply to a diff run.
 - An adapter that declares the `changedLines` capability tests only the mutants on those lines; any other
   adapter tests every mutant in the changed files and says so. The controller also drops, by line number, any
   mutant in the final report that lies outside the changed lines, and warns with how many it dropped.

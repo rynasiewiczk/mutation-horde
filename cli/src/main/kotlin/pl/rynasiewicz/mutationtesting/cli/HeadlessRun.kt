@@ -54,6 +54,8 @@ data class HeadlessOptions(
     val reportOut: Path?,
     /** A diff run: only lines changed against the merge-base with this ref are mutated. */
     val since: String? = null,
+    /** The Diff gate: most undetected mutants a diff run may leave on its changed lines. */
+    val maxSurvivors: Int? = null,
     /** Reuse earlier results for files whose inputs are unchanged (ADR 0030); off unless asked for. */
     val reuse: Boolean = false,
 ) {
@@ -64,6 +66,7 @@ data class HeadlessOptions(
         const val COVERED_SCORE = "--covered-score"
         const val REPORT_OUT = "--report-out"
         const val SINCE = "--since"
+        const val MAX_SURVIVORS = "--max-survivors"
         const val REUSE = "--reuse"
         private const val MAX_BREAK = 100
 
@@ -79,7 +82,7 @@ data class HeadlessOptions(
                     "$COVERED_SCORE=true" -> covered = true
                     "$COVERED_SCORE=false" -> covered = false
                     REUSE -> reuse = true
-                    WORKSPACE, TARGET, BREAK, REPORT_OUT, SINCE -> {
+                    WORKSPACE, TARGET, BREAK, REPORT_OUT, SINCE, MAX_SURVIVORS -> {
                         require(i + 1 < args.size) { "$arg needs a value" }
                         values[arg] = args[++i]
                     }
@@ -90,12 +93,18 @@ data class HeadlessOptions(
             val breakAt = values[BREAK]?.let {
                 it.toIntOrNull()?.takeIf { n -> n in 0..MAX_BREAK } ?: throw IllegalArgumentException("$BREAK must be a whole number from 0 to $MAX_BREAK")
             }
+            val maxSurvivors = values[MAX_SURVIVORS]?.let {
+                it.toIntOrNull()?.takeIf { n -> n >= 0 } ?: throw IllegalArgumentException("$MAX_SURVIVORS must be a whole number, 0 or more")
+            }
+            require(values[SINCE] == null || breakAt == null) { "$BREAK gates a full run's score; a $SINCE run gates on $MAX_SURVIVORS" }
+            require(maxSurvivors == null || values[SINCE] != null) { "$MAX_SURVIVORS gates a $SINCE run; a full run gates on $BREAK" }
             return HeadlessOptions(
                 workspace = requireNotNull(values[WORKSPACE]) { "$WORKSPACE is required" },
                 target = requireNotNull(values[TARGET]) { "$TARGET is required" },
                 breakAt = breakAt,
                 coveredScore = covered,
                 reportOut = values[REPORT_OUT]?.let(Path::of),
+                maxSurvivors = maxSurvivors,
                 since = values[SINCE]?.also { require(it.isNotBlank() && !it.startsWith("-")) { "$SINCE needs a base ref, not '$it'" } },
                 reuse = ReuseWiring.wanted(EntryPoint.CLI, explicit = reuse),
             )
@@ -223,7 +232,8 @@ class HeadlessRun(
         }
         val metrics = reconciled.metrics ?: return incomplete("the run did not finish")
         val gate = if (options.since != null) {
-            GateDecision.decideDiff(GateDecision.diffMetrics(reconciled) ?: metrics, thresholds.`break`, thresholds.usesCoveredScore())
+            GateDecision.survivors(reconciled, thresholds.usesCoveredScore()).forEach(out::println)
+            GateDecision.decideDiff(GateDecision.diffMetrics(reconciled) ?: metrics, options.maxSurvivors, thresholds.usesCoveredScore())
         } else GateDecision.decide(metrics, thresholds.`break`, thresholds.usesCoveredScore(), sampled = reconciled.sampled)
         (if (gate.exitCode == GateDecision.PASS) out else err).println(gate.reason)
         return gate.exitCode

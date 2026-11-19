@@ -324,7 +324,7 @@ class HeadlessRunTest {
     fun `since with only a test file changed exits 0 and claims no coverage`() {
         writeConfig()
         val diff = "diff --git test/a_test.dart test/a_test.dart\n--- test/a_test.dart\n+++ test/a_test.dart\n@@ -1 +1 @@\n+void main() {}\n"
-        assertEquals(0, runSince(*sinceArgs, "--break", "90", git = FakeGit(root, diff = diff)), err.toString())
+        assertEquals(0, runSince(*sinceArgs, "--max-survivors", "0", git = FakeGit(root, diff = diff)), err.toString())
         assertTrue(out.toString().contains("Only tests changed since origin/main; no mutants on changed lines."), out.toString())
         assertTrue(steps.isEmpty())
     }
@@ -345,38 +345,69 @@ class HeadlessRunTest {
     }
 
     @Test
-    fun `a diff run with a survivor on the changed lines fails when a break is set`() {
+    fun `a diff run with a survivor on the changed lines fails under max survivors 0 and lists it`() {
         writeConfig()
-        assertEquals(2, runSince(*sinceArgs, "--break", "10", git = FakeGit(root, diff = changeToA)), err.toString())
+        assertEquals(2, runSince(*sinceArgs, "--max-survivors", "0", git = FakeGit(root, diff = changeToA)), err.toString())
         val entry = history().load().entries.single()
         assertTrue(entry.subset)
+        assertTrue(out.toString().contains("lib/a.dart:2 \u00B7 ArithmeticOperator \u00B7 x"), out.toString())
+        assertTrue(err.toString().contains("1 undetected on changed lines > max 0"), err.toString())
     }
 
     @Test
-    fun `a diff run without a break does not gate`() {
+    fun `a diff run under the maximum passes`() {
+        writeConfig()
+        assertEquals(0, runSince(*sinceArgs, "--max-survivors", "1", git = FakeGit(root, diff = changeToA)), err.toString())
+    }
+
+    @Test
+    fun `a break from the config does not gate a diff run`() {
+        writeConfig(extra = ""","results":{"thresholds":{"break":99}}""")
+        assertEquals(0, runSince(*sinceArgs, git = FakeGit(root, diff = changeToA)), err.toString())
+    }
+
+    @Test
+    fun `since with break is a usage error`() {
+        val error = runCatching { HeadlessOptions.parse(listOf("--workspace", "a", "--target", "t", "--since", "main", "--break", "50")) }.exceptionOrNull()
+        assertTrue(error is IllegalArgumentException, "no rejection")
+    }
+
+    @Test
+    fun `max survivors needs since and a non-negative whole number`() {
+        val base = listOf("--workspace", "a", "--target", "t")
+        listOf(base + listOf("--max-survivors", "1"), base + listOf("--since", "m", "--max-survivors", "-1"), base + listOf("--since", "m", "--max-survivors", "x")).forEach {
+            assertTrue(runCatching { HeadlessOptions.parse(it) }.exceptionOrNull() is IllegalArgumentException, "no rejection for $it")
+        }
+        assertEquals(0, HeadlessOptions.parse(base + listOf("--since", "m", "--max-survivors", "0")).maxSurvivors)
+        assertTrue(USAGE.contains("--max-survivors"))
+    }
+
+    @Test
+    fun `a diff run without a gate flag reports only and says so`() {
         writeConfig()
         assertEquals(0, runSince(*sinceArgs, git = FakeGit(root, diff = changeToA)), err.toString())
+        assertTrue(out.toString().contains("diff run not gated: 1 undetected on changed lines"), out.toString())
     }
 
     @Test
     fun `a diff run with every mutant detected passes`() {
         writeConfig()
         val killed = mapOf("run" to finishingRun(reportOf(mutant("1", 1, "Killed"), mutant("2", 2, "Killed"))))
-        assertEquals(0, runSince(*sinceArgs, "--break", "90", git = FakeGit(root, diff = changeToA), scripts = killed), err.toString())
-        assertTrue(out.toString().contains("no Survived or NoCoverage"), out.toString())
+        assertEquals(0, runSince(*sinceArgs, "--max-survivors", "0", git = FakeGit(root, diff = changeToA), scripts = killed), err.toString())
+        assertTrue(out.toString().contains("0 undetected on changed lines <= max 0"), out.toString())
     }
 
     @Test
     fun `a diff run that yields no mutants reports no coverage and exits 0`() {
         writeConfig()
         val none = mapOf("run" to finishingRun(reportOf()))
-        assertEquals(0, runSince(*sinceArgs, "--break", "90", git = FakeGit(root, diff = changeToA), scripts = none), err.toString())
+        assertEquals(0, runSince(*sinceArgs, "--max-survivors", "0", git = FakeGit(root, diff = changeToA), scripts = none), err.toString())
         assertTrue(out.toString().contains("no coverage"), out.toString())
     }
 
     @Test
     fun `since needs a base ref`() {
-        listOf(listOf("--since"), listOf("--since", "--break")).forEach { tail ->
+        listOf(listOf("--since"), listOf("--since", "--max-survivors")).forEach { tail ->
             val error = runCatching { HeadlessOptions.parse(listOf("--workspace", "a", "--target", "t") + tail) }.exceptionOrNull()
             assertTrue(error is IllegalArgumentException, "no rejection for $tail")
         }

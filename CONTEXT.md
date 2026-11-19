@@ -129,9 +129,15 @@ _Avoid_: Threshold, gate score, min score
 A run that mutates only the lines changed against the merge-base of a base ref and HEAD, plus staged,
 unstaged and untracked changes (`--since <base>` in the CLI, "Run on Changes Since…" in the Explorer, run configuration named "Mutate <target> (since <base>)").
 It is stored as a subset: never the shown score, never clears Outdated, never a Reused result source.
-Gated on new Survived or NoCoverage mutants on the changed lines, with a minimum valid-mutant count (5)
-before a Break threshold score applies.
+Gated by the Diff gate.
 _Avoid_: PR run, incremental run, changed-files run (that one is the `run.sh changed` script)
+
+**Diff gate**:
+The CI gate of a Diff run: `--max-survivors <n>` fails the run (exit 2) when more than `n` mutants are
+undetected on the changed lines (Survived plus NoCoverage; Survived only with `--covered-score`). It is a count,
+never a percentage, and every counted mutant is listed. Without it a Diff run only reports. A full run is
+gated by the Break threshold instead; `--break` with `--since` is a usage error.
+_Avoid_: Diff score, diff break
 
 **Reused result**:
 A mutant result carried over from an earlier full run for a file whose inputs (content hash, import closure,
