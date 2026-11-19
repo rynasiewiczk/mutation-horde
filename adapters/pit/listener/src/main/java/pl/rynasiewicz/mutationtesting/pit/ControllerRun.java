@@ -110,8 +110,11 @@ final class ControllerRun {
   }
 
   /** Warnings about the mutator selection (unknown names), for the plan to report. */
-  List<String> selectionWarnings() {
-    return mutators == null ? List.of() : mutators.warnings();
+  List<String> selectionWarnings(Collection<String> activeMutators) {
+    if (mutators == null) return List.of();
+    List<String> all = new java.util.ArrayList<>(mutators.warnings());
+    all.addAll(mutators.inactiveWarnings(activeMutators));
+    return all;
   }
 
   /**

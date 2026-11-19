@@ -119,4 +119,30 @@ class MutatorSelectionTest {
     assertFalse(of("{\"include\":[\"MATH\"]}").keeps(switchMutant));
     assertTrue(of("{\"include\":[\"ALL\"]}").keeps(switchMutant));
   }
+
+  @Test
+  void anIncludeOfOnlyUnknownNamesKeepsNothingAndWarns() {
+    MutatorSelection s = of("{\"include\":[\"NOPE\"]}");
+    assertEquals(2, s.warnings().size());
+    assertTrue(s.warnings().get(1).contains("no mutants will run"));
+    assertFalse(s.keeps(MATH));
+    assertFalse(s.keeps(FROM_A_PLUGIN));
+  }
+
+  @Test
+  void anIncludeOutsideTheActiveMutatorsWarns() {
+    MutatorSelection s = of("{\"include\":[\"NON_VOID_METHOD_CALLS\",\"MATH\"]}");
+    List<String> warnings = s.inactiveWarnings(List.of());
+    assertEquals(1, warnings.size());
+    assertTrue(warnings.get(0).contains("NON_VOID_METHOD_CALLS"));
+    assertFalse(warnings.get(0).contains("names MATH"));
+    assertTrue(s.inactiveWarnings(List.of("DEFAULTS", "NON_VOID_METHOD_CALLS")).isEmpty());
+    assertTrue(of("{\"include\":[\"EXPERIMENTAL_SWITCH\"]}").inactiveWarnings(List.of("STRONGER")).isEmpty());
+    assertEquals(1, of("{\"include\":[\"MATH\"]}").inactiveWarnings(List.of("STRONGER", "-MATH")).size());
+  }
+
+  @Test
+  void anUnknownConfiguredMutatorGroupSkipsTheInactiveWarning() {
+    assertTrue(of("{\"include\":[\"NON_VOID_METHOD_CALLS\"]}").inactiveWarnings(List.of("MY_PLUGIN_GROUP")).isEmpty());
+  }
 }

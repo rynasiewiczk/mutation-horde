@@ -1,6 +1,7 @@
 package pl.rynasiewicz.mutationtesting.pit;
 
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -74,11 +75,14 @@ final class MutatorSelection {
   }
 
   private final Set<String> include;
+  private final boolean includeGiven;
   private final Set<String> exclude;
   private final List<String> warnings;
 
-  private MutatorSelection(Set<String> include, Set<String> exclude, List<String> warnings) {
+  private MutatorSelection(Set<String> include, boolean includeGiven, Set<String> exclude,
+      List<String> warnings) {
     this.include = include;
+    this.includeGiven = includeGiven;
     this.exclude = exclude;
     this.warnings = warnings;
   }
@@ -110,10 +114,16 @@ final class MutatorSelection {
       r.expect('}');
     } catch (IllegalArgumentException | IndexOutOfBoundsException e) {
       warnings.add("pit: ignored an unreadable " + ENV + ": " + e.getMessage());
-      return new MutatorSelection(Set.of(), Set.of(), warnings);
+      return new MutatorSelection(Set.of(), false, Set.of(), warnings);
     }
-    return new MutatorSelection(resolve(include, "include", warnings),
-        resolve(exclude, "exclude", warnings), warnings);
+    boolean includeGiven = include.stream().anyMatch(p -> !p.trim().isEmpty());
+    Set<String> includeIds = resolve(include, "include", warnings);
+    Set<String> excludeIds = resolve(exclude, "exclude", warnings);
+    // An include naming nothing known selects nothing, as it does in the other adapters.
+    if (includeGiven && includeIds.isEmpty()) {
+      warnings.add("pit: no name in mutators.include is a known mutator; no mutants will run");
+    }
+    return new MutatorSelection(includeIds, includeGiven, excludeIds, warnings);
   }
 
   /** The ids the glob patterns select; each pattern may name a group or an id. */
@@ -160,6 +170,33 @@ final class MutatorSelection {
     return warnings;
   }
 
+  /**
+   * Warnings for included ids PIT is not generating: the selection only filters the mutators PIT
+   * runs (`mutators` of the build, DEFAULTS when empty), so an id outside them gives no mutants.
+   * Empty when a configured name is not one of ours (a plugin's group), as the active set is then
+   * unknown.
+   */
+  List<String> inactiveWarnings(Collection<String> configured) {
+    Set<String> active = new LinkedHashSet<>();
+    List<String> names = configured == null || configured.isEmpty() ? List.of("DEFAULTS")
+        : new ArrayList<>(configured);
+    for (String raw : names) {
+      boolean removal = raw.startsWith("-");
+      String name = (removal ? raw.substring(1) : raw).trim().toUpperCase(java.util.Locale.ROOT);
+      List<String> ids = GROUPS.containsKey(name) ? GROUPS.get(name)
+          : CLASS_NAMES.containsKey(name) ? List.of(name) : null;
+      if (ids == null) return List.of();
+      if (removal) ids.forEach(active::remove);
+      else active.addAll(ids);
+    }
+    List<String> outside = new ArrayList<>();
+    for (String id : include) if (!active.contains(id)) outside.add(id);
+    if (outside.isEmpty()) return List.of();
+    return List.of("pit: mutators.include names " + String.join(", ", outside)
+        + ", which PIT is not generating (its mutators are " + String.join(", ", active)
+        + "); change the build's mutators to get them");
+  }
+
   /** Whether a mutant made by [mutator] (PIT's id, a class name) is in the run. */
   boolean keeps(String mutator) {
     String simple = mutator.substring(mutator.lastIndexOf('.') + 1);
@@ -170,7 +207,7 @@ final class MutatorSelection {
     }
     if (id != null && exclude.contains(id)) return false;
     // A mutator outside the table (a plugin's) cannot be named by an id, so only an include drops it.
-    return include.isEmpty() || (id != null && include.contains(id));
+    return !includeGiven || (id != null && include.contains(id));
   }
 
   private static final class Reader {
