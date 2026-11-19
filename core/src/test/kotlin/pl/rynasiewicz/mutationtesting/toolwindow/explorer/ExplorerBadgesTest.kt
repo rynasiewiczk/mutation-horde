@@ -203,11 +203,25 @@ class ExplorerBadgesTest {
     }
 
     @Test
-    fun `flaky names are listed in the tooltip, once each, shard prefix dropped`() {
+    fun `flaky names are listed once each, shard prefix dropped`() {
         val note = ExplorerBadges.flaky(listOf("shard 0 warning: flaky test: b_test", "flaky test: a_test", "flaky test: b_test", "other"))!!
         assertEquals("2 flaky tests", note.label)
         assertEquals(listOf("a_test", "b_test"), note.names)
-        assertEquals("Flaky tests (statuses are not changed):\na_test\nb_test", note.tooltip)
         assertEquals(listOf("other"), note.rest)
+        assertEquals("2 flaky tests: survivors may be unreliable", note.line)
+        assertEquals(listOf("a_test", "b_test"), note.listed)
+    }
+
+    @Test
+    fun `the singular line says flaky test`() {
+        assertEquals("1 flaky test: survivors may be unreliable", ExplorerBadges.flaky(listOf("flaky test: a"))!!.line)
+    }
+
+    @Test
+    fun `more than ten flaky names are cut to ten and a count of the rest`() {
+        val names = (1..13).map { "t%02d".format(it) }
+        val note = ExplorerBadges.flaky(names.map { "flaky test: $it" })!!
+        assertEquals(names.take(10) + "...and 3 more", note.listed)
+        assertEquals(names.take(10), ExplorerBadges.flaky(names.take(10).map { "flaky test: $it" })!!.listed)
     }
 }

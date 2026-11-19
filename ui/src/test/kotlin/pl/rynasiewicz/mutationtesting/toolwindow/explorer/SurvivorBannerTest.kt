@@ -43,6 +43,39 @@ class SurvivorBannerTest {
         assertEquals(emptyList<String>(), b.details)
     }
 
+    private val flaky = ExplorerBadges.flaky(listOf("flaky test: a", "flaky test: b"))!!
+
+    @Test
+    fun `flaky tests alone still make a banner`() {
+        val b = SurvivorBanner.of(emptyList(), null, expanded = false, flaky = flaky)!!
+        assertEquals("2 flaky tests: survivors may be unreliable", b.flakyLine)
+        assertEquals("Show tests", b.flakyToggle)
+        assertEquals(emptyList<String>(), b.flakyDetails)
+        assertNull(b.summary)
+    }
+
+    @Test
+    fun `expanding the flaky line lists the names and offers Hide tests`() {
+        val b = SurvivorBanner.of(emptyList(), null, expanded = false, flaky = flaky, flakyExpanded = true)!!
+        assertEquals("Hide tests", b.flakyToggle)
+        assertEquals(listOf("a", "b"), b.flakyDetails)
+    }
+
+    @Test
+    fun `the flaky line is not counted among the warnings`() {
+        val b = SurvivorBanner.of(listOf("x"), null, expanded = false, flaky = flaky)!!
+        assertEquals("1 warning", b.summary)
+        assertEquals("Show", b.toggle)
+        assertEquals("2 flaky tests: survivors may be unreliable", b.flakyLine)
+    }
+
+    @Test
+    fun `no flaky note leaves the flaky fields empty`() {
+        val b = SurvivorBanner.of(three, null, expanded = false)!!
+        assertNull(b.flakyLine)
+        assertNull(b.flakyToggle)
+    }
+
     @Test
     fun `the update notice and the warnings share one banner without duplication`() {
         val b = SurvivorBanner.of(listOf("Adapter update available", "x", "x"), "Adapter update available", expanded = true)!!
