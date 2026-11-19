@@ -36,6 +36,9 @@ object Fingerprint {
     /** Present, as `true`, only on an audit run, so an ordinary run's fingerprint is unchanged. */
     const val AUDIT = "run.audit"
 
+    /** The mutator selection, present only when set and the adapter honours it, so a workspace without one keeps its fingerprint. */
+    const val MUTATORS = "run.mutators"
+
     /**
      * [AdapterTreeHash] of the extracted adapter, recomputed rather than read from its stamp so a
      * hand edit is seen; absent when there is no stamp (an adapter run from a source tree).
@@ -66,7 +69,8 @@ object Fingerprint {
             EXCLUDES to sha256(ConfigJson.mapper.writeValueAsString(listOf(workspace.sources?.exclude.orEmpty(), workspace.tests?.exclude.orEmpty()))),
         )
         val auditKey = if (audit) mapOf(AUDIT to "true") else emptyMap()
-        return RunFingerprint((keys + auditKey + adapterFiles(workspaceRoot, described[AdapterDescription.ADAPTER_ID])).toSortedMap(), os.variableValue)
+        val mutators = MutatorEnv.value(workspace)?.let { mapOf(MUTATORS to sha256(it)) }.orEmpty()
+        return RunFingerprint((keys + auditKey + mutators + adapterFiles(workspaceRoot, described[AdapterDescription.ADAPTER_ID])).toSortedMap(), os.variableValue)
     }
 
     private fun adapterFiles(workspaceRoot: Path, adapterId: String?): Map<String, String> {

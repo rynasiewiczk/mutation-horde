@@ -8,6 +8,7 @@ import org.junit.jupiter.api.Test
 import pl.rynasiewicz.mutationtesting.config.Adapter
 import pl.rynasiewicz.mutationtesting.config.Concurrency
 import pl.rynasiewicz.mutationtesting.config.Display
+import pl.rynasiewicz.mutationtesting.config.MutatorSelection
 import pl.rynasiewicz.mutationtesting.config.Os
 import pl.rynasiewicz.mutationtesting.config.OsOverride
 import pl.rynasiewicz.mutationtesting.config.ReportStatus
@@ -43,6 +44,20 @@ class FingerprintTest {
         val plain = enforcing.copy(adapter = enforcing.adapter!!.copy(capabilities = emptyList()))
         assertEquals("none", of(plain, Path.of("/p")).keys[Fingerprint.TIMEOUT])
         assertEquals("30", of(enforcing, Path.of("/p")).keys[Fingerprint.TIMEOUT])
+    }
+
+    @Test
+    fun `a mutator selection changes the fingerprint and makes targets outdated, absent leaves it alone`() {
+        val base = workspace("/p").let { it.copy(adapter = it.adapter!!.copy(capabilities = it.adapter!!.capabilities.orEmpty() + pl.rynasiewicz.mutationtesting.config.Capability.MUTATOR_SELECTION)) }
+        val none = of(base, Path.of("/p")).keys
+        val excluding = of(base.copy(mutators = MutatorSelection(exclude = listOf("Void*"))), Path.of("/p")).keys
+        val other = of(base.copy(mutators = MutatorSelection(exclude = listOf("Math*"))), Path.of("/p")).keys
+        assertFalse(Fingerprint.MUTATORS in none)
+        assertTrue(Fingerprint.MUTATORS in excluding)
+        assertEquals(StaleReason.CONFIG_CHANGED, configStaleness(none, excluding)?.reason)
+        assertEquals(StaleReason.CONFIG_CHANGED, configStaleness(excluding, other)?.reason)
+        val incapable = base.copy(adapter = base.adapter!!.copy(capabilities = emptyList()), mutators = MutatorSelection(exclude = listOf("Void*")))
+        assertFalse(Fingerprint.MUTATORS in of(incapable, Path.of("/p")).keys)
     }
 
     private fun of(ws: Workspace, root: Path, os: Os = Os.WINDOWS) = Fingerprint.of(ws, root, described, protocolVersion = 1, os = os)

@@ -119,7 +119,7 @@
               "type": "array",
               "uniqueItems": true,
               "description": "What the adapter supports; gates the UI.",
-              "items": { "enum": ["sample", "nested", "testSelection", "liveEvents", "fileTarget", "mutantTarget", "mutantTimeout", "stableIds", "audit", "parallelJobs", "changedLines"] }
+              "items": { "enum": ["sample", "nested", "testSelection", "liveEvents", "fileTarget", "mutantTarget", "mutantTimeout", "stableIds", "audit", "parallelJobs", "changedLines", "mutatorSelection"] }
             },
             "env": { "$ref": "#/$defs/env" },
             "windows": { "$ref": "#/$defs/osOverride" },
@@ -195,6 +195,15 @@
           "additionalProperties": false,
           "properties": {
             "transitiveDepth": { "$ref": "#/$defs/positiveInt", "description": "Opt-in: mark a target DEPS_MAYBE when a file up to this many imports away (from listImports) changed after its run. Absent means off." }
+          }
+        },
+        "mutators": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "Which mutators the adapter may use, for an adapter declaring mutatorSelection.",
+          "properties": {
+            "include": { "$ref": "#/$defs/globs", "description": "Globs over mutator names; absent means every mutator." },
+            "exclude": { "$ref": "#/$defs/globs", "description": "Globs over mutator names removed from include; exclude wins." }
           }
         },
         "prompts": {

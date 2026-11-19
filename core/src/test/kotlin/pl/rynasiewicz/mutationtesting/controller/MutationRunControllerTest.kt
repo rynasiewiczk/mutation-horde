@@ -10,6 +10,7 @@ import pl.rynasiewicz.mutationtesting.config.Adapter
 import pl.rynasiewicz.mutationtesting.config.Capability
 import pl.rynasiewicz.mutationtesting.config.Concurrency
 import pl.rynasiewicz.mutationtesting.config.EventChannel
+import pl.rynasiewicz.mutationtesting.config.MutatorSelection
 import pl.rynasiewicz.mutationtesting.config.Storage
 import pl.rynasiewicz.mutationtesting.config.TestFiles
 import pl.rynasiewicz.mutationtesting.config.Workspace
@@ -100,6 +101,46 @@ class MutationRunControllerTest {
         val stored = (controller(scripts).run(workspace(), "lib", context.copy(audit = true), RecordingObserver(), history).record as RecordResult.Stored).entry
         assertEquals("1", envs.getValue("run")[CommandRunner.AUDIT_ENV])
         assertTrue(stored.audit)
+    }
+
+    private fun mutatorEnv(selection: MutatorSelection?, vararg caps: Capability): Pair<String?, RecordingObserver> {
+        val ws = workspace().let { it.copy(mutators = selection, adapter = it.adapter!!.copy(capabilities = it.adapter!!.capabilities.orEmpty() + caps)) }
+        val observer = RecordingObserver()
+        controller(mapOf("prepare" to Script(), "run" to runScript(), "cleanup" to Script())).run(ws, "lib", context, observer, history)
+        return envs.getValue("run")[MutatorEnv.NAME] to observer
+    }
+
+    @Test
+    fun `no mutator selection sets no variable and warns nothing`() {
+        val (value, observer) = mutatorEnv(null, Capability.MUTATOR_SELECTION)
+        assertNull(value)
+        assertEquals(emptyList<String>(), observer.warnings)
+    }
+
+    @Test
+    fun `an include only selection is passed as JSON`() {
+        assertEquals("""{"include":["Math*"]}""", mutatorEnv(MutatorSelection(include = listOf("Math*")), Capability.MUTATOR_SELECTION).first)
+    }
+
+    @Test
+    fun `an exclude only selection is passed as JSON`() {
+        assertEquals("""{"exclude":["Void*"]}""", mutatorEnv(MutatorSelection(exclude = listOf("Void*")), Capability.MUTATOR_SELECTION).first)
+    }
+
+    @Test
+    fun `both lists are passed, leaving exclude to win in the adapter`() {
+        assertEquals(
+            """{"include":["Math*"],"exclude":["MathFoo"]}""",
+            mutatorEnv(MutatorSelection(listOf("Math*"), listOf("MathFoo")), Capability.MUTATOR_SELECTION).first,
+        )
+    }
+
+    @Test
+    fun `an adapter without mutatorSelection gets no variable, a warning, and the run proceeds`() {
+        val (value, observer) = mutatorEnv(MutatorSelection(exclude = listOf("Void*")))
+        assertNull(value)
+        assertTrue(observer.warnings.any { "mutator selection not supported" in it }, observer.warnings.toString())
+        assertTrue(envs.containsKey("run"))
     }
 
     @Test

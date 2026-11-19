@@ -102,6 +102,8 @@ object ConfigLabels {
         add("concurrency/parallelRuns", "Runs at the same time", "How many runs may be active at once.", ConfigGroup.MUTATION_TOOL)
         add("results/statusMap/*", "Status display", "How a report status shows in the test tree. The score does not change.", ConfigGroup.MUTATION_TOOL)
         add("staleness/transitiveDepth", "Import depth for stale results", "How many import levels are followed to find results that may be out of date.", ConfigGroup.MUTATION_TOOL, "levels")
+        add("mutators/include", "Mutators to use", "Glob patterns over mutator names; empty means all. Needs a tool that supports mutator selection.", ConfigGroup.MUTATION_TOOL)
+        add("mutators/exclude", "Mutators to skip", "Glob patterns over mutator names that are never used, even when included.", ConfigGroup.MUTATION_TOOL)
         add("tree/grouping", "Group mutants by", "How the results tree groups mutants.", ConfigGroup.MUTATION_TOOL)
         add("tree/defaultFilter", "Show mutants", "Which mutants the results tree shows first.", ConfigGroup.MUTATION_TOOL)
 
