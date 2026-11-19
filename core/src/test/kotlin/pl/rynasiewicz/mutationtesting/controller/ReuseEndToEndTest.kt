@@ -3,6 +3,7 @@ package pl.rynasiewicz.mutationtesting.controller
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Assumptions.assumeTrue
+import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
 import pl.rynasiewicz.mutationtesting.config.Adapter
@@ -28,7 +29,14 @@ import kotlin.io.path.writeText
  */
 class ReuseEndToEndTest {
     @TempDir
-    lateinit var root: Path
+    lateinit var parent: Path
+
+    private val root: Path get() = parent.resolve("app")
+
+    @BeforeEach
+    fun createRoot() {
+        Files.createDirectories(root)
+    }
 
     private val prefix = "@@ "
     private val launched = mutableListOf<List<String>>()
@@ -103,6 +111,10 @@ class ReuseEndToEndTest {
         )
     }
 
+    private fun writeAt(path: String, text: String) {
+        parent.resolve(path).also { Files.createDirectories(it.parent) }.writeText(text)
+    }
+
     private fun fixture() {
         write("lib/a.dart", "import 'package:fx/util.dart';\n")
         write("lib/b.dart", "")
@@ -125,5 +137,25 @@ class ReuseEndToEndTest {
         val second = run(reuse = true)
         assertTrue(second.reuse!!.reused > 0, second.reuse.toString())
         assertTrue(launched.none { it.first() == "run" }, launched.toString())
+    }
+
+    @Test
+    fun `an edit in a path dependency file the importer reaches makes the importer not reused`() {
+        val probe = runCatching { real.start(listOf(if (System.getProperty("os.name").startsWith("Windows")) "dart.bat" else "dart", "--version"), emptyMap(), root).waitFor(Duration.ofSeconds(60)) }
+        assumeTrue(probe.getOrDefault(false), "the Dart SDK is not available")
+        fixture()
+        write("pubspec.yaml", "name: fx\ndependencies:\n  dep:\n    path: ../dep\n")
+        write("lib/a.dart", "import 'package:dep/x.dart';\n")
+        writeAt("dep/pubspec.yaml", "name: dep\n")
+        writeAt("dep/lib/x.dart", "")
+        reports += report()
+        val first = (run(reuse = false).record as RecordResult.Stored).entry
+        assertTrue("../dep/lib/x.dart" in first.closures!!.getValue("lib/a.dart"), first.closures.toString())
+        writeAt("dep/lib/x.dart", "// edited\n")
+        reports += report()
+        launched.clear()
+        val second = run(reuse = true)
+        assertTrue(second.reuse!!.reused < files.size, second.reuse.toString())
+        assertTrue(launched.any { it.first() == "run" }, launched.toString())
     }
 }
