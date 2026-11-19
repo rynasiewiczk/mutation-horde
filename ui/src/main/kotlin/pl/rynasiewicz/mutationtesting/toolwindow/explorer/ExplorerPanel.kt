@@ -190,8 +190,12 @@ class ExplorerPanel(private val project: Project) : SimpleToolWindowPanel(true, 
             },
             object : DumbAwareAction(ExplorerActions.RUN_SINCE, ExplorerLaunch.description(ExplorerActions.RUN_SINCE), ExplorerActions.spec(ExplorerActions.RUN_SINCE).icon) {
                 override fun actionPerformed(e: AnActionEvent) {
-                    val base = com.intellij.openapi.ui.Messages.showInputDialog(project, "Base branch or commit (changes since its merge-base with HEAD are mutated):", ExplorerActions.RUN_SINCE, null, "origin/main", null) ?: return
-                    ExplorerLaunch.launch(project, ExplorerActions.sinceSettings(runSettings() ?: return, base) ?: return)
+                    val run = runSettings() ?: return
+                    val dialog = DiffBaseDialog(project, root, DiffBaseChoices.load(project, root))
+                    if (!dialog.showAndGet()) return
+                    val base = dialog.chosen ?: return
+                    DiffBaseChoices.remember(project, base)
+                    ExplorerLaunch.launch(project, ExplorerActions.sinceSettings(run, base) ?: return)
                 }
                 override fun update(e: AnActionEvent) {
                     val reason = ExplorerLaunch.disabledReason(runState())

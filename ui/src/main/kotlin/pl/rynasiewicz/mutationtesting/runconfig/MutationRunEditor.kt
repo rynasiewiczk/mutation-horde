@@ -50,6 +50,9 @@ class MutationRunEditor(private val project: Project) : SettingsEditor<MutationR
     private val jobsLabel = JBLabel(RunEditorLabels.JOBS)
     private val inPlaceNotice = JBLabel("This tool rewrites source files during the run, so only one run per workspace can go at a time.", com.intellij.icons.AllIcons.General.Warning, javax.swing.SwingConstants.LEFT)
 
+    /** Read-only: the base of a Diff run is chosen in the Explorer's prompt, and Apply must not drop it. */
+    private val sinceNotice = JBLabel().apply { isVisible = false }
+
     private val root: Path get() = Path.of(project.basePath!!)
     private val configError = JBLabel()
     private val config = EditorConfigCache { ConfigLoader.load(root, emptyList()) }
@@ -58,6 +61,7 @@ class MutationRunEditor(private val project: Project) : SettingsEditor<MutationR
     private var generation = 0
 
     private val panel: JComponent = FormBuilder.createFormBuilder()
+        .addComponent(sinceNotice)
         .addLabeledComponent(RunEditorLabels.WORKSPACE, workspace)
         .addComponentToRightColumn(workspaceComment)
         .addComponentToRightColumn(configError)
@@ -89,6 +93,8 @@ class MutationRunEditor(private val project: Project) : SettingsEditor<MutationR
 
     override fun resetEditorFrom(configuration: MutationRunConfiguration) {
         val s = configuration.settings
+        sinceNotice.text = s.since?.let { "Diff run: mutates lines changed since $it" }.orEmpty()
+        sinceNotice.isVisible = s.since != null
         workspace.removeAllItems()
         listOfNotNull(s.workspace).forEach(workspace::addItem)
         workspace.selectedItem = s.workspace
@@ -110,7 +116,8 @@ class MutationRunEditor(private val project: Project) : SettingsEditor<MutationR
     }
 
     override fun applyEditorTo(configuration: MutationRunConfiguration) {
-        configuration.settings = RunSettings(
+        // What the form does not show (subset, restricted, audit, mutants, since) stays as the configuration holds it.
+        configuration.settings = configuration.settings.copy(
             workspace = (workspace.selectedItem as? String)?.ifBlank { null },
             target = (target.editor.item as? String ?: target.selectedItem as? String)?.ifBlank { null },
             tests = tests.text.ifBlank { null },

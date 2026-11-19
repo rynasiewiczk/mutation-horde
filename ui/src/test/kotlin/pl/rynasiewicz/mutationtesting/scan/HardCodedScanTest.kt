@@ -57,6 +57,7 @@ class HardCodedScanTest {
         ("toolwindow/explorer/ExplorerPanel.kt" to "0.76") to "PassedBadge tick geometry as a fraction of the icon size; drawing only, no effect on results",
         ("toolwindow/explorer/ExplorerPanel.kt" to "0.31") to "PassedBadge tick geometry as a fraction of the icon size; drawing only, no effect on results",
         ("toolwindow/explorer/ExplorerPanel.kt" to "11") to "PassedBadge icon size in px; drawing only, no effect on results",
+        ("toolwindow/explorer/DiffBase.kt" to "10") to "how many recent base refs the prompt remembers; UI history length, no effect on results",
         ("toolwindow/explorer/ExplorerStatus.kt" to "\"Write a test, or add a related-test pattern\"") to "a tooltip action sentence; \"test\" is prose, not a path",
         ("toolwindow/explorer/ExplorerLaunch.kt" to "\"The selection has no related tests; add a test that covers it, then Refresh\"") to "a disabled-Run reason; \"test\" is prose, not a path",
         ("toolwindow/explorer/ExplorerLaunch.kt" to "\"Tick at least one related test to run\"") to "a disabled-Run reason; \"test\" is prose, not a path",

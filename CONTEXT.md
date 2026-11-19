@@ -127,7 +127,7 @@ _Avoid_: Threshold, gate score, min score
 
 **Diff run**:
 A run that mutates only the lines changed against the merge-base of a base ref and HEAD, plus staged,
-unstaged and untracked changes (`--since <base>` in the CLI, "Run on changes since..." in the Explorer).
+unstaged and untracked changes (`--since <base>` in the CLI, "Run on Changes Since…" in the Explorer, run configuration named "Mutate <target> (since <base>)").
 It is stored as a subset: never the shown score, never clears Outdated, never a Reused result source.
 Gated on new Survived or NoCoverage mutants on the changed lines, with a minimum valid-mutant count (5)
 before a Break threshold score applies.

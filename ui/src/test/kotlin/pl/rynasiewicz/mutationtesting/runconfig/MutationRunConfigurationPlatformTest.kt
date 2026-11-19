@@ -76,6 +76,22 @@ class MutationRunConfigurationPlatformTest : BasePlatformTestCase() {
         if (component is java.awt.Container) component.components.forEach { addAll(labelTexts(it)) }
     }
 
+    fun `test applying the editor keeps the settings it does not show and shows the base read-only`() {
+        val settings = RunSettings(workspace = "app", target = "lib/a", subset = true, testsRestricted = true, audit = true, since = "origin/main", mutants = "m1")
+        val configuration = newConfiguration().apply { this.settings = settings }
+        val editor = MutationRunEditor(project)
+        try {
+            editor.component
+            editor.resetFrom(configuration)
+            editor.applyTo(configuration)
+            val texts = labelTexts(editor.component)
+            assertTrue(texts.toString(), texts.any { "origin/main" in it })
+        } finally {
+            com.intellij.openapi.util.Disposer.dispose(editor)
+        }
+        assertEquals(settings, configuration.settings)
+    }
+
     fun `test the editor round-trips settings`() {
         val settings = RunSettings(workspace = "app", target = "lib/a", sample = 5, nested = true, jobs = 2)
         val source = newConfiguration().apply { this.settings = settings }

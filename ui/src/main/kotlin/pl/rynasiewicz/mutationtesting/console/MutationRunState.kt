@@ -116,24 +116,32 @@ class MutationRunState(
             )
             val history = HistoryStore(reports, workspace.name!!, workspace.storage!!)
             val describeCache = project.service<ProjectDescribeCache>().cache
-            val reuse = ReuseWiring.wanted(EntryPoint.IDE)
+            val reuse = ReuseWiring.wanted(EntryPoint.IDE) && canReuse(request.since != null, request.audit, request.sampleSize, request.narrowed)
             val described = ReuseWiring.described(describeCache, workspace, request.workspaceRoot, fresh = reuse) { commands.describe(it, context, converter) }
             described.problem?.let { converter.output("The run fingerprint is untracked: $it") }
             val fingerprint = Fingerprint.of(workspace, projectRoot, described.keys, ProtocolSchema.protocolVersion, Os.current(), request.workspaceRoot, audit = request.audit)
-            val discovery = discovered ?: WorkspaceDiscovery.of(slots, workspace, request.workspaceRoot).also { discovered = it }
-            val fileKeys = targetFiles.map { request.workspaceRoot.relativize(it.toAbsolutePath()).joinToString("/") }
-            val files = ReuseWiring.inputs(commands, workspace, context, converter, fileKeys, { discovery.select(it).tests.toSet() }) { Watch.hashFiles(request.workspaceRoot, it) }
-            val current = ReuseWiring.current(workspace, request.workspaceRoot, fingerprint.keys, DefaultDiscovery.testSet(workspace, request.workspaceRoot).second)
-            val changed = request.since?.let { base ->
-                try {
-                    GitChangedLines.compute(request.workspaceRoot, base, ProcessGitRunner(cancel))
-                } catch (e: DiffBaseException) {
-                    throw ExecutionException(e.message ?: "The diff base '$base' cannot be used", e)
-                }
+            val files = if (reuse) {
+                val discovery = discovered ?: WorkspaceDiscovery.of(slots, workspace, request.workspaceRoot).also { discovered = it }
+                val fileKeys = targetFiles.map { request.workspaceRoot.relativize(it.toAbsolutePath()).joinToString("/") }
+                ReuseWiring.inputs(commands, workspace, context, converter, fileKeys, { discovery.select(it).tests.toSet() }) { Watch.hashFiles(request.workspaceRoot, it) }
+            } else {
+                emptyMap()
+            }
+            val reuseRequest = if (reuse) {
+                ReuseWiring.request(true, ReuseWiring.current(workspace, request.workspaceRoot, fingerprint.keys, DefaultDiscovery.testSet(workspace, request.workspaceRoot).second), files)
+            } else {
+                null
+            }
+            val changed = try {
+                request.since?.let { base -> GitChangedLines.compute(request.workspaceRoot, base, ProcessGitRunner(cancel)) }
+            } catch (e: DiffBaseException) {
+                converter.output(diffBaseProblem(e, request.since.orEmpty()))
+                converter.finish(RunEnd.NotStarted)
+                return LastRun(null, false)
             }
             val result = MutationRunController(commands).run(
                 workspace, request.target.orEmpty(), context, converter, history, cancel, request.sampleSize, request.subset, request.testsRestricted, fingerprint, usedTests(request), request.narrowed,
-                reuse = ReuseWiring.request(reuse, current, files), closures = ReuseWiring.closures(files), changed = changed,
+                reuse = reuseRequest, closures = ReuseWiring.closures(files), changed = changed,
             )
             describeCache.invalidate()
             AttemptStore.summary(result)?.let {
@@ -162,6 +170,17 @@ class MutationRunState(
     }
 
     companion object {
+        /** What the console says when the diff base cannot be used: git's own explanation, with no exception class. */
+        fun diffBaseProblem(e: DiffBaseException, base: String): String =
+            e.message?.takeIf { it.isNotBlank() } ?: "The diff base '$base' cannot be used"
+
+        /**
+         * Whether the run can become a full run whose results a later run reuses; a Diff, audit, sampled or narrowed run
+         * never is, so it skips the adapter's `listImports` and the forced `describe`.
+         */
+        fun canReuse(diff: Boolean, audit: Boolean, sampleSize: Int?, narrowed: Boolean): Boolean =
+            !diff && !audit && sampleSize == null && !narrowed
+
         private const val EVENTS_FILE = "eventsFile"
         private const val REPORT_PATH = "reportPath"
         private const val REPORT_PREFIX = "mutation-report"

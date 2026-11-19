@@ -41,13 +41,17 @@ object ExplorerLaunch {
     ) {
         val runManager = RunManager.getInstance(project)
         val factory = ConfigurationTypeUtil.findConfigurationType(MutationRunConfigurationType::class.java).configurationFactories.single()
-        val configuration = runManager.createConfiguration(NAME_PREFIX + (settings.target ?: settings.workspace), factory)
+        val configuration = runManager.createConfiguration(configName(settings), factory)
         (configuration.configuration as MutationRunConfiguration).settings = settings
         configuration.isTemporary = true
         runManager.addConfiguration(configuration)
         runManager.selectedConfiguration = configuration
         execute(configuration, DefaultRunExecutor.getRunExecutorInstance())
     }
+
+    /** The run configuration's name: "Mutate <target>", with " (since <base>)" for a Diff run so it never reads as a full run. */
+    fun configName(settings: RunSettings): String =
+        NAME_PREFIX + (settings.target ?: settings.workspace) + settings.since?.let { " (since $it)" }.orEmpty()
 
     /** What the Run action can see: whether a target is selected, its related tests, and those still ticked. */
     data class RunState(val selected: Boolean, val relatedTests: Int, val keptTests: Int)
