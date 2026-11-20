@@ -230,7 +230,7 @@ object ExplorerModel {
         val score = attempted(view, path, scored) ?: shownEntry?.let { entry ->
             val from = entry.target.orEmpty().split(',').takeIf { path !in it }?.firstOrNull { ReportKeys.encloses(it, path) }
             val label = label(metricsOf(entry), entry, view.thresholds).copy(source = from)
-                .let { l -> l.copy(tooltip = ReuseText.join(l.tooltip, ReuseText.scoreNote(entry.reused.orEmpty().values.toList(), view.history.report(entry).files.size))) }
+                .let { l -> l.copy(tooltip = ReuseText.join(l.tooltip, ReuseText.runNote(from == null, entry.reused.orEmpty().values.toList(), view.history.report(entry).files.size))) }
             val slice = sampledNewer?.let(::metricsOf)
             val estimate = slice?.mutationScore?.takeIf { label.level != null }
             if (estimate == null) label else label.copy(text = label.text + " · " + ScoreText.sampledNote(percent(estimate), slice.detected + slice.undetected))

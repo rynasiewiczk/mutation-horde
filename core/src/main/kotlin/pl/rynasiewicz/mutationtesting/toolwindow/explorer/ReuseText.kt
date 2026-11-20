@@ -20,6 +20,13 @@ object ReuseText {
         return "${reused.size} of $total files reused, oldest verified ${date(reused.minOf { it.verifiedAtMillis }, zone)}"
     }
 
+    /**
+     * [scoreNote] for the node the run was started on; null for a node scored from a covering run ([ownTarget] false),
+     * whose own [fileNote] is the only reuse provenance it carries, so the run-wide count is not repeated per file.
+     */
+    fun runNote(ownTarget: Boolean, reused: List<ReusedFile>, total: Int, zone: ZoneId = ZoneId.systemDefault()): String? =
+        if (ownTarget) scoreNote(reused, total, zone) else null
+
     /** [tooltip] with [note] on its own line after it. */
     fun join(tooltip: String?, note: String?): String? = listOfNotNull(tooltip, note).takeIf { it.isNotEmpty() }?.joinToString("\n")
 

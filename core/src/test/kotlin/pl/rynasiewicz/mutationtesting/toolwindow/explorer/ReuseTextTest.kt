@@ -33,4 +33,11 @@ class ReuseTextTest {
         assertEquals("1 killed", ReuseText.join("1 killed", null))
         assertNull(ReuseText.join(null, null))
     }
+
+    @Test
+    fun `the run-wide count is kept on the run's own target and dropped on a node scored from a covering run`() {
+        val files = listOf(ReusedFile("r1", 1, day2))
+        assertEquals("1 of 3 files reused, oldest verified 2023-11-16", ReuseText.runNote(true, files, 3, ZoneOffset.UTC))
+        assertNull(ReuseText.runNote(false, files, 3, ZoneOffset.UTC))
+    }
 }
