@@ -284,6 +284,14 @@ class SmEventConverterTest {
     }
 
     @Test
+    fun `a skipped diff run with changes outside the workspace names how many`() {
+        val outcome = RunOutcome.ConfigProblem("nothing changed")
+        val result = ControllerRun(RunResult(outcome, emptyList(), invalid = false), null, null, skipped = "nothing changed", outside = 3)
+        val end = MutationRunState.end(result, null, "lib", "main") as RunEnd.Skipped
+        assertTrue("(3 files changed outside this workspace)" in end.reason, end.reason)
+    }
+
+    @Test
     fun `a diff run where only tests changed says so with the base`() {
         val outcome = RunOutcome.ConfigProblem(ChangedLines.ONLY_TESTS_CHANGED)
         val result = ControllerRun(RunResult(outcome, emptyList(), invalid = false), null, null, skipped = ChangedLines.ONLY_TESTS_CHANGED)

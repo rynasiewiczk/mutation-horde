@@ -1,6 +1,7 @@
 package pl.rynasiewicz.mutationtesting.toolwindow.explorer
 
 import pl.rynasiewicz.mutationtesting.controller.GitRunner
+import pl.rynasiewicz.mutationtesting.controller.ProcessGitRunner
 import java.nio.file.Path
 
 /** The base-ref prompt of a Diff run: its wording, validation, default and recents, with no UI in it. */
@@ -36,15 +37,25 @@ object DiffBase {
     }
 }
 
+/** What checking a base ref came to: usable, unusable with the reason, or cancelled by the user (no verdict, no error). */
+sealed interface BaseCheck {
+    data object Usable : BaseCheck
+
+    data class Unusable(val problem: String) : BaseCheck
+
+    data object Cancelled : BaseCheck
+}
+
 /** The git questions the base prompt asks, through the same seam the diff computation uses. */
 class DiffBaseGit(private val git: GitRunner) {
     private val options = listOf("-c", "core.quotePath=false")
 
-    /** Why [base] is not a commit here; null when `git rev-parse --verify` accepts it. */
-    fun verify(dir: Path, base: String): String? {
+    /** Whether `git rev-parse --verify` accepts [base] as a commit; a cancelled git is [BaseCheck.Cancelled], never a problem. */
+    fun verify(dir: Path, base: String): BaseCheck {
         val result = git.run(dir, options + listOf("rev-parse", "--verify", "--quiet", "--end-of-options", "${base.trim()}^{commit}"))
-        if (result.exitCode == 0 && result.stdout.isNotBlank()) return null
-        return listOfNotNull("'${base.trim()}' is not a commit in this repository", result.stderr.trim().takeIf { it.isNotEmpty() }).joinToString(": ")
+        if (result.exitCode == ProcessGitRunner.CANCELLED) return BaseCheck.Cancelled
+        if (result.exitCode == 0 && result.stdout.isNotBlank()) return BaseCheck.Usable
+        return BaseCheck.Unusable(listOfNotNull("'${base.trim()}' is not a commit in this repository", result.stderr.trim().takeIf { it.isNotEmpty() }).joinToString(": "))
     }
 
     /** The remote's default branch as `origin/main`; null when git cannot tell. */

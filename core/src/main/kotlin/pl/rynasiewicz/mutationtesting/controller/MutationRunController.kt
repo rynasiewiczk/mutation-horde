@@ -26,6 +26,8 @@ data class ControllerRun(
     val record: RecordResult?,
     val reuse: ReuseSummary? = null,
     val skipped: String? = null,
+    /** Files changed outside the workspace, for the skipped diff run's sentence; 0 when the diff run was not skipped for that. */
+    val outside: Int = 0,
 )
 
 /** The earlier run a reuse draws on, and what [plan] decided for each target file. */
@@ -191,7 +193,7 @@ class MutationRunController(private val runner: CommandRunner, private val clock
         }.sorted()
         if (files.isEmpty()) {
             val reason = if (onlyTestsChanged(workspace, changed)) ChangedLines.ONLY_TESTS_CHANGED else ChangedLines.NOTHING_CHANGED
-            return ControllerRun(RunResult(RunOutcome.ConfigProblem(reason), emptyList(), invalid = false), null, RecordResult.Skipped(reason), skipped = reason)
+            return ControllerRun(RunResult(RunOutcome.ConfigProblem(reason), emptyList(), invalid = false), null, RecordResult.Skipped(reason), skipped = reason, outside = changed.outside)
         }
         val capable = Capability.CHANGED_LINES in workspace.adapter!!.capabilities.orEmpty()
         val file = if (capable) Files.createTempFile("mutation-changed-lines", ".json") else null

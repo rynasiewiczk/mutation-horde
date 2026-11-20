@@ -31,7 +31,8 @@ class DiffBaseChoices(val initial: String, val recents: List<String>, val refs: 
             var head: String? = null
             var refs: List<String> = emptyList()
             ProgressManager.getInstance().runProcessWithProgressSynchronously({
-                val git = DiffBaseGit(ProcessGitRunner())
+                val indicator: ProgressIndicator? = ProgressManager.getInstance().progressIndicator
+                val git = DiffBaseGit(ProcessGitRunner(isCancelled = { indicator?.isCanceled == true }))
                 head = git.remoteHead(dir)
                 refs = git.refs(dir)
             }, "Reading branches…", true, project)
@@ -75,15 +76,20 @@ class DiffBaseDialog(private val project: Project, private val dir: Path, choice
     override fun doOKAction() {
         val candidate = text().trim()
         if (DiffBase.validate(candidate) != null) return
-        var problem: String? = null
+        var check: BaseCheck = BaseCheck.Cancelled
         ProgressManager.getInstance().runProcessWithProgressSynchronously({
             val indicator: ProgressIndicator? = ProgressManager.getInstance().progressIndicator
             indicator?.isIndeterminate = true
-            problem = DiffBaseGit(ProcessGitRunner()).verify(dir, candidate)
+            check = DiffBaseGit(ProcessGitRunner(isCancelled = { indicator?.isCanceled == true })).verify(dir, candidate)
         }, "Checking $candidate…", true, project)
-        problem?.let {
-            setErrorText(it, base)
-            return
+        when (val result = check) {
+            // Cancel is not a verdict: the dialog stays open as it was.
+            BaseCheck.Cancelled -> return
+            is BaseCheck.Unusable -> {
+                setErrorText(result.problem, base)
+                return
+            }
+            BaseCheck.Usable -> Unit
         }
         chosen = candidate
         super.doOKAction()

@@ -15,11 +15,11 @@ fun interface GitRunner {
 
 /**
  * Runs the real `git` executable; a git that outlives [TIMEOUT_SECONDS] is killed and reported as exit 124, and one
- * running when [cancel] fires is killed and reported as exit 130, so Stop returns without waiting for git.
+ * running when [isCancelled] turns true is killed and reported as exit 130, so Stop returns without waiting for git.
  * [executable] is the command line git is started with, a parameter only so a test can substitute a slow process.
  */
 class ProcessGitRunner(
-    private val cancel: CancelToken = CancelToken(),
+    private val isCancelled: () -> Boolean = { false },
     private val executable: List<String> = listOf("git"),
 ) : GitRunner {
     override fun run(dir: Path, args: List<String>): GitResult = try {
@@ -31,7 +31,7 @@ class ProcessGitRunner(
         while (result == null) {
             result = when {
                 process.waitFor(POLL_MILLIS, TimeUnit.MILLISECONDS) -> GitResult(process.exitValue(), out.get(), err.get())
-                cancel.cancelled -> GitResult(CANCELLED, "", "git was cancelled")
+                isCancelled() -> GitResult(CANCELLED, "", "git was cancelled")
                 System.nanoTime() >= deadline -> GitResult(TIMED_OUT, "", "git did not finish within $TIMEOUT_SECONDS seconds")
                 else -> null
             }
@@ -51,8 +51,20 @@ class ProcessGitRunner(
     }
 }
 
+/** Throws [GitCancelledException] when a step was cancelled, so no later check words a cancel as a git failure. */
+private class CancelAware(private val delegate: GitRunner) : GitRunner {
+    override fun run(dir: Path, args: List<String>): GitResult {
+        val result = delegate.run(dir, args)
+        if (result.exitCode == ProcessGitRunner.CANCELLED) throw GitCancelledException()
+        return result
+    }
+}
+
 /** The base ref cannot be turned into a merge-base: missing ref, shallow clone, or no git. The CLI maps it to exit 64. */
 class DiffBaseException(message: String) : RuntimeException(message)
+
+/** A git step was cancelled (Stop, or the dialog's Cancel); not a bad base, so it is never reported as one. */
+class GitCancelledException : RuntimeException("git was cancelled")
 
 /**
  * The lines changed against the merge-base of a base ref and HEAD: committed, staged, unstaged and untracked.
@@ -70,7 +82,8 @@ object GitChangedLines {
     private fun failure(what: String, result: GitResult): DiffBaseException =
         DiffBaseException(listOf(what, result.stderr.trim().takeIf { it.isNotEmpty() }).filterNotNull().joinToString(": "))
 
-    fun compute(workspaceRoot: Path, base: String, git: GitRunner = ProcessGitRunner()): ChangedLines {
+    fun compute(workspaceRoot: Path, base: String, runner: GitRunner = ProcessGitRunner()): ChangedLines {
+        val git = CancelAware(runner)
         if (base.isBlank() || base.startsWith("-")) throw DiffBaseException("'$base' is not a base ref")
         // The workspace's own position in the repository, as git reports it; no path is compared across two spellings
         // of the same directory (junction, subst drive, symlink, drive-letter case).

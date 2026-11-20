@@ -7,6 +7,7 @@ import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import pl.rynasiewicz.mutationtesting.controller.DiffBaseException
+import pl.rynasiewicz.mutationtesting.controller.ProcessGitRunner
 import pl.rynasiewicz.mutationtesting.controller.GitResult
 import pl.rynasiewicz.mutationtesting.controller.GitRunner
 import pl.rynasiewicz.mutationtesting.runconfig.RunSettings
@@ -76,14 +77,20 @@ class DiffBaseTest {
     @Test
     fun `verification runs rev-parse --verify and names the base on failure`() {
         val ok = FakeGit { GitResult(0, "abc123\n") }
-        assertNull(DiffBaseGit(ok).verify(Path.of("."), "origin/main"))
+        assertEquals(BaseCheck.Usable, DiffBaseGit(ok).verify(Path.of("."), "origin/main"))
         val args = ok.calls.single()
         assertTrue(args.containsAll(listOf("rev-parse", "--verify")), args.toString())
         assertEquals("origin/main^{commit}", args.last())
 
         val missing = FakeGit { GitResult(1, "", "fatal: bad") }
-        val problem = DiffBaseGit(missing).verify(Path.of("."), "nope")!!
+        val problem = (DiffBaseGit(missing).verify(Path.of("."), "nope") as BaseCheck.Unusable).problem
         assertTrue("'nope'" in problem, problem)
+    }
+
+    @Test
+    fun `a cancelled verification is neither usable nor a problem`() {
+        val cancelled = FakeGit { GitResult(ProcessGitRunner.CANCELLED, "", "git was cancelled") }
+        assertEquals(BaseCheck.Cancelled, DiffBaseGit(cancelled).verify(Path.of("."), "origin/main"))
     }
 
     @Test

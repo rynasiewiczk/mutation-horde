@@ -316,11 +316,28 @@ class DiffRunTest {
         sleeper.writeText("public class Sleep { public static void main(String[] a) throws Exception { Thread.sleep(60000); } }")
         val java = Path.of(System.getProperty("java.home"), "bin", "java").toString()
         val cancel = CancelToken()
-        val runner = ProcessGitRunner(cancel, listOf(java, sleeper.toString()))
+        val runner = ProcessGitRunner({ cancel.cancelled }, listOf(java, sleeper.toString()))
         Thread { Thread.sleep(300); cancel.cancel() }.start()
         val started = System.nanoTime()
         val result = runner.run(root, emptyList())
         assertEquals(ProcessGitRunner.CANCELLED, result.exitCode)
         assertTrue(System.nanoTime() - started < 20_000_000_000L, "Stop must not wait for git")
+    }
+
+    @Test
+    fun `a git runner that is already cancelled returns CANCELLED without waiting for git`() {
+        val sleeper = root.resolve("Sleep2.java")
+        sleeper.writeText("public class Sleep2 { public static void main(String[] a) throws Exception { Thread.sleep(60000); } }")
+        val java = Path.of(System.getProperty("java.home"), "bin", "java").toString()
+        val started = System.nanoTime()
+        val result = ProcessGitRunner(isCancelled = { true }, executable = listOf(java, sleeper.toString())).run(root, emptyList())
+        assertEquals(ProcessGitRunner.CANCELLED, result.exitCode)
+        assertTrue(System.nanoTime() - started < 20_000_000_000L)
+    }
+
+    @Test
+    fun `a cancel during a git step is a cancel, not a missing work tree`() {
+        val git = GitRunner { _, _ -> GitResult(ProcessGitRunner.CANCELLED, "", "git was cancelled") }
+        assertThrows(GitCancelledException::class.java) { GitChangedLines.compute(root, "origin/main", git) }
     }
 }

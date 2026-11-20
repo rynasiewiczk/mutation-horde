@@ -394,6 +394,21 @@ class HeadlessRunTest {
     }
 
     @Test
+    fun `since with a cancelled git step exits 130, not the usage error`() {
+        writeConfig()
+        val cancelled = GitRunner { _, _ -> GitResult(130, "", "git was cancelled") }
+        assertEquals(130, runSince(*sinceArgs, git = cancelled))
+        assertTrue(steps.isEmpty())
+    }
+
+    @Test
+    fun `reuse with since is a usage error with a one-line reason`() {
+        val error = runCatching { HeadlessOptions.parse(listOf("--workspace", "a", "--target", "t", "--since", "main", "--reuse")) }.exceptionOrNull()
+        assertTrue(error is IllegalArgumentException, "no rejection")
+        assertTrue(error!!.message!!.contains("--reuse") && !error.message!!.contains("\n"), error.message)
+    }
+
+    @Test
     fun `since with break is a usage error`() {
         val error = runCatching { HeadlessOptions.parse(listOf("--workspace", "a", "--target", "t", "--since", "main", "--break", "50")) }.exceptionOrNull()
         assertTrue(error is IllegalArgumentException, "no rejection")

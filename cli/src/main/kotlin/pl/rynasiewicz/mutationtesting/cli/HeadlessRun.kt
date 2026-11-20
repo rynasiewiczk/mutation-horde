@@ -13,6 +13,7 @@ import pl.rynasiewicz.mutationtesting.controller.ChangedLines
 import pl.rynasiewicz.mutationtesting.controller.CommandRunner
 import pl.rynasiewicz.mutationtesting.controller.ControllerRun
 import pl.rynasiewicz.mutationtesting.controller.DiffBaseException
+import pl.rynasiewicz.mutationtesting.controller.GitCancelledException
 import pl.rynasiewicz.mutationtesting.controller.DescribeCache
 import pl.rynasiewicz.mutationtesting.controller.EditorLock
 import pl.rynasiewicz.mutationtesting.controller.EntryPoint
@@ -97,6 +98,7 @@ data class HeadlessOptions(
                 it.toIntOrNull()?.takeIf { n -> n >= 0 } ?: throw IllegalArgumentException("$MAX_SURVIVORS must be a whole number, 0 or more")
             }
             require(values[SINCE] == null || breakAt == null) { "$BREAK gates a full run's score; a $SINCE run gates on $MAX_SURVIVORS" }
+            require(reuse != true || values[SINCE] == null) { "$REUSE does not apply to a $SINCE run: a diff run never reuses or is reused" }
             require(maxSurvivors == null || values[SINCE] != null) { "$MAX_SURVIVORS gates a $SINCE run; a full run gates on $BREAK" }
             return HeadlessOptions(
                 workspace = requireNotNull(values[WORKSPACE]) { "$WORKSPACE is required" },
@@ -153,7 +155,7 @@ class HeadlessRun(
             if (adapter.mutatesInPlace == true && targetFiles.isEmpty()) {
                 return usage("target '${options.target}' names no file under $root, and the adapter mutates in place")
             }
-            val changed = options.since?.let { GitChangedLines.compute(root, it, git ?: ProcessGitRunner(cancel)) }
+            val changed = options.since?.let { GitChangedLines.compute(root, it, git ?: ProcessGitRunner(isCancelled = { cancel.cancelled })) }
             if (changed != null && changed.isEmpty) {
                 out.println(ChangedLines.skipSentence(ChangedLines.NOTHING_CHANGED, options.target, options.since.orEmpty(), changed.outside))
                 return GateDecision.PASS
@@ -194,6 +196,8 @@ class HeadlessRun(
                 narrowed = false, reuse = prepared?.reuse, closures = prepared?.closures, changed = changed,
             )
             return verdict(result, thresholds, options, cancel, history)
+        } catch (e: GitCancelledException) {
+            return EXIT_INTERRUPTED
         } catch (e: DiffBaseException) {
             return usage(e.message.orEmpty())
         } catch (e: Exception) {
@@ -207,7 +211,7 @@ class HeadlessRun(
     private fun verdict(result: ControllerRun, thresholds: Thresholds, options: HeadlessOptions, cancel: CancelToken, history: HistoryStore): Int {
         if (cancel.cancelled) return EXIT_INTERRUPTED
         result.skipped?.let {
-            out.println(ChangedLines.skipSentence(it, options.target, options.since.orEmpty()))
+            out.println(ChangedLines.skipSentence(it, options.target, options.since.orEmpty(), result.outside))
             return GateDecision.PASS
         }
         when (val outcome = result.run.outcome) {

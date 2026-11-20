@@ -24,6 +24,7 @@ import pl.rynasiewicz.mutationtesting.controller.ChangedLines
 import pl.rynasiewicz.mutationtesting.controller.CancelToken
 import pl.rynasiewicz.mutationtesting.controller.CommandRunner
 import pl.rynasiewicz.mutationtesting.controller.DiffBaseException
+import pl.rynasiewicz.mutationtesting.controller.GitCancelledException
 import pl.rynasiewicz.mutationtesting.controller.GitChangedLines
 import pl.rynasiewicz.mutationtesting.controller.ProcessGitRunner
 import pl.rynasiewicz.mutationtesting.controller.ControllerRun
@@ -134,10 +135,13 @@ class MutationRunState(
                 null
             }
             val changed = try {
-                request.since?.let { base -> GitChangedLines.compute(request.workspaceRoot, base, ProcessGitRunner(cancel)) }
+                request.since?.let { base -> GitChangedLines.compute(request.workspaceRoot, base, ProcessGitRunner(isCancelled = { cancel.cancelled })) }
             } catch (e: DiffBaseException) {
                 converter.output(diffBaseProblem(e, request.since.orEmpty()))
                 converter.finish(RunEnd.NotStarted)
+                return LastRun(null, false)
+            } catch (e: GitCancelledException) {
+                converter.finish(RunEnd.Incomplete)
                 return LastRun(null, false)
             }
             val result = MutationRunController(commands).run(
@@ -226,7 +230,7 @@ class MutationRunState(
 
         fun end(result: ControllerRun, sampleSize: Int?, target: String = "", base: String? = null): RunEnd {
             result.reconciled?.let { return RunEnd.Reconciled(it, result.run.invalid, sampleSize) }
-            result.skipped?.let { return RunEnd.Skipped(ChangedLines.skipSentence(it, target, base.orEmpty())) }
+            result.skipped?.let { return RunEnd.Skipped(ChangedLines.skipSentence(it, target, base.orEmpty(), result.outside)) }
             return when (result.run.outcome) {
                 is RunOutcome.Finished -> RunEnd.Rejected("the schema errors are listed above")
                 is RunOutcome.ConfigProblem, is RunOutcome.PrepareFailed, RunOutcome.Busy -> RunEnd.NotStarted
