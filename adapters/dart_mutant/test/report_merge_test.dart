@@ -339,6 +339,18 @@ void main() {
       });
     });
 
+    test('a Killed mutant lists the selected tests in killedBy', () {
+      final m = byId(merged([r'test\a_test.dart', 'test/b_test.dart']));
+      expect(m['k']['killedBy'], ['test/a_test.dart', 'test/b_test.dart']);
+      expect(m['k']['coveredBy'], ['test/a_test.dart', 'test/b_test.dart']);
+    });
+
+    test('a Survived mutant has coveredBy but no killedBy', () {
+      final m = byId(merged(['test/a_test.dart']));
+      expect(m['s']['coveredBy'], ['test/a_test.dart']);
+      expect(m['s'].containsKey('killedBy'), isFalse);
+    });
+
     test('NoCoverage and Ignored mutants carry no test links', () {
       final m = byId(merged(['test/a_test.dart']));
       for (final id in ['n', 'i']) {

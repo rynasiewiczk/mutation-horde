@@ -91,6 +91,8 @@ Map<String, Object?> _stage(
           ...(m as Map<String, dynamic>),
           if (_wasTested(m['status']) && testFiles.isNotEmpty)
             'coveredBy': testFiles,
+          if (m['status'] == 'Killed' && testFiles.isNotEmpty)
+            'killedBy': testFiles,
           if (m['id'] is String)
             'id': rebaseId(m['id'] as String, outcome.shardRoot),
         },
@@ -114,7 +116,8 @@ bool _wasTested(Object? status) =>
 /// a path reported twice, a key outside its shard) is failed the same way,
 /// never thrown, so one bad file cannot discard the whole run. Each mutant
 /// that was run carries [tests] (the workspace-relative test files the run
-/// selected, which all run against every mutant) as `coveredBy`, resolved
+/// selected, which all run against every mutant) as `coveredBy`, and a Killed
+/// mutant also as `killedBy` (the run does not say which test failed), resolved
 /// by the report-level `testFiles` map (path -> `{tests: [{id, name}]}`, the
 /// id and name being the path). A real run always has tests (options.dart refuses an
 /// empty `--tests`); a file report marked `coverageUnavailable` (its shard's

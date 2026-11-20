@@ -25,6 +25,9 @@
           },
           "coveredBy": [
             "test/a_test.dart"
+          ],
+          "killedBy": [
+            "test/a_test.dart"
           ]
         },
         {

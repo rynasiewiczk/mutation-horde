@@ -5,6 +5,12 @@
 //     [--events FILE] [--history HISTORY.md] [--exclude GLOB]... [--no-recursive]
 //     [-- dart_mutant args]
 //
+// With --mutant ID --original TEXT (and --tests the mutant's coveredBy set)
+// it instead tests that one mutant in place in the real tree: backs the file
+// up, applies it, runs only those tests, restores the file, and reports the
+// one `mutantTested` event. The controller's in-place guard covers a cancel
+// or crash; the backup covers the adapter's own next start.
+//
 // Run from the package root. Mutates --jobs shard worktrees of the repo, never
 // the real tree: one dart_mutant per target file, from a shared queue. Writes
 // the merged report to --report, live events and one runFinished to --events,
@@ -25,12 +31,17 @@ import '../lib/src/options.dart';
 import '../lib/src/orphans.dart';
 import '../lib/src/parallel_run.dart';
 import '../lib/src/reconcile.dart';
+import '../lib/src/report_merge.dart' show defaultReportHead;
 import '../lib/src/scope.dart';
 import '../lib/src/shard_cancel.dart';
 import '../lib/src/shard_lock.dart';
 import '../lib/src/shard_session.dart';
 import '../lib/src/shards.dart';
+import '../lib/src/shim_args.dart';
 import '../lib/src/shim_ignore.dart';
+import '../lib/src/single_mutant.dart';
+import '../lib/src/diff.dart' show Edit;
+import '../lib/src/timed_run.dart';
 
 Future<void> main(List<String> args) async {
   final Options options;
@@ -61,6 +72,10 @@ Future<void> main(List<String> args) async {
   } on FormatException catch (e) {
     stderr.writeln(e.message);
     exit(64);
+  }
+  if (options.mutantId != null) {
+    await _runMutant(options);
+    return;
   }
   final packageRoot = Directory.current.absolute.path.replaceAll(r'\', '/');
   final realRoot = _git(['rev-parse', '--show-toplevel']);
@@ -361,4 +376,122 @@ Future<String> _compileShim() async {
     }
   }
   return dir;
+}
+
+/// Tests the one mutant named by `--mutant` in place; see the file header.
+Future<void> _runMutant(Options options) async {
+  final id = options.mutantId!;
+  final parsed = Edit.fromId(id)!;
+  final edit = Edit(
+    parsed.file,
+    parsed.start,
+    parsed.end,
+    options.mutantOriginal!,
+    parsed.replacement,
+  );
+  final filePath = File(edit.file).absolute.path;
+  final eventsFile = options.events == null ? null : File(options.events!);
+  void emit(Map<String, Object?> event) {
+    final line = jsonEncode(event);
+    if (eventsFile == null) {
+      stdout.writeln(line);
+    } else {
+      eventsFile.writeAsStringSync('$line\n', mode: FileMode.append);
+    }
+  }
+
+  int? livePid;
+  final cancels = cancelOn(
+    cancelSignals(),
+    processes: ShardProcesses(sweep: () async {}),
+    lock: () => null,
+    onCancelled: () async {
+      final pid = livePid;
+      if (pid != null) await killTree(pid);
+      recoverBackup(filePath);
+      stderr.writeln('adapter: cancelled; mutant removed');
+      exit(130);
+    },
+  );
+  final timeout = Duration(seconds: options.timeout);
+  Future<TestRun> run(List<String> tests) async {
+    final process = await Process.start(
+      'flutter',
+      flutterTestArgs(['test'], tests, Platform.environment),
+      runInShell: true,
+    );
+    livePid = process.pid;
+    final output = StringBuffer();
+    final eventOut = StringBuffer();
+    final done = [
+      process.stdout.transform(utf8.decoder).forEach((s) {
+        output.write(s);
+        eventOut.write(s);
+      }),
+      process.stderr.transform(utf8.decoder).forEach(output.write),
+    ];
+    final r = await timedRun(
+      pid: process.pid,
+      exitCode: process.exitCode,
+      limit: timeout,
+      kill: killTree,
+    );
+    await Future.wait(done);
+    livePid = null;
+    return (
+      exitCode: r.timedOut && r.exitCode == 0 ? 1 : r.exitCode,
+      output: output.toString(),
+      stdoutOnly: eventOut.toString(),
+      timedOut: r.timedOut,
+    );
+  }
+
+  var code = 0;
+  String? error;
+  try {
+    final event = await runSingleMutant(
+      edit: edit,
+      filePath: filePath,
+      tests: options.tests,
+      run: run,
+      emit: emit,
+      timeout: timeout,
+    );
+    final report = File(options.report).absolute;
+    report.parent.createSync(recursive: true);
+    report.writeAsStringSync(
+      const JsonEncoder.withIndent('  ').convert({
+        ...defaultReportHead,
+        'files': {
+          edit.file: {
+            'language': 'dart',
+            'source': File(filePath).readAsStringSync(),
+            'mutants': [
+              {
+                ...(event['mutant'] as Map<String, Object?>),
+                'coveredBy': options.tests,
+              },
+            ],
+          },
+        },
+      }),
+    );
+  } on FormatException catch (e) {
+    error = e.message;
+    code = 64;
+  } on MutantApplyException catch (e) {
+    error = e.message;
+    code = 1;
+  } finally {
+    for (final c in cancels) {
+      await c.cancel();
+    }
+  }
+  if (error != null) stderr.writeln('adapter: $error');
+  emit({
+    'type': 'runFinished',
+    'report': File(options.report).absolute.path,
+    if (error != null) 'error': error,
+  });
+  exit(code);
 }

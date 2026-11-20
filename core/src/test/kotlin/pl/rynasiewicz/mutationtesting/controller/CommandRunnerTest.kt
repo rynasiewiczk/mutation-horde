@@ -459,6 +459,66 @@ class CommandRunnerTest {
         assertEquals(emptyList<Launch>(), inner.launches)
     }
 
+    private fun mutantRun() = workspace(run = listOf("run", "\${mutants}"), capabilities = listOf(Capability.MUTANT_TARGET), inPlace = false)
+
+    private fun mutantContext() = context().let { it.copy(variables = it.variables + ("mutants" to "7")) }
+
+    @Test
+    fun `a mutant run of an adapter that declares mutantTarget is snapshotted, locked and restored on cancel`() {
+        val journal = context().journal!!
+        val file = target()
+        val cancel = CancelToken()
+        var journalAtStart = false
+        var lockedAtStart = false
+        val launcher = FakeLauncher(
+            mapOf(
+                "run" to Script(exit = null, onStart = { journalAtStart = Files.exists(journal); lockedAtStart = file in editor.locked; file.writeText("mutated"); cancel.cancel() }),
+                "cleanup" to Script(),
+            ),
+        )
+        val result = runner(launcher).run(mutantRun(), mutantContext(), RecordingObserver(), cancel)
+        assertEquals(RunOutcome.Partial(PartialReason.CANCELLED, null), result.outcome)
+        assertTrue(journalAtStart)
+        assertTrue(lockedAtStart)
+        assertEquals("original", file.readText())
+        assertFalse(Files.exists(journal))
+        assertTrue(editor.locked.isEmpty())
+    }
+
+    @Test
+    fun `a mutant run leaves a journal that restores the file after a simulated IDE crash`() {
+        val journal = context().journal!!
+        val file = target()
+        val crashed = root.resolve("crashed-journal.json")
+        val launcher = FakeLauncher(mapOf("run" to Script(exit = 1, onStart = { Files.copy(journal, crashed); file.writeText("mutated") }), "cleanup" to Script()))
+        runner(launcher).run(mutantRun(), mutantContext(), RecordingObserver())
+        file.writeText("mutated")
+        assertEquals(Recovery.Restored(listOf(file.toAbsolutePath())), InPlaceGuard.recover(crashed))
+        assertEquals("original", file.readText())
+    }
+
+    @Test
+    fun `a mutant run refuses a second run in the workspace while it goes`() {
+        val slots = RunSlots()
+        lateinit var second: RunResult
+        val inner = FakeLauncher(mapOf("run" to ok(), "cleanup" to Script()))
+        val outer = FakeLauncher(mapOf("run" to Script(stdout = "$prefix$finished\n") { second = runner(inner, slots).run(mutantRun(), mutantContext(), RecordingObserver()) }, "cleanup" to Script()))
+        runner(outer, slots).run(mutantRun(), mutantContext(), RecordingObserver())
+        assertEquals(RunOutcome.Busy, second.outcome)
+    }
+
+    @Test
+    fun `a whole-file run of the same adapter is neither journalled nor locked`() {
+        val journal = context().journal!!
+        var journalAtStart = true
+        var lockedAtStart = true
+        val launcher = FakeLauncher(mapOf("run" to Script(stdout = "$prefix$finished\n") { journalAtStart = Files.exists(journal); lockedAtStart = target() in editor.locked }, "cleanup" to Script()))
+        runner(launcher).run(workspace(capabilities = listOf(Capability.MUTANT_TARGET)), context(), RecordingObserver())
+        assertFalse(journalAtStart)
+        assertFalse(lockedAtStart)
+        assertTrue(editor.history.isEmpty())
+    }
+
     @Test
     fun `file channel events are read from the events file and drained after exit`() {
         val eventsFile = root.resolve("events.ndjson")
