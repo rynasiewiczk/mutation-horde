@@ -1,8 +1,8 @@
 import 'package:test/test.dart';
 
-import '../lib/src/diff.dart';
-import '../lib/src/pre_test.dart';
-import '../lib/src/shim_ignore.dart';
+import 'package:dart_mutant_adapter/src/diff.dart';
+import 'package:dart_mutant_adapter/src/pre_test.dart';
+import 'package:dart_mutant_adapter/src/shim_ignore.dart';
 
 const _file = 'lib/a.dart';
 const _source = '''
