@@ -33,6 +33,11 @@ report line is outside those ranges, before any mutant is tested.
 - **Limits:** the filter is per mutant line, so a mutant on an unchanged line whose behaviour changed
   because of an edit elsewhere (a changed callee, constant or type) is not tested. Whole-line
   granularity: PIT reports no columns. A file the map does not name has no changed lines. Java
-  `static final` constant inlining across files is not tracked. The preset's own end-to-end `pitest` run
-  compiles `ui/` and currently fails with unresolved `core` references (the preset does not put
-  `core` on its classpath); that predates diff mode.
+  `static final` constant inlining across files is not tracked.
+- **Verified on the Gradle preset** (2026-11-20): a diff run on `core/.../ChangedLines.kt` with only line 35
+  changed kept exactly the 10 mutants the full run reports on line 35 — 6 at PIT line 35 and 4 inlined from
+  the stdlib `any` (PIT lines 127/128, past the end of the 117-line file, mapped through the SMAP) — and
+  dropped the other 61, including mutants inlined into unchanged lines. The preset compiles `core/`'s sources
+  and tests alongside `ui/`'s; run `:core:bundleAdapters` from `tool/mutation` first. Some `ui/`/`core/`
+  tests (wizard, config overview) do not pass inside PIT minions, so a full-suite `pitest` run fails its
+  green-suite check; narrow `targetTests` for a manual run.

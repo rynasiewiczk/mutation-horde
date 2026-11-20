@@ -11,6 +11,8 @@ plugins {
 }
 
 val ui = layout.projectDirectory.dir("../../../../ui")
+// ui/ depends on core (ADR 0029): its sources and test fixtures are compiled here too.
+val core = layout.projectDirectory.dir("../../../../core")
 
 kotlin {
     jvmToolchain(21)
@@ -19,13 +21,17 @@ kotlin {
 sourceSets {
     main {
         kotlin.srcDir(ui.dir("src/main/kotlin"))
+        kotlin.srcDir(core.dir("src/main/kotlin"))
         resources.srcDir(ui.dir("src/main/resources"))
-        // Written by ui/'s `bundleAdapters`; tests read bundled-adapters/ from the classpath.
-        resources.srcDir(ui.dir("build/generated/bundled-adapters"))
+        resources.srcDir(core.dir("src/main/resources"))
+        // Written by core/'s `bundleAdapters`; tests read bundled-adapters/ from the classpath.
+        resources.srcDir(core.dir("build/generated/bundled-adapters"))
     }
     test {
         kotlin.srcDir(ui.dir("src/test/kotlin"))
         resources.srcDir(ui.dir("src/test/resources"))
+        kotlin.srcDir(core.dir("src/test/kotlin"))
+        resources.srcDir(core.dir("src/test/resources"))
     }
 }
 
@@ -105,10 +111,10 @@ tasks.named<info.solidsoft.gradle.pitest.PitestTask>("pitest") {
     additionalClasspath.from(provider { tasks.test.get().classpath.files })
     workingDir = ui.asFile
     outputs.upToDateWhen { false }
-    val bundled = ui.dir("build/generated/bundled-adapters/bundled-adapters").asFile
+    val bundled = core.dir("build/generated/bundled-adapters/bundled-adapters").asFile
     doFirst {
         if (!bundled.resolve("index.json").isFile) {
-            throw GradleException("$bundled is missing; run ui's `bundleAdapters` task first")
+            throw GradleException("$bundled is missing; run core's `bundleAdapters` task first")
         }
     }
 }
