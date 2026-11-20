@@ -284,6 +284,7 @@ class ExplorerPanel(private val project: Project) : SimpleToolWindowPanel(true, 
                     survivors.selectedValue?.let(::openSurvivor)
                 },
                 eventAction("Open Test", AllIcons.RunConfigurations.Junit, enabled = { actionState.state.survivorTests(survivors.selectedValue).isNotEmpty() }) { openSurvivorTest(it) },
+                action("Show Diff", AllIcons.Actions.Diff, enabled = { survivors.selectedValue != null }) { showDiff() },
                 action("Copy as Prompt", AllIcons.Actions.Copy) { copyPrompt() },
                 object : DumbAwareAction("Ignore…", "Insert a mutation-ignore marker above this mutant", AllIcons.RunConfigurations.TestIgnored) {
                     override fun actionPerformed(e: AnActionEvent) { survivors.selectedValue?.let(::ignoreSurvivor) }
@@ -620,6 +621,23 @@ class ExplorerPanel(private val project: Project) : SimpleToolWindowPanel(true, 
                 ?.notify(project)
         }
         return opened
+    }
+
+    private fun showDiff() {
+        val row = survivors.selectedValue ?: return
+        val selected = selected() ?: return
+        val file = wsRoot(selected.workspace).resolve(row.file)
+        val diff = runCatching { SurvivorActions.diff(row, com.intellij.openapi.vfs.LocalFileSystem.getInstance().findFileByNioFile(file)
+            ?.let { com.intellij.openapi.fileEditor.FileDocumentManager.getInstance().getDocument(it)?.text } ?: java.nio.file.Files.readString(file)) }
+            .getOrDefault(pl.rynasiewicz.mutationtesting.decoration.MutantDiff.SourceChanged)
+        val text = when (diff) {
+            is pl.rynasiewicz.mutationtesting.decoration.MutantDiff.Changed -> diff.text()
+            pl.rynasiewicz.mutationtesting.decoration.MutantDiff.SourceChanged -> pl.rynasiewicz.mutationtesting.decoration.MutantDiff.SourceChanged.TEXT
+        }
+        val area = javax.swing.JTextArea(text).apply { isEditable = false; font = com.intellij.openapi.editor.colors.EditorColorsManager.getInstance().globalScheme.getFont(com.intellij.openapi.editor.colors.EditorFontType.PLAIN); border = javax.swing.BorderFactory.createEmptyBorder(8, 8, 8, 8) }
+        JBPopupFactory.getInstance().createComponentPopupBuilder(com.intellij.ui.components.JBScrollPane(area), area)
+            .setTitle("${row.file}:${row.line} ${row.mutator}").setResizable(true).setMovable(true).setRequestFocus(true)
+            .createPopup().showInBestPositionFor(com.intellij.openapi.actionSystem.impl.SimpleDataContext.getProjectContext(project))
     }
 
     private fun rerunMutant(row: SurvivorRow) {

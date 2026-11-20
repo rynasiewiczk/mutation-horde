@@ -4,6 +4,7 @@ import pl.rynasiewicz.mutationtesting.config.Capability
 import pl.rynasiewicz.mutationtesting.console.MutantUrl
 import pl.rynasiewicz.mutationtesting.console.RerunPlan
 import pl.rynasiewicz.mutationtesting.controller.MutantStatus
+import pl.rynasiewicz.mutationtesting.decoration.MutantDiff
 import pl.rynasiewicz.mutationtesting.console.RelatedTest
 import pl.rynasiewicz.mutationtesting.console.RelatedTests
 import pl.rynasiewicz.mutationtesting.report.MutationReport
@@ -48,6 +49,12 @@ object SurvivorActions {
     fun afterRerun(list: SurvivorList, mutantId: String, status: MutantStatus): SurvivorList =
         if (status == MutantStatus.Survived || status == MutantStatus.NoCoverage) list
         else list.copy(rows = list.rows.filterNot { it.mutantId == mutantId })
+
+    /** The diff popup's content for [row] against the file's current text; a row without a span has nothing to diff. */
+    fun diff(row: SurvivorRow, currentSource: CharSequence): MutantDiff {
+        val location = row.location ?: return MutantDiff.SourceChanged
+        return MutantDiff.of(currentSource, location, row.rawReplacement ?: row.replacement, row.original)
+    }
 
     /** Shown when a one-mutant rerun came back without a result for it. */
     const val NO_RERUN_RESULT = "Mutant not rerun: the source changed since the run, or the mutant is gone. Run the file again to refresh its mutants."

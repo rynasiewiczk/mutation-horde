@@ -28,6 +28,9 @@ data class SurvivorRow(
     val lineText: String = "",
     /** Newly survived since the previous run of the target. */
     val isNew: Boolean = false,
+    /** The mutant's span and unflattened replacement, for the diff popup ([SurvivorActions.diff]). */
+    val location: pl.rynasiewicz.mutationtesting.controller.Location? = null,
+    val rawReplacement: String? = null,
 ) {
     /** "line 12 · Replaced > with >="; a NoCoverage mutant never ran, so it says that too, and a newly survived one is marked new. */
     val text: String
@@ -111,6 +114,8 @@ object ExplorerSurvivors {
                     ignoreTarget = target,
                     lineText = lines.getOrElse(target.line - 1) { "" },
                     isNew = (key to m.id) in newlySurvived,
+                    location = m.location,
+                    rawReplacement = m.replacement,
                 )
             }
         }.sortedWith(compareBy<SurvivorRow> { it.file }.thenBy { it.line }.thenBy { it.column })
