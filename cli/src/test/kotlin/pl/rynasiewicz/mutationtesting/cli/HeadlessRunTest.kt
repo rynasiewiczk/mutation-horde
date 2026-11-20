@@ -275,11 +275,13 @@ class HeadlessRunTest {
     }
 
     /** Answers like git, but a diff asked without every protective flag fails, so dropping one breaks the tests. */
-    private class FakeGit(val top: Path, val baseExists: Boolean = true, val diff: String = "", val prefix: String = "") : GitRunner {
+    private class FakeGit(val top: Path, val baseExists: Boolean = true, val diff: String = "", val prefix: String = "", val prefixInHead: Boolean = true) : GitRunner {
         override fun run(dir: Path, args: List<String>): GitResult = when {
             "--show-prefix" in args -> GitResult(0, "$prefix\n")
             "--verify" in args -> GitResult(if (baseExists) 0 else 1, if (baseExists) "def456\n" else "")
             "merge-base" in args -> GitResult(0, "abc123\n")
+            "cat-file" in args -> GitResult(if (prefixInHead) 0 else 128, "")
+            "--cached" in args -> GitResult(0, "app/lib/a.dart\u0000")
             "diff" in args ->
                 if (GitChangedLines.DIFF_FLAGS.all { it in args } && "core.quotePath=false" in args && "abc123" in args) GitResult(0, diff)
                 else GitResult(129, "", "diff run without every protective flag: $args")
@@ -311,12 +313,19 @@ class HeadlessRunTest {
     }
 
     @Test
-    fun `since with a diff that has nothing inside the workspace fails loudly instead of passing as nothing changed`() {
+    fun `since with changes only outside the workspace exits 0 naming how many files changed outside`() {
         writeConfig()
         val diff = "diff --git docs/x.md docs/x.md\n+++ docs/x.md\n@@ -1 +1 @@\n+x\n"
-        assertEquals(64, runSince(*sinceArgs, git = FakeGit(root, diff = diff, prefix = "mobile/app/")))
+        assertEquals(0, runSince(*sinceArgs, git = FakeGit(root, diff = diff, prefix = "mobile/app/")), err.toString())
+        assertTrue(out.toString().contains("nothing to mutate. (1 file changed outside this workspace)"), out.toString())
+        assertTrue(steps.isEmpty())
+    }
+
+    @Test
+    fun `since with a workspace prefix missing from HEAD while git tracks files there still exits 64`() {
+        writeConfig()
+        assertEquals(64, runSince(*sinceArgs, git = FakeGit(root, prefix = "Mobile/app/", prefixInHead = false)))
         assertFalse(out.toString().contains(ChangedLines.NOTHING_CHANGED), out.toString())
-        assertTrue(err.toString().contains("docs/x.md"), err.toString())
         assertTrue(steps.isEmpty())
     }
 

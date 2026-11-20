@@ -9,7 +9,7 @@ import java.nio.file.Path
  * Pure: diff text in, ranges out; running git is the caller's job. Diff mode scopes to added and
  * modified lines only, so a deleted-only hunk contributes nothing.
  */
-data class ChangedLines(val files: Map<String, List<IntRange>>) {
+data class ChangedLines(val files: Map<String, List<IntRange>>, val outside: Int = 0) {
     /** True when no line changed; the run is skipped with [NOTHING_CHANGED]. */
     val isEmpty: Boolean get() = files.values.all { it.isEmpty() }
 
@@ -52,9 +52,10 @@ data class ChangedLines(val files: Map<String, List<IntRange>>) {
         const val ONLY_TESTS_CHANGED = "only tests changed: no mutants on changed lines (no coverage claimed)"
 
         /** The one sentence the IDE and the CLI show for a skipped diff run; [reason] is [NOTHING_CHANGED] or [ONLY_TESTS_CHANGED]. */
-        fun skipSentence(reason: String, target: String, base: String): String =
+        fun skipSentence(reason: String, target: String, base: String, outside: Int = 0): String =
             if (reason == ONLY_TESTS_CHANGED) "Only tests changed since $base; no mutants on changed lines."
-            else "No changed lines in ${target.ifBlank { "the workspace" }} since $base; nothing to mutate."
+            else "No changed lines in ${target.ifBlank { "the workspace" }} since $base; nothing to mutate." +
+                if (outside > 0) " ($outside ${if (outside == 1) "file" else "files"} changed outside this workspace)" else ""
 
         private val HUNK = Regex("""^@@ -\S+ \+(\d+)(?:,(\d+))? @@""")
 

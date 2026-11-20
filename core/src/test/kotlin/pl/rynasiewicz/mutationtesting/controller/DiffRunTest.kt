@@ -260,13 +260,48 @@ class DiffRunTest {
     }
 
     @Test
-    fun `a non-empty diff with nothing inside the workspace is an error, never nothing changed`() {
+    fun `a diff with nothing inside the workspace is nothing changed and counts the files outside`() {
         val git = FakeGit(mapOf(
             "--show-prefix" to GitResult(0, "mobile/app/\n"), "--verify" to GitResult(0, "def456\n"), "merge-base" to GitResult(0, "abc123\n"),
             "diff" to GitResult(0, "diff --git docs/x.md docs/x.md\n+++ docs/x.md\n@@ -1 +1 @@\n+x\n"),
         ))
-        val error = assertThrows(DiffBaseException::class.java) { GitChangedLines.compute(root, "origin/main", git) }
-        assertTrue("docs/x.md" in error.message.orEmpty(), error.message)
+        val lines = GitChangedLines.compute(root, "origin/main", git)
+        assertTrue(lines.isEmpty)
+        assertEquals(1, lines.outside)
+    }
+
+    @Test
+    fun `the workspace diff is limited to the workspace by a pathspec`() {
+        val git = FakeGit(mapOf("--show-prefix" to GitResult(0, "mobile/app/\n"), "--verify" to GitResult(0, "def456\n"), "merge-base" to GitResult(0, "abc123\n")))
+        GitChangedLines.compute(root, "origin/main", git)
+        val diff = git.calls.first { "diff" in it }
+        assertEquals(listOf("--", "."), diff.takeLast(2))
+        assertTrue("--no-relative" in diff)
+    }
+
+    @Test
+    fun `an empty prefix never checks HEAD for the workspace directory`() {
+        val git = FakeGit(mapOf("--show-prefix" to GitResult(0, "\n"), "--verify" to GitResult(0, "def456\n"), "merge-base" to GitResult(0, "abc123\n")))
+        GitChangedLines.compute(root, "origin/main", git)
+        assertTrue(git.calls.none { "cat-file" in it })
+    }
+
+    @Test
+    fun `a prefix missing from HEAD while git tracks files in the workspace is an error`() {
+        val git = FakeGit(mapOf(
+            "--show-prefix" to GitResult(0, "Mobile/app/\n"), "--verify" to GitResult(0, "def456\n"), "merge-base" to GitResult(0, "abc123\n"),
+            "cat-file" to GitResult(128, ""), "--cached" to GitResult(0, "lib/a.dart\u0000"),
+        ))
+        assertThrows(DiffBaseException::class.java) { GitChangedLines.compute(root, "origin/main", git) }
+    }
+
+    @Test
+    fun `a prefix missing from HEAD with no tracked files is a new workspace, not an error`() {
+        val git = FakeGit(mapOf(
+            "--show-prefix" to GitResult(0, "new/app/\n"), "--verify" to GitResult(0, "def456\n"), "merge-base" to GitResult(0, "abc123\n"),
+            "cat-file" to GitResult(128, ""),
+        ))
+        assertTrue(GitChangedLines.compute(root, "origin/main", git).isEmpty)
     }
 
     @Test

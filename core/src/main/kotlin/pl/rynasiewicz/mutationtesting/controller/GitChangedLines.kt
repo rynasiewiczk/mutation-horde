@@ -87,7 +87,7 @@ object GitChangedLines {
         if (merge.exitCode != 0 || mergeBase.isEmpty()) {
             throw failure("no merge-base between '$base' and HEAD (shallow clone or unrelated histories); fetch more history", merge)
         }
-        val diff = git.run(workspaceRoot, OPTIONS + listOf("diff") + DIFF_FLAGS + listOf(mergeBase, "--"))
+        val diff = git.run(workspaceRoot, OPTIONS + listOf("diff") + DIFF_FLAGS + listOf(mergeBase, "--", "."))
         if (diff.exitCode != 0) throw failure("git diff against $mergeBase failed (exit ${diff.exitCode})", diff)
         val untracked = git.run(workspaceRoot, OPTIONS + listOf("ls-files", "--others", "--exclude-standard", "--full-name", "-z"))
         if (untracked.exitCode != 0) throw failure("git could not list the untracked files (exit ${untracked.exitCode})", untracked)
@@ -99,12 +99,26 @@ object GitChangedLines {
             changed += ChangedLines.untracked(file, ChangedLines.countLines(bytes.toString(Charsets.UTF_8)))
         }
         val within = changed.withinPrefix(prefix)
-        if (changed.files.isNotEmpty() && within.files.isEmpty()) {
-            throw DiffBaseException(
-                "git reports changes (${changed.files.keys.take(3).joinToString()}) but none is under this workspace " +
-                    "('${prefix.ifEmpty { "." }}' in the repository); refusing to call that 'nothing changed'",
-            )
-        }
+        if (within.isEmpty) return ChangedLines(within.files, outsideCount(workspaceRoot, mergeBase, prefix, git))
         return within
+    }
+
+    /**
+     * The files changed elsewhere in the repository, for the "nothing changed" sentence. A workspace prefix that git
+     * cannot find in HEAD although the workspace has tracked files is misspelled for git (case, junction), so an empty
+     * result there would be a false pass.
+     */
+    private fun outsideCount(workspaceRoot: Path, mergeBase: String, prefix: String, git: GitRunner): Int {
+        if (prefix.isNotEmpty()) {
+            val inHead = git.run(workspaceRoot, OPTIONS + listOf("cat-file", "-e", "HEAD:${prefix.trimEnd('/')}"))
+            if (inHead.exitCode != 0) {
+                val tracked = git.run(workspaceRoot, OPTIONS + listOf("ls-files", "--cached", "-z", "--", "."))
+                if (tracked.exitCode == 0 && tracked.stdout.isNotEmpty()) {
+                    throw DiffBaseException("the workspace '$prefix' is not a directory in HEAD although git tracks files here; refusing to call that 'nothing changed'")
+                }
+            }
+        }
+        val all = git.run(workspaceRoot, OPTIONS + listOf("diff") + DIFF_FLAGS + listOf(mergeBase, "--"))
+        return if (all.exitCode == 0) ChangedLines.parseDiff(all.stdout).files.size else 0
     }
 }

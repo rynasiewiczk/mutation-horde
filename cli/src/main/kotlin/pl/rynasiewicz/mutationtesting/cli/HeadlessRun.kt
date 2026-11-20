@@ -155,7 +155,7 @@ class HeadlessRun(
             }
             val changed = options.since?.let { GitChangedLines.compute(root, it, git ?: ProcessGitRunner(cancel)) }
             if (changed != null && changed.isEmpty) {
-                out.println(ChangedLines.skipSentence(ChangedLines.NOTHING_CHANGED, options.target, options.since.orEmpty()))
+                out.println(ChangedLines.skipSentence(ChangedLines.NOTHING_CHANGED, options.target, options.since.orEmpty(), changed.outside))
                 return GateDecision.PASS
             }
             val selection = selectTests(workspace, root, options.target)

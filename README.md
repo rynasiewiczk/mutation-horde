@@ -201,7 +201,9 @@ git fetch origin main --depth=200      # or fetch-depth: 0 in the checkout step
 mutation-controller run --workspace app --target lib --since origin/main --max-survivors 0
 ```
 
-- No changed line in the target: exit 0, "nothing changed", no adapter started.
+- No changed line in the target: exit 0, "nothing changed", no adapter started. In a monorepo, a change that
+  lies entirely outside the workspace is the same: exit 0, with "(N files changed outside this workspace)".
+  Only a workspace directory that git cannot find in HEAD although it tracks files there exits 64.
 - A base ref that does not exist, a shallow clone without a merge-base, or no git work tree: exit 64
   with a message naming the base. Fetch more history and rerun.
 - A change that touches only test files has no mutant on a changed line: exit 0, "only tests changed: no
