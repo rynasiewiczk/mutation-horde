@@ -95,7 +95,7 @@ class LearnedMappingTest {
         val report = MutationReport.read(ConfigJson.read(Files.readString(fixture)))
         val store = store()
         record(store, report)
-        assertEquals(listOf(Triple("lib/a.dart", "test/a_test.dart", LinkKind.COVERED)), pairs(learn(store)))
+        assertEquals(listOf(Triple("lib/a.dart", "test/a_test.dart", LinkKind.KILLED)), pairs(learn(store)))
     }
 
     @Test
