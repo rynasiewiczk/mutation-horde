@@ -43,6 +43,7 @@ final class ControllerRun {
   private final Map<String, List<String>> sources = new HashMap<>();
   private final Map<String, Smap> smaps = new HashMap<>();
   private int unmapped;
+  private int reportedUnmapped;
 
   ControllerRun(Properties props, Collection<Path> sourceDirs, ClassPath classPath) {
     this(props, sourceDirs, classPath, System.getenv());
@@ -152,6 +153,18 @@ final class ControllerRun {
   /** The number of mutants [keeps] dropped because their line could not be mapped to a source line. */
   synchronized int unmapped() {
     return unmapped;
+  }
+
+  /**
+   * The stderr note for the mutants dropped as unmapped since the last call, or null when there
+   * are none. The run is shared by every class's interceptor, so the cumulative count would repeat.
+   */
+  synchronized String takeUnmappedNote() {
+    int delta = unmapped - reportedUnmapped;
+    reportedUnmapped = unmapped;
+    if (delta == 0) return null;
+    return "mutation controller: dropped " + delta
+        + " mutant(s) whose line cannot be mapped to a source line (no SMAP range)";
   }
 
   /**

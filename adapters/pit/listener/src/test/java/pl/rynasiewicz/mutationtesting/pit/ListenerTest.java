@@ -3,6 +3,7 @@ package pl.rynasiewicz.mutationtesting.pit;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -236,6 +237,18 @@ class ListenerTest {
     assertFalse(gap.keeps(details("a.b.C", 1, 99, "x")));
     assertTrue(gap.keeps(details("a.b.C", 1, 1, "x")));
     assertEquals(1, gap.unmapped());
+  }
+
+  @Test
+  void theUnmappedNoteReportsEachClassOnceNotACumulativeCount() throws Exception {
+    ControllerRun run = runWithSmap("{\"src/main/kotlin/a/b/C.kt\": [[99, 99]]}", null, FIVE_LINES);
+    assertNull(run.takeUnmappedNote());
+    run.keeps(details("a.b.C", 1, 99, "x"));
+    run.keeps(details("a.b.C", 1, 98, "x"));
+    assertTrue(run.takeUnmappedNote().contains("dropped 2 mutant"));
+    assertNull(run.takeUnmappedNote());
+    run.keeps(details("a.b.C", 1, 97, "x"));
+    assertTrue(run.takeUnmappedNote().contains("dropped 1 mutant"));
   }
 
   private ControllerRun runWithTests(String tests) {
