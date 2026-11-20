@@ -15,6 +15,8 @@ What it compensates for (spec decision 12 of track `mobile_mutationcontroller_20
 - **`dart test` only.** dart_mutant ignores `--test-command`. `bin/shim.dart` is compiled
   to `build/shim/dart(.exe)` and put first on PATH: `dart test` becomes `flutter test` on
   the selected tests, anything else goes to the real SDK.
+- **Unmutated test runs (dart_mutant only).** Each shard runs `flutter test` `MUTATION_BASELINE_RUNS` times (default 2, minimum 1) and
+  warns of tests that pass in one run and fail in another; red only if a test fails in every run.
 - **No live events.** The shim snapshots the lib dir at the baseline and diffs it before
   each mutant to find the applied one, then writes `mutantStarted` / `mutantTested`.
   dart_mutant has no mutant list before testing, so an event carries the minimal diff:
@@ -37,6 +39,14 @@ What it compensates for (spec decision 12 of track `mobile_mutationcontroller_20
   CompileError. Other runner failures (a missing asset, a tool failure, a non-zero exit with no
   test events) are RuntimeError, with the last 20 output lines in `statusReason`. A timeout stays
   Timeout.
+- **Mutator selection.** With `MUTATION_MUTATORS` (`{"include":[...],"exclude":[...]}`, globs over
+  the `<original>→<replacement>` mutator name) the shim drops a non-matching mutant before it is
+  tested or reported; exclude wins. The descriptor declares this as `mutatorSelection:
+  "pre-test-filter"`: dart_mutant 0.5.1 is a closed binary whose `--operators` takes undocumented
+  categories that cannot name one `<original>→<replacement>` diff, so it still generates the
+  excluded mutants and the shim drops them afterwards (Stryker.NET declares `pre-test-filter` for the same reason; PIT declares `generation`). An include whose globs match no mutant gives zero mutants. A glob that
+  matched no mutant is a run `warning` (unknown name). An unreadable value filters nothing and is a
+  `warning`, never a failure.
 - **Non-viable warning.** `lib/src/viability.dart` warns per file when more than 25% of its
   mutants are CompileError, naming the mutators behind most of them, and again when more than 25%
   are RuntimeError, since those mutants leave the score's denominator. The threshold is the

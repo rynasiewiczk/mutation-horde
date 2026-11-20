@@ -13,7 +13,9 @@ import 'dart:convert';
 import 'dart:io';
 
 import '../lib/src/dart_mutant_worker.dart';
+import '../lib/src/event_merge.dart' show warningEvent;
 import '../lib/src/failed_run.dart';
+import '../lib/src/flaky.dart' show FlakyRegistry;
 import '../lib/src/history_row.dart';
 import '../lib/src/ignore_rules.dart';
 import '../lib/src/ignore_warnings.dart';
@@ -45,6 +47,7 @@ Future<void> main(List<String> args) async {
         throw FormatException('No such file or folder: $t');
       }
     }
+    baselineRunsFrom(Platform.environment);
     ChangedLines.fromEnv(
       Platform.environment,
       read: (p) => File(p).existsSync() ? File(p).readAsStringSync() : null,
@@ -136,6 +139,7 @@ Future<void> main(List<String> args) async {
             '${scratch.path}/shard$k.ndjson',
         ];
         final baselines = SharedBaseline();
+        final flakyTests = FlakyRegistry();
         return runParallel(
           files: files,
           shardPackageRoots: roots,
@@ -157,6 +161,8 @@ Future<void> main(List<String> args) async {
                 ignoreFile: ignoreFile,
                 audit: auditRequested(Platform.environment),
                 baselines: baselines,
+                flakyTests: flakyTests,
+                baselineRuns: baselineRunsFrom(Platform.environment),
               ),
           ],
           forward: (line) =>
@@ -189,6 +195,12 @@ Future<void> main(List<String> args) async {
     'in ${DateTime.now().difference(_started).inSeconds}s; $outcome',
   );
   _history(options, scope, run.report, outcome);
+  final selection = MutatorSelection.fromEnv(Platform.environment);
+  final selectionProblem = MutatorSelection.problem(Platform.environment);
+  final hits = <String>[
+    for (final f in scratch.listSync().whereType<File>())
+      if (f.path.endsWith(mutatorHitsSuffix)) ...f.readAsLinesSync(),
+  ];
   final rulesFile = File(ignoreFile);
   final rules = parseIgnoreRules(
     rulesFile.existsSync() ? rulesFile.readAsStringSync() : null,
@@ -198,6 +210,8 @@ Future<void> main(List<String> args) async {
     // Warnings never change the outcome: an invalid or stale ignore is
     // reported, the run still succeeds.
     warnings: [
+      if (selectionProblem != null) warningEvent(selectionProblem),
+      if (selection != null) ...unmatchedMutatorWarnings(selection, hits),
       ...ignoreWarnings(report: run.report, rules: rules),
       ...viabilityWarnings(run.report),
     ],

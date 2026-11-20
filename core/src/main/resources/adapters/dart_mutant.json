@@ -4,6 +4,7 @@
   "id": "dart_mutant",
   "displayName": "Dart / Flutter (dart_mutant)",
   "adapter": "dart_mutant",
+  "mutatorSelection": "pre-test-filter",
   "markers": ["pubspec.yaml"],
   "extract": {
     "buildOutput": ["**/build/**", "**/.dart_tool/**", "**/.idea/**"],
@@ -65,7 +66,7 @@
       "events": "file",
       "mutatesInPlace": false,
       "windows": { "executable": "dart.bat" },
-      "capabilities": ["testSelection", "liveEvents", "fileTarget", "mutantTimeout", "audit", "parallelJobs", "changedLines"]
+      "capabilities": ["testSelection", "liveEvents", "fileTarget", "mutantTimeout", "audit", "parallelJobs", "changedLines", "mutatorSelection"]
     },
     "storage": { "reports": "mutation-reports/runs" },
     "defaults": { "timeout": 160 }

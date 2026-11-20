@@ -127,3 +127,22 @@ class Options {
       if (p.trim().isNotEmpty) p.trim(),
   ];
 }
+
+/// Environment variable carrying the baseline runs per shard.
+const baselineRunsEnv = 'MUTATION_BASELINE_RUNS';
+
+/// Default baseline runs per shard; two let flaky tests show.
+const defaultBaselineRuns = 2;
+
+/// Baseline runs per shard from [env]: [defaultBaselineRuns] when unset,
+/// otherwise a whole number >= 1. Throws [FormatException] otherwise, rather
+/// than run no baseline and report green.
+int baselineRunsFrom(Map<String, String> env) {
+  final raw = env[baselineRunsEnv];
+  if (raw == null || raw.trim().isEmpty) return defaultBaselineRuns;
+  final n = int.tryParse(raw.trim());
+  if (n == null || n < 1) {
+    throw FormatException('$baselineRunsEnv: need a whole number >= 1.');
+  }
+  return n;
+}

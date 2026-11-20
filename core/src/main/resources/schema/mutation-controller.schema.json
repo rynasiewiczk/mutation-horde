@@ -119,7 +119,7 @@
               "type": "array",
               "uniqueItems": true,
               "description": "What the adapter supports; gates the UI.",
-              "items": { "enum": ["sample", "nested", "testSelection", "liveEvents", "fileTarget", "mutantTarget", "mutantTimeout", "stableIds", "audit", "parallelJobs", "changedLines"] }
+              "items": { "enum": ["sample", "nested", "testSelection", "liveEvents", "fileTarget", "mutantTarget", "mutantTimeout", "stableIds", "audit", "parallelJobs", "changedLines", "mutatorSelection"] }
             },
             "env": { "$ref": "#/$defs/env" },
             "windows": { "$ref": "#/$defs/osOverride" },
@@ -195,6 +195,16 @@
           "additionalProperties": false,
           "properties": {
             "transitiveDepth": { "$ref": "#/$defs/positiveInt", "description": "Opt-in: mark a target DEPS_MAYBE when a file up to this many imports away (from listImports) changed after its run. Absent means off." }
+          }
+        },
+        "baselineRuns": { "$ref": "#/$defs/positiveInt", "description": "Unmutated test runs per shard before mutants are tested, to flag flaky tests; passed as MUTATION_BASELINE_RUNS. Honoured by dart_mutant only; other adapters ignore it. Absent leaves the adapter default (2)." },
+        "mutators": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "Which mutators the adapter may use, for an adapter declaring mutatorSelection.",
+          "properties": {
+            "include": { "$ref": "#/$defs/globs", "description": "Globs over mutator names; absent means every mutator." },
+            "exclude": { "$ref": "#/$defs/globs", "description": "Globs over mutator names removed from include; exclude wins." }
           }
         },
         "prompts": {

@@ -23,6 +23,28 @@ class ConfigSchemaTest {
     private fun pointers(tree: JsonNode) = ConfigSchema.validate(tree).map { it.pointer }
 
     @Test
+    fun `baselineRuns accepts a whole number from 1 and rejects zero, negatives and non-integers`() {
+        fun errors(json: String) = ConfigSchema.validate(example().also { it.workspace().set<JsonNode>("baselineRuns", ConfigJson.read(json)) })
+        assertEquals(emptyList<ConfigError>(), errors("1"))
+        assertEquals(emptyList<ConfigError>(), errors("5"))
+        listOf("0", "-1", "1.5", "\"2\"").forEach { assertTrue(errors(it).isNotEmpty(), it) }
+    }
+
+    @Test
+    fun `the baselineRuns description says only dart_mutant honours it`() {
+        val description = ConfigJson.read(ConfigSchema.schemaText()).at("/\$defs/workspace/properties/baselineRuns/description").asText()
+        assertTrue("dart_mutant only" in description, description)
+    }
+
+    @Test
+    fun `a mutators selection validates and an unknown key in it does not`() {
+        val ok = example().also { it.workspace().set<JsonNode>("mutators", ConfigJson.read("""{"include":["a*"],"exclude":["b"]}""")) }
+        assertEquals(emptyList<ConfigError>(), ConfigSchema.validate(ok))
+        val bad = example().also { it.workspace().set<JsonNode>("mutators", ConfigJson.read("""{"skip":["b"]}""")) }
+        assertTrue(ConfigSchema.validate(bad).isNotEmpty())
+    }
+
+    @Test
     fun `the spec example validates`() {
         assertEquals(emptyList<ConfigError>(), ConfigSchema.validate(example()))
     }

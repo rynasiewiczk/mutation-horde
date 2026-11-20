@@ -35,6 +35,7 @@ final class ControllerRun {
   final Path reportPath;
   final Path workspaceRoot;
   private final ChangedLines changedLines;
+  private final MutatorSelection mutators;
   private final List<String> targets;
   private final List<String> tests;
   private final String excludeDescriptions;
@@ -62,6 +63,7 @@ final class ControllerRun {
   ControllerRun(Properties props, Collection<Path> sourceDirs, ClassBytes classBytes,
       Map<String, String> env) {
     this.changedLines = ChangedLines.fromEnv(env);
+    this.mutators = MutatorSelection.fromEnv(env);
     this.eventsFile = Path.of(required(props, "eventsFile"));
     this.reportPath = Path.of(required(props, "reportPath"));
     this.workspaceRoot = Path.of(required(props, "workspaceRoot")).toAbsolutePath().normalize();
@@ -117,6 +119,20 @@ final class ControllerRun {
     } catch (IOException e) {
       throw new UncheckedIOException(e);
     }
+  }
+
+  /**
+   * Warnings about the mutator selection: unknown names, and an engine other than `controller`,
+   * which would leave the selection unapplied.
+   */
+  List<String> selectionWarnings(String mutationEngine) {
+    if (mutators == null) return List.of();
+    List<String> all = new java.util.ArrayList<>(mutators.warnings());
+    if (!ControllerEngineFactory.NAME.equals(mutationEngine)) {
+      all.add("pit: mutators selection is not applied; set mutationEngine = \""
+          + ControllerEngineFactory.NAME + "\" in the build");
+    }
+    return all;
   }
 
   /**

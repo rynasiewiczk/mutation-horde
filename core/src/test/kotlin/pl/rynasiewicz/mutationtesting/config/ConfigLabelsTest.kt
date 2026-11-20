@@ -64,6 +64,13 @@ class ConfigLabelsTest {
     }
 
     @Test
+    fun `baselineRuns is labelled as unmutated test runs and says only dart_mutant honours it`() {
+        val entry = ConfigLabels.forPointer("/workspaces/0/baselineRuns")!!
+        assertEquals("Unmutated test runs", entry.label)
+        assertTrue("dart_mutant only" in entry.help, entry.help)
+    }
+
+    @Test
     fun `timeout has the unit seconds`() {
         assertEquals("seconds", ConfigLabels.forPointer("/workspaces/0/defaults/timeout")!!.unit)
     }

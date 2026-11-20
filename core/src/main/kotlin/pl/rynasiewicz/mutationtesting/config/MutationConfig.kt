@@ -38,6 +38,9 @@ data class Workspace(
     val tree: TreeOptions? = null,
     val output: OutputOptions? = null,
     val staleness: StalenessOptions? = null,
+    val mutators: MutatorSelection? = null,
+    /** Baseline test runs per shard, passed as `MUTATION_BASELINE_RUNS`; absent leaves the adapter default. */
+    val baselineRuns: Int? = null,
     /**
      * Roots of other workspaces inside this one, relative to its root with `/`; derived when the
      * config is loaded ([NestedRoots]), never read from or written to a file.
@@ -117,6 +120,13 @@ data class Timeouts(val listTargets: Int? = null, val describe: Int? = null, val
 /** [transitiveDepth] turns on the DEPS_MAYBE check, following imports that many levels; absent means off. */
 data class StalenessOptions(val transitiveDepth: Int? = null)
 
+/** Globs over mutator names, passed to an adapter declaring `mutatorSelection`; a mutator matching [exclude] is never used, even when it matches [include]. */
+data class MutatorSelection(val include: List<String>? = null, val exclude: List<String>? = null) {
+    /** True when neither list has an entry, so nothing is passed to the adapter. */
+    @JsonIgnore
+    fun isEmpty(): Boolean = include.isNullOrEmpty() && exclude.isNullOrEmpty()
+}
+
 data class Concurrency(val parallelRuns: Int? = null)
 
 data class TreeOptions(val grouping: Grouping? = null, val defaultFilter: TreeFilter? = null)
@@ -143,6 +153,8 @@ enum class Capability {
     @JsonProperty("parallelJobs") PARALLEL_JOBS,
     /** Honours `MUTATION_CHANGED_LINES` (a JSON file of path to line ranges): drops mutants outside those lines before testing. */
     @JsonProperty("changedLines") CHANGED_LINES,
+    /** Honours `MUTATION_MUTATORS` (JSON `{"include":[globs],"exclude":[globs]}` over mutator names): excluded mutants are never generated. */
+    @JsonProperty("mutatorSelection") MUTATOR_SELECTION,
 }
 
 /** Final-report statuses of the Stryker mutation-testing-report-schema; Pending never reaches a final report. */

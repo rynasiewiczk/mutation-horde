@@ -189,4 +189,39 @@ class ExplorerBadgesTest {
         assertEquals("Outdated: tests changed", ExplorerBadges.badge(file("lib/a.dart", StaleReason.TESTS_CHANGED, "test/a_test.dart")))
         assertTrue(ExplorerBadges.tooltip(added, null).contains("test/new_test.dart"))
     }
+
+    @Test
+    fun `no flaky warning shows nothing`() {
+        assertNull(ExplorerBadges.flaky(emptyList()))
+        assertNull(ExplorerBadges.flaky(listOf("run exited with code 1", "mutator selection not supported")))
+    }
+
+    @Test
+    fun `one flaky test and many are worded apart`() {
+        assertEquals("1 flaky test", ExplorerBadges.flaky(listOf("flaky test: a"))!!.label)
+        assertEquals("2 flaky tests", ExplorerBadges.flaky(listOf("flaky test: a", "flaky test: b"))!!.label)
+    }
+
+    @Test
+    fun `flaky names are listed once each, shard prefix dropped`() {
+        val note = ExplorerBadges.flaky(listOf("shard 0 warning: flaky test: b_test", "flaky test: a_test", "flaky test: b_test", "other"))!!
+        assertEquals("2 flaky tests", note.label)
+        assertEquals(listOf("a_test", "b_test"), note.names)
+        assertEquals(listOf("other"), note.rest)
+        assertEquals("2 flaky tests: survivors may be unreliable", note.line)
+        assertEquals(listOf("a_test", "b_test"), note.listed)
+    }
+
+    @Test
+    fun `the singular line says flaky test`() {
+        assertEquals("1 flaky test: survivors may be unreliable", ExplorerBadges.flaky(listOf("flaky test: a"))!!.line)
+    }
+
+    @Test
+    fun `more than ten flaky names are cut to ten and a count of the rest`() {
+        val names = (1..13).map { "t%02d".format(it) }
+        val note = ExplorerBadges.flaky(names.map { "flaky test: $it" })!!
+        assertEquals(names.take(10) + "...and 3 more", note.listed)
+        assertEquals(names.take(10), ExplorerBadges.flaky(names.take(10).map { "flaky test: $it" })!!.listed)
+    }
 }

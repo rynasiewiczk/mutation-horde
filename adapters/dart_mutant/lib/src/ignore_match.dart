@@ -179,6 +179,11 @@ int _lineOf(String source, int offset) {
   return line;
 }
 
+/// Whether the token diff of [edit] against [source] matches the mutator
+/// [glob], as an ignore's mutator list does.
+bool mutatorGlobMatches(String glob, Edit edit, String source) =>
+    _matchesDiff(glob, tokenDiffParts(edit, source));
+
 /// Whether the diff `original→replacement` matches [glob]. A glob with one
 /// arrow matches each side separately, so `*` never spans the separator.
 bool _matchesDiff(String glob, ({String original, String replacement}) diff) {

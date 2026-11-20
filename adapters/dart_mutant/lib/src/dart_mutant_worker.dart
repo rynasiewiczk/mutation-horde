@@ -2,7 +2,10 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'diff.dart';
+import 'event_merge.dart' show warningEvent;
 import 'file_queue.dart';
+import 'flaky.dart';
+import 'lcov.dart';
 import 'mutant_timeout.dart';
 import 'no_mutants.dart';
 import 'options.dart';
@@ -29,7 +32,11 @@ class DartMutantWorker implements ShardWorker {
     this.ignoreFile,
     this.audit = false,
     SharedBaseline? baselines,
-  }) : baselines = baselines ?? SharedBaseline();
+    FlakyRegistry? flakyTests,
+    this.baselineRuns = 2,
+  }) : assert(baselineRuns >= 1, 'baselineRuns must be at least 1'),
+       baselines = baselines ?? SharedBaseline(),
+       flakyTests = flakyTests ?? FlakyRegistry();
 
   final int index;
 
@@ -57,8 +64,14 @@ class DartMutantWorker implements ShardWorker {
   final bool audit;
   var _runs = 0;
 
+  /// Baseline runs per shard, at least 1; two or more flag flaky tests.
+  final int baselineRuns;
+
   /// Shared by every shard of a run; see [SharedBaseline].
   final SharedBaseline baselines;
+
+  /// Shared by every shard of a run so a flaky test is warned about once.
+  final FlakyRegistry flakyTests;
 
   /// The slowest green baseline recorded across the shards; null until one
   /// is measured. Setting it records this shard's baseline.
@@ -84,36 +97,110 @@ class DartMutantWorker implements ShardWorker {
     _coverageUnavailable = false;
     // A leftover report from an earlier run must never pass for this one's.
     deleteStaleLcov(packageRoot);
-    final clock = Stopwatch()..start();
-    final r = await Process.run(
-      'flutter',
-      [
-        'test',
-        if (!audit) '--coverage',
-        '--concurrency=$testConcurrency',
-        ...options.tests,
-      ],
-      workingDirectory: packageRoot,
-      runInShell: true,
-    );
-    if (r.exitCode == 0) {
+    final runs = <BaselineRun>[];
+    // Each run's lcov, copied before the next run overwrites it; null when
+    // the run wrote none.
+    final lcovCopies = <String?>[];
+    final reported = baselineRuns > 1;
+    for (var run = 0; run < baselineRuns; run++) {
+      final reportPath = '$scratch/baseline_$index.$run.json';
+      final clock = Stopwatch()..start();
+      final r = await Process.run(
+        'flutter',
+        [
+          'test',
+          if (!audit) '--coverage',
+          '--concurrency=$testConcurrency',
+          if (reported) '--file-reporter=json:$reportPath',
+          ...options.tests,
+        ],
+        workingDirectory: packageRoot,
+        runInShell: true,
+      );
+      Map<String, TestOutcome>? outcomes;
+      if (reported) {
+        final f = File(reportPath);
+        if (f.existsSync()) {
+          outcomes = parseTestOutcomes(f.readAsStringSync(), root: packageRoot);
+          f.deleteSync();
+        }
+      }
+      runs.add(BaselineRun(exitCode: r.exitCode, outcomes: outcomes));
+      lcovCopies.add(_stashLcov('$scratch/baseline_$index.$run.lcov'));
+      if (r.exitCode != 0) {
+        stderr.writeln(
+          'shard $index baseline run ${run + 1} failed:'
+          '\n${r.stdout}${r.stderr}',
+        );
+        if (!reported) return false;
+        continue;
+      }
       measuredBaseline = clock.elapsed;
       stdout.writeln('shard $index baseline ${clock.elapsed.inSeconds}s');
-      if (!audit) _readCoverage();
     }
-    if (r.exitCode != 0) {
-      stderr.writeln('shard $index baseline is red:\n${r.stdout}${r.stderr}');
+    final verdict = combineBaselines(runs, reported: reported);
+    for (final t in flakyTests.unseen(verdict.flaky)) {
+      _warn('flaky test: $t');
     }
-    return r.exitCode == 0;
+    verdict.warnings.forEach(_warn);
+    _flakyPath = null;
+    if (verdict.green) {
+      _flakyPath = writeFlakyList(
+        File('$scratch/baseline_$index.flaky.json'),
+        verdict.flaky,
+      );
+    }
+    if (!verdict.green) {
+      stderr.writeln(
+        'shard $index baseline is red'
+        '${verdict.failures.isEmpty ? '' : ': failed in every run: ${verdict.failures.join(', ')}'}',
+      );
+      return false;
+    }
+    if (!audit) {
+      _readCoverage([
+        for (var i = 0; i < runs.length; i++)
+          if (!runs[i].crashed) lcovCopies[i],
+      ]);
+    }
+    return true;
   }
 
-  /// Reads the lcov file the baseline's `--coverage` wrote. This shard's
-  /// coverage only: shards never share or union it. Anything but a whole
-  /// report leaves [_lcovPath] null, so the shim tests every mutant.
-  void _readCoverage() {
+  /// Reports a warning on stderr and as a protocol warning event in this
+  /// shard's events file, which the adapter forwards to the run's events.
+  void _warn(String message) {
+    stderr.writeln('shard $index warning: $message');
+    File(
+      eventsPath,
+    ).writeAsStringSync('${warningEvent(message)}\n', mode: FileMode.append);
+  }
+
+  /// Moves the lcov a baseline run just wrote to [to] and returns its text,
+  /// or null when the run wrote none. Moving it keeps a later run that dies
+  /// before writing one from passing for this run's.
+  String? _stashLcov(String to) {
     final file = File('$packageRoot/coverage/lcov.info');
+    if (!file.existsSync()) return null;
+    final text = file.readAsStringSync();
+    File(to).writeAsStringSync(text);
+    file.deleteSync();
+    return text;
+  }
+
+  /// Reads the coverage the baseline's `--coverage` runs wrote: [lcovs] is
+  /// the report of every run that did not crash (null for a run that wrote
+  /// none). A line counts as hit when any whole report hit it. This shard's
+  /// coverage only: shards never share or union it. With no whole report
+  /// [_lcovPath] stays null, so the shim tests every mutant.
+  void _readCoverage(List<String?> lcovs) {
+    final whole = [
+      for (final l in lcovs)
+        if (l != null && !loadCoverage(l, workspace: packageRoot).unavailable)
+          l,
+    ];
+    final merged = whole.isEmpty ? null : unionLcov(whole);
     final load = loadCoverage(
-      file.existsSync() ? file.readAsStringSync() : null,
+      merged ?? (lcovs.whereType<String>().firstOrNull ?? ''),
       workspace: packageRoot,
     );
     if (load.unavailable) {
@@ -121,13 +208,18 @@ class DartMutantWorker implements ShardWorker {
       stderr.writeln('shard $index warning: ${load.warning}');
       return;
     }
-    _lcovPath = file.absolute.path.replaceAll(r'\', '/');
+    final out = File('$scratch/baseline_$index.union.lcov');
+    out.writeAsStringSync(merged!);
+    _lcovPath = out.absolute.path.replaceAll(r'\', '/');
   }
 
   /// The lcov file the shim reads; null when coverage is unavailable or the
   /// run is an audit.
   String? _lcovPath;
   bool _coverageUnavailable = false;
+
+  /// This shard's flaky test list for the shim; null when none was flagged.
+  String? _flakyPath;
 
   @override
   Future<bool> recover() async {
@@ -185,6 +277,7 @@ class DartMutantWorker implements ShardWorker {
         ignoreFile: ignoreFile,
         audit: audit,
         lcovPath: _lcovPath,
+        flakyPath: _flakyPath,
       ),
     );
     processes.started(process.pid);
@@ -309,6 +402,7 @@ Map<String, String> shardEnvironment({
   required String? ignoreFile,
   bool audit = false,
   String? lcovPath,
+  String? flakyPath,
 }) {
   if (ignoreFile != null && !_isAbsolute(ignoreFile)) {
     throw ArgumentError.value(ignoreFile, 'ignoreFile', 'must be absolute');
@@ -323,6 +417,7 @@ Map<String, String> shardEnvironment({
     'MUTATION_TEST_CONCURRENCY': '$testConcurrency',
     if (ignoreFile != null && !audit) ignoreFileEnv: ignoreFile,
     if (lcovPath != null && !audit) lcovEnv: lcovPath,
+    if (flakyPath != null) flakyEnv: flakyPath,
   };
 }
 
@@ -347,4 +442,44 @@ extension on File {
   void deleteIfExistsSync() {
     if (existsSync()) deleteSync();
   }
+}
+
+/// Test id (suite path and name, root-relative when [root] is given) to outcome from `flutter test` JSON-reporter output. Hidden
+/// (loading) and skipped entries are ignored; a failure or error is failed.
+Map<String, TestOutcome> parseTestOutcomes(String jsonLines, {String? root}) {
+  final suites = <int, String>{};
+  final names = <int, String>{};
+  final out = <String, TestOutcome>{};
+  for (final line in const LineSplitter().convert(jsonLines)) {
+    final Object? e;
+    try {
+      e = jsonDecode(line);
+    } on FormatException {
+      continue;
+    }
+    if (e is! Map) continue;
+    if (e['type'] == 'suite') {
+      final s = e['suite'];
+      if (s is Map && s['id'] is int && s['path'] is String) {
+        suites[s['id'] as int] = s['path'] as String;
+      }
+    } else if (e['type'] == 'testStart') {
+      final t = e['test'];
+      if (t is Map && t['id'] is int && t['name'] is String) {
+        final suite = suites[t['suiteID']];
+        final id = suite == null ? t['name'] as String : '$suite: ${t['name']}';
+        names[t['id'] as int] = root == null ? id : relativeTestId(id, root);
+      }
+    } else if (e['type'] == 'testDone') {
+      final name = names[e['testID']];
+      if (name == null || e['hidden'] == true || e['skipped'] == true) {
+        continue;
+      }
+      final failed = e['result'] != 'success';
+      if (failed || out[name] == null) {
+        out[name] = failed ? TestOutcome.failed : TestOutcome.passed;
+      }
+    }
+  }
+  return out;
 }

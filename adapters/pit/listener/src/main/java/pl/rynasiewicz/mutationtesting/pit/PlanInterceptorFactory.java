@@ -23,6 +23,9 @@ public final class PlanInterceptorFactory implements ProjectMutationInterceptorF
     return new ProjectMutationInterceptor() {
       @Override
       public Collection<MutationDetails> intercept(Collection<MutationDetails> all) {
+        for (String warning : run.selectionWarnings(params.data().getMutationEngine())) {
+          run.emit("{\"type\":\"warning\",\"protocolVersion\":1,\"message\":" + Json.str(warning) + "}");
+        }
         Collection<MutationDetails> kept = all.stream().filter(run::keeps).collect(Collectors.toList());
         String note = run.takeUnmappedNote();
         if (note != null) System.err.println(note);

@@ -4,10 +4,18 @@ import com.fasterxml.jackson.databind.JsonNode
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.params.ParameterizedTest
+import org.junit.jupiter.params.provider.CsvSource
 import org.junit.jupiter.params.provider.ValueSource
 
 class PitDescriptorTest {
     private fun descriptor(id: String) = AdapterDescriptors.bundled().single { it.id == id }
+
+    private fun listener(id: String) = buildFile(id, "listener")
+
+    private fun engine(id: String) = buildFile(id, "controllerEngine")
+
+    private fun buildFile(id: String, prerequisite: String) =
+        descriptor(id).prerequisites.filterIsInstance<Prerequisite.BuildFileContains>().single { it.id == prerequisite }
 
     private fun strings(node: JsonNode): List<String> = when {
         node.isTextual -> listOf(node.asText())
@@ -39,7 +47,7 @@ class PitDescriptorTest {
     fun `testSelection is claimed and the listener snippet forwards tests`(id: String) {
         val descriptor = descriptor(id)
         assertTrue(descriptor.workspace["adapter"]["capabilities"].any { it.asText() == "testSelection" })
-        val listener = descriptor.prerequisites.filterIsInstance<Prerequisite.BuildFileContains>().single()
+        val listener = descriptor.prerequisites.filterIsInstance<Prerequisite.BuildFileContains>().single { it.id == "listener" }
         assertTrue("\"tests\"" in listener.hint || "<tests>" in listener.hint, listener.hint)
     }
 
@@ -47,6 +55,41 @@ class PitDescriptorTest {
     @ValueSource(strings = ["pit-gradle", "pit-maven"])
     fun `changedLines is declared so a diff run scopes mutants to the changed lines`(id: String) {
         assertTrue(descriptor(id).workspace["adapter"]["capabilities"].any { it.asText() == "changedLines" })
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = ["pit-gradle", "pit-maven"])
+    fun `the listener snippet selects the controller mutation engine, which applies the mutator selection`(id: String) {
+        val listener = listener(id)
+        assertTrue("mutationEngine = \"controller\"" in listener.hint || "<mutationEngine>controller</mutationEngine>" in listener.hint, listener.hint)
+    }
+
+    @ParameterizedTest
+    @CsvSource("pit-gradle,mutationEngine = \"controller\"", "pit-maven,<mutationEngine>controller</mutationEngine>")
+    fun `a build without the controller engine fails its own prerequisite, since the selection would be ignored`(id: String, engineLine: String) {
+        val engine = engine(id)
+        assertEquals(listOf(if (id == "pit-gradle") "build.gradle.kts" else "pom.xml"), engine.files.take(1))
+        assertTrue(Regex(engine.pattern).containsMatchIn(engineLine), "the engine line satisfies the check")
+        assertTrue(Regex(engine.pattern).containsMatchIn(engine.hint), "the hint satisfies the check")
+        assertTrue(!Regex(engine.pattern).containsMatchIn("mutationEngine = \"gregor\" <mutationEngine>gregor</mutationEngine>"))
+        assertTrue("ignored" in engine.hint, engine.hint)
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = ["pit-gradle", "pit-maven"])
+    fun `the snippets tell PIT not to fail when a mutator include selects no mutant`(id: String) {
+        for (hint in listOf(listener(id).hint, engine(id).hint)) {
+            assertTrue("failWhenNoMutations = false" in hint || "<failWhenNoMutations>false</failWhenNoMutations>" in hint, hint)
+        }
+    }
+
+    @ParameterizedTest
+    @CsvSource(
+        "../adapters/pit/presets/gradle/build.gradle.kts,failWhenNoMutations = false",
+        "../adapters/pit/presets/maven/pom.xml,<failWhenNoMutations>false</failWhenNoMutations>",
+    )
+    fun `the presets set failWhenNoMutations to false`(preset: String, line: String) {
+        assertTrue(line in java.nio.file.Path.of(preset).toFile().readText())
     }
 
     @ParameterizedTest
@@ -75,7 +118,7 @@ class PitDescriptorTest {
 
     @org.junit.jupiter.api.Test
     fun `the Gradle listener prerequisite carries the Gradle snippet`() {
-        val listener = descriptor("pit-gradle").prerequisites.filterIsInstance<Prerequisite.BuildFileContains>().single()
+        val listener = descriptor("pit-gradle").prerequisites.filterIsInstance<Prerequisite.BuildFileContains>().single { it.id == "listener" }
         assertEquals(listOf("build.gradle.kts", "build.gradle"), listener.files)
         assertTrue("pitest(\"pl.rynasiewicz.mutationtesting:pit-listener:" in listener.hint, listener.hint)
         assertTrue("CONTROLLER_EVENTS" in listener.hint && "Intrinsics" in listener.hint, listener.hint)
@@ -84,7 +127,7 @@ class PitDescriptorTest {
 
     @org.junit.jupiter.api.Test
     fun `the Maven listener prerequisite carries the Maven snippet`() {
-        val listener = descriptor("pit-maven").prerequisites.filterIsInstance<Prerequisite.BuildFileContains>().single()
+        val listener = descriptor("pit-maven").prerequisites.filterIsInstance<Prerequisite.BuildFileContains>().single { it.id == "listener" }
         assertEquals(listOf("pom.xml"), listener.files)
         assertTrue("<artifactId>pit-listener</artifactId>" in listener.hint, listener.hint)
         assertTrue("<param>CONTROLLER_EVENTS</param>" in listener.hint, listener.hint)
@@ -103,7 +146,7 @@ class PitDescriptorTest {
 
     @org.junit.jupiter.api.Test
     fun `the Gradle snippet sets targetClasses, which the plugin otherwise derives from project group`() {
-        val listener = descriptor("pit-gradle").prerequisites.filterIsInstance<Prerequisite.BuildFileContains>().single()
+        val listener = descriptor("pit-gradle").prerequisites.filterIsInstance<Prerequisite.BuildFileContains>().single { it.id == "listener" }
         assertTrue(Regex("""targetClasses\s*=\s*listOf\("\*"\)""").containsMatchIn(listener.hint), listener.hint)
         assertTrue(Regex(listener.pattern).containsMatchIn(listener.hint), "the snippet satisfies its own check")
     }
@@ -181,7 +224,7 @@ class PitDescriptorTest {
 
     @org.junit.jupiter.api.Test
     fun `the Maven snippet sets targetClasses to every class, matching Gradle`() {
-        val listener = descriptor("pit-maven").prerequisites.filterIsInstance<Prerequisite.BuildFileContains>().single()
+        val listener = descriptor("pit-maven").prerequisites.filterIsInstance<Prerequisite.BuildFileContains>().single { it.id == "listener" }
         assertTrue(Regex("""<targetClasses>\s*<param>\*</param>\s*</targetClasses>""").containsMatchIn(listener.hint), listener.hint)
     }
 

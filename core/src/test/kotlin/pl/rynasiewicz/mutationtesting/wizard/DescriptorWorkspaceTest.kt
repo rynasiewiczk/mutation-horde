@@ -9,6 +9,7 @@ import org.junit.jupiter.api.assertThrows
 import org.junit.jupiter.api.io.TempDir
 import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.MethodSource
+import org.junit.jupiter.params.provider.ValueSource
 import pl.rynasiewicz.mutationtesting.config.AbsolutePaths
 import pl.rynasiewicz.mutationtesting.config.ConfigError
 import pl.rynasiewicz.mutationtesting.config.ConfigSchema
@@ -31,6 +32,15 @@ class DescriptorWorkspaceTest {
     }
 
     private fun strings(node: JsonNode): List<String> = if (node.isTextual) listOf(node.asText()) else node.flatMap(::strings)
+
+    @ParameterizedTest
+    @ValueSource(strings = ["pit-gradle", "pit-maven", "stryker-net"])
+    fun `the JVM and dotnet adapters declare mutatorSelection in the generated workspace`(id: String) {
+        val descriptor = AdapterDescriptors.bundled().single { it.id == id }
+        project(descriptor)
+        val workspace = DescriptorWorkspace.generate(descriptor, "main", ".", DescriptorWorkspace.defaultAnswers(descriptor, root))
+        assertTrue(workspace["adapter"]["capabilities"].map { it.asText() }.contains("mutatorSelection"), workspace.toString())
+    }
 
     @ParameterizedTest
     @MethodSource("descriptors")

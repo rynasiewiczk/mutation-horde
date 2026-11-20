@@ -4,6 +4,7 @@
   "id": "stryker-net",
   "displayName": "C# / .NET (Stryker.NET)",
   "adapter": "stryker_net",
+  "mutatorSelection": "pre-test-filter",
   "markers": ["*.sln", "*.slnx"],
   "fallbackMarkers": ["*.csproj"],
   "suppressedBy": ["*.sln", "*.slnx"],
@@ -59,7 +60,7 @@
       "cleanup": ["dotnet", "${adapterDir}/src/StrykerNetAdapter/bin/Release/net8.0/stryker-net-adapter.dll", "cleanup", "--workspace", "${workspaceRoot}"],
       "events": "file",
       "mutatesInPlace": false,
-      "capabilities": ["fileTarget", "testSelection", "parallelJobs"]
+      "capabilities": ["fileTarget", "testSelection", "parallelJobs", "mutatorSelection"]
     },
     "storage": { "reports": "mutation-reports/runs" }
   }

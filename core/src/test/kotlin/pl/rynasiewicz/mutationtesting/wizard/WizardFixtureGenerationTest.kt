@@ -44,7 +44,7 @@ class WizardFixtureGenerationTest {
 
         assertEquals(fixture.missingInBuild, failing.map { it.prerequisite.id })
         failing.forEach { assertTrue(project.toString() !in it.hint, it.hint) }
-        if (fixture.descriptorId.startsWith("pit-")) failing.forEach { assertTrue("pit-listener" in it.hint, it.hint) }
+        if (fixture.descriptorId.startsWith("pit-")) failing.filter { it.prerequisite.id == "listener" }.forEach { assertTrue("pit-listener" in it.hint, it.hint) }
     }
 
     @ParameterizedTest(name = "{0}")

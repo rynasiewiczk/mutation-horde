@@ -106,6 +106,7 @@ class ExplorerPanel(private val project: Project) : SimpleToolWindowPanel(true, 
     /** Run warnings and the adapter-update notice, one banner above the survivors list ([SurvivorBanner]). */
     private val bannerHost = JPanel(BorderLayout()).apply { isVisible = false }
     private var warningsExpanded = false
+    private var flakyExpanded = false
     @Volatile private var updateNotice: String? = null
     @Volatile private var loadErrors: List<pl.rynasiewicz.mutationtesting.config.LocatedError> = emptyList()
     private var survivorGeneration = 0
@@ -532,14 +533,18 @@ class ExplorerPanel(private val project: Project) : SimpleToolWindowPanel(true, 
 
     private fun showBanner() {
         bannerHost.removeAll()
-        val model = SurvivorBanner.of(survivorList.warnings, updateNotice, warningsExpanded)
+        val flaky = ExplorerBadges.flaky(survivorList.warnings)
+        val model = SurvivorBanner.of(flaky?.rest ?: survivorList.warnings, updateNotice, warningsExpanded, flaky, flakyExpanded)
         bannerHost.isVisible = model != null
         if (model != null) {
             val esc = com.intellij.openapi.util.text.StringUtil::escapeXmlEntities
             val banner = com.intellij.ui.InlineBanner(com.intellij.ui.EditorNotificationPanel.Status.Warning)
             banner.showCloseButton(false)
-            banner.setMessage((listOfNotNull(model.updateNotice, model.summary) + model.details).joinToString("<br>", "<html>", "</html>") { esc(it) })
+            banner.setMessage((listOfNotNull(model.updateNotice, model.flakyLine) + model.flakyDetails + listOfNotNull(model.summary) + model.details).joinToString("<br>", "<html>", "</html>") { esc(it) })
             if (model.updateNotice != null) banner.addAction("Update") { rerunWizard(forUpdate = true) }
+            model.flakyToggle?.let { verb ->
+                banner.addAction(verb) { flakyExpanded = !flakyExpanded; showBanner() }
+            }
             model.toggle?.let { verb ->
                 banner.addAction(verb) { warningsExpanded = !warningsExpanded; showBanner() }
             }

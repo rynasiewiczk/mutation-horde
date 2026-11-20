@@ -172,4 +172,109 @@ void main() {
       expect(File(copy).existsSync(), isFalse);
     });
   });
+
+  group('mutator selection', () {
+    const source = 'bool f(int a, int b) => a < b && a > b;\n';
+    final lt = _edit(source, '<', '<=');
+    final gt = _edit(source, ' > ', ' >= ');
+
+    MutatorSelection sel(String json) => MutatorSelection.parse(json);
+
+    test('no selection keeps every mutant', () {
+      expect(mutatorExcluded(lt, source, null), isFalse);
+      expect(mutatorExcluded(lt, source, sel('{}')), isFalse);
+    });
+
+    test('an excluded mutator is dropped and the others stay', () {
+      final s = sel('{"exclude":["<→<="]}');
+      expect(mutatorExcluded(lt, source, s), isTrue);
+      expect(mutatorExcluded(gt, source, s), isFalse);
+    });
+
+    test('an include list keeps only matching mutators', () {
+      final s = sel('{"include":[">→*"]}');
+      expect(mutatorExcluded(gt, source, s), isFalse);
+      expect(mutatorExcluded(lt, source, s), isTrue);
+    });
+
+    test('exclude wins over include', () {
+      final s = sel('{"include":["*"],"exclude":["<→<="]}');
+      expect(mutatorExcluded(lt, source, s), isTrue);
+      expect(mutatorExcluded(gt, source, s), isFalse);
+    });
+
+    test('an include list matching nothing excludes every mutant', () {
+      final s = sel('{"include":["nothing→nothing"]}');
+      expect(mutatorExcluded(lt, source, s), isTrue);
+      expect(mutatorExcluded(gt, source, s), isTrue);
+    });
+
+    test('fromEnv reads MUTATION_MUTATORS and is null when unset', () {
+      expect(MutatorSelection.fromEnv(const {}), isNull);
+      final s = MutatorSelection.fromEnv({mutatorsEnv: '{"exclude":["a"]}'});
+      expect(s!.exclude, ['a']);
+      expect(s.include, isEmpty);
+    });
+
+    test('a non-string glob is a FormatException, not a cast error', () {
+      expect(
+        () => MutatorSelection.parse('{"exclude":[1]}'),
+        throwsFormatException,
+      );
+      expect(
+        () => MutatorSelection.parse('{"include":"x"}'),
+        throwsFormatException,
+      );
+    });
+
+    test('malformed JSON throws rather than testing every mutant', () {
+      expect(() => MutatorSelection.parse('[]'), throwsFormatException);
+    });
+
+    test('an unreadable MUTATION_MUTATORS filters nothing and is reported', () {
+      for (final bad in ['{', '[]', '{"exclude":[1]}', '{"include":"x"}']) {
+        final env = {mutatorsEnv: bad};
+        expect(MutatorSelection.fromEnv(env), isNull, reason: bad);
+        expect(MutatorSelection.problem(env), contains(mutatorsEnv));
+        expect(
+          mutatorExcluded(lt, source, MutatorSelection.fromEnv(env)),
+          isFalse,
+        );
+      }
+      expect(MutatorSelection.problem(const {}), isNull);
+      expect(MutatorSelection.problem({mutatorsEnv: '{}'}), isNull);
+    });
+
+    test('mutatorHits names the globs a mutant matches', () {
+      final s = sel('{"include":["<→*","x→y"],"exclude":["<→<="]}');
+      expect(mutatorHits(lt, source, s), ['include:<→*', 'exclude:<→<=']);
+      expect(mutatorHits(gt, source, s), isEmpty);
+    });
+
+    test('a glob that matched no mutant is a warning, the others are not', () {
+      final s = sel('{"include":["<→*","Nonsense"],"exclude":["nope"]}');
+      final warnings = unmatchedMutatorWarnings(s, [
+        ...mutatorHits(lt, source, s),
+      ]).map((w) => jsonDecode(w) as Map).toList();
+      expect(warnings.map((w) => w['type']).toSet(), {'warning'});
+      expect(warnings, hasLength(2));
+      expect(
+        warnings[0]['message'],
+        "mutator 'Nonsense' in mutators.include: "
+        'it matched no mutant in this run',
+      );
+      expect(
+        warnings[1]['message'],
+        "mutator 'nope' in mutators.exclude: "
+        'it matched no mutant in this run',
+      );
+    });
+
+    test('ignore rules still apply to the mutants that remain', () {
+      final ignores = _load('{"rules":[{"path":"lib/**","reason":"r"}]}');
+      final s = sel('{"exclude":["<→<="]}');
+      expect(mutatorExcluded(gt, source, s), isFalse);
+      expect(ignoredEvent(gt, source, ignores), isNotNull);
+    });
+  });
 }

@@ -12,6 +12,20 @@ void main() {
     );
   });
 
+  test('the reporter dart_mutant passes is dropped so json stays in force', () {
+    for (final reporter in [
+      ['--reporter=compact'],
+      ['--reporter', 'compact'],
+      ['-r', 'expanded'],
+      ['-rcompact'],
+    ]) {
+      expect(
+        flutterTestArgs(['test', ...reporter, '-x'], ['a_test.dart'], {}),
+        ['test', '-r', 'json', '-x', 'a_test.dart'],
+      );
+    }
+  });
+
   test('absent, invalid or sub-1 concurrency leaves the argv unthrottled', () {
     for (final env in [
       <String, String>{},

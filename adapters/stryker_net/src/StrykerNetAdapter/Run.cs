@@ -11,7 +11,8 @@ public sealed record RunOptions(
     string? TargetFramework,
     string EventsFile,
     string ReportPath,
-    string? BaselineDir = null);
+    string? BaselineDir = null,
+    string? Mutators = null);
 
 /// <summary>
 /// Runs Stryker.NET on one source project and turns its final report into the protocol's events and
@@ -48,7 +49,7 @@ public static class Run
             var output = OutputDirectory(options.ReportPath);
             if (Directory.Exists(output)) Directory.Delete(output, recursive: true);
             var args = new List<string> { "stryker", "--output", output, "-r", "json" };
-            args.AddRange(Resolution.Arguments(target, root, output));
+            args.AddRange(Resolution.Arguments(target, root, output, MutatorSelection.IgnoreList(options.Mutators, warnings.Add)));
             foreach (var t in targets) args.AddRange(["-m", MutateGlob(target.Source, t)]);
             if (options.Jobs is { Length: > 0 } jobs) args.AddRange(["--concurrency", jobs]);
             var baselineDir = options.BaselineDir is { Length: > 0 } dir ? Path.GetFullPath(dir) : null;
@@ -177,6 +178,12 @@ public static class Mapping
     private static readonly StringComparison PathComparison =
         OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
 
+    /// <summary>
+    /// The statusReason Stryker.NET gives a mutant of an `ignore-mutations` type. Such a mutant is never tested, so
+    /// it is dropped rather than reported as Ignored.
+    /// </summary>
+    public const string MutationTypeFilterReason = "Removed by mutation type filter";
+
     /// <param name="droppedTestFolders">Workspace-relative folders whose `testFiles` entries are dropped (skipped MTP projects).</param>
     public static JsonObject Map(JsonObject stryker, string root, IReadOnlyList<string> targets, bool filtered, Action<string> warn,
         IReadOnlyList<string>? droppedTestFolders = null)
@@ -194,6 +201,9 @@ public static class Mapping
             var target = targets.FirstOrDefault(t => string.Equals(t, relative, PathComparison));
             if (target is null) continue;
             var file = value!.DeepClone().AsObject();
+            if (file["mutants"] is JsonArray all)
+                foreach (var removed in all.Where(m => (string?)m!["statusReason"] == MutationTypeFilterReason).ToList())
+                    all.Remove(removed);
             foreach (var mutant in file["mutants"]?.AsArray() ?? [])
             {
                 var m = mutant!.AsObject();

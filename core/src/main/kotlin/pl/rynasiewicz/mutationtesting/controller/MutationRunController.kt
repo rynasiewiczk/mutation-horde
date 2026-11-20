@@ -98,6 +98,7 @@ class MutationRunController(private val runner: CommandRunner, private val clock
         scope: ChangedLines?,
     ): ControllerRun {
         val capabilities = workspace.adapter!!.capabilities.orEmpty()
+        if (MutatorEnv.unsupported(workspace)) observer.warning("mutator selection not supported by this adapter; every mutator is used")
         val startedAt = clock()
         // Hashed before the run starts, so the tool's own in-place edits never count as a change.
         val watched = Watch.fingerprint(context.workspaceRoot, workspace.watch.orEmpty())

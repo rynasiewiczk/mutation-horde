@@ -7,6 +7,12 @@
   "additionalProperties": false,
   "required": ["descriptorVersion", "id", "displayName", "adapter", "markers", "extract", "prerequisites", "questions", "workspace"],
   "dependentRequired": { "fallbackMarkers": ["rootStrategy"], "suppressedBy": ["fallbackMarkers"], "rootStrategy": ["fallbackMarkers"] },
+  "if": {
+    "required": ["workspace"],
+    "properties": { "workspace": { "properties": { "adapter": { "properties": { "capabilities": { "contains": { "const": "mutatorSelection" } } }, "required": ["capabilities"] } }, "required": ["adapter"] } }
+  },
+  "then": { "required": ["mutatorSelection"] },
+  "else": { "not": { "required": ["mutatorSelection"] } },
   "properties": {
     "$schema": { "type": "string" },
     "descriptorVersion": { "const": 1, "description": "Version of this descriptor format." },
@@ -37,6 +43,10 @@
     "rootStrategy": {
       "enum": ["commonAncestor"],
       "description": "How the fallback candidates become a workspace root: commonAncestor roots one workspace at their nearest common folder."
+    },
+    "mutatorSelection": {
+      "enum": ["generation", "pre-test-filter"],
+      "description": "How an adapter declaring the mutatorSelection capability honours mutators.include/exclude. generation: the tool is told which mutators to use, so an excluded mutant is never generated (PIT, Stryker.NET). pre-test-filter: the tool generates every mutant and the adapter drops an excluded one before its tests run, never reporting it (dart_mutant, a closed binary with no per-mutator switch). Required with the capability, forbidden without it."
     },
     "gitignore": {
       "type": "array",

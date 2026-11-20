@@ -53,16 +53,20 @@ public static partial class Resolution
         Path.Combine(root, Folder(target.TestProjects.Count > 0 ? target.TestProjects[0] : target.Source));
 
     /// <summary>Stryker.NET arguments; writes the `-f` config file into <paramref name="outputDir"/> when a filter applies.</summary>
-    public static List<string> Arguments(StrykerTarget target, string root, string outputDir)
+    public static List<string> Arguments(StrykerTarget target, string root, string outputDir, IReadOnlyList<string>? ignoreMutations = null)
     {
         var args = new List<string> { "-p", target.Source.FileName };
         foreach (var test in target.TestProjects) args.AddRange(["-tp", Path.GetFullPath(Path.Combine(root, test.Path))]);
         if (target.TargetFramework is { } tfm) args.AddRange(["--target-framework", tfm]);
-        if (target.TestCaseFilter is { } filter)
+        var ignore = ignoreMutations ?? [];
+        if (target.TestCaseFilter is not null || ignore.Count > 0)
         {
             Directory.CreateDirectory(outputDir);
             var config = Path.GetFullPath(Path.Combine(outputDir, ConfigFileName));
-            var json = new JsonObject { ["stryker-config"] = new JsonObject { ["test-case-filter"] = filter } };
+            var settings = new JsonObject();
+            if (target.TestCaseFilter is { } filter) settings["test-case-filter"] = filter;
+            if (ignore.Count > 0) settings["ignore-mutations"] = new JsonArray(ignore.Select(i => (JsonNode)i!).ToArray());
+            var json = new JsonObject { ["stryker-config"] = settings };
             File.WriteAllText(config, json.ToJsonString(), new System.Text.UTF8Encoding(false));
             args.AddRange(["-f", config]);
         }

@@ -100,3 +100,38 @@ String? _relative(String sf, String root) {
   }
   return p;
 }
+
+/// The union of whole lcov reports [reports]: one record per `SF:` path, in
+/// first-seen order, whose `DA` hit counts are summed across the reports, so
+/// a line counts as hit when any report hit it. Only `SF` and `DA` lines are
+/// kept (all [parseLcov] reads). Callers pass only whole reports. Pure.
+String unionLcov(Iterable<String> reports) {
+  final files = <String, Map<int, int>>{};
+  for (final report in reports) {
+    Map<int, int>? current;
+    for (final raw in report.split('\n')) {
+      final line = raw.trim();
+      if (line.startsWith('SF:')) {
+        current = files.putIfAbsent(line.substring(3), () => {});
+      } else if (line == 'end_of_record') {
+        current = null;
+      } else if (line.startsWith('DA:') && current != null) {
+        final parts = line.substring(3).split(',');
+        if (parts.length < 2) continue;
+        final n = int.tryParse(parts[0]);
+        final hits = int.tryParse(parts[1]);
+        if (n == null || hits == null) continue;
+        current[n] = (current[n] ?? 0) + hits;
+      }
+    }
+  }
+  final out = StringBuffer();
+  for (final MapEntry(key: sf, value: lines) in files.entries) {
+    out.writeln('SF:$sf');
+    for (final n in lines.keys.toList()..sort()) {
+      out.writeln('DA:$n,${lines[n]}');
+    }
+    out.writeln('end_of_record');
+  }
+  return out.toString();
+}

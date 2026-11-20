@@ -103,6 +103,29 @@ object ExplorerBadges {
         nodes.flatMap(::files).filter(::needsRun).map { it.path }.distinct()
             .takeIf { it.isNotEmpty() }?.joinToString(TARGET_SEPARATOR)
 
+    /** The run's flaky tests: [label] "2 flaky tests", [names] sorted, [rest] the other warnings. */
+    data class FlakyNote(val label: String, val names: List<String>, val rest: List<String>) {
+        /** The banner line: the [label] and what it means for the survivors. */
+        val line: String get() = "$label: survivors may be unreliable"
+
+        /** The names an expanded banner lists: the first [MAX_LISTED], then "...and N more". */
+        val listed: List<String>
+            get() = names.take(MAX_LISTED) + listOfNotNull((names.size - MAX_LISTED).takeIf { it > 0 }?.let { "...and $it more" })
+    }
+
+    private const val MAX_LISTED = 10
+
+    /** The flaky-test note for a run's warning lines (`flaky test: <name>`, any prefix); null when none. Flaky tests only warn, they never change a status. */
+    fun flaky(warnings: List<String>): FlakyNote? {
+        val parsed = warnings.map { it to FLAKY.find(it)?.groupValues?.get(1)?.trim() }
+        val names = parsed.mapNotNull { it.second }.distinct().sorted()
+        if (names.isEmpty()) return null
+        val label = "${names.size} flaky ${if (names.size == 1) "test" else "tests"}"
+        return FlakyNote(label, names, parsed.filter { it.second == null }.map { it.first })
+    }
+
+    private val FLAKY = Regex("""flaky test: (.+)$""")
+
     private const val TARGET_SEPARATOR = ","
     private const val CANNOT_RUN = "No related tests, cannot run"
 

@@ -13,8 +13,11 @@ import 'dart:convert';
 import 'dart:io';
 
 import '../lib/src/classify.dart';
+import '../lib/src/dart_mutant_worker.dart' show parseTestOutcomes;
 import '../lib/src/diff.dart';
+import '../lib/src/flaky.dart';
 import '../lib/src/orphans.dart';
+import '../lib/src/pre_test.dart';
 import '../lib/src/scope.dart';
 import '../lib/src/lcov.dart';
 import '../lib/src/shard_cancel.dart';
@@ -37,10 +40,12 @@ Future<void> main(List<String> args) async {
   final root = _packageRoot();
   final lib = env['MUTATION_LIB'] ?? 'lib';
   Edit? edit;
+  var firstRun = false;
   String? before, mutated;
   if (eventsPath != null) {
     final baselineFile = File('$eventsPath.baseline.json');
     if (!baselineFile.existsSync()) {
+      firstRun = true;
       baselineFile.writeAsStringSync(jsonEncode(_snapshot(root, lib)));
     } else {
       final baseline = (jsonDecode(baselineFile.readAsStringSync()) as Map)
@@ -60,26 +65,36 @@ Future<void> main(List<String> args) async {
         // A diff run drops a mutant outside the changed lines before it is
         // tested and before any event: reconcile removes it from the report
         // using the sidecar, and dart_mutant sees only the failing exit.
-        if (outsideChangedLines(
+        // A mutator the workspace excludes is dropped the same way: never
+        // tested, never reported.
+        final selection = MutatorSelection.fromEnv(env);
+        if (selection != null) {
+          final hits = mutatorHits(edit, before, selection);
+          if (hits.isNotEmpty) {
+            File(
+              '$eventsPath$mutatorHitsSuffix',
+            ).writeAsStringSync('${hits.join('\n')}\n', mode: FileMode.append);
+          }
+        }
+        final decision = preTest(
           edit,
           before,
-          ChangedLines.fromEnv(env, read: _readIfExists),
-        )) {
+          selection: selection,
+          changed: ChangedLines.fromEnv(env, read: _readIfExists),
+          ignores: () => loadShimIgnores(env, read: _readIfExists),
+          coverage: () => _coverage(env, root),
+        );
+        if (decision is DropMutant) {
           File(
             '$eventsPath$outOfScopeSuffix',
           ).writeAsStringSync('${edit.id}\n', mode: FileMode.append);
           exit(1);
         }
         _emit(eventsPath, {'type': 'mutantStarted', 'id': edit.id});
-        final skip = skipEvent(
-          edit,
-          before,
-          ignores: loadShimIgnores(env, read: _readIfExists),
-          coverage: _coverage(env, root),
-        );
-        if (skip != null) {
+        if (decision is SkipMutant) {
           // dart_mutant records the non-zero exit as Killed; reconcile turns
           // it into the event's status.
+          final skip = decision.event;
           final status = (skip['mutant'] as Map)['status'] as String;
           _emit(eventsPath, skip);
           _timing(eventsPath, edit.id, Duration.zero, null, status);
@@ -126,8 +141,20 @@ Future<void> main(List<String> args) async {
     limit: edit == null ? null : limit,
     kill: killTree,
   );
-  final code = run.timedOut && run.exitCode == 0 ? 1 : run.exitCode;
+  var code = run.timedOut && run.exitCode == 0 ? 1 : run.exitCode;
   await Future.wait(done);
+  // dart_mutant's baseline check must not abort a file over tests the adapter
+  // already flagged flaky; mutant runs keep their real exit code.
+  if (firstRun && code != 0 && !run.timedOut) {
+    final flaky = readFlakySet(env[flakyEnv]);
+    if (flaky.isNotEmpty) {
+      code = baselineExitCode(
+        code,
+        parseTestOutcomes(eventOut.toString(), root: root),
+        flaky,
+      );
+    }
+  }
   final elapsed = DateTime.now().difference(started);
   if (eventsPath != null && edit == null) {
     _timing(eventsPath, 'baseline', elapsed, null, 'exit $code');
