@@ -45,6 +45,13 @@ class PitDescriptorTest {
 
     @ParameterizedTest
     @ValueSource(strings = ["pit-gradle", "pit-maven"])
+    fun `the listener snippet selects the controller mutation engine, which applies the mutator selection`(id: String) {
+        val listener = descriptor(id).prerequisites.filterIsInstance<Prerequisite.BuildFileContains>().single()
+        assertTrue("mutationEngine = \"controller\"" in listener.hint || "<mutationEngine>controller</mutationEngine>" in listener.hint, listener.hint)
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = ["pit-gradle", "pit-maven"])
     fun `it does not mutate in place and extracts only the listener`(id: String) {
         val descriptor = descriptor(id)
         assertEquals(false, descriptor.workspace["adapter"]["mutatesInPlace"].asBoolean())

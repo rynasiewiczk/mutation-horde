@@ -5,144 +5,128 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
+import org.pitest.mutationtest.EngineArguments;
 
 class MutatorSelectionTest {
-  private static final String PKG = "org.pitest.mutationtest.engine.gregor.mutators.";
-  private static final String MATH = PKG + "MathMutator";
-  private static final String BOUNDARY = PKG + "ConditionalsBoundaryMutator";
-  private static final String NULL_RETURNS = PKG + "returns.NullReturnValsMutator";
-  private static final String EQUAL_IF = PKG + "RemoveConditionalMutator_EQUAL_IF";
-  private static final String EQUAL_ELSE = PKG + "RemoveConditionalMutator_EQUAL_ELSE";
-  private static final String FROM_A_PLUGIN = "com.example.CustomMutator";
-
   private static MutatorSelection of(String json) {
     return MutatorSelection.parse(json);
   }
 
+  /** The mutators PIT's own engine generates for [json] over a build that sets [configured]. */
+  private static Collection<String> generated(String json, List<String> configured) {
+    EngineArguments args = EngineArguments.arguments().withMutators(configured);
+    return new ControllerEngineFactory().createEngine(args, Map.of(MutatorSelection.ENV, json))
+        .getMutatorNames();
+  }
+
   @Test
-  void anAbsentOrBlankVariableFiltersNothing() {
+  void anAbsentOrBlankVariableSelectsNothing() {
     assertNull(MutatorSelection.fromEnv(Map.of()));
     assertNull(MutatorSelection.fromEnv(Map.of(MutatorSelection.ENV, " ")));
   }
 
   @Test
-  void anEmptySelectionKeepsEveryMutator() {
+  void anEmptySelectionLeavesTheBuildsMutatorsAlone() {
     MutatorSelection s = of("{\"include\":[],\"exclude\":[]}");
-    assertTrue(s.keeps(MATH));
-    assertTrue(s.keeps(FROM_A_PLUGIN));
+    assertEquals(List.of("STRONGER"), s.mutators(List.of("STRONGER")));
+    assertEquals(List.of("DEFAULTS"), s.mutators(List.of()));
     assertTrue(s.warnings().isEmpty());
   }
 
   @Test
-  void anExcludedIdDropsOnlyThatMutator() {
+  void excludeBecomesNativeMinusEntries() {
     MutatorSelection s = of("{\"exclude\":[\"MATH\"]}");
-    assertFalse(s.keeps(MATH));
-    assertTrue(s.keeps(BOUNDARY));
-    assertTrue(s.keeps(FROM_A_PLUGIN));
+    assertEquals(List.of("DEFAULTS", "-MATH"), s.mutators(List.of()));
+    assertEquals(List.of("STRONGER", "-MATH"), s.mutators(List.of("STRONGER")));
   }
 
   @Test
-  void anIncludeKeepsOnlyTheNamedMutatorsAndGroups() {
-    MutatorSelection s = of("{\"include\":[\"math\",\"RETURNS\"]}");
-    assertTrue(s.keeps(MATH));
-    assertTrue(s.keeps(NULL_RETURNS));
-    assertFalse(s.keeps(BOUNDARY));
-    assertFalse(s.keeps(FROM_A_PLUGIN));
+  void globsAndGroupsExpandToIdsInTheExclusion() {
+    List<String> out = of("{\"exclude\":[\"REMOVE_CONDITIONALS_*_IF\"]}").mutators(List.of());
+    assertEquals(List.of("DEFAULTS", "-REMOVE_CONDITIONALS_ORDER_IF", "-REMOVE_CONDITIONALS_EQUAL_IF"), out);
   }
 
   @Test
-  void aGroupIncludeExpandsToItsMembers() {
-    MutatorSelection defaults = of("{\"include\":[\"DEFAULTS\"]}");
-    assertTrue(defaults.keeps(BOUNDARY));
-    assertTrue(defaults.keeps(EQUAL_ELSE));
-    assertFalse(defaults.keeps(EQUAL_IF));
-    assertTrue(of("{\"include\":[\"STRONGER\"]}").keeps(EQUAL_IF));
-    assertTrue(of("{\"include\":[\"ALL\"]}").keeps(EQUAL_IF));
-  }
-
-  @Test
-  void patternsAreGlobs() {
-    MutatorSelection s = of("{\"exclude\":[\"REMOVE_CONDITIONALS_*_IF\"]}");
-    assertFalse(s.keeps(EQUAL_IF));
-    assertTrue(s.keeps(EQUAL_ELSE));
+  void includeIsTheMutatorList() {
+    List<String> out = of("{\"include\":[\"math\",\"RETURNS\"]}").mutators(List.of("DEFAULTS"));
+    assertEquals(List.of("MATH", "TRUE_RETURNS", "FALSE_RETURNS", "EMPTY_RETURNS", "NULL_RETURNS",
+        "PRIMITIVE_RETURNS"), out);
   }
 
   @Test
   void excludeWinsOverInclude() {
-    MutatorSelection s = of("{\"include\":[\"DEFAULTS\"],\"exclude\":[\"MATH\"]}");
-    assertFalse(s.keeps(MATH));
-    assertTrue(s.keeps(BOUNDARY));
+    assertEquals(List.of("MATH", "INVERT_NEGS", "-MATH"),
+        of("{\"include\":[\"MATH\",\"INVERT_NEGS\"],\"exclude\":[\"MATH\"]}").mutators(List.of()));
   }
 
   @Test
-  void anUnknownNameWarnsAndDropsNothing() {
+  void theEngineGeneratesOnlyTheSelectedMutators() {
+    Collection<String> names = generated("{\"exclude\":[\"MATH\"]}", List.of());
+    assertFalse(names.contains("MATH"));
+    assertTrue(names.contains("CONDITIONALS_BOUNDARY"));
+    assertEquals(List.of("MATH"), List.copyOf(generated("{\"include\":[\"math\"]}", List.of())));
+  }
+
+  @Test
+  void anIncludeOutsideTheBuildsMutatorsIsGenerated() {
+    assertTrue(generated("{\"include\":[\"NON_VOID_METHOD_CALLS\"]}", List.of())
+        .contains("NON_VOID_METHOD_CALLS"));
+  }
+
+  @Test
+  void anUnknownNameWarnsAndExcludesNothing() {
     MutatorSelection s = of("{\"exclude\":[\"NOPE\",\"MATH\"]}");
     assertEquals(1, s.warnings().size());
     assertTrue(s.warnings().get(0).contains("NOPE"));
-    assertFalse(s.keeps(MATH));
-    assertTrue(s.keeps(BOUNDARY));
+    assertEquals(List.of("DEFAULTS", "-MATH"), s.mutators(List.of()));
   }
 
   @Test
-  void unreadableJsonKeepsEverythingAndWarns() {
+  void unreadableJsonLeavesTheBuildsMutatorsAndWarns() {
     MutatorSelection s = of("{\"include\":");
     assertEquals(1, s.warnings().size());
-    assertTrue(s.keeps(MATH));
+    assertEquals(List.of("DEFAULTS"), s.mutators(List.of()));
   }
 
   @Test
-  void runKeepsOnlyMutantsTheSelectionAllows() throws Exception {
+  void anIncludeOfOnlyUnknownNamesGeneratesNothingAndWarns() {
+    MutatorSelection s = of("{\"include\":[\"NOPE\"]}");
+    assertEquals(2, s.warnings().size());
+    assertTrue(s.warnings().get(1).contains("no mutants will run"));
+    assertTrue(generated("{\"include\":[\"NOPE\"]}", List.of()).isEmpty());
+  }
+
+  @Test
+  void aNumberedRemoveSwitchIsSelectedByItsGroup() {
+    assertEquals(List.of("DEFAULTS", "-REMOVE_SWITCH"),
+        of("{\"exclude\":[\"remove_switch\"]}").mutators(List.of()));
+  }
+
+  private static ControllerRun runWith(String json) {
     java.util.Properties props = new java.util.Properties();
     props.setProperty("eventsFile", "events");
     props.setProperty("reportPath", "report.json");
     props.setProperty("workspaceRoot", ".");
-    ControllerRun run = new ControllerRun(props, List.of(), null,
-        Map.of(MutatorSelection.ENV, "{\"exclude\":[\"MATH\"]}"));
-    org.pitest.mutationtest.engine.Location location = org.pitest.mutationtest.engine.Location
-        .location(org.pitest.classinfo.ClassName.fromString("a.C"), "m", "()V");
-    org.pitest.mutationtest.engine.MutationDetails math = new org.pitest.mutationtest.engine.MutationDetails(
-        new org.pitest.mutationtest.engine.MutationIdentifier(location, 1, MATH), "C.kt", "x", 1, 0);
-    org.pitest.mutationtest.engine.MutationDetails boundary = new org.pitest.mutationtest.engine.MutationDetails(
-        new org.pitest.mutationtest.engine.MutationIdentifier(location, 2, BOUNDARY), "C.kt", "x", 1, 0);
-    assertFalse(run.keeps(math));
-    assertTrue(run.keeps(boundary));
+    return new ControllerRun(props, List.of(), null, Map.of(MutatorSelection.ENV, json));
   }
 
   @Test
-  void aNumberedRemoveSwitchMutantIsNamedByRemoveSwitch() {
-    String switchMutant = PKG + "experimental.RemoveSwitchMutator_3";
-    assertFalse(of("{\"exclude\":[\"REMOVE_SWITCH\"]}").keeps(switchMutant));
-    assertTrue(of("{\"include\":[\"remove_switch\"]}").keeps(switchMutant));
-    assertFalse(of("{\"include\":[\"MATH\"]}").keeps(switchMutant));
-    assertTrue(of("{\"include\":[\"ALL\"]}").keeps(switchMutant));
+  void aSelectionWithoutTheControllerEngineWarnsThatItIsNotApplied() {
+    ControllerRun run = runWith("{\"exclude\":[\"MATH\"]}");
+    assertEquals(1, run.selectionWarnings("gregor").size());
+    assertTrue(run.selectionWarnings("gregor").get(0).contains("mutationEngine"));
+    assertTrue(run.selectionWarnings("controller").isEmpty());
   }
 
   @Test
-  void anIncludeOfOnlyUnknownNamesKeepsNothingAndWarns() {
-    MutatorSelection s = of("{\"include\":[\"NOPE\"]}");
-    assertEquals(2, s.warnings().size());
-    assertTrue(s.warnings().get(1).contains("no mutants will run"));
-    assertFalse(s.keeps(MATH));
-    assertFalse(s.keeps(FROM_A_PLUGIN));
-  }
-
-  @Test
-  void anIncludeOutsideTheActiveMutatorsWarns() {
-    MutatorSelection s = of("{\"include\":[\"NON_VOID_METHOD_CALLS\",\"MATH\"]}");
-    List<String> warnings = s.inactiveWarnings(List.of());
-    assertEquals(1, warnings.size());
-    assertTrue(warnings.get(0).contains("NON_VOID_METHOD_CALLS"));
-    assertFalse(warnings.get(0).contains("names MATH"));
-    assertTrue(s.inactiveWarnings(List.of("DEFAULTS", "NON_VOID_METHOD_CALLS")).isEmpty());
-    assertTrue(of("{\"include\":[\"EXPERIMENTAL_SWITCH\"]}").inactiveWarnings(List.of("STRONGER")).isEmpty());
-    assertEquals(1, of("{\"include\":[\"MATH\"]}").inactiveWarnings(List.of("STRONGER", "-MATH")).size());
-  }
-
-  @Test
-  void anUnknownConfiguredMutatorGroupSkipsTheInactiveWarning() {
-    assertTrue(of("{\"include\":[\"NON_VOID_METHOD_CALLS\"]}").inactiveWarnings(List.of("MY_PLUGIN_GROUP")).isEmpty());
+  void theEngineIsRegisteredByName() throws Exception {
+    String services = new String(getClass().getResourceAsStream(
+        "/META-INF/services/org.pitest.mutationtest.MutationEngineFactory").readAllBytes());
+    assertTrue(services.contains(ControllerEngineFactory.class.getName()), services);
+    assertEquals("controller", new ControllerEngineFactory().name());
   }
 }

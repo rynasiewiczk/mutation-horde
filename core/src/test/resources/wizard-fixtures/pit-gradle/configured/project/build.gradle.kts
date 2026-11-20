@@ -29,6 +29,7 @@ pitest {
     targetClasses = listOf("*")
     outputFormats = listOf("CONTROLLER_EVENTS")
     timestampedReports = false
+    mutationEngine = "controller"
     pluginConfiguration.putAll(provider {
         listOf("eventsFile", "reportPath", "workspaceRoot", "target", "tests")
             .associateWith { providers.gradleProperty(it).getOrElse("") } +

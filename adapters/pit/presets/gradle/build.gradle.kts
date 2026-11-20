@@ -76,6 +76,8 @@ pitest {
     excludedTestClasses = listOf("*PlatformTest", "*.fake.*", "*.protocol.ContractSuiteTest", "*Adapter*Test")
     outputFormats = listOf("CONTROLLER_EVENTS")
     timestampedReports = false
+    // Applies the workspace mutator selection to the mutators PIT generates.
+    mutationEngine = "controller"
     threads = 4
     // The platform's test framework runs in every minion: it needs the test task's module opens,
     // and its own system and log paths, or it writes into the IDE distribution in Gradle's cache.

@@ -14,14 +14,14 @@ import java.util.regex.Pattern;
  * (`{"include":[...],"exclude":[...]}`): case-insensitive globs over PIT mutator ids
  * (`MATH`, `REMOVE_CONDITIONALS_EQUAL_IF`) and group names (`DEFAULTS`, `STRONGER`, `ALL`,
  * `REMOVE_CONDITIONALS`, `RETURNS`). A mutant is used when it matches an include (or there is none)
- * and no exclude; exclude wins. Applied to the final mutant list, so an excluded mutant is never
- * tested or reported. A pattern matching no known id or group is a warning, not a failure. Parsed
- * by hand: PIT's tool classpath has no JSON library a plugin may rely on.
+ * and no exclude; exclude wins. Handed to PIT's own mutator list ({@link #mutators}), so an excluded
+ * mutant is never generated. A pattern matching no known id or group is a warning, not a failure.
+ * Parsed by hand: PIT's tool classpath has no JSON library a plugin may rely on.
  */
 final class MutatorSelection {
   static final String ENV = "MUTATION_MUTATORS";
 
-  /** Mutator id to the simple class name PIT reports for its mutants. */
+  /** Mutator id to the simple class name PIT reports for its mutants (the ids are the keys). */
   private static final Map<String, String> CLASS_NAMES = new LinkedHashMap<>();
 
   private static final Map<String, List<String>> GROUPS = new LinkedHashMap<>();
@@ -171,43 +171,23 @@ final class MutatorSelection {
   }
 
   /**
-   * Warnings for included ids PIT is not generating: the selection only filters the mutators PIT
-   * runs (`mutators` of the build, DEFAULTS when empty), so an id outside them gives no mutants.
-   * Empty when a configured name is not one of ours (a plugin's group), as the active set is then
-   * unknown.
+   * The value of PIT's `mutators` parameter for this selection over the build's [configured] names
+   * (`DEFAULTS` when empty). An include replaces them with its ids; each excluded id is added as
+   * PIT's own `-ID` entry, which `Mutator.fromStrings` subtracts, so an excluded mutator is never
+   * generated. An include that names nothing known yields every id and then removes them all.
    */
-  List<String> inactiveWarnings(Collection<String> configured) {
-    Set<String> active = new LinkedHashSet<>();
-    List<String> names = configured == null || configured.isEmpty() ? List.of("DEFAULTS")
-        : new ArrayList<>(configured);
-    for (String raw : names) {
-      boolean removal = raw.startsWith("-");
-      String name = (removal ? raw.substring(1) : raw).trim().toUpperCase(java.util.Locale.ROOT);
-      List<String> ids = GROUPS.containsKey(name) ? GROUPS.get(name)
-          : CLASS_NAMES.containsKey(name) ? List.of(name) : null;
-      if (ids == null) return List.of();
-      if (removal) ids.forEach(active::remove);
-      else active.addAll(ids);
+  List<String> mutators(Collection<String> configured) {
+    List<String> out = new ArrayList<>();
+    if (includeGiven && include.isEmpty()) {
+      out.addAll(CLASS_NAMES.keySet());
+      for (String id : CLASS_NAMES.keySet()) out.add("-" + id);
+      return out;
     }
-    List<String> outside = new ArrayList<>();
-    for (String id : include) if (!active.contains(id)) outside.add(id);
-    if (outside.isEmpty()) return List.of();
-    return List.of("pit: mutators.include names " + String.join(", ", outside)
-        + ", which PIT is not generating (its mutators are " + String.join(", ", active)
-        + "); change the build's mutators to get them");
-  }
-
-  /** Whether a mutant made by [mutator] (PIT's id, a class name) is in the run. */
-  boolean keeps(String mutator) {
-    String simple = mutator.substring(mutator.lastIndexOf('.') + 1);
-    String id = null;
-    for (Map.Entry<String, String> e : CLASS_NAMES.entrySet()) {
-      // RemoveSwitchMutator names its mutants with a trailing _<case index>.
-      if (e.getValue().equals(simple) || simple.startsWith(e.getValue() + "_")) id = e.getKey();
-    }
-    if (id != null && exclude.contains(id)) return false;
-    // A mutator outside the table (a plugin's) cannot be named by an id, so only an include drops it.
-    return !includeGiven || (id != null && include.contains(id));
+    if (includeGiven) out.addAll(include);
+    else if (configured == null || configured.isEmpty()) out.add("DEFAULTS");
+    else out.addAll(configured);
+    for (String id : exclude) out.add("-" + id);
+    return out;
   }
 
   private static final class Reader {

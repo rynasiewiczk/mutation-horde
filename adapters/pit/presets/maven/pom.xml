@@ -67,6 +67,7 @@
             <param>CONTROLLER_EVENTS</param>
           </outputFormats>
           <timestampedReports>false</timestampedReports>
+          <mutationEngine>controller</mutationEngine>
           <pluginConfiguration>
             <eventsFile>${eventsFile}</eventsFile>
             <reportPath>${reportPath}</reportPath>

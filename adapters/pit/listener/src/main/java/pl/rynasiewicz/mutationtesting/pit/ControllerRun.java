@@ -109,22 +109,26 @@ final class ControllerRun {
     }
   }
 
-  /** Warnings about the mutator selection (unknown names), for the plan to report. */
-  List<String> selectionWarnings(Collection<String> activeMutators) {
+  /**
+   * Warnings about the mutator selection: unknown names, and an engine other than `controller`,
+   * which would leave the selection unapplied.
+   */
+  List<String> selectionWarnings(String mutationEngine) {
     if (mutators == null) return List.of();
     List<String> all = new java.util.ArrayList<>(mutators.warnings());
-    all.addAll(mutators.inactiveWarnings(activeMutators));
+    if (!ControllerEngineFactory.NAME.equals(mutationEngine)) {
+      all.add("pit: mutators selection is not applied; set mutationEngine = \""
+          + ControllerEngineFactory.NAME + "\" in the build");
+    }
     return all;
   }
 
   /**
-   * Whether the mutant is in the run: inside a target, not excluded by description or by the
-   * mutator selection (`MUTATION_MUTATORS`) and, in a diff
+   * Whether the mutant is in the run: inside a target, not excluded by description and, in a diff
    * run (`MUTATION_CHANGED_LINES` set), on a changed line.
    */
   boolean keeps(MutationDetails d) {
     if (excludeDescriptions != null && d.getDescription().matches(excludeDescriptions)) return false;
-    if (mutators != null && !mutators.keeps(d.getMutator())) return false;
     String path = path(d);
     if (changedLines != null && !changedLines.contains(path, d.getLineNumber())) return false;
     if (targets.isEmpty()) return true;
