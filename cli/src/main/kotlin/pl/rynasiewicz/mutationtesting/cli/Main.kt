@@ -15,8 +15,12 @@ private const val INTERRUPT_WAIT_SECONDS = 15L
 
 /** Entry point of the `mutation-controller` launcher. The project is the working directory. */
 fun main(args: Array<String>) {
+    if (args.firstOrNull() == "export-html") {
+        exitProcess(ExportHtml(Path.of("").toAbsolutePath(), System.out, System.err).run(args.drop(1)))
+    }
     if (args.firstOrNull() != "run") {
         System.err.println(USAGE)
+        System.err.println(EXPORT_USAGE)
         exitProcess(EXIT_USAGE)
     }
     val options = try {
