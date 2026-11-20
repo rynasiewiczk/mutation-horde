@@ -236,7 +236,7 @@ mutation-controller run --workspace app --target lib --since origin/main --max-s
 
 Every full CLI run stores each file's import closure; only `--reuse` acts on it. A run with `--reuse` prints
 "Reused N of M files" and tests the rest. Reuse needs the adapter to declare `fileTarget`, `describe` and
-`listImports`; without any of them every file is tested again. Diff, sampled, narrowed and audit runs never reuse.
+`listImports`; without any of them every file is tested again. Without `listImports` (or when it prints no usable graph) the run says "Reuse is off: the adapter has no List imports command, so every file is tested again" once. Only source files (`sources.include`) are planned, plus any other file with earlier mutants; a source file with no mutants is tested every run and named in the summary. Diff, sampled, narrowed and audit runs never reuse.
 
 - Generate code (build_runner and the like) before the run. Generated files are inputs like any other, and a
   closure that names a file missing from the tree is never equal to a stored one, so the file is tested again.

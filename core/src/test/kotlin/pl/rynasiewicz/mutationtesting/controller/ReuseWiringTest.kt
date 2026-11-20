@@ -250,4 +250,26 @@ class ReuseWiringTest {
         assertEquals(ReuseSummary(reused = 1, total = 2), second.reuse)
         assertEquals("lib/a.dart", launched.single { it.first() == "run" }[1])
     }
+
+    @Test
+    fun `an adapter without listImports turns reuse off with one line`() {
+        val without = workspace.copy(adapter = workspace.adapter!!.copy(listImports = null))
+        val quiet = RecordingObserver()
+        assertTrue(ReuseWiring.listsImports(commands, workspace, quiet))
+        assertEquals(emptyList<String>(), quiet.output)
+        assertTrue(!ReuseWiring.listsImports(commands, without, observer))
+        assertEquals(listOf("Reuse is off: the adapter has no List imports command, so every file is tested again"), observer.output)
+    }
+
+    @Test
+    fun `a listImports with no usable graph says so once and offers no reuse`() {
+        sources()
+        imports = "not json"
+        val fileInputs = inputs()
+        assertEquals(listOf("Reuse is off: the adapter has no List imports command, so every file is tested again"), observer.output)
+        assertTrue(!ReuseWiring.known(fileInputs))
+        imports = """{"lib/a.dart":[],"lib/b.dart":[]}"""
+        assertTrue(ReuseWiring.known(inputs()))
+        assertEquals(1, observer.output.size)
+    }
 }

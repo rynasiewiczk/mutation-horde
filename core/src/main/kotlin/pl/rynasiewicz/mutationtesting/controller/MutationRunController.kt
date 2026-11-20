@@ -32,6 +32,9 @@ data class ControllerRun(
 
 /** The earlier run a reuse draws on, and what [plan] decided for each target file. */
 private class ReuseState(val plan: ReusePlan, val entry: HistoryEntry, val report: MutationReport, val reusedKeys: Set<String>, val priorFiles: Map<String, PriorFile>) {
+    /** Retested files the earlier run reported with no mutant: nothing to carry over, so they never become reusable. */
+    val noMutants: List<String> = plan.retest.filter { plan.reasonFor(it) == RetestReason.NO_PRIOR && priorFiles[it]?.mutants?.isEmpty() == true }
+
     /** Each reused file with where its results were first verified and how many runs have carried them since. */
     val records: Map<String, ReusedFile> = plan.reused.associateWith { path ->
         val before = priorFiles[path]?.reused
@@ -108,7 +111,7 @@ class MutationRunController(private val runner: CommandRunner, private val clock
         val reuseState = reuse
             ?.takeIf { canReuse(capabilities, targetKeys, sampleSize != null || subset || narrowed || context.audit, observer) }
             ?.let { planReuse(it, workspace, target, targetKeys, history) }
-        val summary = reuseState?.let { ReuseSummary(it.plan.reused.size, it.plan.decisions.size) }
+        val summary = reuseState?.let { ReuseSummary(it.plan.reused.size, it.plan.decisions.size, it.noMutants) }
 
         fun store(run: ReconciledRun, report: MutationReport, result: RunResult): RecordResult {
             val reported = report.files.keys.map { ReportKeys.toWorkspace(it, workspace.adapter.reportRoot) }.toSet()
@@ -260,8 +263,11 @@ class MutationRunController(private val runner: CommandRunner, private val clock
         val entry = history.lastFullFor(target) ?: return null
         val report = runCatching { history.report(entry) }.getOrNull() ?: return null
         val reportRoot = workspace.adapter!!.reportRoot
-        val files = targetKeys.associateWith { request.files[it] ?: FileInputs(emptySet(), null) }
         val priorFiles = priorFilesOf(entry, report, reportRoot)
+        // A file that is no source and has no earlier mutant can never be reused, so it must not keep "all reused" out of reach.
+        val files = targetKeys.filter { isSourceFile(workspace, it) || priorFiles[it]?.mutants?.isNotEmpty() == true }
+            .associateWith { request.files[it] ?: FileInputs(emptySet(), null) }
+        if (files.isEmpty()) return null
         val plan = reusePlan(entry, priorFiles, request.current, files)
         return ReuseState(plan, entry, report, report.files.keys.filter { ReportKeys.toWorkspace(it, reportRoot) in plan.reused }.toSet(), priorFiles)
     }

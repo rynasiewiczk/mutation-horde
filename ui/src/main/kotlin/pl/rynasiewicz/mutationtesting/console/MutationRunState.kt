@@ -118,7 +118,8 @@ class MutationRunState(
             )
             val history = HistoryStore(reports, workspace.name!!, workspace.storage!!)
             val describeCache = project.service<ProjectDescribeCache>().cache
-            val reuse = ReuseWiring.wanted(EntryPoint.IDE) && canReuse(request.since != null, request.audit, request.sampleSize, request.narrowed)
+            val reuse = ReuseWiring.wanted(EntryPoint.IDE) && canReuse(request.since != null, request.audit, request.sampleSize, request.narrowed) &&
+                ReuseWiring.listsImports(commands, workspace, converter)
             val described = ReuseWiring.described(describeCache, workspace, request.workspaceRoot, fresh = reuse) { commands.describe(it, context, converter) }
             described.problem?.let { converter.output("The run fingerprint is untracked: $it") }
             val fingerprint = Fingerprint.of(workspace, projectRoot, described.keys, ProtocolSchema.protocolVersion, Os.current(), request.workspaceRoot, audit = request.audit)
@@ -129,7 +130,7 @@ class MutationRunState(
             } else {
                 emptyMap()
             }
-            val reuseRequest = if (reuse) {
+            val reuseRequest = if (reuse && ReuseWiring.known(files)) {
                 ReuseWiring.request(true, ReuseWiring.current(workspace, request.workspaceRoot, fingerprint.keys, DefaultDiscovery.testSet(workspace, request.workspaceRoot).second), files)
             } else {
                 null

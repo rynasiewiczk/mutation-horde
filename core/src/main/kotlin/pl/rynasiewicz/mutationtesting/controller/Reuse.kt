@@ -3,7 +3,9 @@ package pl.rynasiewicz.mutationtesting.controller
 import com.fasterxml.jackson.databind.JsonNode
 import com.fasterxml.jackson.databind.node.ArrayNode
 import com.fasterxml.jackson.databind.node.ObjectNode
+import pl.rynasiewicz.mutationtesting.config.Workspace
 import pl.rynasiewicz.mutationtesting.decoration.ReportKeys
+import pl.rynasiewicz.mutationtesting.discovery.Glob
 import pl.rynasiewicz.mutationtesting.history.HistoryEntry
 import pl.rynasiewicz.mutationtesting.history.ReusedFile
 import pl.rynasiewicz.mutationtesting.report.MutationReport
@@ -135,9 +137,22 @@ private fun testsChanged(prior: HistoryEntry, path: String, previous: PriorFile,
 /** What a caller supplies to let a run reuse earlier results: the inputs as they are now, and what is known per target file. */
 data class ReuseRequest(val current: CurrentInputs, val files: Map<String, FileInputs>)
 
-/** How many of a run's [total] target files kept their earlier statuses. */
-data class ReuseSummary(val reused: Int, val total: Int) {
-    fun text() = "Reused $reused of $total files"
+/**
+ * How many of a run's [total] planned files kept their earlier statuses. [noMutants] are source files the earlier run
+ * reported without a mutant: they have nothing to carry over, so they are tested again every run.
+ */
+data class ReuseSummary(val reused: Int, val total: Int, val noMutants: List<String> = emptyList()) {
+    fun text() = "Reused $reused of $total files" +
+        if (noMutants.isEmpty()) "" else "; tested again every run because they have no mutants: ${noMutants.joinToString(", ")}"
+}
+
+/**
+ * Whether [path] is a source file of [workspace] (`sources` include minus exclude); every file is one when the
+ * workspace declares no `sources.include`.
+ */
+fun isSourceFile(workspace: Workspace, path: String): Boolean {
+    val include = workspace.sources?.include ?: return true
+    return include.any { Glob.matches(it, path) } && workspace.sources.exclude.orEmpty().none { Glob.matches(it, path) }
 }
 
 private fun JsonNode?.items(): List<JsonNode> = this?.toList().orEmpty()

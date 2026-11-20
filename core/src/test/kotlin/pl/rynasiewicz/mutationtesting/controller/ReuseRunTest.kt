@@ -11,6 +11,7 @@ import pl.rynasiewicz.mutationtesting.config.Capability
 import pl.rynasiewicz.mutationtesting.config.ConfigJson
 import pl.rynasiewicz.mutationtesting.config.Concurrency
 import pl.rynasiewicz.mutationtesting.config.EventChannel
+import pl.rynasiewicz.mutationtesting.config.SourceFiles
 import pl.rynasiewicz.mutationtesting.config.Storage
 import pl.rynasiewicz.mutationtesting.config.Workspace
 import pl.rynasiewicz.mutationtesting.history.HistoryEntry
@@ -237,6 +238,71 @@ class ReuseRunTest {
         assertEquals(allFiles.joinToString(","), launched.single { it.first() == "run" }[1])
         assertEquals(1, observer.output.count { "fileTarget" in it })
         assertEquals(null, result.reuse)
+    }
+
+    private fun sourced(include: List<String>? = listOf("lib/**/*.dart")) = workspace().let { it.copy(sources = include?.let(::SourceFiles)) }
+
+    private val withArb = allFiles + "lib/app_en.arb"
+
+    /** A first full run over [withArb] whose report gives the arb file [arbMutants]. */
+    private fun firstRunWithArb(workspace: Workspace, vararg arbMutants: String) {
+        write("lib/a.dart", sourceA)
+        write("lib/b.dart", sourceB)
+        write("lib/app_en.arb", "{}")
+        write(testPath, "test")
+        reports += report(
+            mapOf(
+                "lib/a.dart" to file("dart", sourceA, mutant("0", 1, "Killed", "0")),
+                "lib/b.dart" to file("dart", sourceB, mutant("1", 1, "Killed", "0")),
+                "lib/app_en.arb" to file("arb", "{}", *arbMutants),
+            ),
+            "first",
+        )
+        run(workspace, withArb.joinToString(","), RecordingObserver(), *withArb.toTypedArray())
+        launched.clear()
+    }
+
+    @Test
+    fun `a non-source file without prior mutants is left out of the plan so everything can be reused`() {
+        firstRunWithArb(sourced())
+        val observer = RecordingObserver()
+        val result = run(sourced(), withArb.joinToString(","), observer, *withArb.toTypedArray())
+        assertEquals(emptyList<List<String>>(), launched)
+        assertEquals(ReuseSummary(reused = 2, total = 2), result.reuse)
+        assertTrue("Reused 2 of 2 files" in observer.output.joinToString("\n"), observer.output.toString())
+    }
+
+    @Test
+    fun `a non-source file that has prior mutants stays in the plan`() {
+        firstRunWithArb(sourced(), mutant("2", 1, "Killed", "0"))
+        val result = run(sourced(), withArb.joinToString(","), RecordingObserver(), *withArb.toTypedArray())
+        assertEquals(ReuseSummary(reused = 3, total = 3), result.reuse)
+    }
+
+    @Test
+    fun `without sources include every target file stays in the plan`() {
+        firstRunWithArb(sourced(include = null))
+        reports += report(mapOf("lib/app_en.arb" to file("arb", "{}")), "second")
+        val result = run(sourced(include = null), withArb.joinToString(","), RecordingObserver(), *withArb.toTypedArray())
+        assertEquals(2 to 3, result.reuse!!.reused to result.reuse!!.total)
+        assertEquals("lib/app_en.arb", launched.single { it.first() == "run" }[1])
+    }
+
+    @Test
+    fun `a source file with no mutants is named in the summary as always tested again`() {
+        write("lib/a.dart", sourceA)
+        write("lib/empty.dart", "int e() => 1;\n")
+        write(testPath, "test")
+        val files = listOf("lib/a.dart", "lib/empty.dart")
+        reports += report(mapOf("lib/a.dart" to file("dart", sourceA, mutant("0", 1, "Killed", "0")), "lib/empty.dart" to file("dart", "int e() => 1;\n")), "first")
+        run(sourced(), files.joinToString(","), RecordingObserver(), *files.toTypedArray())
+        launched.clear()
+        reports += report(mapOf("lib/empty.dart" to file("dart", "int e() => 1;\n")), "second")
+        val observer = RecordingObserver()
+        val result = run(sourced(), files.joinToString(","), observer, *files.toTypedArray())
+        assertEquals(1, result.reuse!!.reused)
+        val text = observer.output.joinToString("\n")
+        assertTrue("lib/empty.dart" in text && "no mutants" in text, text)
     }
 
     private fun editedB(vararg mutants: String, extra: Map<String, String> = emptyMap()) =

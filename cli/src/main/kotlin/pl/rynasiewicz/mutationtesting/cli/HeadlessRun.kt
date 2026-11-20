@@ -181,14 +181,15 @@ class HeadlessRun(
             val printer = Printer()
             // The same preparation as the IDE run; a diff run is a subset that never reuses or is reused, so it skips it.
             val prepared = if (changed == null) {
-                val described = ReuseWiring.described(DescribeCache(), workspace, root, fresh = options.reuse) { commands.describe(it, context, printer) }
+                val reuse = options.reuse && ReuseWiring.listsImports(commands, workspace, printer)
+                val described = ReuseWiring.described(DescribeCache(), workspace, root, fresh = reuse) { commands.describe(it, context, printer) }
                 described.problem?.let { printer.output("The run fingerprint is untracked: $it") }
                 val fingerprint = Fingerprint.of(workspace, projectRoot, described.keys, ProtocolSchema.protocolVersion, Os.current(), root)
                 val fileKeys = targetFiles.map { root.relativize(it.toAbsolutePath()).joinToString("/") }
                 val discovery = discovery(workspace, root)
                 val files = ReuseWiring.inputs(commands, workspace, context, printer, fileKeys, { discovery.select(it).tests.toSet() }) { Watch.hashFiles(root, it) }
                 val allTests = DefaultDiscovery.testSet(workspace, root).second
-                Prepared(fingerprint, UsedTests.select(selection.restricted, selection.provenance, if (selection.restricted) emptyList() else allTests), ReuseWiring.request(options.reuse, ReuseWiring.current(workspace, root, fingerprint.keys, allTests), files), ReuseWiring.closures(files))
+                Prepared(fingerprint, UsedTests.select(selection.restricted, selection.provenance, if (selection.restricted) emptyList() else allTests), ReuseWiring.request(reuse && ReuseWiring.known(files), ReuseWiring.current(workspace, root, fingerprint.keys, allTests), files), ReuseWiring.closures(files))
             } else null
             val result = MutationRunController(commands).run(
                 workspace, options.target, context, printer, history, cancel,

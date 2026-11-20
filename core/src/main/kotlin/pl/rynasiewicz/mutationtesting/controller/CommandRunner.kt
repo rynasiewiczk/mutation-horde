@@ -145,6 +145,9 @@ class CommandRunner(
     fun command(name: String, configured: Workspace, argv: List<String>, timeoutSeconds: Int, context: RunContext, observer: RunObserver): CaptureOutcome =
         capture(name, configured, argv, timeoutSeconds, context, observer)
 
+    /** Whether the adapter declares a `listImports` command for this OS. */
+    fun declaresListImports(configured: Workspace): Boolean = configured.onOs().adapter!!.listImports != null
+
     /** The adapter's `listImports` output, or null when it declares no `listImports` command. */
     fun listImports(configured: Workspace, context: RunContext, observer: RunObserver): CaptureOutcome? {
         val workspace = configured.onOs()

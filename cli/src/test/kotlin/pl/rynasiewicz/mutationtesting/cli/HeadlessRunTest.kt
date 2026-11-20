@@ -490,4 +490,18 @@ class HeadlessRunTest {
         assertFalse("run" in steps, "with --reuse an unchanged file is not tested again")
         assertEquals(setOf("lib/a.dart"), history().load().entries.first().reused!!.keys)
     }
+
+    @Test
+    fun `reuse without a listImports command is off with one line and tests every file`() {
+        writeConfig(capabilities = ""","capabilities":["fileTarget"],"describe":["describe"]""")
+        val args = arrayOf("--workspace", "app", "--target", "lib", "--reuse")
+        assertEquals(0, run(*args, scripts = reuseScripts()), err.toString())
+        steps.clear()
+        out.reset()
+        assertEquals(0, run(*args, scripts = reuseScripts()), err.toString())
+        val note = "Reuse is off: the adapter has no List imports command, so every file is tested again"
+        assertEquals(1, out.toString().lines().count { it.contains(note) }, out.toString())
+        assertTrue("run" in steps, "every file is tested again")
+        assertFalse(out.toString().contains("Reused"), out.toString())
+    }
 }
