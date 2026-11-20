@@ -1,0 +1,1 @@
+EXPECT: with no baseline yet and a clean tree, target HEAD is not a branch/tag/40-char sha Stryker resolves (a local branch name containing HEAD would match), so the run fails. Target = the C0 sha completes but marks every mutant Ignored ('not changed compared to target commit') and saves those Ignored results as the baseline; the rerun then carries them.

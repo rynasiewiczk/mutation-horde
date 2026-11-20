@@ -1,0 +1,2 @@
+./baseline/keyA/stryker-report.json
+./baseline/keyB/stryker-report.json

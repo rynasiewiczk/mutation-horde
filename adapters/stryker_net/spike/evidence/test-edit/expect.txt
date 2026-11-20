@@ -1,0 +1,1 @@
+EXPECT: BTests gains an assertion that kills the B.cs mutant '(true?max :x)'. Stryker's since filter re-tests mutants covered by a changed test file, so the baseline run should agree with the fresh run.

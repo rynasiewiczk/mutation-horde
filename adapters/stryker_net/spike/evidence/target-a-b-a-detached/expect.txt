@@ -1,0 +1,1 @@
+EXPECT: on a detached HEAD Stryker cannot name the branch and uses --version as the key, so keys keyA and keyB keep separate baselines and the second A run finds keyA intact. (The adapter would have to detach HEAD, or copy per-target baselines into <output>/baseline/<branch> itself.)

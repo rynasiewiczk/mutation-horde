@@ -1,0 +1,1 @@
+EXPECT: --with-baseline without a target uses 'master'; the repo has only 'main', so the run fails with 'No branch or tag or commit found with given target master'. Without --version it fails earlier: 'Project version cannot be empty when baseline is enabled' (5.0.0 requires --version).

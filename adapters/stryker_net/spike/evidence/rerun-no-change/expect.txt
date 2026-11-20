@@ -1,0 +1,1 @@
+EXPECT: baseline from C0, nothing changed, target = C0 sha: every mutant keeps its C0 status through the baseline (statusReason 'Result based on previous run'); same statuses as the fresh full run.

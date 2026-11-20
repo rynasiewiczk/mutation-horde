@@ -1,0 +1,9 @@
+file	mutator	line:col	replacement	status	statusReason	killedBy	coveredBy
+A.cs	Arithmetic mutation	8:40	x / 2	Killed	Non-CSharp files in test project were changed	Lib.Tests.ATests.Doubles	Lib.Tests.ATests.Doubles
+A.cs	Equality mutation	6:40	x < Limits.Threshold	Killed	Non-CSharp files in test project were changed	Lib.Tests.ATests.Big_at_threshold,Lib.Tests.ATests.Not_big_at_zero	Lib.Tests.ATests.Big_at_threshold,Lib.Tests.ATests.Not_big_at_zero
+A.cs	Equality mutation	6:40	x > Limits.Threshold	Killed	Non-CSharp files in test project were changed	Lib.Tests.ATests.Big_at_threshold	Lib.Tests.ATests.Big_at_threshold,Lib.Tests.ATests.Not_big_at_zero
+B.cs	Arithmetic mutation	5:44	a - b	Killed	Non-CSharp files in test project were changed	Lib.Tests.BTests.Adds	Lib.Tests.BTests.Adds
+B.cs	Conditional (false) mutation	8:48	(false?max :x)	Killed	Non-CSharp files in test project were changed	Lib.Tests.BTests.Clamp_caps	Lib.Tests.BTests.Clamp_caps
+B.cs	Conditional (true) mutation	8:48	(true?max :x)	Survived	Non-CSharp files in test project were changed		Lib.Tests.BTests.Clamp_caps
+B.cs	Equality mutation	8:48	x < max	Killed	Non-CSharp files in test project were changed	Lib.Tests.BTests.Clamp_caps	Lib.Tests.BTests.Clamp_caps
+B.cs	Equality mutation	8:48	x >= max	Survived	Non-CSharp files in test project were changed		Lib.Tests.BTests.Clamp_caps

@@ -1,0 +1,4 @@
+STATUS A.cs Arithmetic mutation 8:40 'x / 2': fresh=Killed run=Ignored (Removed by since filter)
+STATUS A.cs Equality mutation 6:40 'x < Limits.Threshold': fresh=Killed run=Ignored (Removed by since filter)
+STATUS A.cs Equality mutation 6:40 'x > Limits.Threshold': fresh=Killed run=Ignored (Removed by since filter)
+status differences vs fresh full run: 3 of 8 mutants

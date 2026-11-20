@@ -1,0 +1,9 @@
+STATUS A.cs Arithmetic mutation 8:40 'x / 2': fresh=Killed run=Ignored (Removed by mutate filter)
+STATUS A.cs Equality mutation 6:40 'x < Limits.Threshold': fresh=Killed run=Ignored (Removed by mutate filter)
+STATUS A.cs Equality mutation 6:40 'x > Limits.Threshold': fresh=Killed run=Ignored (Removed by mutate filter)
+STATUS B.cs Arithmetic mutation 5:44 'a - b': fresh=Killed run=Ignored (Removed by since filter)
+STATUS B.cs Conditional (false) mutation 8:48 '(false?max :x)': fresh=Killed run=Ignored (Removed by since filter)
+STATUS B.cs Conditional (true) mutation 8:48 '(true?max :x)': fresh=Survived run=Ignored (Removed by since filter)
+STATUS B.cs Equality mutation 8:48 'x < max': fresh=Killed run=Ignored (Removed by since filter)
+STATUS B.cs Equality mutation 8:48 'x >= max': fresh=Survived run=Ignored (Removed by since filter)
+status differences vs fresh full run: 8 of 8 mutants

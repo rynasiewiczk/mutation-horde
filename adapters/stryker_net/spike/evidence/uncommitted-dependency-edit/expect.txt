@@ -1,0 +1,1 @@
+EXPECT: the dependency edit of the earlier case, left uncommitted. A.cs is unchanged, so its Killed boundary mutant is carried and differs from the fresh run.

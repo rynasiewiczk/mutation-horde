@@ -1,0 +1,10 @@
+file	mutator	line:col	replacement	status	statusReason	killedBy	coveredBy
+A.cs	Arithmetic mutation	8:40	x / 2	Killed		Lib.Tests.ATests.Doubles	Lib.Tests.ATests.Doubles
+A.cs	Equality mutation	6:40	x < Limits.Threshold	Killed		Lib.Tests.ATests.Big_at_threshold,Lib.Tests.ATests.Not_big_at_zero	Lib.Tests.ATests.Big_at_threshold,Lib.Tests.ATests.Not_big_at_zero
+A.cs	Equality mutation	6:40	x > Limits.Threshold	Killed		Lib.Tests.ATests.Big_at_threshold	Lib.Tests.ATests.Big_at_threshold,Lib.Tests.ATests.Not_big_at_zero
+B.cs	Arithmetic mutation	5:44	a + b	NoCoverage	Not covered by any test.		
+B.cs	Arithmetic mutation	6:44	a - b	Killed		Lib.Tests.BTests.Adds	Lib.Tests.BTests.Adds
+B.cs	Conditional (false) mutation	9:48	(false?max :x)	Killed		Lib.Tests.BTests.Clamp_caps	Lib.Tests.BTests.Clamp_caps
+B.cs	Conditional (true) mutation	9:48	(true?max :x)	Survived			Lib.Tests.BTests.Clamp_caps
+B.cs	Equality mutation	9:48	x < max	Killed		Lib.Tests.BTests.Clamp_caps	Lib.Tests.BTests.Clamp_caps
+B.cs	Equality mutation	9:48	x >= max	Survived			Lib.Tests.BTests.Clamp_caps

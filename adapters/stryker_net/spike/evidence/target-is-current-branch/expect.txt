@@ -1,0 +1,1 @@
+EXPECT: --with-baseline:main while on main, after committing an edit to B.cs, diffs main's own tip against the working tree: the committed edit is invisible and B.cs mutants are carried from the baseline although B.cs changed.

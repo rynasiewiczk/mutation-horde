@@ -1,0 +1,1 @@
+EXPECT: with -m filters the report, and so the baseline, holds only the mutated file. Run A overwrites the full C0 baseline with A only; run B overwrites it with B only; the second run on A then has no A entries in the baseline and the since filter marks A's mutants Ignored ('not changed'), not tested.

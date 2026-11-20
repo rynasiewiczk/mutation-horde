@@ -1,0 +1,1 @@
+EXPECT: the C0 baseline is hand-edited so one A.cs mutant is Timeout (as an earlier run on a busy machine could leave it). Stryker copies any status string, so the Timeout is carried and not re-tested; the fresh run says Killed.

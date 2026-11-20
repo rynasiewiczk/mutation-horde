@@ -1,0 +1,1 @@
+EXPECT: a baseline written from a dirty tree (Limits.cs edited, uncommitted) is saved as if it described the target commit. The edit is then reverted; the tree equals C0, so Stryker sees no change and carries the dirty-tree results into a clean tree. A difference means the baseline may only be written from a clean tree at the commit used as target.

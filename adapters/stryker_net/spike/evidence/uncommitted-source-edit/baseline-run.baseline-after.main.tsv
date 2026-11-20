@@ -1,0 +1,10 @@
+file	mutator	line:col	replacement	status	statusReason	killedBy	coveredBy
+A.cs	Arithmetic mutation	8:40	x / 2	Ignored	Removed by since filter		Lib.Tests.ATests.Doubles
+A.cs	Equality mutation	6:40	x < Limits.Threshold	Ignored	Removed by since filter		Lib.Tests.ATests.Big_at_threshold,Lib.Tests.ATests.Not_big_at_zero
+A.cs	Equality mutation	6:40	x > Limits.Threshold	Ignored	Removed by since filter		Lib.Tests.ATests.Big_at_threshold,Lib.Tests.ATests.Not_big_at_zero
+B.cs	Arithmetic mutation	5:44	a + b	Ignored	Removed by since filter		
+B.cs	Arithmetic mutation	6:44	a - b	Ignored	Removed by since filter		Lib.Tests.BTests.Adds
+B.cs	Conditional (false) mutation	9:48	(false?max :x)	Ignored	Removed by since filter		Lib.Tests.BTests.Clamp_caps
+B.cs	Conditional (true) mutation	9:48	(true?max :x)	Ignored	Removed by since filter		Lib.Tests.BTests.Clamp_caps
+B.cs	Equality mutation	9:48	x < max	Ignored	Removed by since filter		Lib.Tests.BTests.Clamp_caps
+B.cs	Equality mutation	9:48	x >= max	Ignored	Removed by since filter		Lib.Tests.BTests.Clamp_caps

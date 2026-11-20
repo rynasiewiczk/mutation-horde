@@ -1,0 +1,1 @@
+EXPECT: a first run needs a target that makes every mutant Pending, else the since filter marks them all Ignored. The synthetic empty-tree commit as target gives a full run and writes <output>/baseline/main/stryker-report.json (key = current branch, not --version).

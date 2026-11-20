@@ -1,0 +1,1 @@
+EXPECT: a new, untested method in B.cs is edited but not committed. Stryker diffs the target tree against the working directory, so B.cs counts as changed and is re-tested; A.cs mutants come from the baseline. Same statuses as fresh.

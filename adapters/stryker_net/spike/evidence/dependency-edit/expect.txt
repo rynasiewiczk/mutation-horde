@@ -1,0 +1,1 @@
+EXPECT: Limits.cs (a dependency of A.cs) changes Threshold 10 -> 5 and is committed; A.cs is unchanged. In a fresh run the A.cs boundary mutant 'x > Limits.Threshold' SURVIVES (IsBig(10) is true either way); the baseline run carries its C0 status Killed. A status difference here means no-go.
