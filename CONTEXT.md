@@ -117,6 +117,21 @@ Whether a run's target includes its subfolders (config `nested`; the adapter's r
 `--no-recursive`). Empty or Default uses the config files' value.
 _Avoid_: Higher-order mutation, mutants inside mutants, recursive
 
+**Re-run this mutant**:
+The Mutation Explorer action on one Survived or Timeout mutant. It applies only that mutant to its
+target file, runs the tests selected for it, and reports the mutant's new status. The result is a
+subset result: until the next full run, the score still counts the mutant as it was. Refused while
+the target file has an unsaved editor buffer. Not offered for NoCoverage mutants (never applied) or
+CompileError mutants (cannot be tested).
+_Avoid_: Rerun Failed (that action reruns whole test files), Rerun, retest, quick run
+
+**Per-test view**:
+The Mutation Explorer view of one run's results grouped by test. For each test file in the report's
+`testFiles`, it lists the mutants that test killed and the mutants it covered but never killed. A
+test file that killed nothing still appears, with no kills. It needs the adapter to report which
+test killed each mutant; an adapter that does not report it has no kill data to show.
+_Avoid_: Test matrix (the code's name for the data), kill map, per-test tab
+
 ### CI gate
 
 **Break threshold**:
