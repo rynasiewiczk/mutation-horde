@@ -4,6 +4,7 @@
   "id": "pit-gradle",
   "displayName": "JVM with Gradle (PIT)",
   "adapter": "pit",
+  "mutatorSelection": "generation",
   "markers": [
     "build.gradle.kts",
     "build.gradle"

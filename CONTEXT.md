@@ -145,7 +145,11 @@ The choice of which mutation operators an adapter applies in a run. The requeste
 `mutators` config (include/exclude globs); the effective set is what the adapter reports via `describe`. The names
 differ per adapter: PIT ids and groups, Stryker.NET mutation types, dart_mutant `orig->repl` diffs. A glob that
 matches no mutant in the run is warned about, not an error. An adapter that cannot honour the selection
-says so in a warning and uses every mutator.
+says so in a warning and uses every mutator. Each adapter descriptor declares how it honours the selection
+(`mutatorSelection`): `generation`, where the tool is told which mutators to use so an excluded mutant is never
+generated (PIT, Stryker.NET), or `pre-test-filter`, where the tool generates every mutant and the adapter drops an
+excluded one before its tests run, never reporting it (dart_mutant: a closed binary whose `--operators` takes
+undocumented categories that cannot name a single `orig->repl` diff). `pre-test-filter` still pays for generation.
 _Avoid_: Operator filter, mutator profile
 
 **Flaky test**:

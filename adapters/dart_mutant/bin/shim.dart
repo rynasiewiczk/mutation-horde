@@ -15,6 +15,7 @@ import 'dart:io';
 import '../lib/src/classify.dart';
 import '../lib/src/diff.dart';
 import '../lib/src/orphans.dart';
+import '../lib/src/pre_test.dart';
 import '../lib/src/scope.dart';
 import '../lib/src/lcov.dart';
 import '../lib/src/shard_cancel.dart';
@@ -71,27 +72,25 @@ Future<void> main(List<String> args) async {
             ).writeAsStringSync('${hits.join('\n')}\n', mode: FileMode.append);
           }
         }
-        if (outsideChangedLines(
-              edit,
-              before,
-              ChangedLines.fromEnv(env, read: _readIfExists),
-            ) ||
-            mutatorExcluded(edit, before, selection)) {
+        final decision = preTest(
+          edit,
+          before,
+          selection: selection,
+          changed: ChangedLines.fromEnv(env, read: _readIfExists),
+          ignores: loadShimIgnores(env, read: _readIfExists),
+          coverage: _coverage(env, root),
+        );
+        if (decision is DropMutant) {
           File(
             '$eventsPath$outOfScopeSuffix',
           ).writeAsStringSync('${edit.id}\n', mode: FileMode.append);
           exit(1);
         }
         _emit(eventsPath, {'type': 'mutantStarted', 'id': edit.id});
-        final skip = skipEvent(
-          edit,
-          before,
-          ignores: loadShimIgnores(env, read: _readIfExists),
-          coverage: _coverage(env, root),
-        );
-        if (skip != null) {
+        if (decision is SkipMutant) {
           // dart_mutant records the non-zero exit as Killed; reconcile turns
           // it into the event's status.
+          final skip = decision.event;
           final status = (skip['mutant'] as Map)['status'] as String;
           _emit(eventsPath, skip);
           _timing(eventsPath, edit.id, Duration.zero, null, status);

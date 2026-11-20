@@ -4,6 +4,7 @@
   "id": "dart_mutant",
   "displayName": "Dart / Flutter (dart_mutant)",
   "adapter": "dart_mutant",
+  "mutatorSelection": "pre-test-filter",
   "markers": ["pubspec.yaml"],
   "extract": {
     "buildOutput": ["**/build/**", "**/.dart_tool/**", "**/.idea/**"],

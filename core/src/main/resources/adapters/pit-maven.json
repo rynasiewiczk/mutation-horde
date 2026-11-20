@@ -4,6 +4,7 @@
   "id": "pit-maven",
   "displayName": "Java with Maven (PIT)",
   "adapter": "pit",
+  "mutatorSelection": "generation",
   "markers": [
     "pom.xml"
   ],

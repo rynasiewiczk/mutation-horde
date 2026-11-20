@@ -110,6 +110,21 @@ sealed interface Detection {
 
 private val GLOB_CHARS = setOf('*', '?', '[', '{')
 
+/**
+ * How an adapter honours `mutators.include`/`exclude`: [GENERATION] tells the tool which mutators to use, so an
+ * excluded mutant is never generated; [PRE_TEST_FILTER] drops it after generation but before its tests run, and
+ * never reports it.
+ */
+enum class MutatorSelectionMode(val id: String) {
+    GENERATION("generation"),
+    PRE_TEST_FILTER("pre-test-filter"),
+    ;
+
+    companion object {
+        fun of(id: String): MutatorSelectionMode = entries.single { it.id == id }
+    }
+}
+
 /** One bundled adapter as data; see `schema/adapter-descriptor.schema.json`. */
 data class AdapterDescriptor(
     val id: String,
@@ -133,6 +148,8 @@ data class AdapterDescriptor(
     val buildOutput: List<String> = emptyList(),
     /** Tool output folders (`StrykerOutput/`) the wizard adds to the project's `.gitignore`. */
     val gitignore: List<String> = emptyList(),
+    /** How the adapter honours a mutator selection; null when it lacks the `mutatorSelection` capability. */
+    val mutatorSelection: MutatorSelectionMode? = null,
 ) {
     /** Whether [dir] holds a [fallbackMarkers] file. */
     fun isFallbackCandidate(dir: Path): Boolean = fallbackMarkers.any { hasFile(dir, it) }
@@ -309,6 +326,7 @@ object AdapterDescriptors {
                 suppressedBy = tree.path("suppressedBy").map { it.asText() },
                 buildOutput = buildOutput,
                 gitignore = tree.path("gitignore").map { it.asText() },
+                mutatorSelection = tree["mutatorSelection"]?.let { MutatorSelectionMode.of(it.asText()) },
             ),
         )
     }
