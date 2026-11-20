@@ -1,8 +1,10 @@
+import 'package:dart_mutant_adapter/src/dart_mutant_worker.dart';
 import 'package:dart_mutant_adapter/src/flaky.dart';
 import 'package:test/test.dart';
 
 void main() {
   flakyRegistryTests();
+  relativeTestIdTests();
   const p = TestOutcome.passed;
   const f = TestOutcome.failed;
 
@@ -49,6 +51,53 @@ void flakyRegistryTests() {
 
     test('no flaky tests yields nothing', () {
       expect(FlakyRegistry().unseen(const []), isEmpty);
+    });
+  });
+}
+
+void relativeTestIdTests() {
+  group('relativeTestId', () {
+    const s0 = 'C:/mshards/r/s0/mobile/app';
+    const s1 = 'C:/mshards/r/s1/mobile/app';
+
+    test('the same test in two shards de-duplicates to one warning', () {
+      final r = FlakyRegistry();
+      final a = relativeTestId('$s0/test/a_test.dart: t', s0);
+      final b = relativeTestId('$s1/test/a_test.dart: t', s1);
+      expect(a, 'test/a_test.dart: t');
+      expect(r.unseen([a]), ['test/a_test.dart: t']);
+      expect(r.unseen([b]), isEmpty);
+    });
+
+    test('a path outside the shard root is kept as is', () {
+      expect(
+        relativeTestId('D:/other/test/a_test.dart: t', s0),
+        'D:/other/test/a_test.dart: t',
+      );
+      expect(relativeTestId('plain name', s0), 'plain name');
+    });
+
+    test('forward and back slashes normalise the same', () {
+      const back = r'C:\mshards\r\s0\mobile\app';
+      expect(
+        relativeTestId(r'C:\mshards\r\s0\mobile\app\test\a_test.dart: t', s0),
+        'test/a_test.dart: t',
+      );
+      expect(
+        relativeTestId('$s0/test/a_test.dart: t', back),
+        'test/a_test.dart: t',
+      );
+    });
+
+    test('parseTestOutcomes keys suites by root-relative path', () {
+      const root = 'C:/mshards/r/s0/mobile/app';
+      final out = parseTestOutcomes(
+        '{"type":"suite","suite":{"id":0,"path":"$root/test/a_test.dart"}}\n'
+        '{"type":"testStart","test":{"id":1,"suiteID":0,"name":"t"}}\n'
+        '{"type":"testDone","testID":1,"result":"success"}\n',
+        root: root,
+      );
+      expect(out.keys, ['test/a_test.dart: t']);
     });
   });
 }

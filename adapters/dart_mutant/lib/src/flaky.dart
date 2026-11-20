@@ -169,3 +169,20 @@ class FlakyRegistry {
       if (_seen.add(n)) n,
   ];
 }
+
+/// Rewrites a test id (`<suite path>: <name>`) so a suite path under [root]
+/// becomes root-relative with `/` separators. Shards run the same suite from
+/// different roots; the relative id is the same in each. A path outside
+/// [root] is kept as is. Pure.
+String relativeTestId(String id, String root) {
+  const back = r'\';
+  final base = root.replaceAll(back, '/').replaceAll(RegExp(r'/+$'), '');
+  final norm = id.replaceAll(back, '/');
+  if (base.isEmpty) return id;
+  final prefix = '$base/';
+  if (norm.length > prefix.length &&
+      norm.substring(0, prefix.length).toLowerCase() == prefix.toLowerCase()) {
+    return norm.substring(prefix.length);
+  }
+  return id;
+}

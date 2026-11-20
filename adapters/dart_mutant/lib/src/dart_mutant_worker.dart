@@ -121,7 +121,7 @@ class DartMutantWorker implements ShardWorker {
       if (reported) {
         final f = File(reportPath);
         if (f.existsSync()) {
-          outcomes = parseTestOutcomes(f.readAsStringSync());
+          outcomes = parseTestOutcomes(f.readAsStringSync(), root: packageRoot);
           f.deleteSync();
         }
       }
@@ -431,9 +431,9 @@ extension on File {
   }
 }
 
-/// Test id (suite path and name) to outcome from `flutter test` JSON-reporter output. Hidden
+/// Test id (suite path and name, root-relative when [root] is given) to outcome from `flutter test` JSON-reporter output. Hidden
 /// (loading) and skipped entries are ignored; a failure or error is failed.
-Map<String, TestOutcome> parseTestOutcomes(String jsonLines) {
+Map<String, TestOutcome> parseTestOutcomes(String jsonLines, {String? root}) {
   final suites = <int, String>{};
   final names = <int, String>{};
   final out = <String, TestOutcome>{};
@@ -454,9 +454,8 @@ Map<String, TestOutcome> parseTestOutcomes(String jsonLines) {
       final t = e['test'];
       if (t is Map && t['id'] is int && t['name'] is String) {
         final suite = suites[t['suiteID']];
-        names[t['id'] as int] = suite == null
-            ? t['name'] as String
-            : '$suite: ${t['name']}';
+        final id = suite == null ? t['name'] as String : '$suite: ${t['name']}';
+        names[t['id'] as int] = root == null ? id : relativeTestId(id, root);
       }
     } else if (e['type'] == 'testDone') {
       final name = names[e['testID']];
