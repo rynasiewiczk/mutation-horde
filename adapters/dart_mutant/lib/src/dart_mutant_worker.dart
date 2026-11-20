@@ -143,6 +143,12 @@ class DartMutantWorker implements ShardWorker {
       _warn('flaky test: $t');
     }
     verdict.warnings.forEach(_warn);
+    _flakyPath = null;
+    if (verdict.green && verdict.flaky.isNotEmpty) {
+      final f = File('$scratch/baseline_$index.flaky.json');
+      f.writeAsStringSync(jsonEncode(verdict.flaky));
+      _flakyPath = f.absolute.path.replaceAll(r'', '/');
+    }
     if (!verdict.green) {
       stderr.writeln(
         'shard $index baseline is red'
@@ -211,6 +217,9 @@ class DartMutantWorker implements ShardWorker {
   String? _lcovPath;
   bool _coverageUnavailable = false;
 
+  /// This shard's flaky test list for the shim; null when none was flagged.
+  String? _flakyPath;
+
   @override
   Future<bool> recover() async {
     try {
@@ -267,6 +276,7 @@ class DartMutantWorker implements ShardWorker {
         ignoreFile: ignoreFile,
         audit: audit,
         lcovPath: _lcovPath,
+        flakyPath: _flakyPath,
       ),
     );
     processes.started(process.pid);
@@ -391,6 +401,7 @@ Map<String, String> shardEnvironment({
   required String? ignoreFile,
   bool audit = false,
   String? lcovPath,
+  String? flakyPath,
 }) {
   if (ignoreFile != null && !_isAbsolute(ignoreFile)) {
     throw ArgumentError.value(ignoreFile, 'ignoreFile', 'must be absolute');
@@ -405,6 +416,7 @@ Map<String, String> shardEnvironment({
     'MUTATION_TEST_CONCURRENCY': '$testConcurrency',
     if (ignoreFile != null && !audit) ignoreFileEnv: ignoreFile,
     if (lcovPath != null && !audit) lcovEnv: lcovPath,
+    if (flakyPath != null) flakyEnv: flakyPath,
   };
 }
 

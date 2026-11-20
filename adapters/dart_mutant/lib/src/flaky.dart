@@ -186,3 +186,25 @@ String relativeTestId(String id, String root) {
   }
   return id;
 }
+
+/// Env var naming the JSON file (a list of root-relative test ids) of a
+/// shard's flaky tests, which the shim reads on dart_mutant's baseline run.
+const flakyEnv = 'MUTATION_FLAKY';
+
+/// The exit code dart_mutant's own baseline run should see: [exitCode] unless
+/// it is non-zero and [outcomes] names at least one failing test, every one of
+/// them in [flaky], in which case 0. A run that failed with no named failing
+/// test (a crash) or with any non-flaky failure keeps [exitCode]. Pure.
+int baselineExitCode(
+  int exitCode,
+  Map<String, TestOutcome> outcomes,
+  Set<String> flaky,
+) {
+  if (exitCode == 0) return 0;
+  final failed = [
+    for (final e in outcomes.entries)
+      if (e.value == TestOutcome.failed) e.key,
+  ];
+  if (failed.isEmpty || !failed.every(flaky.contains)) return exitCode;
+  return 0;
+}

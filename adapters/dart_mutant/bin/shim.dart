@@ -13,7 +13,9 @@ import 'dart:convert';
 import 'dart:io';
 
 import '../lib/src/classify.dart';
+import '../lib/src/dart_mutant_worker.dart' show parseTestOutcomes;
 import '../lib/src/diff.dart';
+import '../lib/src/flaky.dart';
 import '../lib/src/orphans.dart';
 import '../lib/src/pre_test.dart';
 import '../lib/src/scope.dart';
@@ -38,10 +40,12 @@ Future<void> main(List<String> args) async {
   final root = _packageRoot();
   final lib = env['MUTATION_LIB'] ?? 'lib';
   Edit? edit;
+  var firstRun = false;
   String? before, mutated;
   if (eventsPath != null) {
     final baselineFile = File('$eventsPath.baseline.json');
     if (!baselineFile.existsSync()) {
+      firstRun = true;
       baselineFile.writeAsStringSync(jsonEncode(_snapshot(root, lib)));
     } else {
       final baseline = (jsonDecode(baselineFile.readAsStringSync()) as Map)
@@ -137,8 +141,20 @@ Future<void> main(List<String> args) async {
     limit: edit == null ? null : limit,
     kill: killTree,
   );
-  final code = run.timedOut && run.exitCode == 0 ? 1 : run.exitCode;
+  var code = run.timedOut && run.exitCode == 0 ? 1 : run.exitCode;
   await Future.wait(done);
+  // dart_mutant's baseline check must not abort a file over tests the adapter
+  // already flagged flaky; mutant runs keep their real exit code.
+  if (firstRun && code != 0 && !run.timedOut) {
+    final flaky = _flakySet(env[flakyEnv]);
+    if (flaky.isNotEmpty) {
+      code = baselineExitCode(
+        code,
+        parseTestOutcomes(eventOut.toString(), root: root),
+        flaky,
+      );
+    }
+  }
   final elapsed = DateTime.now().difference(started);
   if (eventsPath != null && edit == null) {
     _timing(eventsPath, 'baseline', elapsed, null, 'exit $code');
@@ -173,6 +189,16 @@ LcovCoverage? _coverage(Map<String, String> env, String root) {
   final text = _readIfExists(env[lcovEnv] ?? '');
   if (text == null) return null;
   return loadCoverage(text, workspace: root).coverage;
+}
+
+Set<String> _flakySet(String? path) {
+  final text = _readIfExists(path ?? '');
+  if (text == null) return const {};
+  try {
+    return (jsonDecode(text) as List).cast<String>().toSet();
+  } on Object {
+    return const {};
+  }
 }
 
 String? _readIfExists(String path) {

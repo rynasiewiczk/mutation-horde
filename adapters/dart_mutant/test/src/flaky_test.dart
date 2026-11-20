@@ -100,4 +100,25 @@ void relativeTestIdTests() {
       expect(out.keys, ['test/a_test.dart: t']);
     });
   });
+
+  group('baselineExitCode', () {
+    const f = TestOutcome.failed;
+    const p = TestOutcome.passed;
+    test('a failure only in the flaky set exits 0', () {
+      expect(baselineExitCode(1, {'a': f, 'b': p}, {'a'}), 0);
+    });
+    test('a non-flaky failure keeps the exit code', () {
+      expect(baselineExitCode(1, {'a': f, 'b': f}, {'a'}), 1);
+    });
+    test('a crash with no named failure keeps the exit code', () {
+      expect(baselineExitCode(65, {'a': p}, {'a'}), 65);
+      expect(baselineExitCode(1, {}, {'a'}), 1);
+    });
+    test('no flaky set keeps the exit code', () {
+      expect(baselineExitCode(1, {'a': f}, {}), 1);
+    });
+    test('a green run stays 0', () {
+      expect(baselineExitCode(0, {'a': p}, {'a'}), 0);
+    });
+  });
 }

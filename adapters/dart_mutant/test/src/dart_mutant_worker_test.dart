@@ -9,6 +9,7 @@ void main() {
     String? ignoreFile,
     bool audit = false,
     String? lcovPath,
+    String? flakyPath,
   }) => shardEnvironment(
     path: 'p',
     shimDir: 's',
@@ -20,6 +21,7 @@ void main() {
     ignoreFile: ignoreFile,
     audit: audit,
     lcovPath: lcovPath,
+    flakyPath: flakyPath,
   );
 
   test('shardEnvironment joins tests and omits optional files when null', () {
@@ -27,6 +29,12 @@ void main() {
     expect(e['DART_MUTANT_TESTS'], 'a;b');
     expect(e['MUTATION_TIMEOUT'], '5');
     expect(e.length, 6);
+  });
+
+  test('shardEnvironment passes the flaky list, even in an audit run', () {
+    expect(env(flakyPath: '/f.json')['MUTATION_FLAKY'], '/f.json');
+    expect(env(flakyPath: '/f.json', audit: true)['MUTATION_FLAKY'], '/f.json');
+    expect(env().containsKey('MUTATION_FLAKY'), isFalse);
   });
 
   test('shardEnvironment rejects a relative ignore file', () {
