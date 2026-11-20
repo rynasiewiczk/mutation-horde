@@ -8,7 +8,7 @@ void main() {
       flutterTestArgs(['test', '-x'], ['a_test.dart'], {
         'MUTATION_TEST_CONCURRENCY': '3',
       }),
-      ['test', '-r', 'json', '--concurrency=3', '-x', 'a_test.dart'],
+      ['test', '--concurrency=3', '-x', '-r', 'json', 'a_test.dart'],
     );
   });
 
@@ -21,7 +21,7 @@ void main() {
     ]) {
       expect(
         flutterTestArgs(['test', ...reporter, '-x'], ['a_test.dart'], {}),
-        ['test', '-r', 'json', '-x', 'a_test.dart'],
+        ['test', '-x', '-r', 'json', 'a_test.dart'],
       );
     }
   });
@@ -39,5 +39,17 @@ void main() {
         'a_test.dart',
       ]);
     }
+  });
+
+  test('the json reporter follows the reporter flag dart_mutant passes', () {
+    final argv = flutterTestArgs(
+      ['test', '--reporter=compact'],
+      ['a_test.dart'],
+      {},
+    );
+    expect(
+      argv.lastIndexOf('json'),
+      greaterThan(argv.indexOf('--reporter=compact')),
+    );
   });
 }

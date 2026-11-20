@@ -466,12 +466,7 @@ Future<void> _runMutant(Options options) async {
           edit.file: {
             'language': 'dart',
             'source': File(filePath).readAsStringSync(),
-            'mutants': [
-              {
-                ...(event['mutant'] as Map<String, Object?>),
-                'coveredBy': options.tests,
-              },
-            ],
+            'mutants': [reportMutant(event, options.tests)],
           },
         },
       }),

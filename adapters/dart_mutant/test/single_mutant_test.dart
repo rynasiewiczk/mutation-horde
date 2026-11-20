@@ -208,9 +208,42 @@ void main() {
       expect(recoverBackup(path), isFalse);
     });
 
-    test('a crashed run is recovered before the next mutant applies', () async {
+    test('a truncated backup from a kill mid-backup is never restored', () {
+      File(path).writeAsStringSync(original);
+      // The backup is written to a temp name first; a kill leaves only that.
+      File('${backupPathOf(path)}.tmp').writeAsStringSync('int f(');
+      expect(recoverBackup(path), isFalse);
+      expect(File(path).readAsStringSync(), original);
+      expect(File('${backupPathOf(path)}.tmp').existsSync(), isFalse);
+    });
+
+    test('a stale backup does not overwrite a source edited since', () async {
+      const edited = 'int f(int a) => a + 2;\r\n';
       File(backupPathOf(path)).writeAsStringSync(original);
-      File(path).writeAsStringSync(original.replaceFirst('+', '-'));
+      File(
+        '${backupPathOf(path)}.applied',
+      ).writeAsStringSync(original.replaceFirst('+', '-'));
+      File(path).writeAsStringSync(edited);
+      expect(recoverBackup(path, onlyIfApplied: true), isFalse);
+      expect(File(path).readAsStringSync(), edited);
+      expect(File(backupPathOf(path)).existsSync(), isFalse);
+      expect(File('${backupPathOf(path)}.applied').existsSync(), isFalse);
+    });
+
+    test('a stale backup of a still-mutated source is restored', () {
+      File(backupPathOf(path)).writeAsStringSync(original);
+      final mutated = original.replaceFirst('+', '-');
+      File('${backupPathOf(path)}.applied').writeAsStringSync(mutated);
+      File(path).writeAsStringSync(mutated);
+      expect(recoverBackup(path, onlyIfApplied: true), isTrue);
+      expectRestored();
+    });
+
+    test('a crashed run is recovered before the next mutant applies', () async {
+      final mutated = original.replaceFirst('+', '-');
+      File(backupPathOf(path)).writeAsStringSync(original);
+      File('${backupPathOf(path)}.applied').writeAsStringSync(mutated);
+      File(path).writeAsStringSync(mutated);
       await go(finished(0));
       expectRestored();
     });
@@ -220,6 +253,25 @@ void main() {
       File(path).writeAsBytesSync(utf8.encode(bomSource));
       await go(finished(0));
       expect(File(path).readAsBytesSync(), utf8.encode(bomSource));
+    });
+  });
+
+  group('reportMutant', () {
+    Map<String, Object?> event(String status) => {
+      'type': 'mutantTested',
+      'mutant': {'id': 'x', 'status': status},
+    };
+
+    test('a Killed mutant carries killedBy and coveredBy', () {
+      final m = reportMutant(event('Killed'), ['t/a_test.dart']);
+      expect(m['killedBy'], ['t/a_test.dart']);
+      expect(m['coveredBy'], ['t/a_test.dart']);
+    });
+
+    test('a Survived mutant carries coveredBy only', () {
+      final m = reportMutant(event('Survived'), ['t/a_test.dart']);
+      expect(m.containsKey('killedBy'), isFalse);
+      expect(m['coveredBy'], ['t/a_test.dart']);
     });
   });
 }
