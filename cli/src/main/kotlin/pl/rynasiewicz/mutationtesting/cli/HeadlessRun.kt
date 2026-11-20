@@ -38,6 +38,7 @@ import pl.rynasiewicz.mutationtesting.discovery.DefaultDiscovery
 import pl.rynasiewicz.mutationtesting.discovery.Discovery
 import pl.rynasiewicz.mutationtesting.discovery.RelatedTests
 import pl.rynasiewicz.mutationtesting.discovery.TestSelection
+import pl.rynasiewicz.mutationtesting.history.HistoryEntry
 import pl.rynasiewicz.mutationtesting.history.HistoryStore
 import pl.rynasiewicz.mutationtesting.history.RecordResult
 import pl.rynasiewicz.mutationtesting.protocol.ProtocolSchema
@@ -59,6 +60,10 @@ data class HeadlessOptions(
     val maxSurvivors: Int? = null,
     /** Reuse earlier results for files whose inputs are unchanged (ADR 0030); off unless asked for. */
     val reuse: Boolean = false,
+    /** The baseline the run is ratcheted against: a run id or `latest-full`. */
+    val ratchet: String? = null,
+    /** Most score points the run may lose against the baseline, over the mutants both hold. */
+    val maxDrop: Double? = null,
 ) {
     companion object {
         const val WORKSPACE = "--workspace"
@@ -69,6 +74,8 @@ data class HeadlessOptions(
         const val SINCE = "--since"
         const val MAX_SURVIVORS = "--max-survivors"
         const val REUSE = "--reuse"
+        const val RATCHET = "--ratchet"
+        const val MAX_DROP = "--max-drop"
         private const val MAX_BREAK = 100
 
         /** Throws [IllegalArgumentException] with a one-line message for anything the command cannot run with. */
@@ -83,7 +90,7 @@ data class HeadlessOptions(
                     "$COVERED_SCORE=true" -> covered = true
                     "$COVERED_SCORE=false" -> covered = false
                     REUSE -> reuse = true
-                    WORKSPACE, TARGET, BREAK, REPORT_OUT, SINCE, MAX_SURVIVORS -> {
+                    WORKSPACE, TARGET, BREAK, REPORT_OUT, SINCE, MAX_SURVIVORS, RATCHET, MAX_DROP -> {
                         require(i + 1 < args.size) { "$arg needs a value" }
                         values[arg] = args[++i]
                     }
@@ -97,6 +104,11 @@ data class HeadlessOptions(
             val maxSurvivors = values[MAX_SURVIVORS]?.let {
                 it.toIntOrNull()?.takeIf { n -> n >= 0 } ?: throw IllegalArgumentException("$MAX_SURVIVORS must be a whole number, 0 or more")
             }
+            val maxDrop = values[MAX_DROP]?.let {
+                it.toDoubleOrNull()?.takeIf { n -> n.isFinite() && n >= 0 } ?: throw IllegalArgumentException("$MAX_DROP must be a number of points, 0 or more")
+            }
+            require(maxDrop == null || values[RATCHET] != null) { "$MAX_DROP needs $RATCHET" }
+            require(values[RATCHET] == null || values[RATCHET]!!.isNotBlank() && !values[RATCHET]!!.startsWith("-")) { "$RATCHET needs a run id or ${RatchetDecision.LATEST_FULL}" }
             require(values[SINCE] == null || breakAt == null) { "$BREAK gates a full run's score; a $SINCE run gates on $MAX_SURVIVORS" }
             require(reuse != true || values[SINCE] == null) { "$REUSE does not apply to a $SINCE run: a diff run never reuses or is reused" }
             require(maxSurvivors == null || values[SINCE] != null) { "$MAX_SURVIVORS gates a $SINCE run; a full run gates on $BREAK" }
@@ -109,6 +121,8 @@ data class HeadlessOptions(
                 maxSurvivors = maxSurvivors,
                 since = values[SINCE]?.also { require(it.isNotBlank() && !it.startsWith("-")) { "$SINCE needs a base ref, not '$it'" } },
                 reuse = ReuseWiring.wanted(EntryPoint.CLI, explicit = reuse),
+                ratchet = values[RATCHET],
+                maxDrop = maxDrop,
             )
         }
     }
@@ -166,6 +180,8 @@ class HeadlessRun(
             val storage = workspace.storage
             val reports = root.resolve(storage?.reports ?: return usage("workspace '${options.workspace}' declares no storage.reports"))
             val history = HistoryStore(reports, workspace.name.orEmpty(), storage)
+            // Resolved before the run, so latest-full never names the run about to be stored.
+            val baseline = options.ratchet?.let { RatchetDecision.resolveBaseline(it, options.target, history.load().entries) }
             val commands = CommandRunner(launcher, RunSlots(), NoLock)
             val eventsFile = Files.createTempFile("mutation-events", ".jsonl").also { events = it }
             val reportFile = Files.createTempFile("mutation-report", ".json").also { report = it }.also(Files::delete)
@@ -196,7 +212,7 @@ class HeadlessRun(
                 sampleSize = sample, testsRestricted = selection.restricted, fingerprint = prepared?.fingerprint, usedTests = prepared?.usedTests,
                 narrowed = false, reuse = prepared?.reuse, closures = prepared?.closures, changed = changed,
             )
-            return verdict(result, thresholds, options, cancel, history)
+            return verdict(result, thresholds, options, cancel, history, baseline)
         } catch (e: GitCancelledException) {
             return EXIT_INTERRUPTED
         } catch (e: DiffBaseException) {
@@ -209,7 +225,7 @@ class HeadlessRun(
         }
     }
 
-    private fun verdict(result: ControllerRun, thresholds: Thresholds, options: HeadlessOptions, cancel: CancelToken, history: HistoryStore): Int {
+    private fun verdict(result: ControllerRun, thresholds: Thresholds, options: HeadlessOptions, cancel: CancelToken, history: HistoryStore, baseline: HistoryEntry?): Int {
         if (cancel.cancelled) return EXIT_INTERRUPTED
         result.skipped?.let {
             out.println(ChangedLines.skipSentence(it, options.target, options.since.orEmpty(), result.outside))
@@ -244,7 +260,13 @@ class HeadlessRun(
             GateDecision.decideDiff(GateDecision.diffMetrics(reconciled) ?: metrics, options.maxSurvivors, covered)
         } else GateDecision.decide(metrics, thresholds.`break`, thresholds.usesCoveredScore(), sampled = reconciled.sampled)
         (if (gate.exitCode == GateDecision.PASS) out else err).println(gate.reason)
-        return gate.exitCode
+        if (options.ratchet == null) return gate.exitCode
+        val ratchet = RatchetDecision.decide(baseline, stored.entry, options.maxDrop)
+        ratchet.warnings.forEach { err.println("warning: $it") }
+        ratchet.newlySurvived.forEach { err.println("newly survived: $it") }
+        (if (ratchet.decision.exitCode == GateDecision.PASS) out else err).println(ratchet.decision.reason)
+        // ADR 0029 precedence: the lower-ranked code of 2, 5, 6 wins, which is the first listed.
+        return if (gate.exitCode != GateDecision.PASS) gate.exitCode else ratchet.decision.exitCode
     }
 
     private fun usage(message: String): Int {
