@@ -97,4 +97,11 @@ class VariablesTest {
         assertEquals("mac", Variables.forConfigFile(Path.of("c.json"), Path.of("."), Os.MAC) { null }.expand("\${os}"))
         assertEquals("linux", Variables.forConfigFile(Path.of("c.json"), Path.of("."), Os.LINUX) { null }.expand("\${os}"))
     }
+
+    @Test
+    fun `escape yields text that expands to itself`() {
+        for (text in listOf("a + b", "\${'$'}{x}", "\${'$'}\${'$'}{x}", "x\${'$'}", "\${'$'}{unclosed")) {
+            assertEquals(text, Variables(emptyMap()) { null }.expand(Variables.escape(text)))
+        }
+    }
 }

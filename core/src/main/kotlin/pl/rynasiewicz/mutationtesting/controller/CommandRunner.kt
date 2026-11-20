@@ -75,6 +75,8 @@ data class RunContext(
     val audit: Boolean = false,
     /** The file the adapter gets as [CommandRunner.CHANGED_LINES_ENV]; set by the controller only for adapters declaring changedLines. */
     val changedLinesFile: Path? = null,
+    /** Literal arguments appended to the adapter's run argv for this run only; never variable-expanded. */
+    val extraRunArgv: List<String> = emptyList(),
 )
 
 enum class PartialReason { CANCELLED, TIMED_OUT, CRASHED }
@@ -286,7 +288,7 @@ class CommandRunner(
         val stdoutEvents = adapter.events == EventChannel.STDOUT
         val stdout = StdoutEventReader(if (stdoutEvents) adapter.eventPrefix else null, workspace.output?.noisePatterns.orEmpty(), watching)
         val fileReader = if (stdoutEvents) null else context.variables[EVENTS_FILE]?.let { FileEventReader(Path.of(it), watching) }
-        val code = execute(workspace, context, adapter.run!!, watching, cancel, deadline, stdout, fileReader)
+        val code = execute(workspace, context, adapter.run!! + context.extraRunArgv.map(Variables::escape), watching, cancel, deadline, stdout, fileReader)
         fileReader?.drain()
         val done = finished
         return when {

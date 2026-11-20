@@ -213,6 +213,13 @@ class CommandRunnerTest {
     }
 
     @Test
+    fun `per-run extra argv is appended to the run command literally`() {
+        val launcher = FakeLauncher(mapOf("run" to ok(), "cleanup" to Script()))
+        runner(launcher).run(workspace(), context().copy(extraRunArgv = listOf("--original", "a \${'$'}{b}")), RecordingObserver())
+        assertEquals(listOf("run", "lib/a.dart", "--original", "a \${'$'}{b}"), launcher.launches.first().argv)
+    }
+
+    @Test
     fun `timeout is passed only to an adapter declaring mutantTimeout`() {
         val launcher = FakeLauncher(mapOf("run" to ok(), "cleanup" to Script()))
         runner(launcher).run(workspace(run = listOf("run", "--timeout", "\${timeout}"), capabilities = listOf(Capability.MUTANT_TIMEOUT)), context(), RecordingObserver())

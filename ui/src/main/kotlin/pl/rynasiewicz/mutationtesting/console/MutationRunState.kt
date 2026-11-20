@@ -47,6 +47,7 @@ import pl.rynasiewicz.mutationtesting.runconfig.RunRequest
 import pl.rynasiewicz.mutationtesting.runconfig.WorkspaceDiscovery
 import pl.rynasiewicz.mutationtesting.config.Workspace
 import pl.rynasiewicz.mutationtesting.discovery.TestSelection
+import pl.rynasiewicz.mutationtesting.MutationTerms
 import pl.rynasiewicz.mutationtesting.runconfig.RunSettings
 import java.nio.file.Files
 import java.nio.file.Path
@@ -115,6 +116,7 @@ class MutationRunState(
                 targetFiles = targetFiles,
                 journal = reports.resolve(workspace.name + JOURNAL_SUFFIX),
                 audit = request.audit,
+                extraRunArgv = request.extraArgv,
             )
             val history = HistoryStore(reports, workspace.name!!, workspace.storage!!)
             val describeCache = project.service<ProjectDescribeCache>().cache
@@ -153,6 +155,13 @@ class MutationRunState(
             AttemptStore.summary(result)?.let {
                 AttemptStore(reports, workspace.name!!).record(request.target.orEmpty(), it)
                 project.messageBus.syncPublisher(RunStoredListener.TOPIC).runStored(workspace.name!!)
+            }
+            request.variables[RunSettings.MUTANTS]?.takeIf { request.extraArgv.isNotEmpty() }?.let { id ->
+                result.reconciled?.mutants?.firstOrNull { it.mutant.mutant.id == id }?.mutant?.mutant?.status?.let {
+                    project.messageBus.syncPublisher(MutantRerunListener.TOPIC).rerun(workspace.name!!, id, it)
+                } ?: com.intellij.notification.NotificationGroupManager.getInstance().getNotificationGroup(MutationTerms.NOTIFICATION_GROUP_ID)
+                    ?.createNotification(pl.rynasiewicz.mutationtesting.toolwindow.explorer.SurvivorActions.NO_RERUN_RESULT, com.intellij.notification.NotificationType.WARNING)
+                    ?.notify(project)
             }
             if (result.record is RecordResult.Stored) project.messageBus.syncPublisher(RunStoredListener.TOPIC).runStored(workspace.name!!)
             afterRunLines(result) { history.load().entries }.forEach(converter::output)

@@ -60,4 +60,30 @@ class SurvivorActionsTest {
         assertEquals("Survivors (1) — Last run: 5 Nov 10:30", SurvivorActions.title(list, java.time.ZoneOffset.UTC, java.time.Instant.parse("2026-11-15T00:00:00Z")))
         assertEquals("Survivors (0)", SurvivorActions.title(SurvivorList(null, null, ExplorerSurvivors.NO_RUN, emptyList())))
     }
+
+    @Test
+    fun `rerun is offered for a Survived row only, never a NoCoverage row`() {
+        assertTrue(SurvivorActions.rerunOffered(row))
+        assertTrue(!SurvivorActions.rerunOffered(row.copy(noCoverage = true)))
+        assertTrue(!SurvivorActions.rerunOffered(null))
+    }
+
+    @Test
+    fun `a rerun plan for a row uses its id, file and original text`() {
+        val caps = setOf(pl.rynasiewicz.mutationtesting.config.Capability.MUTANT_TARGET)
+        val plan = SurvivorActions.rerunPlan(row, listOf("test/a_test.dart"), caps, unsavedBuffer = false) { true }
+            as pl.rynasiewicz.mutationtesting.console.RerunPlan.Mutant
+        assertEquals(listOf("--mutant", "2", "--original", "3"), plan.settings(pl.rynasiewicz.mutationtesting.runconfig.RunSettings()).extraArgv)
+        assertTrue(SurvivorActions.rerunPlan(row, listOf("t"), caps, unsavedBuffer = true) { true } is pl.rynasiewicz.mutationtesting.console.RerunPlan.Disabled)
+        assertTrue(SurvivorActions.rerunPlan(row.copy(noCoverage = true), listOf("t"), caps, false) { true } is pl.rynasiewicz.mutationtesting.console.RerunPlan.Disabled)
+    }
+
+    @Test
+    fun `a Killed result removes the row and a Survived result keeps it`() {
+        val other = row.copy(mutantId = "9")
+        val list = SurvivorList(null, null, null, listOf(row, other))
+        val killed = SurvivorActions.afterRerun(list, "2", pl.rynasiewicz.mutationtesting.controller.MutantStatus.Killed)
+        assertEquals(listOf(other), killed.rows)
+        assertEquals(list, SurvivorActions.afterRerun(list, "2", pl.rynasiewicz.mutationtesting.controller.MutantStatus.Survived))
+    }
 }

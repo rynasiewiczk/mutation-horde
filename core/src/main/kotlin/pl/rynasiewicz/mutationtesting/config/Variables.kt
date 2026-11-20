@@ -59,6 +59,9 @@ class Variables(private val values: Map<String, String>, private val env: (Strin
     }
 
     companion object {
+        /** [text] such that [expand] returns it unchanged. */
+        fun escape(text: String): String = text.replace(OPEN, ESCAPED_OPEN)
+
         private const val ENV_PREFIX = "env:"
         private const val OPEN = "\${"
         private const val ESCAPED_OPEN = "\$\${"

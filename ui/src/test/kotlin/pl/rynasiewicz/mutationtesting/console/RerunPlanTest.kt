@@ -121,4 +121,45 @@ class RerunPlanTest {
         assertEquals(setOf(Capability.STABLE_IDS), RerunPlan.capabilities(Adapter(run = listOf("a", "\${target}"), capabilities = caps)))
         assertEquals(setOf(Capability.STABLE_IDS), RerunPlan.capabilities(Adapter(run = listOf("a", "\$\${mutants}"), capabilities = caps)))
     }
+
+    private fun single(
+        status: pl.rynasiewicz.mutationtesting.controller.MutantStatus = pl.rynasiewicz.mutationtesting.controller.MutantStatus.Survived,
+        capabilities: Set<Capability> = setOf(Capability.MUTANT_TARGET),
+        tests: List<String> = listOf("test/a_test.dart"),
+        unsaved: Boolean = false,
+        exists: (String) -> Boolean = { true },
+    ) = RerunPlan.ofMutant(status, "m1", "lib/a.dart", "a + b", tests, capabilities, unsaved, exists)
+
+    @Test
+    fun `mutantTarget alone selects the one-mutant plan, with its covering tests and per-run argv`() {
+        val plan = single(capabilities = setOf(Capability.MUTANT_TARGET)) as RerunPlan.Mutant
+        val settings = plan.settings(RunSettings(workspace = "ws", sample = 5))
+        assertEquals("lib/a.dart", settings.target)
+        assertEquals("test/a_test.dart", settings.tests)
+        assertEquals("m1", settings.mutants)
+        assertEquals(true, settings.subset)
+        assertEquals(null, settings.sample)
+        assertEquals(listOf("--mutant", "m1", "--original", "a + b"), settings.extraArgv)
+    }
+
+    @Test
+    fun `without mutantTarget the file plan runs, and without either the action is disabled`() {
+        assertEquals(listOf("lib/a.dart"), (single(capabilities = files) as RerunPlan.Files).files)
+        assertTrue(single(capabilities = emptySet()) is RerunPlan.Disabled)
+    }
+
+    @Test
+    fun `only Survived and Timeout are offered`() {
+        for (status in pl.rynasiewicz.mutationtesting.controller.MutantStatus.entries) {
+            val offered = status == pl.rynasiewicz.mutationtesting.controller.MutantStatus.Survived || status == pl.rynasiewicz.mutationtesting.controller.MutantStatus.Timeout
+            assertEquals(offered, single(status = status) !is RerunPlan.Disabled, status.name)
+        }
+    }
+
+    @Test
+    fun `an unsaved buffer, a missing file or no covering test refuses the rerun`() {
+        assertTrue((single(unsaved = true) as RerunPlan.Disabled).reason.contains("unsaved"))
+        assertTrue(single(exists = { false }) is RerunPlan.Disabled)
+        assertTrue(single(tests = emptyList()) is RerunPlan.Disabled)
+    }
 }

@@ -6,6 +6,7 @@ import pl.rynasiewicz.mutationtesting.config.Capability
 import pl.rynasiewicz.mutationtesting.controller.MutantStatus
 import pl.rynasiewicz.mutationtesting.report.MutantState
 import pl.rynasiewicz.mutationtesting.report.ReconciledRun
+import pl.rynasiewicz.mutationtesting.runconfig.RunRequest
 import pl.rynasiewicz.mutationtesting.runconfig.RunSettings
 
 /** What the last run left for Rerun Failed: its reconciled mutants (null when it produced none) and whether a save invalidated it. */
@@ -24,6 +25,20 @@ sealed interface RerunPlan {
 
     data class Mutants(val ids: List<String>, val skipped: List<String>) : RerunPlan {
         fun settings(base: RunSettings) = rerun(base).copy(mutants = ids.joinToString(SEPARATOR))
+    }
+
+    /**
+     * One mutant rerun alone: its tests are the ones that covered it, and the adapter gets the id and
+     * the text its span must still hold through [RunSettings.extraArgv], which a static argv cannot carry.
+     */
+    data class Mutant(val id: String, val file: String, val original: String, val tests: List<String>) : RerunPlan {
+        fun settings(base: RunSettings) = rerun(base).copy(
+            target = file,
+            tests = tests.joinToString(RunRequest.TESTS_SEPARATOR),
+            testsRestricted = true,
+            mutants = id,
+            extraArgv = listOf("--mutant", id, "--original", original),
+        )
     }
 
     data class Disabled(val reason: String) : RerunPlan
@@ -56,6 +71,35 @@ sealed interface RerunPlan {
             val skipped = gone.map { it.file }.distinct().map { "Skipped $it: the file no longer exists" } +
                 unsplittable.map { if (byIds) "Skipped mutant ${it.mutant.id}: its id contains '$SEPARATOR'" else "Skipped ${it.file}: its path contains '$SEPARATOR'" }.distinct()
             return if (byIds) Mutants(kept.map { it.mutant.id }, skipped) else Files(kept.map { it.file }.distinct(), skipped)
+        }
+
+        /** The statuses a single mutant may be rerun from: a Survived or Timeout mutant is a question the tests may now answer. */
+        val RERUNNABLE = setOf(MutantStatus.Survived, MutantStatus.Timeout)
+
+        /**
+         * The plan for rerunning one mutant of [file]. With `mutantTarget` alone it is [Mutant]; without
+         * it the whole file reruns, as for any adapter that takes a file target. [unsavedBuffer] says the
+         * file has an editor buffer not yet on disk, which the rerun would never see.
+         */
+        fun ofMutant(
+            status: MutantStatus,
+            id: String,
+            file: String,
+            original: String,
+            tests: List<String>,
+            capabilities: Set<Capability>,
+            unsavedBuffer: Boolean,
+            exists: (String) -> Boolean,
+        ): RerunPlan {
+            if (status !in RERUNNABLE) return Disabled("only a Survived or Timeout mutant can be rerun")
+            if (!exists(file)) return Disabled("$file no longer exists")
+            if (unsavedBuffer) return Disabled("$file has unsaved changes; save it first")
+            if (Capability.MUTANT_TARGET in capabilities) {
+                if (tests.isEmpty()) return Disabled("nothing covers this mutant")
+                return Mutant(id, file, original, tests)
+            }
+            if (Capability.FILE_TARGET in capabilities) return Files(listOf(file), emptyList())
+            return Disabled("the adapter takes neither a mutant nor a file target")
         }
 
         /** A rerun never samples and is stored as a subset; [RunRequest.of] keeps a subset run unsampled. */

@@ -290,6 +290,11 @@ class ExplorerPanel(private val project: Project) : SimpleToolWindowPanel(true, 
                     override fun update(e: AnActionEvent) { e.presentation.isEnabledAndVisible = IgnoreMarker.offered(survivors.selectedValue) }
                     override fun getActionUpdateThread() = ActionUpdateThread.EDT
                 },
+                object : DumbAwareAction(ExplorerActions.RERUN_MUTANT, "Rerun only this mutant against the tests that covered it", ExplorerActions.spec(ExplorerActions.RERUN_MUTANT).icon) {
+                    override fun actionPerformed(e: AnActionEvent) { survivors.selectedValue?.let(::rerunMutant) }
+                    override fun update(e: AnActionEvent) { e.presentation.isEnabledAndVisible = SurvivorActions.rerunOffered(survivors.selectedValue) }
+                    override fun getActionUpdateThread() = ActionUpdateThread.EDT
+                },
                 runSurvivors,
             ),
             SURVIVORS_PLACE,
@@ -302,6 +307,12 @@ class ExplorerPanel(private val project: Project) : SimpleToolWindowPanel(true, 
         }
         state.onChange { roots -> ApplicationManager.getApplication().invokeLater { show(roots) } }
         state.connect(project, this)
+        project.messageBus.connect(this)
+            .subscribe(pl.rynasiewicz.mutationtesting.console.MutantRerunListener.TOPIC, pl.rynasiewicz.mutationtesting.console.MutantRerunListener { _, id, status ->
+                ApplicationManager.getApplication().invokeLater {
+                    publishSurvivors(selected(), SurvivorActions.afterRerun(survivorList, id, status), null)
+                }
+            })
         ApplicationManager.getApplication().messageBus.connect(this)
             .subscribe(com.intellij.ide.trustedProjects.TrustedProjectsListener.TOPIC, ExplorerSetup.trustListener(project) { reload() })
         state.connectFiles(project, this, project.service<ProjectHashCache>().cache) { refresh ->
@@ -609,6 +620,33 @@ class ExplorerPanel(private val project: Project) : SimpleToolWindowPanel(true, 
                 ?.notify(project)
         }
         return opened
+    }
+
+    private fun rerunMutant(row: SurvivorRow) {
+        val selected = selected() ?: return
+        val adapter = workspace(selected.workspace).adapter
+        val view = loaded.views[selected.workspace]
+        val workspaceRoot = wsRoot(selected.workspace)
+        val paths = pl.rynasiewicz.mutationtesting.report.ReportPaths(workspaceRoot, view?.reportRoot)
+        val tests = actionState.state.survivorTests(row).map { workspaceRoot.relativize(paths.resolve(it.file)).joinToString("/") }
+        val unsaved = com.intellij.openapi.vfs.LocalFileSystem.getInstance().findFileByNioFile(workspaceRoot.resolve(row.file))
+            ?.let { com.intellij.openapi.fileEditor.FileDocumentManager.getInstance().isFileModified(it) } == true
+        val plan = SurvivorActions.rerunPlan(
+            row, tests, adapter?.capabilities.orEmpty().toSet(), unsaved,
+        ) { file -> java.nio.file.Files.exists(workspaceRoot.resolve(file)) }
+        val base = pl.rynasiewicz.mutationtesting.runconfig.RunSettings(workspace = selected.workspace)
+        val settings = when (plan) {
+            is pl.rynasiewicz.mutationtesting.console.RerunPlan.Mutant -> plan.settings(base)
+            is pl.rynasiewicz.mutationtesting.console.RerunPlan.Files -> plan.settings(base)
+            is pl.rynasiewicz.mutationtesting.console.RerunPlan.Mutants -> plan.settings(base)
+            is pl.rynasiewicz.mutationtesting.console.RerunPlan.Disabled -> {
+                com.intellij.notification.NotificationGroupManager.getInstance().getNotificationGroup(NOTIFICATION_GROUP)
+                    ?.createNotification("Cannot re-run this mutant: ${plan.reason}", com.intellij.notification.NotificationType.WARNING)
+                    ?.notify(project)
+                return
+            }
+        }
+        ExplorerLaunch.launch(project, settings)
     }
 
     private fun openSurvivorTest(e: AnActionEvent) {

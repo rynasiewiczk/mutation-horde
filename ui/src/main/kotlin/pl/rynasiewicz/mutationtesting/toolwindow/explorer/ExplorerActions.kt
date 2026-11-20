@@ -13,6 +13,7 @@ object ExplorerActions {
     const val RESTORE_DISMISSED = "Restore Dismissed Badges"
     const val SETTINGS = "Settings"
     const val RUN_SINCE = "Run on Changes Since…"
+    const val RERUN_MUTANT = "Re-run this mutant"
 
     /** The run settings of a Diff run over [base], the Run settings narrowed to the lines changed since it; null for a blank or option-like base. */
     fun sinceSettings(run: pl.rynasiewicz.mutationtesting.runconfig.RunSettings, base: String): pl.rynasiewicz.mutationtesting.runconfig.RunSettings? =
@@ -23,6 +24,7 @@ object ExplorerActions {
         Spec(RUN_OUTDATED, AllIcons.Actions.Rerun),
         Spec(RUN_SINCE, AllIcons.Vcs.Branch),
         Spec(SurvivorRun.TEXT, AllIcons.RunConfigurations.RerunFailedTests),
+        Spec(RERUN_MUTANT, AllIcons.Actions.Rerun),
         Spec(SETTINGS, AllIcons.General.Settings),
         Spec(MutationTerms.RERUN_WIZARD, AllIcons.Actions.Lightning),
         Spec(RESTORE_DISMISSED, AllIcons.Actions.Undo),

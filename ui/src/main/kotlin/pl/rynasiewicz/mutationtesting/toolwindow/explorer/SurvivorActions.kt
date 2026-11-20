@@ -1,6 +1,9 @@
 package pl.rynasiewicz.mutationtesting.toolwindow.explorer
 
+import pl.rynasiewicz.mutationtesting.config.Capability
 import pl.rynasiewicz.mutationtesting.console.MutantUrl
+import pl.rynasiewicz.mutationtesting.console.RerunPlan
+import pl.rynasiewicz.mutationtesting.controller.MutantStatus
 import pl.rynasiewicz.mutationtesting.console.RelatedTest
 import pl.rynasiewicz.mutationtesting.console.RelatedTests
 import pl.rynasiewicz.mutationtesting.report.MutationReport
@@ -27,4 +30,25 @@ object SurvivorActions {
     fun title(list: SurvivorList, zone: java.time.ZoneId = java.time.ZoneId.systemDefault(), now: java.time.Instant = java.time.Instant.now()): String =
         "Survivors (${list.rows.size})" + list.entry?.let { " — ${ExplorerSurvivors.lastRun(it, zone, now)}" }.orEmpty() +
             list.delta?.text?.let { " · $it" }.orEmpty()
+
+    /** The status a pane row stands for: its mutant was Survived, or NoCoverage when no test reached it. */
+    fun status(row: SurvivorRow): MutantStatus = if (row.noCoverage) MutantStatus.NoCoverage else MutantStatus.Survived
+
+    /** Whether "Re-run this mutant" is offered for [row]: a row no test reached has nothing to rerun against. */
+    fun rerunOffered(row: SurvivorRow?): Boolean = row != null && status(row) in RerunPlan.RERUNNABLE
+
+    /**
+     * The plan behind "Re-run this mutant". [tests] are the workspace paths of the tests that covered
+     * the mutant; [unsavedBuffer] says whether its file has edits not yet on disk.
+     */
+    fun rerunPlan(row: SurvivorRow, tests: List<String>, capabilities: Set<Capability>, unsavedBuffer: Boolean, exists: (String) -> Boolean): RerunPlan =
+        RerunPlan.ofMutant(status(row), row.mutantId, row.file, row.original, tests, capabilities, unsavedBuffer, exists)
+
+    /** The list after a rerun gave [mutantId] [status]: a mutant that is no longer undetected leaves it. */
+    fun afterRerun(list: SurvivorList, mutantId: String, status: MutantStatus): SurvivorList =
+        if (status == MutantStatus.Survived || status == MutantStatus.NoCoverage) list
+        else list.copy(rows = list.rows.filterNot { it.mutantId == mutantId })
+
+    /** Shown when a one-mutant rerun came back without a result for it. */
+    const val NO_RERUN_RESULT = "Mutant not rerun: the source changed since the run, or the mutant is gone. Run the file again to refresh its mutants."
 }

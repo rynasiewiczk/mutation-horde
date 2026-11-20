@@ -36,6 +36,11 @@ data class RunSettings(
     val audit: Boolean? = null,
     /** A diff run: the base ref whose merge-base with HEAD bounds the changed lines to mutate. */
     val since: String? = null,
+    /**
+     * Literal arguments appended to the adapter's run argv for this run only, which a descriptor's
+     * static argv cannot carry (a single-mutant run's `--mutant` and `--original`). Never expanded.
+     */
+    val extraArgv: List<String>? = null,
 ) {
     fun toMap(): Map<String, String> = listOfNotNull(
         workspace?.let { WORKSPACE to it },
@@ -50,6 +55,7 @@ data class RunSettings(
         testsRestricted?.let { TESTS_RESTRICTED to it.toString() },
         audit?.let { AUDIT to it.toString() },
         since?.let { SINCE to it },
+        extraArgv?.let { EXTRA_ARGV to it.joinToString(ARGV_SEPARATOR) },
     ).toMap()
 
     /** The run-configuration merge layer, the last one; null without a workspace. */
@@ -80,6 +86,9 @@ data class RunSettings(
         const val TESTS_RESTRICTED = "testsRestricted"
         const val AUDIT = "audit"
         const val SINCE = "since"
+        const val EXTRA_ARGV = "extraArgv"
+        /** Unit separator: never part of an id, a path or source text a mutant replaces. */
+        const val ARGV_SEPARATOR = ""
         private const val NAME = "name"
         private const val DEFAULTS = "defaults"
         private const val WORKSPACES = "workspaces"
@@ -97,6 +106,7 @@ data class RunSettings(
             testsRestricted = map[TESTS_RESTRICTED]?.toBooleanStrictOrNull(),
             audit = map[AUDIT]?.toBooleanStrictOrNull(),
             since = map[SINCE],
+            extraArgv = map[EXTRA_ARGV]?.split(ARGV_SEPARATOR),
         )
     }
 }
@@ -124,6 +134,8 @@ data class RunRequest(
     val audit: Boolean = false,
     /** The base ref of a diff run; see [RunSettings.since]. */
     val since: String? = null,
+    /** Literal per-run arguments for the adapter's run argv; see [RunSettings.extraArgv]. */
+    val extraArgv: List<String> = emptyList(),
 ) {
     companion object {
         const val FROM_SETTINGS = "runConfiguration"
@@ -173,7 +185,7 @@ data class RunRequest(
                 selections.orEmpty().flatMap { it.provenance.entries }.groupBy({ it.key }, { it.value }).mapValues { (_, lists) -> lists.flatten().distinct() }
             }
             val narrowed = settings.testsRestricted ?: (settings.tests != null)
-            return RunRequest(workspace, root, target, tests, sample, values, settings.subset == true, restricted, provenance, narrowed, settings.audit == true, settings.since)
+            return RunRequest(workspace, root, target, tests, sample, values, settings.subset == true, restricted, provenance, narrowed, settings.audit == true, settings.since, settings.extraArgv.orEmpty())
         }
 
         private const val TARGET_SEPARATOR = ","

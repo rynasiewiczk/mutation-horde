@@ -314,4 +314,11 @@ class TargetChoicesErrorTest {
         assertTrue(details[2].contains("RAWOUT"))
         assertTrue(details[3].contains("\${nope}"))
     }
+
+    @Test
+    fun `per-run extra argv survives the string map, including separators in its text`() {
+        val s = RunSettings(workspace = "ws", extraArgv = listOf("--mutant", "m1", "--original", "a, \${'$'}{b};c"))
+        assertEquals(s, RunSettings.fromMap(s.toMap()))
+        assertEquals(null, RunSettings.fromMap(RunSettings(workspace = "ws").toMap()).extraArgv)
+    }
 }
