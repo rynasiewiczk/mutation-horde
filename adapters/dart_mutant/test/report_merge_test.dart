@@ -395,7 +395,10 @@ void main() {
           shardRoot: '/s0',
           file: 'lib/a.dart',
           report: _report({
-            'lib/a.dart': [_mutant('a1', 'NoCoverage'), _mutant('a2', 'Killed')],
+            'lib/a.dart': [
+              _mutant('a1', 'NoCoverage'),
+              _mutant('a2', 'Killed'),
+            ],
           }),
         ),
       ]);
@@ -411,13 +414,17 @@ void main() {
         FileOutcome(
           shardRoot: '/s0',
           file: 'lib/a.dart',
-          report: _report({'lib/a.dart': [_mutant('a1', 'Killed')]}),
+          report: _report({
+            'lib/a.dart': [_mutant('a1', 'Killed')],
+          }),
         ),
         FileOutcome(
           shardRoot: '/s1',
           file: 'lib/b.dart',
           report: {
-            ..._report({'lib/b.dart': [_mutant('b1', 'Killed')]}),
+            ..._report({
+              'lib/b.dart': [_mutant('b1', 'Killed')],
+            }),
             'coverageUnavailable': true,
           },
         ),
@@ -430,7 +437,9 @@ void main() {
         FileOutcome(
           shardRoot: '/s0',
           file: 'lib/a.dart',
-          report: _report({'lib/a.dart': [_mutant('a1', 'Killed')]}),
+          report: _report({
+            'lib/a.dart': [_mutant('a1', 'Killed')],
+          }),
         ),
       ]);
       expect(merged.containsKey('coverageUnavailable'), isFalse);

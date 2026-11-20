@@ -1,7 +1,7 @@
 # Mutation testing history
 
 Appended by `tool/mutation/run.sh`, one row per folder run. Score = (killed + timeout) /
-(killed + survived + timeout). Ignored counts in Mutants but not in the score. Commit gets `+dirty` when the folder had uncommitted changes.
+(killed + survived + noCoverage + timeout). Ignored counts in Mutants but not in the score. Commit gets `+dirty` when the folder had uncommitted changes.
 Semantics change: from the run that adds the NoCoverage column, a mutant on a line no selected test executes is reported NoCoverage (never applied) instead of Survived. Survived now excludes NoCoverage, and the score still counts it, so a run's Survived is not comparable with earlier rows'.
 
 
@@ -62,3 +62,7 @@ Semantics change: from the run that adds the NoCoverage column, a mutant on a li
 | 2026-11-15 14:03 | `lib/design/status_pill.dart` | yes | acf32d80 | 1 | 5 | 5 | 0 | 0 | 0 | 0 | 100% | - | ok | 2 | 152 | 160 | - |
 | 2026-11-15 14:16 | `lib/authoring/city_catalogue.dart` | yes | 9b062bd1 | 1 | 8 | 4 | 0 | 0 | 0 | 4 | 100% | - | ok | 2 | 199 | 160 | - |
 | 2026-11-15 14:45 | `lib/app/app_navigation.dart` | yes | 9b062bd1 | 1 | 4 | 4 | 0 | 0 | 0 | 0 | 100% | - | ok | 2 | 213 | 160 | - |
+| 2026-11-15 15:20 | `lib/authoring/city_picker_field.dart` | yes | d9069173 | 1 | 50 | 39 | 0 | 2 | 1 | 8 | 100% | - | ok | 2 | 927 | 160 | - |
+| 2026-11-15 21:12 | `lib/authoring/city_picker_field.dart` | yes | d0bfcaa0 | 1 | 50 | 39 | 0 | 2 | 1 | 8 | 100% | - | ok | 2 | 1188 | 160 | - |
+| 2026-11-15 21:37 | `lib/authoring/coordinate_parse.dart` | yes | 76c76dc5 | 1 | 16 | 13 | 0 | 0 | 0 | 3 | 100% | - | ok | 2 | 314 | 160 | - |
+| 2026-11-18 06:41 | `lib/location` | yes | 1738a973 | 53 | 0 | 0 | 0 | 0 | 0 | 0 | - | - | failed:5 files | 2 | 452 | 160 | - | 0 |

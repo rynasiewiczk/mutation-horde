@@ -36,3 +36,13 @@ Entry format: `- **Name** (source, date): what and why.`
 ## Inbox
 
 <!-- New ideas go here. -->
+
+- **Seeded sampling with a confidence interval** (mutation-expert gap review 3.5, 2026-11-15):
+  show a sampled score as score ± a Wilson interval so a small sample isn't read as precise.
+  Extends "Sampling with dart_mutant" above.
+- **Score trend view** (gap review 3.6, 2026-11-15): per-target score over time from stored
+  history entries, marking runs whose fingerprint changed.
+- **Infection and cargo-mutants adapters** (gap review 3.7, 2026-11-15): candidates after
+  StrykerJS and mutmut; cargo-mutants has no schema report and needs conversion.
+
+Tracked work from the same review is ordered in [ROADMAP.md](ROADMAP.md).
