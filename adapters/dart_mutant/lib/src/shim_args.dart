@@ -12,7 +12,22 @@ List<String> flutterTestArgs(
     '-r',
     'json',
     if (concurrency != null && concurrency >= 1) '--concurrency=$concurrency',
-    ...args.skip(1),
+    ..._withoutReporter(args.skip(1)),
     ...tests,
   ];
+}
+
+/// [args] minus any reporter option: dart_mutant passes `--reporter=compact`,
+/// which would override the json reporter the shim parses.
+Iterable<String> _withoutReporter(Iterable<String> args) sync* {
+  final it = args.iterator;
+  while (it.moveNext()) {
+    final a = it.current;
+    if (a == '--reporter' || a == '-r') {
+      it.moveNext();
+    } else if (!a.startsWith('--reporter=') &&
+        !(a.startsWith('-r') && !a.startsWith('--') && a.length > 2)) {
+      yield a;
+    }
+  }
 }
