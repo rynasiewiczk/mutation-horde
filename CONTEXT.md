@@ -165,5 +165,6 @@ _Avoid_: Regression gate, delta check
 
 **Baseline run** (planned, not shipped):
 The earlier stored run that a Ratchet compares against. Which run counts as the baseline is not
-decided here; it is set by the Ratchet task.
+decided here; it is set by the Ratchet task. Not Stryker.NET's `--with-baseline` baseline, which is a tool's own
+incremental state (see Reused result); nor the `baseline-run` of the Stryker.NET spike.
 _Avoid_: Reference run, last run

@@ -1,0 +1,9 @@
+file	mutator	line:col	replacement	status	statusReason	killedBy	coveredBy
+A.cs	Arithmetic mutation	8:40	x / 2	NoCoverage	Not covered by any test.		
+A.cs	Equality mutation	6:40	x < Limits.Threshold	Killed		423079bc-fc4b-ad3e-cc05-05b9074309c8,c8987bcb-3bf2-e67e-6fca-c3c31fc7206d	423079bc-fc4b-ad3e-cc05-05b9074309c8,c8987bcb-3bf2-e67e-6fca-c3c31fc7206d
+A.cs	Equality mutation	6:40	x > Limits.Threshold	Killed		c8987bcb-3bf2-e67e-6fca-c3c31fc7206d	423079bc-fc4b-ad3e-cc05-05b9074309c8,c8987bcb-3bf2-e67e-6fca-c3c31fc7206d
+B.cs	Arithmetic mutation	5:44	a - b	Killed		b51a5d1a-e9a7-2fe6-519a-9996fafc3c96	b51a5d1a-e9a7-2fe6-519a-9996fafc3c96
+B.cs	Conditional (false) mutation	8:48	(false?max :x)	Killed		e9cc1bd5-bb90-e48c-1c6f-4849b5e31575	e9cc1bd5-bb90-e48c-1c6f-4849b5e31575
+B.cs	Conditional (true) mutation	8:48	(true?max :x)	Survived			e9cc1bd5-bb90-e48c-1c6f-4849b5e31575
+B.cs	Equality mutation	8:48	x < max	Killed		e9cc1bd5-bb90-e48c-1c6f-4849b5e31575	e9cc1bd5-bb90-e48c-1c6f-4849b5e31575
+B.cs	Equality mutation	8:48	x >= max	Survived			e9cc1bd5-bb90-e48c-1c6f-4849b5e31575

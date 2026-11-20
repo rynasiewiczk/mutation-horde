@@ -1,0 +1,9 @@
+STATUS A.cs Arithmetic mutation 8:40 'x / 2': fresh=NoCoverage run=Ignored (Removed by since filter)
+FIELDS A.cs 6:40: same status Killed; killedBy fresh='423079bc-fc4b-ad3e-cc05-05b9074309c8,c8987bcb-3bf2-e67e-6fca-c3c31fc7206d' run='Lib.Tests.ATests.Big_at_threshold,Lib.Tests.ATests.Not_big_at_zero'; coveredBy fresh='423079bc-fc4b-ad3e-cc05-05b9074309c8,c8987bcb-3bf2-e67e-6fca-c3c31fc7206d' run='Lib.Tests.ATests.Big_at_threshold,Lib.Tests.ATests.Not_big_at_zero'
+FIELDS A.cs 6:40: same status Killed; killedBy fresh='c8987bcb-3bf2-e67e-6fca-c3c31fc7206d' run='Lib.Tests.ATests.Big_at_threshold'; coveredBy fresh='423079bc-fc4b-ad3e-cc05-05b9074309c8,c8987bcb-3bf2-e67e-6fca-c3c31fc7206d' run='Lib.Tests.ATests.Big_at_threshold,Lib.Tests.ATests.Not_big_at_zero'
+STATUS B.cs Arithmetic mutation 5:44 'a - b': fresh=Killed run=Ignored (Removed by since filter)
+STATUS B.cs Conditional (false) mutation 8:48 '(false?max :x)': fresh=Killed run=Ignored (Removed by since filter)
+STATUS B.cs Conditional (true) mutation 8:48 '(true?max :x)': fresh=Survived run=Ignored (Removed by since filter)
+STATUS B.cs Equality mutation 8:48 'x < max': fresh=Killed run=Ignored (Removed by since filter)
+STATUS B.cs Equality mutation 8:48 'x >= max': fresh=Survived run=Ignored (Removed by since filter)
+status differences vs fresh full run: 6 of 8 mutants

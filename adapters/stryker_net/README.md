@@ -19,70 +19,110 @@ the mutation controller. Commands: `describe`, `listTargets`, `run`, `cleanup` (
 
 - **Baseline mode (`run --baseline-dir DIR`) stays off: spike verdict NO-GO (2026-11-20).** The adapter code and the
   `${historyDir}` placeholder stay, but `core/src/main/resources/adapters/stryker-net.json` does not pass
-  `--baseline-dir`, and it must not. Evidence: `spike/` (fixture, `run_spike.sh`, per-case `spike/evidence/5.0.0/<case>/`
-  with `expect.txt` written before each run, the reports, and `*.diff-vs-fresh.txt`). Read against the
-  `dotnet-stryker@5.0.0` tag (commit 6e77a34) and confirmed by running 5.0.0. No flag set gives the status of a fresh full run:
-  - **The baseline is never reused.** `--with-baseline[:target]` switches on the since filter, which drops every
-    mutant of an unchanged file, and `BroadcastMutantFilter` marks each dropped mutant `Ignored` with reason "Removed
-    by since filter". A baseline Stryker wrote does not match anyway: the JSON report keys `files` by full path and
-    `BaselineMutantFilter` looks them up by relative path (upstream #3725/#3892, open). So an unchanged file comes
-    back all `Ignored`, never Killed or Survived. This
-    already fails the no-change rerun (8 of 8 mutants differ from the fresh run), as do the dependency edit, the
-    uncommitted edit, and the committed edit. The reason text is not "Mutant not changed compared to target commit"
-    (master); `statusReason` "Result based on previous run" occurs only on mutants the since filter then keeps
-    (NoCoverage in a changed file), so no tool-reused Killed/Survived result appears in a report at all.
-  - **The diff is unreliable for source edits.** In the solution-mode fixture the diff provider lists
-    `src/Lib/*.cs` as "Changed test file", so an edit to a source file did not re-test it (committed or uncommitted):
-    the file's mutants were `Ignored`. A changed non-`.cs` file (csproj, sln) re-tests everything. A test-file edit
-    re-tests only mutants whose covering tests are in that file ("One or more covering tests changed"), which was
-    correct in the fixture.
-  - **A first run is not a full run** (upstream #1803, open). With no baseline, a clean tree and any resolvable target, every mutant is
-    `Ignored` and that is saved as the baseline; the next run carries the `Ignored`. A full first run needs a synthetic
-    empty-tree commit as the target (the only way found; the log then says "Non-CSharp files in test project were changed").
-  - **Target and key.** `--version` must be non-empty (5.0.0: "Project version cannot be empty when baseline is enabled");
-    the master "branch name" fallback does not exist. The target is matched as a branch name (substring), a tag, or a
-    40-char sha. `HEAD` fails ("No branch or tag or commit found with given target HEAD"); no `master` branch fails the
-    same way unless a target is given. A target equal to the branch being worked on diffs its own tip, so committed edits vanish.
+  `--baseline-dir`, and it must not.
+  - **Evidence:** `spike/` holds the fixture, `run_spike.sh`, and per-case `spike/evidence/5.0.0/<case>/`. Each case
+    dir has an `expect.txt` written before its runs, the reports, `*.tsv` and `*.diff-vs-fresh.txt`; the logs are
+    gitignored.
+  - **Method:** read against the `dotnet-stryker@5.0.0` tag (commit 6e77a34) and confirmed by running 5.0.0.
+  - **Upstream:** tracked in `spike/upstream-issues.md`.
+
+  No flag set gives the status of a fresh full run:
+  - **Unchanged files are never reused.** `--with-baseline[:target]` switches on the since filter. The since filter
+    drops every mutant of an unchanged file, and `BroadcastMutantFilter` marks each dropped mutant `Ignored`
+    ("Removed by since filter"). This is
+    [stryker-net#1803](https://github.com/stryker-mutator/stryker-net/issues/1803) (open), and it is the blocker for
+    unchanged files. Two more things stand in the way:
+    - A baseline Stryker wrote does not match anyway. The JSON report keys `files` by full path, and
+      `BaselineMutantFilter` looks files up by relative path
+      ([stryker-net#3725](https://github.com/stryker-mutator/stryker-net/issues/3725) /
+      [#3892](https://github.com/stryker-mutator/stryker-net/issues/3892), open).
+    - Upstream measurements show that fixing the keys alone still leaves unchanged files `Ignored`.
+
+    In our runs, an unchanged file comes back all `Ignored`, never Killed or Survived:
+    - This fails the no-change rerun (8 of 8 mutants differ from the fresh run). The dependency edit, the uncommitted
+      edits and the committed edit fail the same way.
+    - The reason text is not "Mutant not changed compared to target commit" (that is master's wording).
+    - "Result based on previous run", the marker the verdict counts as carried, was never observed in our reports.
+  - **Filter order.** Since runs before Baseline. Once the keys match, the baseline writes the old status back over
+    mutants that since selected because a covering test changed: a stale carry. Upstream mentions it only as
+    "possibly related" in #3892, with no issue of its own. The gate's `test-edit` and `test-weaken` cases catch it.
+  - **The diff is unreliable for source edits.** In the solution-mode fixture without `--test-project`, the diff
+    provider lists `src/Lib/*.cs` as "Changed test file"
+    ([stryker-net#4033](https://github.com/stryker-mutator/stryker-net/issues/4033)), so an edited source file was
+    not re-tested, committed or uncommitted; its mutants were `Ignored`.
+    - A changed non-`.cs` file (csproj, sln) re-tests everything.
+    - A test-file edit re-tested only the mutants its tests cover ("One or more covering tests changed"). That looked
+      correct, but only because the baseline never matched; see "Filter order".
+    - `--test-project tests/Lib.Tests/Lib.Tests.csproj` avoids the fallback: a committed `B.cs` edit is then
+      re-tested (case `source-edit-with-test-project`). The unchanged `A.cs` still comes back `Ignored` (#1803), and
+      nothing is carried.
+  - **A first run is not a full run** (#1803). With no baseline, a clean tree and any resolvable target, every mutant is
+    `Ignored`, and that is saved as the baseline; the next run carries the `Ignored`. A full first run needs a
+    synthetic empty-tree commit as the target. It was the only way found; the log then says "Non-CSharp files in test
+    project were changed".
+  - **Target and key.**
+    - `--version` must be non-empty (5.0.0: "Project version cannot be empty when baseline is enabled"); the master
+      "branch name" fallback does not exist.
+    - The target is matched as a branch name (substring), a tag, or a 40-char sha. `HEAD` fails ("No branch or tag or
+      commit found with given target HEAD"). With no `master` branch, a run fails the same way unless a target is
+      given.
+    - A target equal to the branch being worked on diffs its own tip, so committed edits vanish.
   - **Baseline path.** `<output root>/baseline/<current branch>/stryker-report.json` (`-O` as given, not a
-    `Baselines/` folder). The key is the branch, not `--version`; `--version` is the key only on a detached HEAD.
-    Every run rewrites that one file from its own report, so a `-m` filtered run replaces it with that file only
-    (target A, B, A: the second A found nothing). On a detached HEAD with `--version keyA`/`keyB` the files stay
-    separate, but the result is still `Ignored`.
-  - **Carried statuses.** The source copies any status string (`Enum.Parse`), Timeout and RuntimeError included, and
-    sets only status and reason, so `killedBy` is not carried (coveredBy is recomputed). A baseline written from a dirty
-    tree is indistinguishable from a clean one. Neither is reachable in practice, since nothing is carried.
+    `Baselines/` folder).
+    - The key is the branch, not `--version`; `--version` is the key only on a detached HEAD.
+    - Every run rewrites that one file from its own report, so a `-m` filtered run replaces it with that file only.
+      In target A, B, A, the second A run found nothing.
+    - On a detached HEAD with `--version keyA`/`keyB` the files stay separate, but the result is still `Ignored`.
+  - **Carried statuses.** The source copies any status string (`Enum.Parse`), Timeout and RuntimeError included. It
+    sets only status and reason, so `killedBy` is not carried; `coveredBy` is recomputed. A baseline written from a
+    dirty tree is indistinguishable from a clean one. Neither is reachable in practice, since nothing is carried.
+
   The adapter's `FullRunReason` guards are therefore moot. Reuse for Stryker.NET stays the controller's file-level
-  reuse (ADR 0030). Reproduce and re-check: see the next section.
-  - **`--test-project` avoids the "Changed test file" fallback** (upstream #4033). Without it, in solution mode `GitDiffProvider` uses
-    the project path as the test path; with `--test-project tests/Lib.Tests/Lib.Tests.csproj` a committed `B.cs` edit
-    is re-tested (case `source-edit-with-test-project`). Only the dependency-blind carry of `A.cs` still differs.
+  reuse (ADR 0030). To reproduce or re-check, see the next section.
 
 ## Re-checking on a new dotnet-stryker release
 
-Baseline mode is re-decided per release by the spike, not by reading changelogs:
+Baseline mode is re-decided per release by the spike, not by reading changelogs. From this adapter dir:
 
 ```bash
 dotnet tool update -g dotnet-stryker --version X && PYTHON=python ./spike/run_spike.sh
 ```
 
 - **Needs** git, the .NET SDK, Python and a global `dotnet-stryker`. A local tool manifest above the scratch dir is an
-  error, since `dotnet stryker` could then run another version. Takes minutes; run by hand, not in CI.
-- **Writes** `spike/evidence/<version>/`, with the version from the `dotnet-stryker` row of `dotnet tool list -g`. An
-  existing dir is never overwritten; `EVIDENCE_DIR=dir` writes elsewhere. The last line printed is the verdict path,
-  `spike/evidence/<version>/verdict.json`.
-- **Exit code** 0 `go`, 1 `no-go`, 2 `error`. The rules are in `spike/summarize.py` (`verdict`):
-  - `go` needs every required case to agree per mutant with a fresh full run, and to show results actually carried
-    from the baseline.
-  - `error` means the evidence cannot decide: a failed run, a missing report, or an unreliable fresh run.
+  error, since `dotnet stryker` could then run another version. Takes minutes; run it by hand, not in CI.
+- **Writes** `spike/evidence/<version>/`, with the version from the `dotnet-stryker` row of `dotnet tool list -g`.
+  - It writes to `<version>.partial/` and renames that only when the run completes. An existing dir is never
+    overwritten; `EVIDENCE_DIR=dir` writes elsewhere.
+  - Before the verdict, it greps the new evidence (logs excepted) for the scratch path and `Users/`. A hit is an
+    error.
+  - The last line printed is the verdict path, `spike/evidence/<version>/verdict.json`.
+- **Exit code** 0 `go`, 1 `no-go`, 2 `error`. A setup failure or a crash is always 2, never 1. The rules are in
+  `spike/summarize.py` (`verdict`):
+  - `go` needs every required case to agree per mutant with a fresh full run, including `coveredBy`.
+  - It also needs results actually carried from the baseline. In `rerun-no-change`, every mutant is carried.
+  - In `test-edit` and `test-weaken`, the mutants covered by the edited tests are re-tested (carrying one is
+    `stale-carry`) and every other mutant is carried.
+  - The required cases are `rerun-no-change`, `dependency-edit`, `uncommitted-dependency-edit`,
+    `uncommitted-source-edit`, `test-edit` and `test-weaken`.
+  - Each edit case must flip a status against `seed-c0`, or it could not catch a stale carry.
+  - `error` means the evidence cannot decide: a failed run, a missing or malformed report, an unreliable fresh run,
+    a seed baseline that differs from its fresh run, or a non-discriminating case.
   - Informational cases are recorded and never decide.
-- **Expected answer: `no-go`.** Even with both upstream bugs fixed, Stryker's since filter cannot see an edit to a
-  dependency of an unchanged file, so `dependency-edit` and `uncommitted-dependency-edit` keep differing. Expect `no-go`
-  until Stryker can force a re-test of named files (feature request #4034).
+- **Expected answer: `no-go`.** Two blockers stay even after the upstream bugs are fixed (#1803, #3725/#3892,
+  #4033, and the filter order):
+  - The since filter cannot see an edit to a dependency of an unchanged file, so `dependency-edit` and
+    `uncommitted-dependency-edit` keep differing.
+  - Expect `no-go` until Stryker can force a re-test of named files
+    ([stryker-net#4034](https://github.com/stryker-mutator/stryker-net/issues/4034)).
 - **A `go` switches nothing on.** It reopens Phase 1 of the closed track `mobile_strykerbaseline_20261119` as a new
   track. Whether per-mutant reuse is acceptable stays the user's decision (ADR 0030).
-- **Last checked:** 5.0.0, `no-go` (2026-11-20), frozen in `spike/evidence/5.0.0/`. That dir is the test fixture of
-  `tests/test_summarize.py`; commit a new version's dir next to it, never over it.
-
+  - A carried result has no `killedBy` (Stryker does not carry it). A reopened track must take `killedBy` from the
+    controller's own history, or show it as unknown, never empty.
+- **Last checked:** 5.0.0, `no-go` (2026-11-20), frozen in `spike/evidence/5.0.0/`.
+  - The dir predates the gate's `tool-version.txt`/`exit-codes.json`, so `verdict` on it directly says `error`.
+  - Its `no-go` is reproduced by `test_verdict_on_the_frozen_5_0_0_evidence_is_no_go` in `tests/test_summarize.py`,
+    which supplies those files.
+  - Commit a new version's dir next to it, never over it.
 ## Stryker.NET 5.0.0 defaults the adapter keeps
 
 Observed in the spike and not overridden:

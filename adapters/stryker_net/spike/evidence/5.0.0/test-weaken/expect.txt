@@ -1,0 +1,1 @@
+EXPECT: ATests loses Doubles, the only test of A.Double. In a fresh run the 'x / 2' mutant becomes NoCoverage (it was Killed). A baseline run must re-test it; carrying its old Killed would over-report the score.
