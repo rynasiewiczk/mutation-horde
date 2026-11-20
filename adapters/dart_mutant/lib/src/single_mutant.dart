@@ -68,13 +68,61 @@ typedef TestRun = ({
 /// applied.
 String backupPathOf(String filePath) => '$filePath.mutant-backup';
 
+String _appliedPathOf(String filePath) => '${backupPathOf(filePath)}.applied';
+
+String _tmpPathOf(String path) => '$path.tmp';
+
+/// Writes [bytes] to [path] so that a kill leaves either nothing or all of
+/// them there: a truncated backup would later be restored over the source.
+void _writeWhole(String path, List<int> bytes) {
+  final tmp = File(_tmpPathOf(path));
+  tmp.writeAsBytesSync(bytes, flush: true);
+  tmp.renameSync(path);
+}
+
+void _deleteIfExists(String path) {
+  try {
+    File(path).deleteSync();
+  } on FileSystemException {
+    // Already gone: a cancel and the run's own cleanup can race.
+  }
+}
+
 /// Puts back the file a crashed run left mutated, from its backup. Returns
-/// whether a backup was found. Safe to call when there is none.
-bool recoverBackup(String filePath) {
+/// whether the file was restored. Safe to call when there is no backup.
+///
+/// With [onlyIfApplied] (a backup found at start, whose writer is gone) the
+/// file is restored only while it still holds the mutated bytes the run
+/// recorded: a source edited since is the user's and is kept. Without it
+/// (this process's own cleanup) the backup always wins.
+bool recoverBackup(String filePath, {bool onlyIfApplied = false}) {
   final backup = File(backupPathOf(filePath));
-  if (!backup.existsSync()) return false;
-  File(filePath).writeAsBytesSync(backup.readAsBytesSync(), flush: true);
-  backup.deleteSync();
+  final applied = File(_appliedPathOf(filePath));
+  // A backup still being written when the run was killed.
+  _deleteIfExists(_tmpPathOf(backup.path));
+  _deleteIfExists(_tmpPathOf(applied.path));
+  var restored = false;
+  if (backup.existsSync()) {
+    final file = File(filePath);
+    final stillMutated =
+        applied.existsSync() &&
+        file.existsSync() &&
+        _sameBytes(file.readAsBytesSync(), applied.readAsBytesSync());
+    if (!onlyIfApplied || stillMutated) {
+      file.writeAsBytesSync(backup.readAsBytesSync(), flush: true);
+      restored = true;
+    }
+  }
+  _deleteIfExists(backup.path);
+  _deleteIfExists(applied.path);
+  return restored;
+}
+
+bool _sameBytes(List<int> a, List<int> b) {
+  if (a.length != b.length) return false;
+  for (var i = 0; i < a.length; i++) {
+    if (a[i] != b[i]) return false;
+  }
   return true;
 }
 
@@ -83,7 +131,8 @@ bool recoverBackup(String filePath) {
 /// event.
 ///
 /// The file is backed up beside itself, mutated, and restored byte for byte
-/// in a `finally`; a backup left by a crashed run is restored first.
+/// in a `finally`; a backup left by a crashed run is restored first, unless
+/// the source was edited since.
 /// [run] runs the tests. A Survived result carries the number of tests
 /// selected, since it says less than a whole-suite Survived.
 Future<Map<String, Object?>> runSingleMutant({
@@ -100,7 +149,7 @@ Future<Map<String, Object?>> runSingleMutant({
       '(never falls back to the whole suite)',
     );
   }
-  recoverBackup(filePath);
+  recoverBackup(filePath, onlyIfApplied: true);
   final file = File(filePath);
   final bytes = file.readAsBytesSync();
   final source = utf8.decode(bytes);
@@ -113,9 +162,11 @@ Future<Map<String, Object?>> runSingleMutant({
   emit({'type': 'mutantStarted', 'id': edit.id});
   final started = DateTime.now();
   final TestRun result;
-  File(backupPathOf(filePath)).writeAsBytesSync(bytes, flush: true);
+  final mutatedBytes = utf8.encode(mutated);
   try {
-    file.writeAsBytesSync(utf8.encode(mutated), flush: true);
+    _writeWhole(backupPathOf(filePath), bytes);
+    _writeWhole(_appliedPathOf(filePath), mutatedBytes);
+    file.writeAsBytesSync(mutatedBytes, flush: true);
     result = await run(tests);
   } finally {
     recoverBackup(filePath);
@@ -141,4 +192,19 @@ Future<Map<String, Object?>> runSingleMutant({
   final event = {'type': 'mutantTested', 'file': edit.file, 'mutant': mutant};
   emit(event);
   return event;
+}
+
+/// The report mutant for a `mutantTested` [event]: the mutant carrying the
+/// [tests] it ran as `coveredBy`, and as `killedBy` when it was Killed (the
+/// run does not say which of them failed), as a whole run's report does.
+Map<String, Object?> reportMutant(
+  Map<String, Object?> event,
+  List<String> tests,
+) {
+  final mutant = event['mutant']! as Map<String, Object?>;
+  return {
+    ...mutant,
+    'coveredBy': tests,
+    if (mutant['status'] == 'Killed') 'killedBy': tests,
+  };
 }
