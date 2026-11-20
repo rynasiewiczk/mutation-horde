@@ -1,3 +1,6 @@
+import 'dart:convert';
+import 'dart:io';
+
 /// Outcome of one test in a baseline run.
 enum TestOutcome { passed, failed }
 
@@ -207,4 +210,27 @@ int baselineExitCode(
   ];
   if (failed.isEmpty || !failed.every(flaky.contains)) return exitCode;
   return 0;
+}
+
+/// [path] with `\` separators turned into `/`, nothing else changed. Pure.
+String slashPath(String path) => path.replaceAll(r'\', '/');
+
+/// Writes [flaky] as JSON to [file] and returns its absolute `/` path, the
+/// form [flakyEnv] carries. Null, with no file written, when [flaky] is empty.
+String? writeFlakyList(File file, List<String> flaky) {
+  if (flaky.isEmpty) return null;
+  file.writeAsStringSync(jsonEncode(flaky));
+  return slashPath(file.absolute.path);
+}
+
+/// Reads the flaky test ids at [path]; empty when [path] is null, missing or
+/// not a JSON list of strings.
+Set<String> readFlakySet(String? path) {
+  final f = File(path ?? '');
+  if (path == null || !f.existsSync()) return const {};
+  try {
+    return (jsonDecode(f.readAsStringSync()) as List).cast<String>().toSet();
+  } on Object {
+    return const {};
+  }
 }

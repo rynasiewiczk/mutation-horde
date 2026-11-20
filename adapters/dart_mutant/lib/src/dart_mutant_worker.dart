@@ -144,10 +144,11 @@ class DartMutantWorker implements ShardWorker {
     }
     verdict.warnings.forEach(_warn);
     _flakyPath = null;
-    if (verdict.green && verdict.flaky.isNotEmpty) {
-      final f = File('$scratch/baseline_$index.flaky.json');
-      f.writeAsStringSync(jsonEncode(verdict.flaky));
-      _flakyPath = f.absolute.path.replaceAll(r'', '/');
+    if (verdict.green) {
+      _flakyPath = writeFlakyList(
+        File('$scratch/baseline_$index.flaky.json'),
+        verdict.flaky,
+      );
     }
     if (!verdict.green) {
       stderr.writeln(

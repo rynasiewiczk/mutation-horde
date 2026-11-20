@@ -146,7 +146,7 @@ Future<void> main(List<String> args) async {
   // dart_mutant's baseline check must not abort a file over tests the adapter
   // already flagged flaky; mutant runs keep their real exit code.
   if (firstRun && code != 0 && !run.timedOut) {
-    final flaky = _flakySet(env[flakyEnv]);
+    final flaky = readFlakySet(env[flakyEnv]);
     if (flaky.isNotEmpty) {
       code = baselineExitCode(
         code,
@@ -189,16 +189,6 @@ LcovCoverage? _coverage(Map<String, String> env, String root) {
   final text = _readIfExists(env[lcovEnv] ?? '');
   if (text == null) return null;
   return loadCoverage(text, workspace: root).coverage;
-}
-
-Set<String> _flakySet(String? path) {
-  final text = _readIfExists(path ?? '');
-  if (text == null) return const {};
-  try {
-    return (jsonDecode(text) as List).cast<String>().toSet();
-  } on Object {
-    return const {};
-  }
 }
 
 String? _readIfExists(String path) {

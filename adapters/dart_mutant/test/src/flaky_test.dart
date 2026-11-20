@@ -1,8 +1,44 @@
+import 'dart:io';
+
 import 'package:dart_mutant_adapter/src/dart_mutant_worker.dart';
 import 'package:dart_mutant_adapter/src/flaky.dart';
 import 'package:test/test.dart';
 
 void main() {
+  group('flaky list file', () {
+    late Directory dir;
+    setUp(() => dir = Directory.systemTemp.createTempSync('flaky_list'));
+    tearDown(() => dir.deleteSync(recursive: true));
+
+    test('the returned path exists, is clean and reads back as written', () {
+      final ids = ['test/a_test.dart: x', 'test/b_test.dart: y'];
+      final path = writeFlakyList(File('${dir.path}/b.flaky.json'), ids)!;
+      expect(File(path).existsSync(), isTrue);
+      expect(path, isNot(contains('//')));
+      expect(path, endsWith('/b.flaky.json'));
+      expect(path, isNot(contains(r'\')));
+      expect(readFlakySet(path), ids.toSet());
+    });
+
+    test('an empty list writes no file and returns null', () {
+      final f = File('${dir.path}/none.json');
+      expect(writeFlakyList(f, const []), isNull);
+      expect(f.existsSync(), isFalse);
+    });
+
+    test('slashPath converts backslashes only', () {
+      expect(slashPath(r'C:\Users\a b\x.json'), 'C:/Users/a b/x.json');
+      expect(slashPath('/tmp/x.json'), '/tmp/x.json');
+    });
+
+    test('readFlakySet is empty for null, missing or malformed input', () {
+      expect(readFlakySet(null), isEmpty);
+      expect(readFlakySet('${dir.path}/missing.json'), isEmpty);
+      File('${dir.path}/bad.json').writeAsStringSync('{');
+      expect(readFlakySet('${dir.path}/bad.json'), isEmpty);
+    });
+  });
+
   flakyRegistryTests();
   relativeTestIdTests();
   const p = TestOutcome.passed;
