@@ -52,14 +52,44 @@ void main() {
   test('an excluded mutant is dropped even where an ignore covers it', () {
     final s = _sel('{"exclude":["<→<="]}');
     expect(
-      preTest(lt, _source, selection: s, ignores: _ignores()),
+      preTest(lt, _source, selection: s, ignores: _ignores),
       isA<DropMutant>(),
     );
   });
 
+  test('ignores and coverage are not read for a mutant already dropped', () {
+    final s = _sel('{"exclude":["<→<="]}');
+    var reads = 0;
+    final decision = preTest(
+      lt,
+      _source,
+      selection: s,
+      ignores: () {
+        reads++;
+        return null;
+      },
+      coverage: () {
+        reads++;
+        return null;
+      },
+    );
+    expect(decision, isA<DropMutant>());
+    expect(reads, 0);
+    preTest(
+      gt,
+      _source,
+      selection: s,
+      ignores: () {
+        reads++;
+        return null;
+      },
+    );
+    expect(reads, 1);
+  });
+
   test('ignore markers still apply to the mutants the selection keeps', () {
     final s = _sel('{"include":["<→*"]}');
-    final decision = preTest(lt, _source, selection: s, ignores: _ignores());
+    final decision = preTest(lt, _source, selection: s, ignores: _ignores);
     expect(decision, isA<SkipMutant>());
     final mutant = (decision as SkipMutant).event['mutant'] as Map;
     expect(mutant['status'], 'Ignored');

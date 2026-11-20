@@ -77,8 +77,8 @@ Future<void> main(List<String> args) async {
           before,
           selection: selection,
           changed: ChangedLines.fromEnv(env, read: _readIfExists),
-          ignores: loadShimIgnores(env, read: _readIfExists),
-          coverage: _coverage(env, root),
+          ignores: () => loadShimIgnores(env, read: _readIfExists),
+          coverage: () => _coverage(env, root),
         );
         if (decision is DropMutant) {
           File(

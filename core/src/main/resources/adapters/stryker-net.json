@@ -4,7 +4,7 @@
   "id": "stryker-net",
   "displayName": "C# / .NET (Stryker.NET)",
   "adapter": "stryker_net",
-  "mutatorSelection": "generation",
+  "mutatorSelection": "pre-test-filter",
   "markers": ["*.sln", "*.slnx"],
   "fallbackMarkers": ["*.csproj"],
   "suppressedBy": ["*.sln", "*.slnx"],

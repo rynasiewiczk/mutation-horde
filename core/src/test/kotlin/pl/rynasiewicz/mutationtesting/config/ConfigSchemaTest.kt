@@ -31,6 +31,12 @@ class ConfigSchemaTest {
     }
 
     @Test
+    fun `the baselineRuns description says only dart_mutant honours it`() {
+        val description = ConfigJson.read(ConfigSchema.schemaText()).at("/\$defs/workspace/properties/baselineRuns/description").asText()
+        assertTrue("dart_mutant only" in description, description)
+    }
+
+    @Test
     fun `a mutators selection validates and an unknown key in it does not`() {
         val ok = example().also { it.workspace().set<JsonNode>("mutators", ConfigJson.read("""{"include":["a*"],"exclude":["b"]}""")) }
         assertEquals(emptyList<ConfigError>(), ConfigSchema.validate(ok))

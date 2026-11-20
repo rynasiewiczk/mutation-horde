@@ -13,7 +13,7 @@ class MutatorSelectionModeTest {
         javaClass.getResource("${AdapterDescriptors.RESOURCE_ROOT}/$id.json")!!.readText()
 
     @ParameterizedTest
-    @CsvSource("dart_mutant,PRE_TEST_FILTER", "pit-gradle,GENERATION", "pit-maven,GENERATION", "stryker-net,GENERATION")
+    @CsvSource("dart_mutant,PRE_TEST_FILTER", "pit-gradle,GENERATION", "pit-maven,GENERATION", "stryker-net,PRE_TEST_FILTER")
     fun `each bundled descriptor declares how it honours a mutator selection`(id: String, mode: MutatorSelectionMode) {
         val loaded = AdapterDescriptors.parse(bundledText(id))
         assertTrue(loaded is DescriptorLoad.Ok, loaded.toString())

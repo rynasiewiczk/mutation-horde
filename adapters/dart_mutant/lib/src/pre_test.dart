@@ -31,14 +31,15 @@ class RunMutant extends PreTest {
 /// dart_mutant generates every mutant and has no per-mutator switch, so a
 /// mutator the workspace excludes (or a mutant outside the changed lines) is
 /// dropped here, before the tests run. Ignore rules and coverage then apply
-/// only to the mutants that remain.
+/// only to the mutants that remain. [ignores] and [coverage] are read only for
+/// a mutant that was not already dropped, since each loads a file.
 PreTest preTest(
   Edit edit,
   String baseline, {
   MutatorSelection? selection,
   ChangedLines? changed,
-  ShimIgnores? ignores,
-  LcovCoverage? coverage,
+  ShimIgnores? Function()? ignores,
+  LcovCoverage? Function()? coverage,
 }) {
   if (outsideChangedLines(edit, baseline, changed) ||
       mutatorExcluded(edit, baseline, selection)) {
@@ -47,8 +48,8 @@ PreTest preTest(
   final skip = skipEvent(
     edit,
     baseline,
-    ignores: ignores,
-    coverage: coverage,
+    ignores: ignores?.call(),
+    coverage: coverage?.call(),
   );
   return skip == null ? const RunMutant() : SkipMutant(skip);
 }

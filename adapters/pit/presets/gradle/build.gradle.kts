@@ -78,6 +78,8 @@ pitest {
     timestampedReports = false
     // Applies the workspace mutator selection to the mutators PIT generates.
     mutationEngine = "controller"
+    // An include that names no known mutator leaves no mutants; that must not fail the build.
+    failWhenNoMutations = false
     threads = 4
     // The platform's test framework runs in every minion: it needs the test task's module opens,
     // and its own system and log paths, or it writes into the IDE distribution in Gradle's cache.

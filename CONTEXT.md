@@ -142,23 +142,35 @@ _Avoid_: Cached result, skipped file
 
 **Mutator selection**:
 The choice of which mutation operators an adapter applies in a run. The requested value is the workspace's
-`mutators` config (include/exclude globs); the effective set is what the adapter reports via `describe`. The names
-differ per adapter: PIT ids and groups, Stryker.NET mutation types, dart_mutant `orig->repl` diffs. A glob that
-matches no mutant in the run is warned about, not an error. An adapter that cannot honour the selection
-says so in a warning and uses every mutator. Each adapter descriptor declares how it honours the selection
-(`mutatorSelection`): `generation`, where the tool is told which mutators to use so an excluded mutant is never
-generated (PIT, Stryker.NET), or `pre-test-filter`, where the tool generates every mutant and the adapter drops an
-excluded one before its tests run, never reporting it (dart_mutant: a closed binary whose `--operators` takes
-undocumented categories that cannot name a single `orig->repl` diff). `pre-test-filter` still pays for generation.
+`mutators` config (include/exclude globs). `describe` reports the adapter's mutators before any selection (for PIT,
+the build's own `mutators` list), so it is not the set a run applies. The names differ per adapter: PIT ids and
+groups, Stryker.NET mutation types, dart_mutant `orig->repl` diffs. A glob that matches no mutant in the run is
+warned about, not an error. An adapter that cannot honour the selection says so in a warning and uses every
+mutator. For PIT an include replaces the build's `mutators` (it can name ids the build does not list, such as
+`NON_VOID_METHOD_CALLS`) and an exclude is appended as `-ID`; the build must select the controller mutation engine
+(`mutationEngine = "controller"`) or the selection is ignored. Each adapter descriptor declares how it honours the
+selection (`mutatorSelection`): `generation`, where the tool is told which mutators to use so an excluded mutant is
+never generated (PIT), or `pre-test-filter`, where the tool generates every mutant and the adapter drops an excluded
+one before its tests run, never reporting it (dart_mutant: a closed binary whose `--operators` takes undocumented
+categories that cannot name a single `orig->repl` diff; Stryker.NET: it applies `ignore-mutations` after creating
+the mutants and lists them as Ignored, which the adapter drops from the report). `pre-test-filter` still pays for
+generation.
 _Avoid_: Operator filter, mutator profile
 
 **Flaky test**:
-A test whose outcome differs between two baseline runs of the same shard. It is only flagged: the
+A test whose outcome differs between two Unmutated test runs of the same shard. It is only flagged: the
 run's warnings name it and the Explorer shows "N flaky tests" with the names in an expandable list. A flaky test never
 changes a mutant's status and nothing is re-run.
 _Avoid_: Unstable test, intermittent test. "Flaky kill" (re-running a Killed mutant whose only failing test
 is flaky and reporting it as a RuntimeError) is not used: the flag-only decision of 2026-11-19 rejected it,
 so the term is not to be reintroduced.
+
+**Unmutated test run**:
+One execution of a shard's tests before any mutant is applied, so a failure or a differing outcome cannot come from
+a mutant. The workspace `baselineRuns` setting (default 2, minimum 1) sets how many a shard performs; only
+dart_mutant honours it. Comparing the runs is how a Flaky test is found. Not the Baseline run, which is the
+stored earlier run a Ratchet compares against.
+_Avoid_: Baseline run (that term is the Ratchet's), warm-up run
 
 **Ratchet** (planned, not shipped):
 A planned CI check that fails a run when a mutant newly survives against a Baseline run, or the
@@ -167,6 +179,6 @@ score drops by more than a set number of points. It uses the Mutant key. ADR 002
 _Avoid_: Regression gate, delta check
 
 **Baseline run** (planned, not shipped):
-The earlier stored run that a Ratchet compares against. Which run counts as the baseline is not
+The earlier stored run that a Ratchet compares against. Not an Unmutated test run. Which run counts as the baseline is not
 decided here; it is set by the Ratchet task.
 _Avoid_: Reference run, last run

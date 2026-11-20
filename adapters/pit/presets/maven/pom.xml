@@ -68,6 +68,7 @@
           </outputFormats>
           <timestampedReports>false</timestampedReports>
           <mutationEngine>controller</mutationEngine>
+          <failWhenNoMutations>false</failWhenNoMutations>
           <pluginConfiguration>
             <eventsFile>${eventsFile}</eventsFile>
             <reportPath>${reportPath}</reportPath>
