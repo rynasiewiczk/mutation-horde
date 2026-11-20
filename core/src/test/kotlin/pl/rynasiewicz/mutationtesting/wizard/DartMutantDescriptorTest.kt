@@ -72,6 +72,12 @@ class DartMutantDescriptorTest {
         assertEquals(false, descriptor.workspace["adapter"]["mutatesInPlace"].asBoolean())
     }
 
+    @Test
+    fun `it declares mutantTarget next to fileTarget`() {
+        val capabilities = descriptor.workspace["adapter"]["capabilities"].map { it.asText() }
+        assertTrue("mutantTarget" in capabilities && "fileTarget" in capabilities, capabilities.toString())
+    }
+
     private fun glob(pattern: String) = FileSystems.getDefault().getPathMatcher("glob:$pattern")
 
     @Test

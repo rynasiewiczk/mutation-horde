@@ -198,7 +198,9 @@ class CommandRunner(
     ): RunResult {
         val workspace = configured.onOs()
         val adapter = workspace.adapter!!
-        val inPlace = adapter.mutatesInPlace == true
+        // A single-mutant run rewrites the real source whatever the adapter does for a whole-file run.
+        val mutantRun = Capability.MUTANT_TARGET in adapter.capabilities.orEmpty() && !context.variables["mutants"].isNullOrBlank()
+        val inPlace = adapter.mutatesInPlace == true || mutantRun
         val events = mutableListOf<AdapterEvent>()
         val recording = object : RunObserver {
             override fun event(event: AdapterEvent) {
