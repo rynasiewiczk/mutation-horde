@@ -1,23 +1,42 @@
 #!/usr/bin/env bash
-# Spike for Task 0.2 of mobile_strykerbaseline_20261119: does dotnet-stryker 5.0.0 `--with-baseline` give every
-# mutant the status a fresh full run gives? Needs git, the .NET SDK, `dotnet-stryker` 5.0.0 and Python.
-#
-#   PYTHON=python ./run_spike.sh [SCRATCH_DIR]    (evidence is written to ./evidence)
+# Re-check gate for Stryker.NET baseline mode: does the installed global dotnet-stryker's `--with-baseline` give every
+# mutant the status a fresh full run gives, with results actually carried? Needs git, the .NET SDK, a global
+# `dotnet-stryker` and Python. Verdict rules: summarize.py verdict; the 5.0.0 run is frozen in evidence/5.0.0/.
+USAGE="usage: PYTHON=python [EVIDENCE_DIR=dir] ./run_spike.sh [SCRATCH_DIR]
+  Evidence goes to ./evidence/<dotnet-stryker version>/ (or EVIDENCE_DIR); an existing dir is never overwritten.
+  Exit 0 go, 1 no-go, 2 error; the verdict path is printed last."
 #
 # Every case starts from a fresh copy of fixture commit C0 (so the baseline key, the branch name `main`, is the same),
 # seeded with the C0 baseline, then edits the tree, then runs Stryker twice on that same tree: once as a fresh full run
 # (no baseline flags) and once with the baseline flags. summarize.py diffs the two per mutant.
 set -u
+case "${1:-}" in -h|--help) echo "$USAGE"; exit 0 ;; esac
 HERE="$(cd "$(dirname "$0")" && pwd)"
 SCRATCH="${1:-$(mktemp -d)}"
-EVID="$HERE/evidence"
 PY="${PYTHON:-python}"
 SUM="$PY -I $HERE/summarize.py"
 STRYKER_FLAGS=(-s Fixture.sln -r json --skip-version-check)
-rm -rf "${EVID:?}"
-mkdir -p "$EVID" "$SCRATCH"
+mkdir -p "$SCRATCH"
 SCRATCH_WIN="$(cygpath -m "$SCRATCH" 2>/dev/null || echo "$SCRATCH")"
 SCRATCH_BS="$(cygpath -w "$SCRATCH" 2>/dev/null || echo "$SCRATCH")"
+
+# The version under test is the global tool's (Stryker.NET's own --version is the project version, and its report
+# carries no tool version); a local tool manifest above the scratch dir could run another one, so that is an error.
+dotnet tool list -g > "$SCRATCH/tools.txt" 2>&1
+VERSION="$($SUM tool-version "$SCRATCH/tools.txt" "$SCRATCH")" || { echo "$USAGE" >&2; exit 2; }
+EVID="${EVIDENCE_DIR:-$HERE/evidence/$VERSION}"
+if [ -e "$EVID" ]; then
+  echo "evidence dir $EVID exists; it is never overwritten (set EVIDENCE_DIR to write elsewhere)" >&2
+  exit 2
+fi
+mkdir -p "$EVID"
+printf '%s\n' "$VERSION" > "$EVID/tool-version.txt"
+: > "$SCRATCH/exit-codes.tsv"
+record_code() { printf '%s\t%s\n' "$CASE/$1" "$2" >> "$SCRATCH/exit-codes.tsv"; }
+keep_report() {                   # SRC DEST: copy a Stryker report into the evidence with the scratch root scrubbed
+  cp "$1" "$2"
+  $SUM scrub "$2" "$SCRATCH" "$SCRATCH_WIN" "$SCRATCH_BS"
+}
 
 # Paths in logs are replaced by <work>; backslashes become slashes.
 scrub() {
@@ -55,19 +74,20 @@ newcase() {
 }
 seed_c0_baseline() { [ -d "$SCRATCH/seed-store/baseline" ] || { echo "no seed baseline" >&2; exit 1; }; cp -r "$SCRATCH/seed-store/baseline" "$BL/baseline"; }
 fresh_full() {                    # fresh full run on the current tree, no baseline flags
-  ( cd "$R" && dotnet stryker "${STRYKER_FLAGS[@]}" -O "$W/fresh" > "$W/fresh.log" 2>&1 )
+  ( cd "$R" && dotnet stryker "${STRYKER_FLAGS[@]}" -O "$W/fresh" > "$W/fresh.log" 2>&1 ); record_code fresh-full $?
   if [ -f "$W/fresh/reports/mutation-report.json" ]; then
-    cp "$W/fresh/reports/mutation-report.json" "$E/fresh-full.report.json"
+    keep_report "$W/fresh/reports/mutation-report.json" "$E/fresh-full.report.json"
     $SUM tsv "$E/fresh-full.report.json" > "$E/fresh-full.tsv"
   fi
 }
 baseline_run() {                  # NAME EXTRA-FLAGS...
   local name="$1"; shift
   ( cd "$R" && dotnet stryker "${STRYKER_FLAGS[@]}" -O "$BL" "$@" > "$W/$name.log" 2>&1 ); local code=$?
+  record_code "$name" "$code"
   log_keep < "$W/$name.log" > "$E/$name.log"
   echo "exit code: $code" >> "$E/$name.log"
   if [ -f "$BL/reports/mutation-report.json" ]; then
-    cp "$BL/reports/mutation-report.json" "$E/$name.report.json"
+    keep_report "$BL/reports/mutation-report.json" "$E/$name.report.json"
     $SUM tsv "$E/$name.report.json" > "$E/$name.tsv"
     if [ -f "$E/fresh-full.tsv" ]; then
       $SUM diff "$E/fresh-full.tsv" "$E/$name.tsv" > "$E/$name.diff-vs-fresh.txt"
@@ -130,6 +150,12 @@ seed_c0_baseline
 fresh_full
 baseline_run baseline-run --with-baseline:"$C0" --version v1
 
+newcase source-edit-with-test-project "EXPECT: in solution mode without --test-project, GitDiffProvider falls back to the project path as the test path, so a source edit reads as 'Changed test file' and is not re-tested. With --test-project naming the test project, a committed B.cs edit is a source change: B.cs mutants are re-tested and agree with the fresh run; A.cs comes from the baseline. A failure to start, or B.cs mutants Ignored, means the flag is no workaround."
+seed_c0_baseline
+( cd "$R" && sed -i 's#a + b;#b + a;#' src/Lib/B.cs && git commit -qam "B edit" )
+fresh_full
+baseline_run baseline-run --with-baseline:"$C0" --version v1 --test-project tests/Lib.Tests/Lib.Tests.csproj
+
 newcase uncommitted-dependency-edit "EXPECT: the dependency edit of the earlier case, left uncommitted. A.cs is unchanged, so its Killed boundary mutant is carried and differs from the fresh run."
 seed_c0_baseline
 ( cd "$R" && sed -i 's/=> 10;/=> 5;/' src/Lib/Limits.cs )
@@ -183,4 +209,12 @@ baseline_run run-a1 --with-baseline:"$C0" --version keyA -m '**/A.cs'
 baseline_run run-b --with-baseline:"$C0" --version keyB -m '**/B.cs'
 baseline_run run-a2 --with-baseline:"$C0" --version keyA -m '**/A.cs'
 
+$PY -I -c "
+import json,sys
+codes = {}
+for line in open(sys.argv[1], encoding='utf-8'):
+    key, code = line.rstrip('\n').split('\t')
+    codes[key] = int(code)
+json.dump(codes, open(sys.argv[2], 'w', encoding='utf-8'), indent=2, sort_keys=True)" "$SCRATCH/exit-codes.tsv" "$EVID/exit-codes.json"
 echo "spike done; evidence in $EVID"
+$SUM verdict "$EVID"

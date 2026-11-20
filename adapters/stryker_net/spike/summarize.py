@@ -3,6 +3,8 @@
     python -I summarize.py tsv REPORT.json > out.tsv
     python -I summarize.py diff FRESH.tsv OTHER.tsv      (exit 1 when any mutant's status differs)
     python -I summarize.py verdict EVIDENCE_DIR          (writes EVIDENCE_DIR/verdict.json; exit 0 go, 1 no-go, 2 error)
+    python -I summarize.py scrub REPORT.json ROOT...     (rewrites REPORT.json with each ROOT replaced by <work>)
+    python -I summarize.py tool-version LIST.txt WORKDIR (prints dotnet-stryker's version; exit 2 if unknowable)
 
 A mutant is keyed by file, mutator, start line:column and replacement, never by its run-local id. killedBy and
 coveredBy are written as sorted test names so two runs compare although their test ids differ. tsv/diff key by
@@ -13,6 +15,7 @@ verdict reads one evidence dir per tool version: a dir per case holding fresh-fu
 case to agree with its fresh run per mutant and to show results actually carried from the baseline.
 """
 import json
+import re
 import sys
 from pathlib import Path
 
@@ -194,10 +197,52 @@ def verdict(root):
     return code
 
 
+def scrub(path, roots):
+    """Rewrites the report at path with every spelling of the scratch root replaced by <work>, in keys and values,
+    so checked-in evidence holds no local path (or user name)."""
+    pattern = re.compile("|".join(re.escape(r) for r in sorted(filter(None, roots), key=len, reverse=True)), re.I)
+    fix = lambda s: pattern.sub("<work>", s)
+
+    def walk(v):
+        if isinstance(v, dict):
+            return {fix(k): walk(x) for k, x in v.items()}
+        if isinstance(v, list):
+            return [walk(x) for x in v]
+        return fix(v) if isinstance(v, str) else v
+
+    with open(path, encoding="utf-8") as f:
+        report = walk(json.load(f))
+    with open(path, "w", encoding="utf-8") as f:
+        json.dump(report, f)
+    return 0
+
+
+def tool_version(listing, workdir):
+    """The dotnet-stryker version from a `dotnet tool list -g` listing (any header language). Exit 2 when the row is
+    absent, or when a local tool manifest above workdir could make `dotnet stryker` run a different version."""
+    for d in [Path(workdir).resolve(), *Path(workdir).resolve().parents]:
+        for m in (d / ".config" / "dotnet-tools.json", d / "dotnet-tools.json"):
+            if m.is_file():
+                print(f"local tool manifest {m} could shadow the global dotnet-stryker", file=sys.stderr)
+                return 2
+    with open(listing, encoding="utf-8", errors="replace") as f:
+        for line in f:
+            cols = line.split()
+            if len(cols) >= 2 and cols[0].lower() == "dotnet-stryker":
+                print(cols[1])
+                return 0
+    print("no dotnet-stryker row in the global tool list", file=sys.stderr)
+    return 2
+
+
 def main():
     mode = sys.argv[1]
     if mode == "verdict":
         return verdict(Path(sys.argv[2]))
+    if mode == "scrub":
+        return scrub(sys.argv[2], sys.argv[3:])
+    if mode == "tool-version":
+        return tool_version(sys.argv[2], sys.argv[3])
     if mode == "tsv":
         print("\t".join(HEAD))
         for r in rows(sys.argv[2]):

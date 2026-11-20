@@ -19,7 +19,7 @@ the mutation controller. Commands: `describe`, `listTargets`, `run`, `cleanup` (
 
 - **Baseline mode (`run --baseline-dir DIR`) stays off: spike verdict NO-GO (2026-11-20).** The adapter code and the
   `${historyDir}` placeholder stay, but `core/src/main/resources/adapters/stryker-net.json` does not pass
-  `--baseline-dir`, and it must not. Evidence: `spike/` (fixture, `run_spike.sh`, per-case `spike/evidence/<case>/`
+  `--baseline-dir`, and it must not. Evidence: `spike/` (fixture, `run_spike.sh`, per-case `spike/evidence/5.0.0/<case>/`
   with `expect.txt` written before each run, the reports, and `*.diff-vs-fresh.txt`). Read against the
   `dotnet-stryker@5.0.0` tag (commit 6e77a34) and confirmed by running 5.0.0. No flag set gives the status of a fresh full run:
   - **The baseline is never reused.** `--with-baseline[:target]` switches on the since filter. `BroadcastMutantFilter`
