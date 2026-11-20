@@ -23,6 +23,14 @@ class ConfigSchemaTest {
     private fun pointers(tree: JsonNode) = ConfigSchema.validate(tree).map { it.pointer }
 
     @Test
+    fun `baselineRuns accepts a whole number from 1 and rejects zero, negatives and non-integers`() {
+        fun errors(json: String) = ConfigSchema.validate(example().also { it.workspace().set<JsonNode>("baselineRuns", ConfigJson.read(json)) })
+        assertEquals(emptyList<ConfigError>(), errors("1"))
+        assertEquals(emptyList<ConfigError>(), errors("5"))
+        listOf("0", "-1", "1.5", "\"2\"").forEach { assertTrue(errors(it).isNotEmpty(), it) }
+    }
+
+    @Test
     fun `a mutators selection validates and an unknown key in it does not`() {
         val ok = example().also { it.workspace().set<JsonNode>("mutators", ConfigJson.read("""{"include":["a*"],"exclude":["b"]}""")) }
         assertEquals(emptyList<ConfigError>(), ConfigSchema.validate(ok))

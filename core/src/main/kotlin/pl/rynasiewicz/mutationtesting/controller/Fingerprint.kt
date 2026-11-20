@@ -39,6 +39,9 @@ object Fingerprint {
     /** The mutator selection, present only when set and the adapter honours it, so a workspace without one keeps its fingerprint. */
     const val MUTATORS = "run.mutators"
 
+    /** The baseline run count, present only when set, so a workspace without one keeps its fingerprint. */
+    const val BASELINE_RUNS = "run.baselineRuns"
+
     /**
      * [AdapterTreeHash] of the extracted adapter, recomputed rather than read from its stamp so a
      * hand edit is seen; absent when there is no stamp (an adapter run from a source tree).
@@ -70,7 +73,8 @@ object Fingerprint {
         )
         val auditKey = if (audit) mapOf(AUDIT to "true") else emptyMap()
         val mutators = MutatorEnv.value(workspace)?.let { mapOf(MUTATORS to sha256(it)) }.orEmpty()
-        return RunFingerprint((keys + auditKey + mutators + adapterFiles(workspaceRoot, described[AdapterDescription.ADAPTER_ID])).toSortedMap(), os.variableValue)
+        val baseline = workspace.baselineRuns?.let { mapOf(BASELINE_RUNS to it.toString()) }.orEmpty()
+        return RunFingerprint((keys + auditKey + mutators + baseline + adapterFiles(workspaceRoot, described[AdapterDescription.ADAPTER_ID])).toSortedMap(), os.variableValue)
     }
 
     private fun adapterFiles(workspaceRoot: Path, adapterId: String?): Map<String, String> {

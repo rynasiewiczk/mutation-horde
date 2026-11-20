@@ -110,6 +110,23 @@ class MutationRunControllerTest {
         return envs.getValue("run")[MutatorEnv.NAME] to observer
     }
 
+    private fun baselineEnv(runs: Int?): String? {
+        val ws = workspace().copy(baselineRuns = runs)
+        controller(mapOf("prepare" to Script(), "run" to runScript(), "cleanup" to Script())).run(ws, "lib", context, RecordingObserver(), history)
+        return envs.getValue("run")[CommandRunner.BASELINE_RUNS_ENV]
+    }
+
+    @Test
+    fun `an absent baselineRuns sets no variable so the adapter default applies`() {
+        assertNull(baselineEnv(null))
+    }
+
+    @Test
+    fun `baselineRuns is passed as MUTATION_BASELINE_RUNS`() {
+        assertEquals("1", baselineEnv(1))
+        assertEquals("4", baselineEnv(4))
+    }
+
     @Test
     fun `no mutator selection sets no variable and warns nothing`() {
         val (value, observer) = mutatorEnv(null, Capability.MUTATOR_SELECTION)

@@ -39,6 +39,8 @@ data class Workspace(
     val output: OutputOptions? = null,
     val staleness: StalenessOptions? = null,
     val mutators: MutatorSelection? = null,
+    /** Baseline test runs per shard, passed as `MUTATION_BASELINE_RUNS`; absent leaves the adapter default. */
+    val baselineRuns: Int? = null,
     /**
      * Roots of other workspaces inside this one, relative to its root with `/`; derived when the
      * config is loaded ([NestedRoots]), never read from or written to a file.

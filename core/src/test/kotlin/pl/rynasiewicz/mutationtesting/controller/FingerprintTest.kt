@@ -47,6 +47,17 @@ class FingerprintTest {
     }
 
     @Test
+    fun `baselineRuns changes the fingerprint and makes targets outdated, absent leaves it alone`() {
+        val base = workspace("/p")
+        val none = of(base, Path.of("/p")).keys
+        val one = of(base.copy(baselineRuns = 1), Path.of("/p")).keys
+        val three = of(base.copy(baselineRuns = 3), Path.of("/p")).keys
+        assertFalse(Fingerprint.BASELINE_RUNS in none)
+        assertEquals(StaleReason.CONFIG_CHANGED, configStaleness(none, one)?.reason)
+        assertEquals(StaleReason.CONFIG_CHANGED, configStaleness(one, three)?.reason)
+    }
+
+    @Test
     fun `a mutator selection changes the fingerprint and makes targets outdated, absent leaves it alone`() {
         val base = workspace("/p").let { it.copy(adapter = it.adapter!!.copy(capabilities = it.adapter!!.capabilities.orEmpty() + pl.rynasiewicz.mutationtesting.config.Capability.MUTATOR_SELECTION)) }
         val none = of(base, Path.of("/p")).keys

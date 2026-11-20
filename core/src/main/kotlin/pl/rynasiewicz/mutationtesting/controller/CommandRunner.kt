@@ -371,7 +371,8 @@ class CommandRunner(
         val audit = if (context.audit) mapOf(AUDIT_ENV to "1") else emptyMap()
         val changed = context.changedLinesFile?.let { mapOf(CHANGED_LINES_ENV to it.toAbsolutePath().toString()) }.orEmpty()
         val mutators = MutatorEnv.value(workspace)?.let { mapOf(MutatorEnv.NAME to it) }.orEmpty()
-        return variables.expandArgv(if (parallel) argv else ArgvRules.withoutJobs(argv)) to nested + audit + changed + mutators + adapter.env.orEmpty().mapValues { variables.expand(it.value) }
+        val baseline = workspace.baselineRuns?.let { mapOf(BASELINE_RUNS_ENV to it.toString()) }.orEmpty()
+        return variables.expandArgv(if (parallel) argv else ArgvRules.withoutJobs(argv)) to nested + audit + changed + mutators + baseline + adapter.env.orEmpty().mapValues { variables.expand(it.value) }
     }
 
     private fun pump(stream: InputStream, sink: (String) -> Unit): Thread = thread(isDaemon = true) {
@@ -393,6 +394,7 @@ class CommandRunner(
         const val NESTED_ROOTS_ENV = "MUTATION_NESTED_ROOTS"
         /** Set to `1` for an audit run, only for an adapter with the `audit` capability (ADR 0027). */
         const val AUDIT_ENV = "MUTATION_AUDIT"
+        const val BASELINE_RUNS_ENV = "MUTATION_BASELINE_RUNS"
         const val CHANGED_LINES_ENV = "MUTATION_CHANGED_LINES"
 
         const val TIMEOUT = "timeout"

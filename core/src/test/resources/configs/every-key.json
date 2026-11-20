@@ -31,6 +31,7 @@
     "timeouts": { "listTargets": 120, "describe": 60, "run": 3600 },
     "concurrency": { "parallelRuns": 1 },
     "watch": ["src/**"],
+    "baselineRuns": 3,
     "mutators": { "include": ["Math*"], "exclude": ["MathFoo"] },
     "prompts": { "survivors": "Kill the survivors in {target}." },
     "tree": { "grouping": "file", "defaultFilter": "failed" },
