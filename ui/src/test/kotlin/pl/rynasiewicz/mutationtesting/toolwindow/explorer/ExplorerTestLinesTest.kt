@@ -50,3 +50,29 @@ class ExplorerTestLinesTest {
         )
     }
 }
+
+class ExplorerMatrixLinesTest {
+    private fun matrix(vararg mutants: String, tests: String = """{"id":"a","name":"ta"},{"id":"b","name":"tb"},{"id":"c","name":"tc"}"""): pl.rynasiewicz.mutationtesting.report.TestMatrix {
+        val m = mutants.joinToString()
+        return pl.rynasiewicz.mutationtesting.report.TestMatrix.of(
+            pl.rynasiewicz.mutationtesting.report.MutationReport.read(
+                """{"schemaVersion":"2","thresholds":{"high":80,"low":60},"testFiles":{"t.dart":{"tests":[$tests]}},
+                "files":{"lib/a.dart":{"language":"dart","source":"x","mutants":[$m]}}}""",
+            ),
+        )
+    }
+
+    private fun mutant(status: String, covered: String, killed: String?) =
+        """{"id":"1","mutatorName":"M","status":"$status","location":{"start":{"line":1,"column":1},"end":{"line":1,"column":2}},"coveredBy":[$covered]${killed?.let { ""","killedBy":[$it]""" } ?: ""}}"""
+
+    @org.junit.jupiter.api.Test
+    fun `lists killers then never-kills with covering and idle tests`() {
+        val lines = ExplorerTestLines.matrixLines(matrix(mutant("Killed", "\"a\",\"b\"", "\"a\"")))
+        assertEquals(listOf("ta: 1 killed", "Never kills", "tb: covers 1, kills none", "tc: covers nothing"), lines)
+    }
+
+    @org.junit.jupiter.api.Test
+    fun `says so when the tool does not report killers`() {
+        assertEquals(listOf(ExplorerTestLines.NO_KILLERS), ExplorerTestLines.matrixLines(matrix(mutant("Killed", "\"a\"", null))))
+    }
+}

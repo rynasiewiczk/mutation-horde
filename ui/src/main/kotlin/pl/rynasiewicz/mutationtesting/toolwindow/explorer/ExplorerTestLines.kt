@@ -1,6 +1,7 @@
 package pl.rynasiewicz.mutationtesting.toolwindow.explorer
 
 import pl.rynasiewicz.mutationtesting.console.TargetTest
+import pl.rynasiewicz.mutationtesting.report.TestMatrix
 
 /** A related test as "Open Test" offers it: workspace path, 1-based line, and kills in the last report. */
 data class OpenableTest(val path: String, val line: Int, val kills: Int)
@@ -30,5 +31,15 @@ object ExplorerTestLines {
             val text = read(t.file) ?: return@mapNotNull null
             OpenableTest(t.file, t.line ?: line(text, target), t.kills)
         }
+    }
+
+    const val NO_KILLERS = "This tool doesn't report which test killed a mutant"
+
+    /** The per-test tab's text: tests with kills, then tests that never kill (covering something, or nothing). */
+    fun matrixLines(matrix: TestMatrix): List<String> {
+        if (!matrix.reportsKillers) return listOf(NO_KILLERS)
+        val killers = matrix.rows.filter { it.kills > 0 }.map { "${it.name}: ${it.kills} killed" }
+        val never = matrix.neverKill.map { if (it.covered == 0) "${it.name}: covers nothing" else "${it.name}: covers ${it.covered}, kills none" }
+        return killers + (if (never.isEmpty()) emptyList() else listOf("Never kills") + never)
     }
 }
