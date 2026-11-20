@@ -29,11 +29,16 @@ interface AdapterProcess {
 /** Starts an argv without a shell; [env] is added to the inherited environment. */
 fun interface ProcessLauncher {
     fun start(argv: List<String>, env: Map<String, String>, workingDir: Path): AdapterProcess
+
+    /** As above, with the names in [remove] dropped from the inherited environment first; [env] wins over [remove]. */
+    fun start(argv: List<String>, env: Map<String, String>, remove: Set<String>, workingDir: Path): AdapterProcess = start(argv, env, workingDir)
 }
 
 class JavaProcessLauncher : ProcessLauncher {
-    override fun start(argv: List<String>, env: Map<String, String>, workingDir: Path): AdapterProcess {
-        val process = ProcessBuilder(argv).directory(workingDir.toFile()).also { it.environment().putAll(env) }.start()
+    override fun start(argv: List<String>, env: Map<String, String>, workingDir: Path): AdapterProcess = start(argv, env, emptySet(), workingDir)
+
+    override fun start(argv: List<String>, env: Map<String, String>, remove: Set<String>, workingDir: Path): AdapterProcess {
+        val process = ProcessBuilder(argv).directory(workingDir.toFile()).also { it.environment().keys.removeAll(remove); it.environment().putAll(env) }.start()
         return object : AdapterProcess {
             override val stdout: InputStream = process.inputStream
             override val stderr: InputStream = process.errorStream
@@ -157,7 +162,7 @@ class CommandRunner(
         }
         // A missing executable (not on PATH, wrong name) is the usual first-run failure: report it, don't throw.
         val process = try {
-            launcher.start(expanded, env, context.workspaceRoot)
+            launcher.start(expanded, env, CONTROLLER_ENV, context.workspaceRoot)
         } catch (e: IOException) {
             return CaptureOutcome.ConfigProblem(startFailure(expanded, e))
         }
@@ -317,7 +322,7 @@ class CommandRunner(
     ): Int? {
         val (expanded, env) = expand(workspace, context, argv)
         val process = try {
-            launcher.start(expanded, env, context.workspaceRoot)
+            launcher.start(expanded, env, CONTROLLER_ENV, context.workspaceRoot)
         } catch (e: IOException) {
             throw Unstartable(startFailure(expanded, e))
         }
@@ -393,6 +398,9 @@ class CommandRunner(
         /** Set to `1` for an audit run, only for an adapter with the `audit` capability (ADR 0027). */
         const val AUDIT_ENV = "MUTATION_AUDIT"
         const val CHANGED_LINES_ENV = "MUTATION_CHANGED_LINES"
+
+        /** Variables only the controller sets; an inherited copy must not reach any command. */
+        private val CONTROLLER_ENV = setOf(NESTED_ROOTS_ENV, AUDIT_ENV, CHANGED_LINES_ENV)
 
         const val TIMEOUT = "timeout"
         private const val JOBS = "jobs"

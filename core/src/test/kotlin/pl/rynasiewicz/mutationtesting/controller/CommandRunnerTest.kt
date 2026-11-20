@@ -46,14 +46,19 @@ class CommandRunnerTest {
         val onStart: () -> Unit = {},
     )
 
-    private data class Launch(val argv: List<String>, val env: Map<String, String>, val workingDir: Path)
+    private data class Launch(val argv: List<String>, val env: Map<String, String>, val workingDir: Path, val remove: Set<String> = emptySet()) {
+        /** What the child would see given a parent environment holding [inherited]. */
+        fun childEnv(inherited: Map<String, String>) = inherited - remove + env
+    }
 
     private inner class FakeLauncher(val scripts: Map<String, Script>) : ProcessLauncher {
         val launches = mutableListOf<Launch>()
         val names get() = launches.map { it.argv.first() }
 
-        override fun start(argv: List<String>, env: Map<String, String>, workingDir: Path): AdapterProcess {
-            launches += Launch(argv, env, workingDir)
+        override fun start(argv: List<String>, env: Map<String, String>, workingDir: Path): AdapterProcess = start(argv, env, emptySet(), workingDir)
+
+        override fun start(argv: List<String>, env: Map<String, String>, remove: Set<String>, workingDir: Path): AdapterProcess {
+            launches += Launch(argv, env, workingDir, remove)
             val script = scripts.getValue(argv.first())
             script.onStart()
             return object : AdapterProcess {
@@ -120,6 +125,53 @@ class CommandRunnerTest {
     )
 
     private fun ok(events: String = "$prefix$tested\n$prefix$finished\n") = Script(stdout = events)
+
+    private val inherited = mapOf(
+        CommandRunner.CHANGED_LINES_ENV to "/stale/lines.json",
+        CommandRunner.AUDIT_ENV to "1",
+        CommandRunner.NESTED_ROOTS_ENV to "stale",
+        "PATH" to "/bin",
+    )
+
+    private fun everyCommandWorkspace() = workspace(
+        prepare = listOf("prepare"), listTargets = listOf("list"), describe = listOf("describe"),
+    ).let { w -> w.copy(adapter = w.adapter!!.copy(listImports = listOf("imports"))) }
+
+    @Test
+    fun `every command strips inherited controller variables the controller does not set`() {
+        val launcher = FakeLauncher(
+            mapOf("prepare" to Script(), "list" to Script(stdout = "[]"), "describe" to Script(stdout = "{}"), "imports" to Script(stdout = "{}"), "run" to ok(), "cleanup" to Script()),
+        )
+        val runner = runner(launcher)
+        val ws = everyCommandWorkspace()
+        runner.listTargets(ws, context(), RecordingObserver())
+        runner.describe(ws, context(), RecordingObserver())
+        runner.listImports(ws, context(), RecordingObserver())
+        runner.prepare(ws, context(), RecordingObserver(), 30)
+        runner.run(ws, context(), RecordingObserver())
+        assertEquals(listOf("list", "describe", "imports", "prepare", "prepare", "run", "cleanup"), launcher.names)
+        launcher.launches.forEach { launch ->
+            val child = launch.childEnv(inherited)
+            assertFalse(CommandRunner.CHANGED_LINES_ENV in child, "${launch.argv.first()} kept ${CommandRunner.CHANGED_LINES_ENV}")
+            assertFalse(CommandRunner.AUDIT_ENV in child, "${launch.argv.first()} kept ${CommandRunner.AUDIT_ENV}")
+            assertFalse(CommandRunner.NESTED_ROOTS_ENV in child, "${launch.argv.first()} kept ${CommandRunner.NESTED_ROOTS_ENV}")
+            assertEquals("/bin", child["PATH"])
+        }
+    }
+
+    @Test
+    fun `a diff run, an audit run and nested roots still set their own values over inherited ones`() {
+        val launcher = FakeLauncher(mapOf("run" to ok(), "cleanup" to Script()))
+        val lines = root.resolve("lines.json")
+        val ws = workspace().copy(nestedRoots = listOf("a/b"))
+        runner(launcher).run(ws, context().copy(audit = true, changedLinesFile = lines), RecordingObserver())
+        launcher.launches.forEach { launch ->
+            val child = launch.childEnv(inherited)
+            assertEquals(lines.toAbsolutePath().toString(), child[CommandRunner.CHANGED_LINES_ENV])
+            assertEquals("1", child[CommandRunner.AUDIT_ENV])
+            assertEquals("a/b", child[CommandRunner.NESTED_ROOTS_ENV])
+        }
+    }
 
     @Test
     fun `the OS override replaces every command it gives, for runs and listTargets`() {
