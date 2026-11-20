@@ -186,8 +186,8 @@ mutation-controller run --workspace <name> --target lib/comparison --break 70
   `<base-ref>` and HEAD are mutated, plus staged, unstaged and untracked changes. See below.
 - `--max-survivors <n>` (with `--since`) is the diff gate: more than `n` undetected mutants on the changed
   lines exits 2. `n` is a whole number, 0 or more.
-- `--reuse` skips files whose inputs are unchanged since the last full run of the same target and carries
-  their results over (ADR 0030). Off by default in the CLI; the IDE reuses by default. See below.
+- `--reuse` carries over results for files whose inputs are unchanged since the last full run of the same
+  target, instead of testing them again (ADR 0030). Off by default in the CLI; the IDE reuses by default. See below.
 
 Exit codes: `0` passed or no gate, `2` score below break, `3` no score (no valid mutants),
 `4` incomplete run (no finished run, or timed out), `64` usage error, `1` crash, `130` interrupted.
