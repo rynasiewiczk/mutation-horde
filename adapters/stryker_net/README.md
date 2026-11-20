@@ -50,7 +50,36 @@ the mutation controller. Commands: `describe`, `listTargets`, `run`, `cleanup` (
     sets only status and reason, so `killedBy` is not carried (coveredBy is recomputed). A baseline written from a dirty
     tree is indistinguishable from a clean one. Neither is reachable in practice, since nothing is carried.
   The adapter's `FullRunReason` guards are therefore moot. Reuse for Stryker.NET stays the controller's file-level
-  reuse (ADR 0030). Reproduce: `PYTHON=python ./spike/run_spike.sh` (needs git, the .NET SDK, dotnet-stryker 5.0.0).
+  reuse (ADR 0030). Reproduce and re-check: see the next section.
+  - **`--test-project` avoids the "Changed test file" fallback.** Without it, in solution mode `GitDiffProvider` uses
+    the project path as the test path; with `--test-project tests/Lib.Tests/Lib.Tests.csproj` a committed `B.cs` edit
+    is re-tested (case `source-edit-with-test-project`). Only the dependency-blind carry of `A.cs` still differs.
+
+## Re-checking on a new dotnet-stryker release
+
+Baseline mode is re-decided per release by the spike, not by reading changelogs:
+
+```bash
+dotnet tool update -g dotnet-stryker --version X && PYTHON=python ./spike/run_spike.sh
+```
+
+- **Needs** git, the .NET SDK, Python and a global `dotnet-stryker`. A local tool manifest above the scratch dir is an
+  error, since `dotnet stryker` could then run another version. Takes minutes; run by hand, not in CI.
+- **Writes** `spike/evidence/<version>/`, with the version from the `dotnet-stryker` row of `dotnet tool list -g`. An
+  existing dir is never overwritten; `EVIDENCE_DIR=dir` writes elsewhere. The last line printed is the verdict path,
+  `spike/evidence/<version>/verdict.json`.
+- **Exit code** 0 `go`, 1 `no-go`, 2 `error`. The rules are in `spike/summarize.py` (`verdict`):
+  - `go` needs every required case to agree per mutant with a fresh full run, and to show results actually carried
+    from the baseline.
+  - `error` means the evidence cannot decide: a failed run, a missing report, or an unreliable fresh run.
+  - Informational cases are recorded and never decide.
+- **Expected answer: `no-go`.** Even with both upstream bugs fixed, Stryker's since filter cannot see an edit to a
+  dependency of an unchanged file, so `dependency-edit` and `uncommitted-dependency-edit` keep differing. Expect `no-go`
+  until Stryker can force a re-test of named files (feature request in `spike/upstream-issues.md`).
+- **A `go` switches nothing on.** It reopens Phase 1 of the closed track `mobile_strykerbaseline_20261119` as a new
+  track. Whether per-mutant reuse is acceptable stays the user's decision (ADR 0030).
+- **Last checked:** 5.0.0, `no-go` (2026-11-20), frozen in `spike/evidence/5.0.0/`. That dir is the test fixture of
+  `tests/test_summarize.py`; commit a new version's dir next to it, never over it.
 
 ## Stryker.NET 5.0.0 defaults the adapter keeps
 
