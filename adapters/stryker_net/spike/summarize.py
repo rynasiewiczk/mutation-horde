@@ -2,12 +2,19 @@
 
     python -I summarize.py tsv REPORT.json > out.tsv
     python -I summarize.py diff FRESH.tsv OTHER.tsv      (exit 1 when any mutant's status differs)
+    python -I summarize.py verdict EVIDENCE_DIR          (writes EVIDENCE_DIR/verdict.json; exit 0 go, 1 no-go, 2 error)
 
 A mutant is keyed by file, mutator, start line:column and replacement, never by its run-local id. killedBy and
-coveredBy are written as sorted test names so two runs compare although their test ids differ.
+coveredBy are written as sorted test names so two runs compare although their test ids differ. tsv/diff key by
+file basename (for reading); verdict keys by the repo-relative path, so same-named files stay apart.
+
+verdict reads one evidence dir per tool version: a dir per case holding fresh-full.report.json and one or more
+<run>.report.json, plus exit-codes.json ({"<case>/<run>": code}) and tool-version.txt. go needs every required
+case to agree with its fresh run per mutant and to show results actually carried from the baseline.
 """
 import json
 import sys
+from pathlib import Path
 
 HEAD = ["file", "mutator", "line:col", "replacement", "status", "statusReason", "killedBy", "coveredBy"]
 
@@ -32,8 +39,165 @@ def read_tsv(path):
         return [line.rstrip("\n").split("\t") for line in f.read().splitlines()[1:] if line]
 
 
+VERDICT_VERSION = 1
+REQUIRED = ("rerun-no-change", "dependency-edit", "uncommitted-dependency-edit", "uncommitted-source-edit", "test-edit")
+PRECONDITION = ("seed-c0",)
+INFORMATIONAL = ("naive-first-run", "no-master-default-target", "target-is-current-branch",
+                 "baseline-written-from-dirty-tree", "carried-timeout", "target-a-b-a-branch", "target-a-b-a-detached",
+                 "source-edit-with-test-project")
+FRESH = "fresh-full"
+# The only marker Stryker.NET 5.0.0 writes on a result copied from its baseline. If upstream renames it, carried
+# reads 0 and the verdict fails safe (nothing-carried / not-carried), never go.
+CARRIED = "Result based on previous run"
+COVERING_TEST_CHANGED = "One or more covering tests changed"
+FINAL = {"Killed", "Survived", "NoCoverage", "Timeout", "CompileError", "RuntimeError", "Ignored"}
+UNRELIABLE_ORACLE = {"Timeout", "RuntimeError", "CompileError", "Pending"}
+
+
+class EvidenceError(Exception):
+    pass
+
+
+def _repo_path(file):
+    path = file.replace("\\", "/")
+    return path.split("/repo/", 1)[1] if "/repo/" in path else path
+
+
+def mutants(path):
+    """{key: (status, statusReason, killedBy names, coveredBy names)} keyed by repo-relative path, mutator,
+    start line:column and replacement. A duplicate key, an empty report or a non-final status is an EvidenceError."""
+    try:
+        with open(path, encoding="utf-8") as f:
+            report = json.load(f)
+        names = {t["id"]: t["name"] for d in report.get("testFiles", {}).values() for t in d.get("tests", [])}
+        out = {}
+        for file, data in report["files"].items():
+            for m in data["mutants"]:
+                loc = m["location"]["start"]
+                key = (_repo_path(file), m["mutatorName"], f'{loc["line"]}:{loc["column"]}', m.get("replacement") or "")
+                if key in out:
+                    raise EvidenceError(f"duplicate mutant {key} in {path}")
+                if m["status"] not in FINAL:
+                    raise EvidenceError(f"non-final status {m['status']} in {path}")
+                tests = lambda ids: tuple(sorted(names.get(i, i) for i in (ids or [])))
+                out[key] = (m["status"], m.get("statusReason") or "", tests(m.get("killedBy")), tests(m.get("coveredBy")))
+    except FileNotFoundError:
+        raise EvidenceError(f"missing report {path}")
+    except (ValueError, KeyError, TypeError) as e:
+        raise EvidenceError(f"unreadable report {path}: {e}")
+    if not out:
+        raise EvidenceError(f"no mutants in {path}")
+    return out
+
+
+def compare(fresh, run):
+    """(differing, carried, fieldDifferences) of one run against the fresh full run on the same tree."""
+    differing = carried = fields = 0
+    for key in fresh.keys() | run.keys():
+        a, b = fresh.get(key), run.get(key)
+        if b is not None and b[1] == CARRIED:
+            carried += 1
+        if a is None or b is None or a[0] != b[0]:
+            differing += 1
+        elif a[2:] != b[2:]:
+            fields += 1
+    return differing, carried, fields
+
+
+def _carry_shortfall(case, run):
+    """True when a required case re-tested something the gate requires to be carried."""
+    if case == "rerun-no-change":
+        return any(v[1] != CARRIED for v in run.values())
+    if case == "test-edit":
+        covered = {k[0] for k, v in run.items() if v[1] == COVERING_TEST_CHANGED}
+        return any(v[1] != CARRIED for k, v in run.items() if k[0] not in covered)
+    return False
+
+
+def evaluate_case(root, case, role, codes):
+    d = root / case
+    if not d.is_dir():
+        if role == "informational":
+            return {"role": role, "reason": "absent"}
+        raise EvidenceError(f"missing {role} case {case}")
+    runs = sorted(p.name[: -len(".report.json")] for p in d.glob("*.report.json") if p.name != f"{FRESH}.report.json")
+    if not runs:
+        raise EvidenceError(f"no run report in {case}")
+    for run in [FRESH, *runs]:
+        code = codes.get(f"{case}/{run}")
+        if code != 0:
+            raise EvidenceError(f"{case}/{run} exit code {code}")
+    fresh = mutants(d / f"{FRESH}.report.json")
+    bad_oracle = sorted({v[0] for v in fresh.values()} & UNRELIABLE_ORACLE)
+    if bad_oracle:
+        raise EvidenceError(f"fresh run of {case} holds {bad_oracle}")
+    result = {"role": role, "differing": 0, "carried": 0, "total": len(fresh), "fieldDifferences": 0, "runs": {}}
+    shortfall = False
+    for run in runs:
+        got = mutants(d / f"{run}.report.json")
+        differing, carried, fields = compare(fresh, got)
+        result["runs"][run] = {"differing": differing, "carried": carried, "total": len(got), "fieldDifferences": fields}
+        result["differing"] += differing
+        result["carried"] += carried
+        result["fieldDifferences"] += fields
+        shortfall = shortfall or _carry_shortfall(case, got)
+    if role == "precondition" and result["differing"]:
+        raise EvidenceError(f"precondition {case} differs from its fresh run in {result['differing']} mutants")
+    if result["differing"]:
+        result["reason"] = "differs"
+    elif role == "required" and result["carried"] == 0:
+        result["reason"] = "nothing-carried"
+    elif role == "required" and shortfall:
+        result["reason"] = "not-carried"
+    else:
+        result["reason"] = "ok"
+    return result
+
+
+def verdict(root):
+    """Writes root/verdict.json and returns the process exit code: 0 go, 1 no-go, 2 error (error wins)."""
+    out = {"verdictVersion": VERDICT_VERSION, "toolVersion": None, "verdict": "error", "errors": [], "cases": {}}
+    try:
+        out["toolVersion"] = (root / "tool-version.txt").read_text(encoding="utf-8").strip() or None
+    except OSError:
+        pass
+    if not out["toolVersion"]:
+        out["errors"].append("missing tool-version.txt")
+    try:
+        codes = json.loads((root / "exit-codes.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError) as e:
+        codes = {}
+        out["errors"].append(f"unreadable exit-codes.json: {e}")
+    roles = {**{c: "required" for c in REQUIRED}, **{c: "precondition" for c in PRECONDITION},
+             **{c: "informational" for c in INFORMATIONAL}}
+    for d in sorted(p.name for p in root.iterdir() if p.is_dir()):
+        if d not in roles:
+            out["errors"].append(f"unlisted case {d}")
+    for case, role in roles.items():
+        try:
+            out["cases"][case] = evaluate_case(root, case, role, codes)
+        except EvidenceError as e:
+            out["cases"][case] = {"role": role, "reason": f"error: {e}"}
+            # Informational cases provoke Stryker failures on purpose (no master branch, HEAD as target); they are
+            # recorded but never decide, so only required and precondition cases turn the verdict into error.
+            if role != "informational":
+                out["errors"].append(str(e))
+    if out["errors"]:
+        out["verdict"], code = "error", 2
+    elif all(out["cases"][c]["reason"] == "ok" for c in REQUIRED):
+        out["verdict"], code = "go", 0
+    else:
+        out["verdict"], code = "no-go", 1
+    path = root / "verdict.json"
+    path.write_text(json.dumps(out, indent=2) + "\n", encoding="utf-8")
+    print(f"{out['verdict']}: {path}")
+    return code
+
+
 def main():
     mode = sys.argv[1]
+    if mode == "verdict":
+        return verdict(Path(sys.argv[2]))
     if mode == "tsv":
         print("\t".join(HEAD))
         for r in rows(sys.argv[2]):
