@@ -11,7 +11,7 @@ void main() {
       flutterTestArgs(['test', '-x'], ['a_test.dart'], {
         'MUTATION_TEST_CONCURRENCY': '3',
       }),
-      ['test', '-r', 'json', '--concurrency=3', '-x', 'a_test.dart'],
+      ['test', '--concurrency=3', '-x', '-r', 'json', 'a_test.dart'],
     );
   });
 

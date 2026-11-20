@@ -9,10 +9,12 @@ List<String> flutterTestArgs(
   final concurrency = int.tryParse(env['MUTATION_TEST_CONCURRENCY'] ?? '');
   return [
     'test',
-    '-r',
-    'json',
     if (concurrency != null && concurrency >= 1) '--concurrency=$concurrency',
     ...args.skip(1),
+    // After dart_mutant's own `--reporter=compact`: the last reporter flag
+    // wins, and classification needs the json event stream.
+    '-r',
+    'json',
     ...tests,
   ];
 }
