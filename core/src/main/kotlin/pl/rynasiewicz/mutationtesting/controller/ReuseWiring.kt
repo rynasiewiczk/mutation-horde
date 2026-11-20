@@ -14,8 +14,17 @@ object ReuseWiring {
     /** The IDE reuses unless told otherwise; the CLI only when asked with `--reuse`. An [explicit] choice wins. */
     fun wanted(entry: EntryPoint, explicit: Boolean? = null): Boolean = explicit ?: (entry == EntryPoint.IDE)
 
-    /** The one line said when reuse is off for want of an import graph. */
+    /** Said once when reuse is off because the adapter declares no `listImports` command. */
     const val NO_IMPORTS_NOTE = "Reuse is off: the adapter has no List imports command, so every file is tested again"
+
+    /** Said once when `listImports` ran but printed no usable import graph. */
+    const val NO_GRAPH_NOTE = "Reuse is off: List imports ran but printed no import graph, so every file is tested again"
+
+    /** Said once when `listImports` failed, timed out or was misconfigured. */
+    const val IMPORTS_FAILED_NOTE = "Reuse is off: List imports failed, so every file is tested again"
+
+    /** Said once when the adapter cannot test a chosen subset of files. */
+    const val NO_FILE_TARGET_NOTE = "Reuse is off: the adapter has no per-file target, so every file is tested again"
 
     /**
      * Whether the adapter can give the import graph reuse compares closures with. Without a `listImports` command it
@@ -55,7 +64,8 @@ object ReuseWiring {
     /**
      * Each of [files] with its related tests ([ownTests]) and import-closure hashes. The graph comes from the adapter's
      * `listImports`; when the adapter declares none, or prints nothing usable, every closure is null so a reuse run
-     * tests the file again rather than guessing. A declared `listImports` that yields no graph says so once.
+     * tests the file again rather than guessing. A declared `listImports` that yields no graph, or fails, says so once
+     * when [announce] is set; a run that did not ask for reuse is not told reuse is off.
      */
     fun inputs(
         commands: CommandRunner,
@@ -65,10 +75,13 @@ object ReuseWiring {
         files: Collection<String>,
         ownTests: (String) -> Set<String>,
         hashFiles: (Set<String>) -> Map<String, String>,
+        announce: Boolean = true,
     ): Map<String, FileInputs> {
         val outcome = commands.listImports(workspace, context, observer)
         val graph = (outcome as? CaptureOutcome.Printed)?.let { ImportGraph.parse(it.output) }.orEmpty()
-        if (outcome != null && graph.isEmpty() && files.isNotEmpty()) observer.output(NO_IMPORTS_NOTE)
+        if (announce && outcome != null && graph.isEmpty() && files.isNotEmpty()) {
+            observer.output(if (outcome is CaptureOutcome.Printed) NO_GRAPH_NOTE else IMPORTS_FAILED_NOTE)
+        }
         return files.associateWith { file ->
             val tests = ownTests(file)
             FileInputs(tests, closure(graph, file, tests, hashFiles))

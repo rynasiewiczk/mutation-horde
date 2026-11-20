@@ -141,6 +141,16 @@ class ExplorerModelTest {
     }
 
     @Test
+    fun `a file scored from a covering folder run keeps its own reuse note but not the run-wide count`() {
+        val reused = ReusedFile("r0", 2, 1_700_000_000_000L)
+        val both = discovery(DiscoveredTarget("lib/a.dart", emptyList()), DiscoveredTarget("lib/b.dart", emptyList()))
+        val run = HistoryEntry(runId = "2", target = "lib", watched = watched, reused = mapOf("lib/a.dart" to reused))
+        val t = target(view(discovery = both, runs = listOf(run to report("lib/a.dart" to listOf("Killed"), "lib/b.dart" to listOf("Killed")))))
+        assertEquals(ReuseText.fileNote(reused), t.reuseNote)
+        assertFalse(t.score.tooltip.orEmpty().contains("files reused"), t.score.tooltip)
+    }
+
+    @Test
     fun `a file tested afresh has no reuse note`() {
         val run = HistoryEntry(runId = "1", target = "lib/a.dart", watched = watched)
         val t = target(view(runs = listOf(run to report("lib/a.dart" to listOf("Killed")))))

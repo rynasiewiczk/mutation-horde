@@ -126,7 +126,7 @@ class MutationRunState(
             val files = if (reuse) {
                 val discovery = discovered ?: WorkspaceDiscovery.of(slots, workspace, request.workspaceRoot).also { discovered = it }
                 val fileKeys = targetFiles.map { request.workspaceRoot.relativize(it.toAbsolutePath()).joinToString("/") }
-                ReuseWiring.inputs(commands, workspace, context, converter, fileKeys, { discovery.select(it).tests.toSet() }) { Watch.hashFiles(request.workspaceRoot, it) }
+                ReuseWiring.inputs(commands, workspace, context, converter, fileKeys, { discovery.select(it).tests.toSet() }, { Watch.hashFiles(request.workspaceRoot, it) })
             } else {
                 emptyMap()
             }

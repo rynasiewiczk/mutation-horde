@@ -1,7 +1,10 @@
 package pl.rynasiewicz.mutationtesting.controller
 
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
+import pl.rynasiewicz.mutationtesting.config.SourceFiles
+import pl.rynasiewicz.mutationtesting.config.Workspace
 import pl.rynasiewicz.mutationtesting.history.HistoryEntry
 import pl.rynasiewicz.mutationtesting.history.ReusedFile
 
@@ -226,5 +229,46 @@ class ReuseTest {
         val deps = DepsCheck(setOf(file), 1, { listOf("lib/dep.dart") }, { _, since -> since < 60 })
         assertEquals(StaleReason.DEPS_MAYBE, staleness(last, now(), running = false, deps = deps).reason)
         assertEquals(StaleReason.FRESH, staleness(last.copy(reused = null), now(), running = false, deps = deps).reason)
+    }
+
+    @Test
+    fun `the summary names no file when every file kept its results`() {
+        assertEquals("Reused 2 of 2 files", ReuseSummary(2, 2).text())
+    }
+
+    @Test
+    fun `the summary says one file has no mutants to reuse without implying failure`() {
+        assertEquals(
+            "Reused 1 of 2 files; 1 file has no mutants to reuse and is tested again every run: lib/barrel.dart",
+            ReuseSummary(1, 2, listOf("lib/barrel.dart")).text(),
+        )
+    }
+
+    @Test
+    fun `the summary names every file up to the cap, sorted`() {
+        val names = listOf("e", "c", "a", "d", "b").map { "lib/$it.dart" }
+        assertEquals(ReuseSummary.NAMED, names.size)
+        assertEquals(
+            "Reused 0 of 6 files; 5 files have no mutants to reuse and are tested again every run: lib/a.dart, lib/b.dart, lib/c.dart, lib/d.dart, lib/e.dart",
+            ReuseSummary(0, 6, names).text(),
+        )
+    }
+
+    @Test
+    fun `the summary names the first few past the cap and counts the rest`() {
+        val names = listOf("f", "e", "c", "a", "d", "b").map { "lib/$it.dart" }
+        assertEquals(
+            "Reused 0 of 7 files; 6 files have no mutants to reuse and are tested again every run: lib/a.dart, lib/b.dart, lib/c.dart, lib/d.dart, lib/e.dart and 1 more",
+            ReuseSummary(0, 7, names).text(),
+        )
+    }
+
+    @Test
+    fun `a source file is judged by the discovery rule`() {
+        val workspace = Workspace(name = "app", sources = SourceFiles(include = listOf("lib/**/*.dart"), exclude = listOf("lib/gen/**")))
+        assertTrue(isSourceFile(workspace, "lib/a.dart"))
+        assertTrue(!isSourceFile(workspace, "lib/gen/a.dart"))
+        assertTrue(!isSourceFile(workspace, "test/a_test.dart"))
+        assertTrue(isSourceFile(Workspace(name = "app"), "anything.txt"))
     }
 }

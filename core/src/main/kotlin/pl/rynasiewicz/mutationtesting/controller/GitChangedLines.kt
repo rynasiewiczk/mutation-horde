@@ -112,16 +112,15 @@ object GitChangedLines {
             changed += ChangedLines.untracked(file, ChangedLines.countLines(bytes.toString(Charsets.UTF_8)))
         }
         val within = changed.withinPrefix(prefix)
-        if (within.isEmpty) return ChangedLines(within.files, outsideCount(workspaceRoot, mergeBase, prefix, git))
-        return within
+        if (within.isEmpty) checkPrefix(workspaceRoot, prefix, git)
+        return ChangedLines(within.files, outsideCount(workspaceRoot, mergeBase, prefix, git))
     }
 
     /**
-     * The files changed elsewhere in the repository, for the "nothing changed" sentence. A workspace prefix that git
-     * cannot find in HEAD although the workspace has tracked files is misspelled for git (case, junction), so an empty
-     * result there would be a false pass.
+     * A workspace prefix that git cannot find in HEAD although the workspace has tracked files is misspelled for git
+     * (case, junction), so an empty result there would be a false pass.
      */
-    private fun outsideCount(workspaceRoot: Path, mergeBase: String, prefix: String, git: GitRunner): Int {
+    private fun checkPrefix(workspaceRoot: Path, prefix: String, git: GitRunner) {
         if (prefix.isNotEmpty()) {
             val inHead = git.run(workspaceRoot, OPTIONS + listOf("cat-file", "-e", "HEAD:${prefix.trimEnd('/')}"))
             if (inHead.exitCode != 0) {
@@ -131,7 +130,15 @@ object GitChangedLines {
                 }
             }
         }
-        val all = git.run(workspaceRoot, OPTIONS + listOf("diff") + DIFF_FLAGS + listOf(mergeBase, "--"))
-        return if (all.exitCode == 0) ChangedLines.parseDiff(all.stdout).files.size else 0
+    }
+
+    /**
+     * How many paths git reports changed elsewhere in the repository, for the skip sentences. Every changed path
+     * counts, deletions, binaries and renames included, so the count is by name and not by added lines.
+     */
+    private fun outsideCount(workspaceRoot: Path, mergeBase: String, prefix: String, git: GitRunner): Int {
+        val names = git.run(workspaceRoot, OPTIONS + listOf("diff", "--name-only", "-z", "--no-renames", "--no-ext-diff", "--no-textconv", "--no-relative", "--submodule=short", mergeBase, "--"))
+        if (names.exitCode != 0) return 0
+        return names.stdout.split('\u0000').filter { it.isNotEmpty() && ChangedLines.relativeTo(prefix, it) == null }.size
     }
 }

@@ -252,7 +252,7 @@ class MutationRunController(private val runner: CommandRunner, private val clock
     private fun canReuse(capabilities: List<Capability>, targetKeys: Set<String>, notFull: Boolean, observer: RunObserver): Boolean {
         if (notFull || targetKeys.isEmpty()) return false
         if (Capability.FILE_TARGET !in capabilities) {
-            observer.output("Reuse is off: the adapter does not declare fileTarget, so every file is tested again")
+            observer.output(ReuseWiring.NO_FILE_TARGET_NOTE)
             return false
         }
         return true

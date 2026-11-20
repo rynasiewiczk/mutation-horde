@@ -29,6 +29,7 @@ class ReuseWiringTest {
     private val prefix = "@@ "
     private val launched = mutableListOf<List<String>>()
     private val reports = mutableListOf<String>()
+    private var importsExit = 0
     private var imports = """{"lib/a.dart":["lib/util.dart"],"lib/b.dart":[],"test/a_test.dart":["test/helper.dart"]}"""
     private val fingerprint = mapOf(Fingerprint.RUN_ARGV to "run")
     private val testPath = "test/a_test.dart"
@@ -48,7 +49,7 @@ class ReuseWiringTest {
                 override val stderr: InputStream = ByteArrayInputStream(ByteArray(0))
                 override val tree: ProcNode = FakeNode(head)
                 override fun waitFor(timeout: Duration) = true
-                override fun exitCode() = 0
+                override fun exitCode() = if (head == "imports") importsExit else 0
             }
         }
     }
@@ -258,7 +259,7 @@ class ReuseWiringTest {
         assertTrue(ReuseWiring.listsImports(commands, workspace, quiet))
         assertEquals(emptyList<String>(), quiet.output)
         assertTrue(!ReuseWiring.listsImports(commands, without, observer))
-        assertEquals(listOf("Reuse is off: the adapter has no List imports command, so every file is tested again"), observer.output)
+        assertEquals(listOf(ReuseWiring.NO_IMPORTS_NOTE), observer.output)
     }
 
     @Test
@@ -266,10 +267,62 @@ class ReuseWiringTest {
         sources()
         imports = "not json"
         val fileInputs = inputs()
-        assertEquals(listOf("Reuse is off: the adapter has no List imports command, so every file is tested again"), observer.output)
+        assertEquals(listOf(ReuseWiring.NO_GRAPH_NOTE), observer.output)
+        assertEquals("Reuse is off: List imports ran but printed no import graph, so every file is tested again", ReuseWiring.NO_GRAPH_NOTE)
         assertTrue(!ReuseWiring.known(fileInputs))
         imports = """{"lib/a.dart":[],"lib/b.dart":[]}"""
         assertTrue(ReuseWiring.known(inputs()))
         assertEquals(1, observer.output.size)
+    }
+
+    @Test
+    fun `a failing listImports says it failed, not that the adapter has no command`() {
+        sources()
+        importsExit = 1
+        inputs()
+        assertEquals(listOf(ReuseWiring.IMPORTS_FAILED_NOTE), observer.output.filter { it.startsWith("Reuse is off") })
+        assertEquals("Reuse is off: List imports failed, so every file is tested again", ReuseWiring.IMPORTS_FAILED_NOTE)
+    }
+
+    @Test
+    fun `a run that did not ask for reuse is told nothing about reuse being off`() {
+        sources()
+        imports = "not json"
+        val fileInputs = ReuseWiring.inputs(commands, workspace, context(), observer, files, { setOf(testPath) }, hash, announce = false)
+        assertEquals(emptyList<String>(), observer.output.filter { it.startsWith("Reuse is off") })
+        assertTrue(!ReuseWiring.known(fileInputs))
+    }
+
+    @Test
+    fun `an adapter without listImports gets no forced describe, one with it does`() {
+        val without = workspace.copy(adapter = workspace.adapter!!.copy(listImports = null))
+        val cache = DescribeCache()
+        var asked = 0
+        val describe = { _: Workspace ->
+            asked++
+            CaptureOutcome.Printed("""{"adapter":{"id":"x","version":"1"}}""")
+        }
+        ReuseWiring.described(cache, without, root, fresh = false, describe)
+        val forcedWithout = ReuseWiring.wanted(EntryPoint.IDE) && ReuseWiring.listsImports(commands, without, observer)
+        ReuseWiring.described(cache, without, root, fresh = forcedWithout, describe)
+        assertEquals(1, asked, "the cached answer stands")
+        val forcedWith = ReuseWiring.wanted(EntryPoint.IDE) && ReuseWiring.listsImports(commands, workspace, observer)
+        ReuseWiring.described(cache, workspace, root, fresh = forcedWith, describe)
+        assertEquals(2, asked, "a reuse run asks describe again")
+    }
+
+    @Test
+    fun `an adapter without a per-file target turns reuse off in the wizard's words`() {
+        val whole = workspace.copy(adapter = workspace.adapter!!.copy(capabilities = emptyList()))
+        sources()
+        reports += report()
+        val fileInputs = inputs()
+        MutationRunController(commands) { clock++ }.run(
+            whole, "lib", context(), observer, history,
+            fingerprint = RunFingerprint(fingerprint), usedTests = mapOf(testPath to listOf("import")),
+            reuse = ReuseWiring.request(true, CurrentInputs(fingerprint = fingerprint, hashFiles = hash), fileInputs), closures = ReuseWiring.closures(fileInputs),
+        )
+        assertEquals(listOf(ReuseWiring.NO_FILE_TARGET_NOTE), observer.output.filter { it.startsWith("Reuse is off") })
+        assertEquals("Reuse is off: the adapter has no per-file target, so every file is tested again", ReuseWiring.NO_FILE_TARGET_NOTE)
     }
 }

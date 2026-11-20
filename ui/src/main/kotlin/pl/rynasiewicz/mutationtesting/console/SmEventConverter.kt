@@ -109,7 +109,7 @@ class SmEventConverter(workspace: Workspace, private val sink: (SmEvent) -> Unit
             is RunEnd.Incomplete -> partial()
             is RunEnd.NotStarted -> sink(SmEvent.Output("No score"))
             is RunEnd.Skipped -> {
-                sink(SmEvent.RootLabel("Skipped"))
+                sink(SmEvent.RootLabel("nothing to mutate"))
                 sink(SmEvent.Output(end.reason))
             }
             is RunEnd.Rejected -> {

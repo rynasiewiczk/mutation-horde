@@ -38,14 +38,21 @@ class DiffRunTest {
     private var reportMutants = arrayOf(ProtocolFixtures.mutant("1", 3, "Killed"), ProtocolFixtures.mutant("2", 4, "Survived"))
     private var liveEvents = emptyList<ObjectNode>()
 
+    /** What the parent process would hand every child; an adapter that honours a leaked `MUTATION_CHANGED_LINES` reports only the first mutant. */
+    private var inherited = emptyMap<String, String>()
+
     private inner class Launcher : ProcessLauncher {
+        override fun start(argv: List<String>, env: Map<String, String>, remove: Set<String>, workingDir: Path): AdapterProcess =
+            start(argv, inherited - remove + env, workingDir)
+
         override fun start(argv: List<String>, env: Map<String, String>, workingDir: Path): AdapterProcess {
             started = true
             this@DiffRunTest.argv = argv
             this@DiffRunTest.env = env
             env[CommandRunner.CHANGED_LINES_ENV]?.let { envFileBody = Path.of(it).readText() }
             Files.createDirectories(root.resolve("out"))
-            root.resolve("out/report.json").writeText(ProtocolFixtures.report("2", *reportMutants).toString())
+            val reported = if (CommandRunner.CHANGED_LINES_ENV in env && inherited.isNotEmpty()) reportMutants.take(1) else reportMutants.toList()
+            root.resolve("out/report.json").writeText(ProtocolFixtures.report("2", *reported.toTypedArray()).toString())
             val out = (liveEvents + listOf(ProtocolFixtures.runFinished("out/report.json"))).joinToString("") { "$prefix$it\n" }
             val node = FakeNode("run")
             return object : AdapterProcess {
@@ -117,6 +124,18 @@ class DiffRunTest {
     }
 
     @Test
+    fun `a full run stores every mutant even when the parent environment holds a stale changed-lines file`() {
+        inherited = mapOf(CommandRunner.CHANGED_LINES_ENV to "/stale/lines.json")
+        val result = MutationRunController(CommandRunner(Launcher(), RunSlots(), NoLock)).run(workspace(Capability.CHANGED_LINES), "lib", context, RecordingObserver(), history)
+        val stored = (result.record as RecordResult.Stored).entry
+        assertFalse(stored.subset)
+        assertFalse(stored.partial)
+        assertTrue(stored.scored)
+        assertFalse(CommandRunner.CHANGED_LINES_ENV in env!!)
+        assertEquals(2, history.report(stored).mutants.size)
+    }
+
+    @Test
     fun `an ordinary run has no skipped reason and no changed lines variable`() {
         val result = MutationRunController(CommandRunner(Launcher(), RunSlots(), NoLock)).run(workspace(Capability.CHANGED_LINES), "lib", context, RecordingObserver(), history)
         assertNull(result.skipped)
@@ -145,7 +164,7 @@ class DiffRunTest {
         val lines = GitChangedLines.compute(root, "origin/main", git)
         assertEquals(listOf(5..6), lines.files["lib/a.dart"])
         assertEquals(listOf(1..2), lines.files["lib/new.dart"])
-        val diff = git.calls.single { "diff" in it }
+        val diff = git.calls.single { "diff" in it && "--unified=0" in it && "--name-only" !in it }
         listOf(
             "--find-renames", "--no-ext-diff", "--no-textconv", "--no-color", "--no-prefix", "--no-relative", "--submodule=short", "--unified=0",
             "core.quotePath=false", "abc123",
@@ -268,6 +287,37 @@ class DiffRunTest {
         val lines = GitChangedLines.compute(root, "origin/main", git)
         assertTrue(lines.isEmpty)
         assertEquals(1, lines.outside)
+    }
+
+    @Test
+    fun `files changed outside the workspace count even when deleted, binary or renamed`() {
+        val git = FakeGit(mapOf(
+            "--show-prefix" to GitResult(0, "mobile/app/\n"), "--verify" to GitResult(0, "def456\n"), "merge-base" to GitResult(0, "abc123\n"),
+            "--name-only" to GitResult(0, "docs/gone.md\u0000assets/logo.png\u0000mobile/app/lib/removed.dart\u0000"),
+        ))
+        val lines = GitChangedLines.compute(root, "origin/main", git)
+        assertTrue(lines.isEmpty)
+        assertEquals(2, lines.outside)
+        val names = git.calls.single { "--name-only" in it }
+        assertTrue("-z" in names && "--no-renames" in names && names.takeLast(2) == listOf("abc123", "--"), "name-only: $names")
+    }
+
+    @Test
+    fun `the files outside the workspace are counted when changed lines remain inside it`() {
+        val git = FakeGit(mapOf(
+            "--show-prefix" to GitResult(0, "mobile/app/\n"), "--verify" to GitResult(0, "def456\n"), "merge-base" to GitResult(0, "abc123\n"),
+            "--name-only" to GitResult(0, "docs/x.md\u0000mobile/app/lib/a.dart\u0000"),
+            "diff" to GitResult(0, "diff --git mobile/app/lib/a.dart mobile/app/lib/a.dart\n+++ mobile/app/lib/a.dart\n@@ -1 +1 @@\n+x\n"),
+        ))
+        val lines = GitChangedLines.compute(root, "origin/main", git)
+        assertEquals(setOf("lib/a.dart"), lines.files.keys)
+        assertEquals(1, lines.outside)
+    }
+
+    @Test
+    fun `a diff run carries the outside count into its result`() {
+        val result = run(workspace(Capability.CHANGED_LINES), ChangedLines(mapOf("other/c.dart" to listOf(1..2)), outside = 4))
+        assertEquals(4, result.outside)
     }
 
     @Test

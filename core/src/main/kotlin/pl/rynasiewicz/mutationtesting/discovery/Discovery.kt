@@ -273,8 +273,11 @@ object DefaultDiscovery : TargetDiscovery {
         return select(workspaceFiles(root, include), include, workspace.sources?.exclude.orEmpty())
     }
 
-    private fun select(files: List<String>, include: List<String>, exclude: List<String>) =
-        files.filter { file -> include.any { Glob.matches(it, file) } && exclude.none { Glob.matches(it, file) } }
+    private fun select(files: List<String>, include: List<String>, exclude: List<String>) = files.filter { isSource(it, include, exclude) }
+
+    /** The one rule for a `sources` file: matches an include glob and no exclude glob. */
+    fun isSource(file: String, include: List<String>, exclude: List<String>): Boolean =
+        include.any { Glob.matches(it, file) } && exclude.none { Glob.matches(it, file) }
 
     /**
      * Regular files under [root], as sorted `/` paths, skipping directories no [includes] glob could

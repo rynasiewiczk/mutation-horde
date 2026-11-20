@@ -282,6 +282,7 @@ class HeadlessRunTest {
             "merge-base" in args -> GitResult(0, "abc123\n")
             "cat-file" in args -> GitResult(if (prefixInHead) 0 else 128, "")
             "--cached" in args -> GitResult(0, "app/lib/a.dart\u0000")
+            "--name-only" in args -> GitResult(0, diff.lines().filter { it.startsWith("+++ ") }.joinToString("") { it.removePrefix("+++ ") + "\u0000" })
             "diff" in args ->
                 if (GitChangedLines.DIFF_FLAGS.all { it in args } && "core.quotePath=false" in args && "abc123" in args) GitResult(0, diff)
                 else GitResult(129, "", "diff run without every protective flag: $args")
@@ -503,5 +504,18 @@ class HeadlessRunTest {
         assertEquals(1, out.toString().lines().count { it.contains(note) }, out.toString())
         assertTrue("run" in steps, "every file is tested again")
         assertFalse(out.toString().contains("Reused"), out.toString())
+    }
+
+    @Test
+    fun `a plain run says nothing about reuse when listImports prints no graph, and a reuse run says so once`() {
+        reuseConfig()
+        val args = arrayOf("--workspace", "app", "--target", "lib")
+        val empty = reuseScripts() + ("imports" to Script(stdout = "{}"))
+        assertEquals(0, run(*args, scripts = empty), err.toString())
+        assertFalse(out.toString().contains("Reuse is off"), out.toString())
+        out.reset()
+        assertEquals(0, run(*args, "--reuse", scripts = empty), err.toString())
+        val note = "Reuse is off: List imports ran but printed no import graph, so every file is tested again"
+        assertEquals(1, out.toString().lines().count { it.contains(note) }, out.toString())
     }
 }

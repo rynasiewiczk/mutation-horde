@@ -5,7 +5,7 @@ import com.fasterxml.jackson.databind.node.ArrayNode
 import com.fasterxml.jackson.databind.node.ObjectNode
 import pl.rynasiewicz.mutationtesting.config.Workspace
 import pl.rynasiewicz.mutationtesting.decoration.ReportKeys
-import pl.rynasiewicz.mutationtesting.discovery.Glob
+import pl.rynasiewicz.mutationtesting.discovery.DefaultDiscovery
 import pl.rynasiewicz.mutationtesting.history.HistoryEntry
 import pl.rynasiewicz.mutationtesting.history.ReusedFile
 import pl.rynasiewicz.mutationtesting.report.MutationReport
@@ -142,8 +142,20 @@ data class ReuseRequest(val current: CurrentInputs, val files: Map<String, FileI
  * reported without a mutant: they have nothing to carry over, so they are tested again every run.
  */
 data class ReuseSummary(val reused: Int, val total: Int, val noMutants: List<String> = emptyList()) {
-    fun text() = "Reused $reused of $total files" +
-        if (noMutants.isEmpty()) "" else "; tested again every run because they have no mutants: ${noMutants.joinToString(", ")}"
+    /** The summary line; names at most [NAMED] of the files without mutants (sorted) and counts the rest. */
+    fun text(): String {
+        val head = "Reused $reused of $total files"
+        if (noMutants.isEmpty()) return head
+        val sorted = noMutants.sorted()
+        val subject = if (sorted.size == 1) "1 file has no mutants to reuse and is" else "${sorted.size} files have no mutants to reuse and are"
+        val rest = sorted.size - NAMED
+        val names = sorted.take(NAMED).joinToString(", ") + if (rest > 0) " and $rest more" else ""
+        return "$head; $subject tested again every run: $names"
+    }
+
+    companion object {
+        const val NAMED = 5
+    }
 }
 
 /**
@@ -152,7 +164,7 @@ data class ReuseSummary(val reused: Int, val total: Int, val noMutants: List<Str
  */
 fun isSourceFile(workspace: Workspace, path: String): Boolean {
     val include = workspace.sources?.include ?: return true
-    return include.any { Glob.matches(it, path) } && workspace.sources.exclude.orEmpty().none { Glob.matches(it, path) }
+    return DefaultDiscovery.isSource(path, include, workspace.sources.exclude.orEmpty())
 }
 
 private fun JsonNode?.items(): List<JsonNode> = this?.toList().orEmpty()

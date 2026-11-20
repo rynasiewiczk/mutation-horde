@@ -279,7 +279,7 @@ class SmEventConverterTest {
         assertEquals(null, MutationRunState.problem(result))
         converter().finish(RunEnd.Skipped(sentence))
         assertTrue("No score" !in outputs())
-        assertEquals(listOf("Skipped"), of<SmEvent.RootLabel>().map { it.text })
+        assertEquals(listOf("nothing to mutate"), of<SmEvent.RootLabel>().map { it.text })
         assertTrue(sentence in outputs())
     }
 

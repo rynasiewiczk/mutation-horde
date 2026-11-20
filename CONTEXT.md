@@ -129,7 +129,7 @@ _Avoid_: Threshold, gate score, min score
 A run that mutates only the lines changed against the merge-base of a base ref and HEAD, plus staged,
 unstaged and untracked changes (`--since <base>` in the CLI, "Run on Changes Since…" in the Explorer, run configuration named "Mutate <target> (since <base>)").
 It is stored as a subset: never the shown score, never clears Outdated, never a Reused result source.
-A Diff run with no changed lines ends with the root label "Skipped" (with the shared "nothing changed" sentence), not a score.
+A Diff run with no changed lines, or with only test files changed, ends with the root label "nothing to mutate" (with the shared "nothing changed" or "only tests changed" sentence, plus "(N files changed outside this workspace)" when git reports changes elsewhere), not a score.
 Gated by the Diff gate.
 _Avoid_: PR run, incremental run, changed-files run (that one is the `run.sh changed` script)
 
@@ -154,7 +154,7 @@ _Avoid_: Generation, step, reuse count
 
 **Verified**:
 The moment a file's results were last tested for real, by the run recorded as the Reused result's origin
-(`reusedFrom`). A Reused result shows this date, not the date it was carried over.
+(`ReusedFile.from`, dated by `verifiedAtMillis`, the time that run's verification started). A Reused result shows this date, not the date it was carried over.
 _Avoid_: Checked, tested on (for a Reused result), reused on
 
 **Ratchet** (planned, not shipped):

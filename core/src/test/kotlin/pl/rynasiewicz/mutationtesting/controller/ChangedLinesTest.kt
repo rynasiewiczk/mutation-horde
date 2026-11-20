@@ -115,6 +115,18 @@ class ChangedLinesTest {
     }
 
     @Test
+    fun `the only-tests sentence names the files changed outside the workspace too`() {
+        assertEquals(
+            "Only tests changed since main; no mutants on changed lines. (1 file changed outside this workspace)",
+            ChangedLines.skipSentence(ChangedLines.ONLY_TESTS_CHANGED, "lib", "main", outside = 1),
+        )
+        assertEquals(
+            "Only tests changed since main; no mutants on changed lines. (2 files changed outside this workspace)",
+            ChangedLines.skipSentence(ChangedLines.ONLY_TESTS_CHANGED, "lib", "main", outside = 2),
+        )
+    }
+
+    @Test
     fun `a blank target reads as the whole workspace`() {
         assertEquals("No changed lines in the workspace since main; nothing to mutate.", ChangedLines.skipSentence(ChangedLines.NOTHING_CHANGED, "", "main"))
     }
