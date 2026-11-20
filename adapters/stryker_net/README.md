@@ -22,9 +22,11 @@ the mutation controller. Commands: `describe`, `listTargets`, `run`, `cleanup` (
   `--baseline-dir`, and it must not. Evidence: `spike/` (fixture, `run_spike.sh`, per-case `spike/evidence/5.0.0/<case>/`
   with `expect.txt` written before each run, the reports, and `*.diff-vs-fresh.txt`). Read against the
   `dotnet-stryker@5.0.0` tag (commit 6e77a34) and confirmed by running 5.0.0. No flag set gives the status of a fresh full run:
-  - **The baseline is never reused.** `--with-baseline[:target]` switches on the since filter. `BroadcastMutantFilter`
-    sets every mutant the since filter drops to `Ignored` with reason "Removed by since filter", which overwrites the
-    status `BaselineMutantFilter` copied. So an unchanged file comes back all `Ignored`, never Killed or Survived. This
+  - **The baseline is never reused.** `--with-baseline[:target]` switches on the since filter, which drops every
+    mutant of an unchanged file, and `BroadcastMutantFilter` marks each dropped mutant `Ignored` with reason "Removed
+    by since filter". A baseline Stryker wrote does not match anyway: the JSON report keys `files` by full path and
+    `BaselineMutantFilter` looks them up by relative path (upstream #3725/#3892, open). So an unchanged file comes
+    back all `Ignored`, never Killed or Survived. This
     already fails the no-change rerun (8 of 8 mutants differ from the fresh run), as do the dependency edit, the
     uncommitted edit, and the committed edit. The reason text is not "Mutant not changed compared to target commit"
     (master); `statusReason` "Result based on previous run" occurs only on mutants the since filter then keeps
@@ -34,7 +36,7 @@ the mutation controller. Commands: `describe`, `listTargets`, `run`, `cleanup` (
     the file's mutants were `Ignored`. A changed non-`.cs` file (csproj, sln) re-tests everything. A test-file edit
     re-tests only mutants whose covering tests are in that file ("One or more covering tests changed"), which was
     correct in the fixture.
-  - **A first run is not a full run.** With no baseline, a clean tree and any resolvable target, every mutant is
+  - **A first run is not a full run** (upstream #1803, open). With no baseline, a clean tree and any resolvable target, every mutant is
     `Ignored` and that is saved as the baseline; the next run carries the `Ignored`. A full first run needs a synthetic
     empty-tree commit as the target (the only way found; the log then says "Non-CSharp files in test project were changed").
   - **Target and key.** `--version` must be non-empty (5.0.0: "Project version cannot be empty when baseline is enabled");
@@ -51,7 +53,7 @@ the mutation controller. Commands: `describe`, `listTargets`, `run`, `cleanup` (
     tree is indistinguishable from a clean one. Neither is reachable in practice, since nothing is carried.
   The adapter's `FullRunReason` guards are therefore moot. Reuse for Stryker.NET stays the controller's file-level
   reuse (ADR 0030). Reproduce and re-check: see the next section.
-  - **`--test-project` avoids the "Changed test file" fallback.** Without it, in solution mode `GitDiffProvider` uses
+  - **`--test-project` avoids the "Changed test file" fallback** (upstream #4033). Without it, in solution mode `GitDiffProvider` uses
     the project path as the test path; with `--test-project tests/Lib.Tests/Lib.Tests.csproj` a committed `B.cs` edit
     is re-tested (case `source-edit-with-test-project`). Only the dependency-blind carry of `A.cs` still differs.
 
@@ -75,7 +77,7 @@ dotnet tool update -g dotnet-stryker --version X && PYTHON=python ./spike/run_sp
   - Informational cases are recorded and never decide.
 - **Expected answer: `no-go`.** Even with both upstream bugs fixed, Stryker's since filter cannot see an edit to a
   dependency of an unchanged file, so `dependency-edit` and `uncommitted-dependency-edit` keep differing. Expect `no-go`
-  until Stryker can force a re-test of named files (feature request in `spike/upstream-issues.md`).
+  until Stryker can force a re-test of named files (feature request #4034).
 - **A `go` switches nothing on.** It reopens Phase 1 of the closed track `mobile_strykerbaseline_20261119` as a new
   track. Whether per-mutant reuse is acceptable stays the user's decision (ADR 0030).
 - **Last checked:** 5.0.0, `no-go` (2026-11-20), frozen in `spike/evidence/5.0.0/`. That dir is the test fixture of
