@@ -155,3 +155,17 @@ List<String> _failed(Map<String, TestOutcome> outcomes) => [
   for (final e in outcomes.entries)
     if (e.value == TestOutcome.failed) e.key,
 ]..sort();
+
+/// The flaky tests already reported by any shard of a run. Shards of one run
+/// run the same test suite, so the same flaky test shows up in several; the
+/// run summary should name and count it once.
+class FlakyRegistry {
+  final Set<String> _seen = {};
+
+  /// The members of [names] no shard has reported yet, in order; marks them
+  /// reported.
+  List<String> unseen(Iterable<String> names) => [
+    for (final n in names)
+      if (_seen.add(n)) n,
+  ];
+}

@@ -15,6 +15,7 @@ import 'dart:io';
 import '../lib/src/dart_mutant_worker.dart';
 import '../lib/src/event_merge.dart' show warningEvent;
 import '../lib/src/failed_run.dart';
+import '../lib/src/flaky.dart' show FlakyRegistry;
 import '../lib/src/history_row.dart';
 import '../lib/src/ignore_rules.dart';
 import '../lib/src/ignore_warnings.dart';
@@ -138,6 +139,7 @@ Future<void> main(List<String> args) async {
             '${scratch.path}/shard$k.ndjson',
         ];
         final baselines = SharedBaseline();
+        final flakyTests = FlakyRegistry();
         return runParallel(
           files: files,
           shardPackageRoots: roots,
@@ -159,6 +161,7 @@ Future<void> main(List<String> args) async {
                 ignoreFile: ignoreFile,
                 audit: auditRequested(Platform.environment),
                 baselines: baselines,
+                flakyTests: flakyTests,
                 baselineRuns: baselineRunsFrom(Platform.environment),
               ),
           ],

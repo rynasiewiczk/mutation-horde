@@ -2,6 +2,7 @@ import 'package:dart_mutant_adapter/src/flaky.dart';
 import 'package:test/test.dart';
 
 void main() {
+  flakyRegistryTests();
   const p = TestOutcome.passed;
   const f = TestOutcome.failed;
 
@@ -29,5 +30,25 @@ void main() {
     final r = detectFlaky({'a': f, 'b': p}, {'a': f, 'b': p});
     expect(r.flaky, isEmpty);
     expect(r.baselineFailures, {'a'});
+  });
+}
+
+void flakyRegistryTests() {
+  group('FlakyRegistry', () {
+    test('a test reported by two shards is new only the first time', () {
+      final r = FlakyRegistry();
+      expect(r.unseen(['a', 'b']), ['a', 'b']);
+      expect(r.unseen(['b']), isEmpty);
+    });
+
+    test('distinct tests across shards are each new once', () {
+      final r = FlakyRegistry();
+      expect(r.unseen(['a']), ['a']);
+      expect(r.unseen(['b', 'a']), ['b']);
+    });
+
+    test('no flaky tests yields nothing', () {
+      expect(FlakyRegistry().unseen(const []), isEmpty);
+    });
   });
 }

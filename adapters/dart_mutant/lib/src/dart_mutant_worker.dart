@@ -32,9 +32,11 @@ class DartMutantWorker implements ShardWorker {
     this.ignoreFile,
     this.audit = false,
     SharedBaseline? baselines,
+    FlakyRegistry? flakyTests,
     this.baselineRuns = 2,
   }) : assert(baselineRuns >= 1, 'baselineRuns must be at least 1'),
-       baselines = baselines ?? SharedBaseline();
+       baselines = baselines ?? SharedBaseline(),
+       flakyTests = flakyTests ?? FlakyRegistry();
 
   final int index;
 
@@ -67,6 +69,9 @@ class DartMutantWorker implements ShardWorker {
 
   /// Shared by every shard of a run; see [SharedBaseline].
   final SharedBaseline baselines;
+
+  /// Shared by every shard of a run so a flaky test is warned about once.
+  final FlakyRegistry flakyTests;
 
   /// The slowest green baseline recorded across the shards; null until one
   /// is measured. Setting it records this shard's baseline.
@@ -134,7 +139,7 @@ class DartMutantWorker implements ShardWorker {
       stdout.writeln('shard $index baseline ${clock.elapsed.inSeconds}s');
     }
     final verdict = combineBaselines(runs, reported: reported);
-    for (final t in verdict.flaky) {
+    for (final t in flakyTests.unseen(verdict.flaky)) {
       _warn('flaky test: $t');
     }
     verdict.warnings.forEach(_warn);
