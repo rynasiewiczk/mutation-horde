@@ -120,7 +120,7 @@ object ExplorerBadges {
         val parsed = warnings.map { it to FLAKY.find(it)?.groupValues?.get(1)?.trim() }
         val names = parsed.mapNotNull { it.second }.distinct().sorted()
         if (names.isEmpty()) return null
-        val label = "${names.size} flaky ${if (names.size == 1) "test" else "tests"}"
+        val label = if (names.size == 1) "1 flaky test" else "${names.size} flaky tests"
         return FlakyNote(label, names, parsed.filter { it.second == null }.map { it.first })
     }
 
