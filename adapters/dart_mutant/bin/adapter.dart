@@ -463,7 +463,7 @@ Future<void> _runMutant(Options options) async {
       emit: emit,
       timeout: timeout,
       root: Directory.current.path,
-      flaky: readFlakySet(Platform.environment[flakyEnv]),
+      flaky: readFlakySet(options.flakyFile ?? Platform.environment[flakyEnv]),
     );
     final report = File(options.report).absolute;
     report.parent.createSync(recursive: true);

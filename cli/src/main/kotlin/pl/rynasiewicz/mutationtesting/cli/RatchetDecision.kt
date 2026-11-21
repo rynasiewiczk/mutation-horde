@@ -32,7 +32,7 @@ object RatchetDecision {
      * does a drop of the whole-run score over [maxDrop] points, and more than [maxNewSurvivors] stable mutants that
      * survive in [current] without being in the baseline. No baseline, one that is
      * narrowed, for another target, empty, or whose shared keys are fewer than [minOverlap] (a fraction of this run's
-     * mutants, and never zero) cannot be compared: 6.
+     * mutants, Ignored ones excluded on both sides, and never zero) cannot be compared: 6.
      * With [confirm], the newly survived keys are first re-run through it; only the [Confirmation.regressions] fail,
      * and each of the others is warned about as not reproduced.
      */
@@ -53,8 +53,9 @@ object RatchetDecision {
             return refuse("baseline ${baseline.runId} is not comparable: it is for target ${baseline.target}, this run for ${current.target}")
         }
         if (baseline.statuses.isEmpty()) return refuse("baseline ${baseline.runId} is not comparable: it holds no mutants")
-        val shared = current.statuses.keys.filter { MutantKeys.isStable(it) && it in baseline.statuses }
-        val total = current.statuses.size
+        val counted = current.statuses.filterValues { it != MutantStatus.Ignored }.keys
+        val shared = counted.filter { MutantKeys.isStable(it) && baseline.statuses[it].let { status -> status != null && status != MutantStatus.Ignored } }
+        val total = counted.size
         val summary = "compared ${shared.size} of $total mutants (${total - shared.size} not comparable)"
         val overlap = if (total == 0) 0.0 else shared.size.toDouble() / total
         if (shared.isEmpty() || (minOverlap != null && overlap < minOverlap)) {

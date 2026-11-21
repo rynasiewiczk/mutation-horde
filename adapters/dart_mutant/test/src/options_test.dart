@@ -22,6 +22,24 @@ void main() {
         if (original != null) ...['--original', original],
       ];
 
+  group('--flaky', () {
+    test('names the flaky test list of a single-mutant run', () {
+      final o = Options.parse([
+        ...args(Edit('lib/a.dart', 1, 2, '', '-').id),
+        '--flaky',
+        '/tmp/flaky.json',
+      ]);
+      expect(o.flakyFile, '/tmp/flaky.json');
+    });
+
+    test('is absent by default', () {
+      expect(
+        Options.parse(args(Edit('lib/a.dart', 1, 2, '', '-').id)).flakyFile,
+        isNull,
+      );
+    });
+  });
+
   group('--mutant id path validation', () {
     test('accepts a relative path inside the package', () {
       final o = Options.parse(args(Edit('lib/a/b.dart', 1, 2, '', '-').id));

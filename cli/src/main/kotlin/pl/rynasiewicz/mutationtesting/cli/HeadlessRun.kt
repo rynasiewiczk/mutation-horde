@@ -90,6 +90,9 @@ data class HeadlessOptions(
         const val MAX_NEW_SURVIVORS = "--max-new-survivors"
         private const val MAX_BREAK = 100
 
+        /** The least overlap a ratchet compares at when `--min-overlap` is not given. */
+        const val DEFAULT_MIN_OVERLAP = 0.5
+
         /** Throws [IllegalArgumentException] with a one-line message for anything the command cannot run with. */
         fun parse(args: List<String>): HeadlessOptions {
             val values = mutableMapOf<String, String>()
@@ -119,19 +122,20 @@ data class HeadlessOptions(
             val maxDrop = values[MAX_DROP]?.let {
                 it.toDoubleOrNull()?.takeIf { n -> n.isFinite() && n >= 0 } ?: throw IllegalArgumentException("$MAX_DROP must be a number of points, 0 or more")
             }
-            val minOverlap = values[MIN_OVERLAP]?.let {
+            val givenOverlap = values[MIN_OVERLAP]?.let {
                 it.toDoubleOrNull()?.takeIf { n -> n in 0.0..1.0 } ?: throw IllegalArgumentException("$MIN_OVERLAP must be a fraction from 0 to 1")
             }
             val maxNewSurvivors = values[MAX_NEW_SURVIVORS]?.let {
                 it.toIntOrNull()?.takeIf { n -> n >= 0 } ?: throw IllegalArgumentException("$MAX_NEW_SURVIVORS must be a whole number, 0 or more")
             }
             require(maxNewSurvivors == null || values[RATCHET] != null) { "$MAX_NEW_SURVIVORS needs $RATCHET" }
-            require(minOverlap == null || values[RATCHET] != null) { "$MIN_OVERLAP needs $RATCHET" }
+            require(givenOverlap == null || values[RATCHET] != null) { "$MIN_OVERLAP needs $RATCHET" }
             require(maxDrop == null || values[RATCHET] != null) { "$MAX_DROP needs $RATCHET" }
             require(values[RATCHET] == null || values[RATCHET]!!.isNotBlank() && !values[RATCHET]!!.startsWith("-")) { "$RATCHET needs a run id or ${RatchetDecision.LATEST_FULL}" }
             require(values[SINCE] == null || breakAt == null) { "$BREAK gates a full run's score; a $SINCE run gates on $MAX_SURVIVORS" }
             require(reuse != true || values[SINCE] == null) { "$REUSE does not apply to a $SINCE run: a diff run never reuses or is reused" }
             require(maxSurvivors == null || values[SINCE] != null) { "$MAX_SURVIVORS gates a $SINCE run; a full run gates on $BREAK" }
+            val minOverlap = givenOverlap ?: DEFAULT_MIN_OVERLAP.takeIf { values[RATCHET] != null }
             return HeadlessOptions(
                 workspace = requireNotNull(values[WORKSPACE]) { "$WORKSPACE is required" },
                 target = requireNotNull(values[TARGET]) { "$TARGET is required" },
@@ -236,7 +240,8 @@ class HeadlessRun(
                 sampleSize = sample, testsRestricted = selection.restricted, fingerprint = prepared?.fingerprint, usedTests = prepared?.usedTests,
                 narrowed = false, reuse = prepared?.reuse, closures = prepared?.closures, changed = changed,
             )
-            val confirm = { entry: HistoryEntry, keys: List<String> -> confirmSurvivors(workspace, history, entry, keys, context, commands, printer, cancel) }
+            val flaky = result.run.events.filterIsInstance<AdapterEvent.Warning>().map { it.message }.filter { it.startsWith(FLAKY_PREFIX) }.map { it.removePrefix(FLAKY_PREFIX) }.toSortedSet()
+            val confirm = { entry: HistoryEntry, keys: List<String> -> confirmSurvivors(workspace, history, entry, keys, context, commands, printer, cancel, flaky) }
             return verdict(result, thresholds, options, cancel, history, baseline, confirm)
         } catch (e: GitCancelledException) {
             return EXIT_INTERRUPTED
@@ -317,7 +322,7 @@ class HeadlessRun(
      */
     private fun confirmSurvivors(
         workspace: Workspace, history: HistoryStore, entry: HistoryEntry, keys: List<String>,
-        context: RunContext, commands: CommandRunner, printer: Printer, cancel: CancelToken,
+        context: RunContext, commands: CommandRunner, printer: Printer, cancel: CancelToken, flaky: Set<String>,
     ): Confirmation {
         if (Capability.MUTANT_TARGET !in workspace.adapter?.capabilities.orEmpty()) {
             return Confirmation(keys, listOf("newly survived mutants were not re-run: the adapter does not declare mutantTarget"))
@@ -333,7 +338,7 @@ class HeadlessRun(
             val result = when {
                 cancel.cancelled -> Rerun.Unable("the run was interrupted")
                 found == null -> Rerun.Unable("it is not in the stored report")
-                else -> runCatching { rerun(workspace, report, found, context, commands, printer, cancel) }
+                else -> runCatching { rerun(workspace, report, found, context, commands, printer, cancel, flaky) }
                     .getOrElse { Rerun.NotReproduced("the re-run failed: ${it.message}") }
             }
             when (result) {
@@ -348,7 +353,7 @@ class HeadlessRun(
         return Confirmation(regressions, warnings)
     }
 
-    private fun rerun(workspace: Workspace, report: MutationReport, mutant: FileMutant, context: RunContext, commands: CommandRunner, printer: Printer, cancel: CancelToken): Rerun {
+    private fun rerun(workspace: Workspace, report: MutationReport, mutant: FileMutant, context: RunContext, commands: CommandRunner, printer: Printer, cancel: CancelToken, flaky: Set<String>): Rerun {
         val id = mutant.mutant.id
         val source = report.files.getValue(mutant.file).source
         val covering = mutant.mutant.raw["coveredBy"]?.map { it.asText() }.orEmpty().toSet()
@@ -359,6 +364,10 @@ class HeadlessRun(
         val original = source.substring(DocumentRanges.range(source, mutant.mutant.location))
         val events = Files.createTempFile("mutation-events", ".jsonl")
         val reportFile = Files.createTempFile("mutation-report", ".json").also(Files::delete)
+        // The adapter reads the run's flaky tests from this file, so the re-run's baseline tolerates them as the run's did.
+        val flakyFile = if (flaky.isEmpty()) null else Files.createTempFile("mutation-flaky", ".json").also {
+            Files.writeString(it, flaky.joinToString(",", "[", "]") { id -> jsonString(id) })
+        }
         try {
             val rerunContext = context.copy(
                 variables = context.variables - "sample" + mapOf(
@@ -366,7 +375,7 @@ class HeadlessRun(
                     "eventsFile" to events.toString(), "reportPath" to reportFile.toString(),
                 ),
                 targetFiles = listOf(context.workspaceRoot.resolve(file)),
-                extraRunArgv = listOf("--mutant", id, "--original", original),
+                extraRunArgv = flakyFile?.let { listOf("--flaky", it.toString().replace('\\', '/')) }.orEmpty() + listOf("--mutant", id, "--original", original),
             )
             val result = commands.run(workspace, rerunContext, printer, cancel)
             if (result.outcome !is RunOutcome.Finished) return Rerun.NotReproduced(unfinished(result.outcome))
@@ -380,8 +389,11 @@ class HeadlessRun(
         } finally {
             Files.deleteIfExists(events)
             Files.deleteIfExists(reportFile)
+            flakyFile?.let(Files::deleteIfExists)
         }
     }
+
+    private fun jsonString(text: String): String = "\"" + text.replace("\\", "\\\\").replace("\"", "\\\"") + "\""
 
     private fun unfinished(outcome: RunOutcome): String = when (outcome) {
         is RunOutcome.Partial -> when (outcome.reason) {
@@ -456,5 +468,8 @@ class HeadlessRun(
         const val EXIT_CRASH = 1
         const val EXIT_USAGE = 64
         const val EXIT_INTERRUPTED = 130
+
+        /** The adapter's warning for a flaky test: this prefix, then the test id. */
+        private const val FLAKY_PREFIX = "flaky test: "
     }
 }

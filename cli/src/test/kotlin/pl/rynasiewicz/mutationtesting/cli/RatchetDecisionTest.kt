@@ -113,6 +113,23 @@ class RatchetDecisionTest {
     }
 
     @Test
+    fun `an overlap of 0_4 is 6 under the minimum a ratchet gets without the flag`() {
+        val minimum = HeadlessOptions.parse(listOf("--workspace", "w", "--target", "t", "--ratchet", "latest-full")).minOverlap
+        val out = RatchetDecision.decide(entry("b", *keys(1..10)), entry("c", *keys(1..4), *keys(11..16)), maxDrop = null, minOverlap = minimum)
+        assertEquals(6, out.decision.exitCode)
+    }
+
+    @Test
+    fun `ignored mutants on either side do not change the counts or the overlap`() {
+        val ignored = MutantStatus.Ignored
+        val baseline = entry("b", *keys(1..4), "id:9" to ignored, "id:10" to killed)
+        val current = entry("c", *keys(1..4), "id:9" to killed, "id:10" to ignored, "id:11" to ignored)
+        val out = RatchetDecision.decide(baseline, current, maxDrop = null, minOverlap = 0.8)
+        assertEquals(0, out.decision.exitCode, out.decision.reason)
+        assertEquals("compared 4 of 5 mutants (1 not comparable)", out.summary)
+    }
+
+    @Test
     fun `unstable keys are excluded and counted as not comparable`() {
         val unstable = "v2:at:f:1:1|m|r"
         val out = RatchetDecision.decide(entry("b", "v2:a|0" to killed, unstable to killed), entry("c", "v2:a|0" to killed, unstable to survived), maxDrop = null)

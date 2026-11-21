@@ -658,4 +658,29 @@ class HeadlessRunTest {
         assertEquals(0, run("--workspace", "app", "--target", "lib", "--ratchet", baseline, scripts = mapOf("run" to ratchetRun("Killed"))), err.toString())
         assertEquals(1, steps.count { it == "run" })
     }
+
+    @Test
+    fun `a ratchet without min-overlap defaults to 0_5 and parses as such`() {
+        val options = HeadlessOptions.parse(listOf("--workspace", "app", "--target", "lib", "--ratchet", "latest-full"))
+        assertEquals(0.5, options.minOverlap)
+        assertEquals(0.2, HeadlessOptions.parse(listOf("--workspace", "app", "--target", "lib", "--ratchet", "x", "--min-overlap", "0.2")).minOverlap)
+        assertEquals(null, HeadlessOptions.parse(listOf("--workspace", "app", "--target", "lib")).minOverlap)
+    }
+
+    @Test
+    fun `the re-run is given the flaky tests the full run reported`() {
+        writeConfig(capabilities = rerunnable)
+        assertEquals(0, run("--workspace", "app", "--target", "lib", scripts = mapOf("run" to ratchetRun("Killed"))), err.toString())
+        val baseline = history().load().entries.single().runId
+        argvs.clear()
+        val flakyWarning = """$prefix{"type":"warning","message":"flaky test: t/a_test.dart: adds"}""" + "\n"
+        val full = finishedWith(finishPlain, report = ratchetReport("Survived"), extraEvents = flakyWarning)
+        var flakyContent: String? = null
+        val rerun = Script(stdout = rerunOf("Killed").stdout, onStart = {
+            val path = argvs.last().let { it[it.indexOf("--flaky") + 1] }
+            flakyContent = Files.readString(Path.of(path))
+        })
+        run("--workspace", "app", "--target", "lib", "--ratchet", baseline, scripts = mapOf("run" to full), again = mapOf("run" to listOf(rerun)))
+        assertEquals("""["t/a_test.dart: adds"]""", flakyContent)
+    }
 }

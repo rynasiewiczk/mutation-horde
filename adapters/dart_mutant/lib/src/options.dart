@@ -58,6 +58,10 @@ class Options {
   /// with `--mutant` so a file edited since the run is refused.
   String? get mutantOriginal => _values['--original'];
 
+  /// The JSON file of flaky test ids the run before this one found
+  /// (`--flaky`), for a single-mutant run whose baseline must tolerate them.
+  String? get flakyFile => _values['--flaky'];
+
   /// Comma-separated files or folders, workspace-relative.
   List<String> get targets => _split(_values['--target']!, ',');
 
@@ -78,6 +82,7 @@ class Options {
     '--history',
     '--mutant',
     '--original',
+    '--flaky',
   };
   static const _required = [
     '--lib',
