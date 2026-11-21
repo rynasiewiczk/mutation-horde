@@ -86,4 +86,31 @@ class SurvivorActionsTest {
         assertEquals(listOf(other), killed.rows)
         assertEquals(list, SurvivorActions.afterRerun(list, "2", pl.rynasiewicz.mutationtesting.controller.MutantStatus.Survived))
     }
+
+    private val span = pl.rynasiewicz.mutationtesting.controller.Location(
+        pl.rynasiewicz.mutationtesting.controller.Position(1, 9),
+        pl.rynasiewicz.mutationtesting.controller.Position(1, 14),
+    )
+
+    @Test
+    fun `the diff splices the replacement into the lines the span covers`() {
+        val spanned = row.copy(original = "a + b", replacement = "a - b", rawReplacement = "a - b", location = span)
+        val diff = SurvivorActions.diff(spanned, "int x = a + b;\nreturn x;")
+        assertEquals(pl.rynasiewicz.mutationtesting.decoration.MutantDiff.Changed(listOf("int x = a + b;"), listOf("int x = a - b;")), diff)
+    }
+
+    @Test
+    fun `the diff prefers the unflattened replacement over the display one`() {
+        val spanned = row.copy(original = "a + b", replacement = "a - b", rawReplacement = "a *\n b", location = span)
+        val diff = SurvivorActions.diff(spanned, "int x = a + b;") as pl.rynasiewicz.mutationtesting.decoration.MutantDiff.Changed
+        assertEquals(listOf("int x = a *", " b;"), diff.after)
+    }
+
+    @Test
+    fun `a row without a span or over changed source has no diff`() {
+        val changed = pl.rynasiewicz.mutationtesting.decoration.MutantDiff.SourceChanged
+        assertEquals(changed, SurvivorActions.diff(row, "int x = a + b;"))
+        val spanned = row.copy(original = "a + b", location = span)
+        assertEquals(changed, SurvivorActions.diff(spanned, "int x = a * b;"))
+    }
 }

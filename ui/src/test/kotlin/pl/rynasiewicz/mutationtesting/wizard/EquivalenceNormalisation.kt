@@ -16,6 +16,7 @@ import pl.rynasiewicz.mutationtesting.config.TestFiles
  */
 object EquivalenceNormalisation {
     const val EXTRACTED = "\${workspaceRoot}/.mutation/adapters/dart_mutant"
+    const val MUTANT_TARGET = "mutantTarget"
     const val SOURCE_TREE = "tool/mutation/adapters/dart_mutant"
 
     /** The hand-written `--history` pair; another value is a real difference. */
@@ -46,11 +47,19 @@ object EquivalenceNormalisation {
         return out
     }
 
-    /** [EXTRACTED] becomes [SOURCE_TREE] in every adapter argv, `windows`/`unix` overrides included, nowhere else. */
+    /**
+     * [EXTRACTED] becomes [SOURCE_TREE] in every adapter argv, `windows`/`unix` overrides included, nowhere
+     * else. The shipped descriptor offers `mutantTarget`; this repo's own config deliberately does not
+     * (its installed dart_mutant cannot target one mutant), so that one capability is dropped.
+     */
     fun generated(config: JsonNode): ObjectNode {
         val out = config.deepCopy<ObjectNode>()
         for (workspace in out.path("workspaces")) {
             val adapter = workspace["adapter"] as? ObjectNode ?: continue
+            (adapter["capabilities"] as? ArrayNode)?.let { caps ->
+                val i = (0 until caps.size()).firstOrNull { caps[it].asText() == MUTANT_TARGET }
+                if (i != null) caps.remove(i)
+            }
             val holders = listOf(adapter) + OS_KEYS.mapNotNull { adapter[it] as? ObjectNode }
             for (holder in holders) {
                 for (key in ARGV_KEYS) {
