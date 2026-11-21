@@ -3,7 +3,7 @@ import 'dart:io';
 
 import 'package:test/test.dart';
 
-import '../lib/src/failed_run.dart';
+import '../../lib/src/failed_run.dart';
 
 void main() {
   runFinishedTests();
