@@ -33,10 +33,12 @@ class DartMutantWorker implements ShardWorker {
     this.audit = false,
     SharedBaseline? baselines,
     FlakyRegistry? flakyTests,
+    TestRegistry? testIds,
     this.baselineRuns = 2,
   }) : assert(baselineRuns >= 1, 'baselineRuns must be at least 1'),
        baselines = baselines ?? SharedBaseline(),
-       flakyTests = flakyTests ?? FlakyRegistry();
+       flakyTests = flakyTests ?? FlakyRegistry(),
+       testIds = testIds ?? TestRegistry();
 
   final int index;
 
@@ -72,6 +74,9 @@ class DartMutantWorker implements ShardWorker {
 
   /// Shared by every shard of a run so a flaky test is warned about once.
   final FlakyRegistry flakyTests;
+
+  /// Shared by every shard of a run: the tests its baselines saw.
+  final TestRegistry testIds;
 
   /// The slowest green baseline recorded across the shards; null until one
   /// is measured. Setting it records this shard's baseline.
@@ -127,8 +132,15 @@ class DartMutantWorker implements ShardWorker {
           f.deleteSync();
         }
       }
+      if (outcomes == null) {
+        testIds.markIncomplete();
+      } else {
+        testIds.record(outcomes.keys);
+      }
       runs.add(BaselineRun(exitCode: r.exitCode, outcomes: outcomes));
-      lcovCopies.add(stashLcov(packageRoot, '$scratch/baseline_$index.$run.lcov'));
+      lcovCopies.add(
+        stashLcov(packageRoot, '$scratch/baseline_$index.$run.lcov'),
+      );
       if (r.exitCode != 0) {
         stderr.writeln(
           'shard $index baseline run ${run + 1} failed:'

@@ -21,6 +21,15 @@ class TestMatrixTest {
         )
     }
 
+    @Test
+    fun `a report that marks its test list incomplete says the matrix does not list all tests`() {
+        val text = """{"schemaVersion":"2","thresholds":{"high":80,"low":60},"testFilesIncomplete":true,
+            "testFiles":{"t.dart":{"tests":[{"id":"a","name":"ta"}]}},
+            "files":{"lib/a.dart":{"language":"dart","source":"x","mutants":[${mutant("1", "Killed", listOf("a"), listOf("a"))}]}}}"""
+        assertFalse(TestMatrix.of(MutationReport.read(text)).listsAllTests)
+        assertTrue(TestMatrix.of(report(listOf(mutant("1", "Killed", listOf("a"), listOf("a"))))).listsAllTests)
+    }
+
     private fun byId(m: TestMatrix) = m.rows.associateBy { it.id }
 
     @Test

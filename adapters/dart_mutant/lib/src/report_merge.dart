@@ -109,14 +109,17 @@ Map<String, Object?> _stage(
 /// recorded; `coveredBy` is never emitted, since the selected test files all
 /// run against every mutant and may not cover it. The report-level `testFiles`
 /// map (suite -> `{tests: [{id, name}]}`) resolves every `killedBy` id and is
-/// absent when none exists. [tests] is accepted for callers but no longer
-/// produces links. A file report marked `coverageUnavailable` (its shard's
+/// absent when none exists; it also lists every id in [testIds], and a run
+/// whose [testsComplete] is false is marked `testFilesIncomplete`. [tests] is
+/// accepted for callers but no longer produces links. A file report marked `coverageUnavailable` (its shard's
 /// baseline left no usable lcov, so every mutant was tested) marks the merged
 /// report the same way.
 Map<String, dynamic> mergeReports(
   List<FileOutcome> outcomes, {
   Map<String, Object> head = defaultReportHead,
   List<String> tests = const [],
+  Iterable<String> testIds = const [],
+  bool testsComplete = true,
 }) {
   Map<String, dynamic>? first;
   final files = <String, Object?>{};
@@ -138,13 +141,14 @@ Map<String, dynamic> mergeReports(
       failed[outcome.file] = 'merge: ${e.message}';
     }
   }
-  final testFiles = _testFilesOf(files);
+  final testFiles = _testFilesOf(files, testIds);
   return {
     ...head,
     ...?first,
     if (coverageUnavailable) 'coverageUnavailable': true,
     'files': files,
     if (testFiles.isNotEmpty) 'testFiles': testFiles,
+    if (!testsComplete) 'testFilesIncomplete': true,
     'metrics': {
       ...metricsOf(files),
       'failedFiles': failed.length,
@@ -154,17 +158,26 @@ Map<String, dynamic> mergeReports(
   };
 }
 
-/// The `testFiles` map resolving every `killedBy` id in [files]: each id
-/// (`<suite>: <name>`) listed once under its suite.
-Map<String, Object?> _testFilesOf(Map<String, Object?> files) {
+/// The `testFiles` map resolving every `killedBy` id in [files] and every id
+/// in [testIds] (the tests the run selected): each id (`<suite>: <name>`)
+/// listed once under its suite.
+Map<String, Object?> _testFilesOf(
+  Map<String, Object?> files,
+  Iterable<String> testIds,
+) {
   final byId = <String, ({String suite, String name})>{};
+  void add(String id) {
+    final at = id.indexOf(': ');
+    byId[id] = at < 0
+        ? (suite: id, name: id)
+        : (suite: id.substring(0, at), name: id.substring(at + 2));
+  }
+
+  testIds.forEach(add);
   for (final file in files.values) {
     for (final m in (file as Map)['mutants'] as List) {
       for (final id in (m as Map)['killedBy'] as List? ?? const []) {
-        final at = (id as String).indexOf(': ');
-        byId[id] = at < 0
-            ? (suite: id, name: id)
-            : (suite: id.substring(0, at), name: id.substring(at + 2));
+        add(id as String);
       }
     }
   }

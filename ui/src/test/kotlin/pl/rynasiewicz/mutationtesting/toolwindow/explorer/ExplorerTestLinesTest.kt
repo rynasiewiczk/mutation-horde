@@ -68,7 +68,7 @@ class ExplorerMatrixLinesTest {
     @org.junit.jupiter.api.Test
     fun `lists killers then never-kills with covering and idle tests`() {
         val lines = ExplorerTestLines.matrixLines(matrix(mutant("Killed", "\"a\",\"b\"", "\"a\"")))
-        assertEquals(listOf("ta: 1 killed", "Never kills", "tb: covers 1, kills none", "tc: covers nothing"), lines)
+        assertEquals(listOf("ta: kills 1", "Killed no mutants (2)", "tb: covers 1", "tc: covers nothing"), lines)
     }
 
     @org.junit.jupiter.api.Test
@@ -80,8 +80,18 @@ class ExplorerMatrixLinesTest {
     fun `without coveredBy never-kills say coverage is not reported instead of covers nothing`() {
         val m = matrix("""{"id":"1","mutatorName":"M","status":"Killed","location":{"start":{"line":1,"column":1},"end":{"line":1,"column":2}},"killedBy":["a"]}""")
         assertEquals(
-            listOf("ta: 1 killed", "Never kills", "tb: kills none (coverage not reported by this tool)", "tc: kills none (coverage not reported by this tool)"),
+            listOf("ta: kills 1", "Killed no mutants (2)", "(coverage not reported by this tool)", "tb", "tc"),
             ExplorerTestLines.matrixLines(m),
         )
+    }
+
+    @org.junit.jupiter.api.Test
+    fun `the never-kill group is left out when the adapter did not list every test`() {
+        val report = pl.rynasiewicz.mutationtesting.report.MutationReport.read(
+            """{"schemaVersion":"2","thresholds":{"high":80,"low":60},"testFilesIncomplete":true,
+            "testFiles":{"t.dart":{"tests":[{"id":"a","name":"ta"}]}},
+            "files":{"lib/a.dart":{"language":"dart","source":"x","mutants":[${mutant("Killed", "\"a\"", "\"a\"")}]}}}""",
+        )
+        assertEquals(listOf("ta: kills 1"), ExplorerTestLines.matrixLines(pl.rynasiewicz.mutationtesting.report.TestMatrix.of(report)))
     }
 }

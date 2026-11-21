@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'event_merge.dart';
 import 'file_queue.dart';
+import 'flaky.dart' show TestRegistry;
 import 'report_merge.dart';
 
 /// A finished parallel run: the queue's bookkeeping and the merged report.
@@ -31,6 +32,7 @@ Future<ParallelRun> runParallel({
   required void Function(String line) forward,
   Map<String, Object> head = defaultReportHead,
   List<String> tests = const [],
+  TestRegistry? testIds,
   bool abortOnFailure = false,
   Duration pumpEvery = const Duration(milliseconds: 250),
 }) async {
@@ -47,6 +49,8 @@ Future<ParallelRun> runParallel({
     outcomesOf(queue, shardPackageRoots),
     head: head,
     tests: tests,
+    testIds: testIds?.ids ?? const [],
+    testsComplete: testIds?.complete ?? true,
   );
   return ParallelRun(queue, report, merge);
 }

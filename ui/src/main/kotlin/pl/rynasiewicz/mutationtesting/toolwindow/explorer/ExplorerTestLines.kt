@@ -37,11 +37,17 @@ object ExplorerTestLines {
 
     const val NO_KILLERS = "This tool doesn't report which test killed a mutant"
 
-    /** The per-test tab's text: tests with kills, then tests that never kill (covering something, or nothing). */
+    /**
+     * The per-test tab's text: tests with kills, then the group of tests that killed no mutant (covering something,
+     * or nothing), under a count header. The coverage caveat is said once, not on every row. The group is left out when
+     * the adapter did not list every test, since it would look empty for the wrong reason.
+     */
     fun matrixLines(matrix: TestMatrix): List<String> {
         if (!matrix.reportsKillers) return listOf(NO_KILLERS)
-        val killers = matrix.rows.filter { it.kills > 0 }.map { "${it.name}: ${it.kills} killed" }
-        val never = matrix.neverKill.map { if (!matrix.reportsCoverage) "${it.name}: kills none ($NO_COVERAGE)" else if (it.covered == 0) "${it.name}: covers nothing" else "${it.name}: covers ${it.covered}, kills none" }
-        return killers + (if (never.isEmpty()) emptyList() else listOf("Never kills") + never)
+        val killers = matrix.rows.filter { it.kills > 0 }.map { "${it.name}: kills ${it.kills}" }
+        val never = matrix.neverKill
+        if (never.isEmpty() || !matrix.listsAllTests) return killers
+        val rows = never.map { if (!matrix.reportsCoverage) it.name else if (it.covered == 0) "${it.name}: covers nothing" else "${it.name}: covers ${it.covered}" }
+        return killers + "Killed no mutants (${never.size})" + (if (matrix.reportsCoverage) emptyList() else listOf("($NO_COVERAGE)")) + rows
     }
 }

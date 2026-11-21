@@ -12,8 +12,9 @@ data class TestRow(val id: String, val name: String, val file: String, val kills
  * tests is the report's `testFiles`; a test absent from it is dropped. Ignored mutants are not counted.
  * [reportsKillers] is false when the report has Killed mutants but no `killedBy` anywhere.
  * [reportsCoverage] is false when live mutants exist but none carries `coveredBy`; `covered` then equals `kills`.
+ * [listsAllTests] is false when the adapter says `testFiles` holds only the killers, so [neverKill] would be empty by construction.
  */
-class TestMatrix private constructor(val rows: List<TestRow>, val reportsKillers: Boolean, val reportsCoverage: Boolean) {
+class TestMatrix private constructor(val rows: List<TestRow>, val reportsKillers: Boolean, val reportsCoverage: Boolean, val listsAllTests: Boolean = true) {
     /** Tests with no kills, including those covering nothing. */
     val neverKill: List<TestRow> get() = rows.filter { it.kills == 0 }
 
@@ -30,7 +31,7 @@ class TestMatrix private constructor(val rows: List<TestRow>, val reportsKillers
                     TestRow(id, t.path("name").asText(id), file, kills[id] ?: 0, covered[id] ?: 0)
                 }
             }.sortedWith(compareByDescending<TestRow> { it.kills }.thenByDescending { it.covered }.thenBy { it.file }.thenBy { it.name })
-            return TestMatrix(rows, reportsKillers, reportsCoverage)
+            return TestMatrix(rows, reportsKillers, reportsCoverage, !report.testFilesIncomplete)
         }
 
         private fun ids(node: com.fasterxml.jackson.databind.JsonNode?): List<String> = node?.map { it.asText() }.orEmpty()

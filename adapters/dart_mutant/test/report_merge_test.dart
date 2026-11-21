@@ -451,6 +451,56 @@ void main() {
       expect(merged['coverageUnavailable'], isTrue);
     });
 
+    test('every selected test is listed, killers or not', () {
+      final merged = mergeReports(
+        [
+          FileOutcome(
+            shardRoot: '/s0',
+            file: 'lib/a.dart',
+            report: _report({
+              'lib/a.dart': [
+                {
+                  ..._mutant('a1', 'Killed'),
+                  'killedBy': ['test/a_test.dart: kills'],
+                },
+              ],
+            }),
+          ),
+        ],
+        testIds: [
+          'test/a_test.dart: kills',
+          'test/a_test.dart: idle',
+          'test/b_test.dart: also idle',
+        ],
+      );
+      final suites = merged['testFiles'] as Map;
+      expect(
+        suites.keys,
+        containsAll(['test/a_test.dart', 'test/b_test.dart']),
+      );
+      expect(
+        [
+          for (final t in (suites['test/a_test.dart'] as Map)['tests'] as List)
+            (t as Map)['id'],
+        ],
+        ['test/a_test.dart: kills', 'test/a_test.dart: idle'],
+      );
+      expect(merged.containsKey('testFilesIncomplete'), isFalse);
+    });
+
+    test('a run whose baselines did not list every test says so', () {
+      final merged = mergeReports([
+        FileOutcome(
+          shardRoot: '/s0',
+          file: 'lib/a.dart',
+          report: _report({
+            'lib/a.dart': [_mutant('a1', 'Survived')],
+          }),
+        ),
+      ], testsComplete: false);
+      expect(merged['testFilesIncomplete'], isTrue);
+    });
+
     test('a run with coverage has no coverageUnavailable key', () {
       final merged = merge([
         FileOutcome(

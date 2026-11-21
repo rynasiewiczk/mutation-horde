@@ -21,7 +21,8 @@ import 'dart:io';
 import '../lib/src/dart_mutant_worker.dart';
 import '../lib/src/event_merge.dart' show warningEvent;
 import '../lib/src/failed_run.dart';
-import '../lib/src/flaky.dart' show FlakyRegistry, flakyEnv, readFlakySet;
+import '../lib/src/flaky.dart'
+    show FlakyRegistry, TestRegistry, flakyEnv, readFlakySet;
 import '../lib/src/history_row.dart';
 import '../lib/src/ignore_rules.dart';
 import '../lib/src/ignore_warnings.dart';
@@ -155,11 +156,13 @@ Future<void> main(List<String> args) async {
         ];
         final baselines = SharedBaseline();
         final flakyTests = FlakyRegistry();
+        final testIds = TestRegistry();
         return runParallel(
           files: files,
           shardPackageRoots: roots,
           eventPaths: paths,
           tests: options.tests,
+          testIds: testIds,
           workers: [
             for (var k = 0; k < shards.length; k++)
               DartMutantWorker(
@@ -177,6 +180,7 @@ Future<void> main(List<String> args) async {
                 audit: auditRequested(Platform.environment),
                 baselines: baselines,
                 flakyTests: flakyTests,
+                testIds: testIds,
                 baselineRuns: baselineRunsFrom(Platform.environment),
               ),
           ],
