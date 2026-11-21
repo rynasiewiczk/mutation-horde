@@ -96,5 +96,18 @@ void runFinishedTests() {
       expect(e['partial'], isTrue);
       expect(e['partialReason'], contains('0,2'));
     });
+
+    test('a baseline exception reaches the partialReason', () {
+      final e = runFinishedEvent(
+        report: 'r.json',
+        failedFiles: 0,
+        failedShards: const [1],
+        baselineErrors: const {1: 'no flutter'},
+      );
+      expect(
+        e['partialReason'],
+        contains('shard 1 baseline threw: no flutter'),
+      );
+    });
   });
 }

@@ -15,12 +15,15 @@ Map<String, Object?> runFinishedEvent({
   required int failedFiles,
   required List<int> failedShards,
   String? error,
+  Map<int, String> baselineErrors = const {},
 }) {
   final shards = failedShards.toSet().toList()..sort();
   final reasons = [
     if (failedFiles > 0)
       '$failedFiles ${failedFiles == 1 ? 'file' : 'files'} failed',
     if (shards.isNotEmpty) 'shard ${shards.join(',')} failed or retired',
+    for (final e in baselineErrors.entries)
+      'shard ${e.key} baseline threw: ${e.value}',
   ];
   return {
     'type': 'runFinished',

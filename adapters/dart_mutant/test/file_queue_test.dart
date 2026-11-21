@@ -165,6 +165,29 @@ void main() {
     expect(result.notRun, _files);
   });
 
+  test('a throwing baseline is reported on stderr naming the shard', () async {
+    final err = StringBuffer();
+    final result = await runFileQueue(_files, [
+      _FakeWorker(0, <String>[]),
+      _FakeWorker(1, <String>[], baselineThrows: true),
+    ], errSink: err);
+    expect(err.toString(), contains('shard 1'));
+    expect(err.toString(), contains('no baseline'));
+    expect(err.toString(), isNot(contains('shard 0')));
+    expect(result.baselineErrors.keys, [1]);
+    expect(result.baselineErrors[1], contains('no baseline'));
+  });
+
+  test('a false baseline prints nothing and records no error', () async {
+    final err = StringBuffer();
+    final result = await runFileQueue(_files, [
+      _FakeWorker(0, <String>[], red: true),
+    ], errSink: err);
+    expect(result.redBaselines, [0]);
+    expect(err.toString(), isEmpty);
+    expect(result.baselineErrors, isEmpty);
+  });
+
   test('on abort, files already in flight are still recorded', () async {
     final log = <String>[];
     final result = await runFileQueue(_files, [

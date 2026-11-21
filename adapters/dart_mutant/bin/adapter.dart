@@ -226,6 +226,7 @@ Future<void> main(List<String> args) async {
         report: report.path,
         failedFiles: (run.report['failedFiles'] as Map).length,
         failedShards: [...q.redBaselines, ...q.retired],
+        baselineErrors: q.baselineErrors,
       ),
     ),
     // Warnings never change the outcome: an invalid or stale ignore is
