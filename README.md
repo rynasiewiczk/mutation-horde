@@ -188,10 +188,24 @@ mutation-controller run --workspace <name> --target lib/comparison --break 70
   lines exits 2. `n` is a whole number, 0 or more.
 - `--reuse` carries over results for files whose inputs are unchanged since the last full run of the same
   target, instead of testing them again (ADR 0030). Off by default in the CLI; the IDE reuses by default. See below.
+- `--ratchet <run-id|latest-full>` also fails a run that regresses against a stored baseline run: any mutant
+  that the baseline detected and this run does not, or (with `--max-drop <points>`) a score drop over the limit,
+  both over the mutants the two runs share. `latest-full` is the newest full run of the target. A baseline with
+  a different fingerprint only warns.
 
 Exit codes: `0` passed or no gate, `2` score below break, `3` no score (no valid mutants),
-`4` incomplete run (no finished run, or timed out), `64` usage error, `1` crash, `130` interrupted.
+`4` incomplete run (no finished run, or timed out), `5` regression against the ratchet baseline,
+`6` no baseline to compare against, `64` usage error, `1` crash, `130` interrupted.
 A sampled run gates too, and its summary says `(sampled)`.
+
+### Offline HTML report
+
+```bash
+mutation-controller export-html <run-id> --workspace <name> [--out <file>]
+```
+
+Writes one self-contained HTML file for a stored run: the mutation-testing-elements bundle and the report are
+inlined, so it opens offline. The default output is `<run-id>.html` in the current directory.
 
 ### Pull request runs (`--since`)
 

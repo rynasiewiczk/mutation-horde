@@ -204,14 +204,17 @@ dart_mutant honours it. Comparing the runs is how a Flaky test is found. Not the
 stored earlier run a Ratchet compares against.
 _Avoid_: Baseline run (that term is the Ratchet's), warm-up run
 
-**Ratchet** (planned, not shipped):
-A planned CI check that fails a run when a mutant newly survives against a Baseline run, or the
-score drops by more than a set number of points. It uses the Mutant key. ADR 0029's exit codes 5
-(regression) and 6 (no baseline) are reserved for it and are not implemented.
+**Ratchet**:
+A CI check, `--ratchet <baseline>` on `run`, that fails a run when a mutant newly survives against a Baseline
+run, or when the score drops by more than `--max-drop` points. Both are taken over the mutants the two runs
+share, joined by the Mutant key. A newly survived mutant fails whatever `--max-drop` allows, so the point limit
+bites only when a mutant leaves the score without surviving (for example, killed to compile error). Exit 5 is a
+regression and exit 6 is no baseline (ADR 0029).
 _Avoid_: Regression gate, delta check
 
-**Baseline run** (planned, not shipped):
-The earlier stored run that a Ratchet compares against. Which run counts as the baseline is not
-decided here; it is set by the Ratchet task. Not Stryker.NET's `--with-baseline` baseline, which is a tool's own
+**Baseline run**:
+The earlier stored run that a Ratchet compares against: a run id, or `latest-full`, the newest full run of the
+same target. It is resolved before the run starts, so `latest-full` never names the run being made. A baseline
+with a different fingerprint only warns. Not Stryker.NET's `--with-baseline` baseline, which is a tool's own
 incremental state (see Reused result); nor the `baseline-run` of the Stryker.NET spike. Not an Unmutated test run.
 _Avoid_: Reference run, last run
