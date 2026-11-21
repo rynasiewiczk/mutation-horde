@@ -179,7 +179,7 @@ void main() {
     final ids = mutants.map((m) => (m as Map)['id']).toSet();
     expect(ids, hasLength(2));
     expect(ids, isNot(contains('same')));
-    expect((mutants.first as Map)['mutatorName'], 'Comparison: < → <=');
+    expect((mutants.first as Map)['mutatorName'], ' → =');
   });
 
   test('an event matching no report mutant is reported, not dropped', () {
@@ -236,12 +236,33 @@ void main() {
     expect(r.unmatchedMutants, [out['id']]);
   });
 
-  test('an unmatched Killed mutant is listed and flagged as unverified', () {
-    final r = _run([_reportMutant(lt, lt + 1, '<=')], []);
-    final out = _only(r);
-    expect(out['status'], 'Killed');
-    expect(out['statusReason'], contains('compile error is not ruled out'));
-    expect(r.unmatchedMutants, [out['id']]);
+  test(
+    'an unmatched Killed mutant becomes RuntimeError with no live result',
+    () {
+      final r = _run([_reportMutant(lt, lt + 1, '<=')], []);
+      final out = _only(r);
+      expect(out['status'], 'RuntimeError');
+      expect(out['statusReason'], noLiveResultReason);
+      expect(noLiveResultReason, 'no live result');
+      expect(r.unmatchedMutants, [out['id']]);
+    },
+  );
+
+  test('an unmatched Survived mutant stays Survived', () {
+    final out = _only(
+      _run([_reportMutant(lt, lt + 1, '<=', status: 'Survived')], []),
+    );
+    expect(out['status'], 'Survived');
+  });
+
+  test('a mutant gets the same mutatorName matched or unmatched', () {
+    final edit = _edit(_mutated(lt, lt + 1, '<='));
+    final matched = _only(
+      _run([_reportMutant(lt, lt + 1, '<=')], [_tested(edit, 'Killed')]),
+    );
+    final unmatched = _only(_run([_reportMutant(lt, lt + 1, '<=')], []));
+    expect(unmatched['mutatorName'], matched['mutatorName']);
+    expect(unmatched['description'], matched['description']);
   });
 
   test('an unmatched Survived mutant is listed without a reason', () {

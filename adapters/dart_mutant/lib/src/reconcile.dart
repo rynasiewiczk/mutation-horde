@@ -12,6 +12,10 @@ const ignoreGuardReason = 'tested despite matching ignore';
 /// it, so Killed would be false. The run outcome is then not `ok`.
 const unappliedReason = 'not reached, but the shim event matched no mutant';
 
+/// The statusReason of a Killed report mutant no shim event matched: dart_mutant
+/// counts a compile error as Killed, so without a live result it is unverified.
+const noLiveResultReason = 'no live result';
+
 class Reconciled {
   Reconciled(
     this.report,
@@ -50,7 +54,8 @@ class Reconciled {
 /// per-mutant timeout, as Killed; the shim's CompileError or Timeout
 /// overrides that. Report mutants sharing one edit take that id's attempts in
 /// report order; the second and later get `#2`, `#3`, ... ids. Unmatched
-/// mutants keep their values and get unique ids.
+/// mutants keep their values, get unique ids and the same diff `mutatorName`;
+/// a Killed one becomes RuntimeError (see [noLiveResultReason]).
 ///
 /// A Killed event's `killedBy` (the failing test ids) is carried into the
 /// matched report mutant; a mutant with no such event has no `killedBy`.
@@ -225,13 +230,12 @@ Reconciled reconcile({
           id =
               '$path:${start['line']}:${start['column']}:${mutant['replacement']}#$n';
         }
-        mutant['id'] = id;
+        mutant
+          ..['description'] ??= mutant['mutatorName']
+          ..['mutatorName'] = want.mutatorName
+          ..['id'] = id;
         unmatchedMutants.add(id);
-        if (mutant['status'] == 'Killed') {
-          unmatchedKilled.add(mutant);
-          mutant['statusReason'] ??=
-              'no live event; a compile error is not ruled out';
-        }
+        if (mutant['status'] == 'Killed') unmatchedKilled.add(mutant);
         if (endMissing) {
           mutant['statusReason'] ??=
               'no end location in the dart_mutant report';
@@ -270,10 +274,12 @@ Reconciled reconcile({
             if (a == 'NoCoverage') a,
     ].length;
     for (final m in unmatchedKilled) {
-      if (unapplied-- <= 0) break;
+      if (m['status'] != 'Killed') continue;
       m
         ..['status'] = 'RuntimeError'
-        ..['statusReason'] = unappliedReason;
+        ..['statusReason'] = unapplied-- > 0
+            ? unappliedReason
+            : noLiveResultReason;
     }
     files[path] = {...file, 'source': source, 'mutants': mutants};
   }
