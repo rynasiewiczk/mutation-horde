@@ -31,6 +31,14 @@ class ConfigSchemaTest {
     }
 
     @Test
+    fun `the config protocolVersion accepts 1 and 2 and rejects others`() {
+        fun errors(v: Int) = ConfigSchema.validate(example().also { it.put("protocolVersion", v) }).map { it.pointer }
+        assertEquals(emptyList<String>(), errors(1))
+        assertEquals(emptyList<String>(), errors(2))
+        assertEquals(listOf("/protocolVersion"), errors(3))
+    }
+
+    @Test
     fun `the baselineRuns description says only dart_mutant honours it`() {
         val description = ConfigJson.read(ConfigSchema.schemaText()).at("/\$defs/workspace/properties/baselineRuns/description").asText()
         assertTrue("dart_mutant only" in description, description)

@@ -114,6 +114,8 @@ class MutationRunControllerTest {
         val entry = (result.record as RecordResult.Stored).entry
         assertTrue(entry.partial)
         assertEquals("red baseline", entry.partialReason)
+        assertTrue(result.reconciled!!.partial)
+        assertNull(result.reconciled!!.metrics)
         assertNull(store.lastFullFor("lib"))
         assertNull(store.lastScore())
     }
@@ -123,6 +125,7 @@ class MutationRunControllerTest {
         val (result, store) = runWith(ProtocolFixtures.runFinished("out/report.json"), exit = 3)
         assertTrue(result.run.outcome is RunOutcome.Finished)
         assertTrue((result.record as RecordResult.Stored).entry.partial)
+        assertTrue(result.reconciled!!.partial)
         assertNull(store.lastFullFor("lib"))
     }
 
@@ -130,6 +133,7 @@ class MutationRunControllerTest {
     fun `a clean runFinished is still stored as a full run`() {
         val (result, store) = runWith(ProtocolFixtures.runFinished("out/report.json"))
         assertFalse((result.record as RecordResult.Stored).entry.partial)
+        assertFalse(result.reconciled!!.partial)
         assertEquals((result.record as RecordResult.Stored).entry.runId, store.lastFullFor("lib")!!.runId)
     }
 

@@ -9,7 +9,7 @@
   "properties": {
     "$schema": { "type": "string", "description": "Optional schema reference for editors." },
     "configVersion": { "const": 1, "description": "Version of this configuration format, independent of the plugin and the adapter protocol." },
-    "protocolVersion": { "const": 1, "description": "Version of the adapter protocol the adapters in this file speak." },
+    "protocolVersion": { "enum": [1, 2], "description": "Version of the adapter protocol the adapters in this file speak: 1, or 2 (which adds runFinished.partial)." },
     "workspaces": {
       "type": "array",
       "minItems": 1,

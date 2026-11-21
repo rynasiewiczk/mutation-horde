@@ -118,7 +118,7 @@ class MutationRunController(private val runner: CommandRunner, private val clock
             // A run that did not test everything it claims is kept for the record but never as a full run; a non-zero
             // exit after runFinished without `partial` is treated the same way, as a defensive rule.
             val outcome = result.outcome
-            val partialRun = outcome is RunOutcome.Partial || (outcome is RunOutcome.Finished && outcome.exitCode != 0)
+            val partialRun = result.isIncomplete()
             val partialReason = (outcome as? RunOutcome.Partial)?.detail
             val reported = report.files.keys.map { ReportKeys.toWorkspace(it, workspace.adapter.reportRoot) }.toSet()
             // Report files outside the target are hashed here, for highlights: in-place edits are already
@@ -167,8 +167,10 @@ class MutationRunController(private val runner: CommandRunner, private val clock
             cut?.dropped?.takeIf { it > 0 }?.let { observer.warning("$it mutant(s) outside the changed lines were dropped from the report") }
             val fresh = cut?.report ?: read
             val run = Reconciler.reconcile(cut?.events ?: result.events, fresh, sampleSize != null)
+            // Stored as given, shown as partial: an incomplete run carries no score in the console or the gate.
+            fun shown(r: ReconciledRun) = if (result.isIncomplete()) r.copy(partial = true) else r
             if (reuseState == null || reuseState.plan.reused.isEmpty()) {
-                reconciled = run
+                reconciled = shown(run)
                 record = store(run, fresh, result)
                 return@run
             }
@@ -177,12 +179,12 @@ class MutationRunController(private val runner: CommandRunner, private val clock
             } catch (e: Exception) {
                 observer.warning("The reused results could not be merged into the report: ${e.message}")
                 record = RecordResult.Skipped("the reused results could not be merged")
-                reconciled = run
+                reconciled = shown(run)
                 return@run
             }
             merged.warnings.forEach(observer::warning)
             val whole = run.copy(mutants = run.mutants + merged.reused.map { RunMutant(it, MutantState.REPORTED) }, testFiles = merged.report.testFiles)
-            reconciled = whole
+            reconciled = shown(whole)
             record = store(whole, merged.report, result)
         }
         if (summary != null && result.outcome is RunOutcome.Finished) observer.output(summary.text())
@@ -283,3 +285,7 @@ class MutationRunController(private val runner: CommandRunner, private val clock
         return ReuseState(plan, entry, report, report.files.keys.filter { ReportKeys.toWorkspace(it, reportRoot) in plan.reused }.toSet(), priorFiles)
     }
 }
+
+/** The adapter reported a partial run, or exited non-zero after `runFinished`. */
+private fun RunResult.isIncomplete(): Boolean =
+    outcome is RunOutcome.Partial || (outcome is RunOutcome.Finished && outcome.exitCode != 0)

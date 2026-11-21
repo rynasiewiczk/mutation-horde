@@ -78,7 +78,7 @@ class RunConfigCheck(private val isTrusted: () -> Boolean, private val isRunning
         val version = load.errors.firstOrNull { it.pointer == pointer }?.location?.file
             ?.let { runCatching { ConfigJson.read(Files.readString(it)).get(PROTOCOL_VERSION)?.asInt() }.getOrNull() }
         val supported = ProtocolSchema.protocolVersion
-        val mismatch = version != null && version != supported
+        val mismatch = version != null && version !in 1..supported
         return listOfNotNull(
             "The config speaks protocolVersion $version; this controller supports $supported".takeIf { mismatch },
         ) + load.errors.filterNot { mismatch && it.pointer == pointer }.map { "${it.pointer}: ${it.message}" }
