@@ -1,8 +1,10 @@
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:test/test.dart';
 
 import '../../lib/src/classify.dart';
+import '../../lib/src/shim_args.dart';
 
 const _frontEnd =
     "lib/a.dart:3:10: Error: A value of type 'int' can't be assigned.\n";
@@ -212,6 +214,54 @@ void main() {
     });
     test('with no known timeout a restored file is Timeout', () {
       expect(_status(stillApplied: false, timeout: null), 'Timeout');
+    });
+  });
+
+  group('shim argv to classification', () {
+    final fixture = File(
+      'test/support/json_reporter_fail.jsonl',
+    ).readAsStringSync();
+
+    // The shim runs flutter with this argv and classifies what it prints; only
+    // an argv ending in the json reporter yields the fixture's event stream.
+    String reporterOf(List<String> argv) {
+      var reporter = 'compact';
+      for (var i = 0; i < argv.length; i++) {
+        final a = argv[i];
+        if (a == '-r' || a == '--reporter') {
+          reporter = argv[++i];
+        } else if (a.startsWith('--reporter=')) {
+          reporter = a.substring('--reporter='.length);
+        }
+      }
+      return reporter;
+    }
+
+    Classified runShimArgv(int exitCode) {
+      final argv = flutterTestArgs(
+        ['test', '--reporter=compact', '-x', 'slow'],
+        ['test/a_test.dart'],
+        {},
+      );
+      final output = reporterOf(argv) == 'json'
+          ? fixture
+          : '00:01 +0 -1: adds [E]\n';
+      return _run(exitCode: exitCode, output: output, root: 'C:/ws/s0');
+    }
+
+    test('--reporter=compact before -r json still yields a Killed mutant', () {
+      final r = runShimArgv(1);
+      expect(r.status, 'Killed');
+      expect(r.killedBy, ['test/a_test.dart: adds']);
+    });
+    test('a non-zero exit with no test events is RuntimeError', () {
+      final r = _run(
+        exitCode: 1,
+        output: '{"success":false,"type":"done","time":5}\n',
+        root: 'C:/ws/s0',
+      );
+      expect(r.status, 'RuntimeError');
+      expect(r.killedBy, isEmpty);
     });
   });
 }

@@ -5,6 +5,8 @@ Appended by `tool/mutation/run.sh`, one row per folder run. Score = (killed + ti
 Semantics change: from the run that adds the NoCoverage column, a mutant on a line no selected test executes is reported NoCoverage (never applied) instead of Survived. Survived now excludes NoCoverage, and the score still counts it, so a run's Survived is not comparable with earlier rows'.
 
 
+Untrusted runs: rows recorded by commits from 238ea06 through e71f08ba (before the fix that keeps the json reporter) split Killed and RuntimeError wrongly for Dart folders, because dart_mutant's `--reporter=compact` overrode the shim's json reporter. Do not compare their Killed, Errors or Score with later rows.
+
 | Date (UTC) | Folder | Nested | Commit | Tests | Mutants | Killed | Survived | Timeout | Ignored | Errors | Score | Extra args | Outcome | Shards | Wall (s) | Timeout (s) | Sample | NoCoverage |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
 | 2026-10-26 15:35 | `lib/account` | yes | 613a6a4 | 4 | 0 | 0 | 0 | 0 | 0 | - | - | failed:  |
