@@ -146,4 +146,56 @@ class RatchetDecisionTest {
         assertEquals(6, out.decision.exitCode)
         assertTrue(out.decision.reason.contains("no mutants"), out.decision.reason)
     }
+
+    private fun ratchet(from: MutantStatus, to: MutantStatus) =
+        RatchetDecision.decide(entry("b", "id:1" to from, "id:2" to killed), entry("c", "id:1" to to, "id:2" to killed), maxDrop = null)
+
+    @Test
+    fun `a score drop equal to the maximum passes and one over it is 5`() {
+        val baseline = entry("b", "id:1" to killed, "id:2" to killed, "id:3" to killed, "id:4" to MutantStatus.Timeout)
+        val current = entry("c", "id:1" to killed, "id:2" to killed, "id:3" to killed, "id:4" to MutantStatus.Timeout, "id:5" to MutantStatus.NoCoverage)
+        // Whole-run score 100 -> 80 with the extra undetected mutant: a drop of 20.
+        assertEquals(0, RatchetDecision.decide(baseline, current, maxDrop = 20.0).decision.exitCode)
+        assertEquals(5, RatchetDecision.decide(baseline, current, maxDrop = 19.99).decision.exitCode)
+    }
+
+    @Test
+    fun `max-drop compares whole-run scores including mutants held by one run only`() {
+        val baseline = entry("b", "id:1" to killed, "id:2" to killed)
+        val current = entry("c", "id:1" to killed, "id:2" to killed, "id:3" to MutantStatus.NoCoverage, "id:4" to MutantStatus.NoCoverage)
+        assertEquals(5, RatchetDecision.decide(baseline, current, maxDrop = 10.0, minOverlap = 0.5).decision.exitCode)
+        assertEquals(0, RatchetDecision.decide(baseline, current, maxDrop = 50.0, minOverlap = 0.5).decision.exitCode)
+    }
+
+    @Test
+    fun `new survivors at zero, at the limit and over it`() {
+        val baseline = entry("b", *keys(1..4))
+        val none = entry("c", *keys(1..4), "id:5" to killed)
+        assertEquals(0, RatchetDecision.decide(baseline, none, maxDrop = null, maxNewSurvivors = 0).decision.exitCode)
+        assertTrue(RatchetDecision.decide(baseline, none, maxDrop = null).newSurvivors.isEmpty())
+        val two = entry("c", *keys(1..4), "id:5" to survived, "id:6" to survived)
+        val atLimit = RatchetDecision.decide(baseline, two, maxDrop = null, maxNewSurvivors = 2)
+        assertEquals(0, atLimit.decision.exitCode)
+        assertEquals(listOf("id:5", "id:6"), atLimit.newSurvivors)
+        val over = RatchetDecision.decide(baseline, two, maxDrop = null, maxNewSurvivors = 1)
+        assertEquals(5, over.decision.exitCode)
+        assertTrue(over.decision.reason.contains("2 new mutants survived (not in baseline)"), over.decision.reason)
+        assertEquals(0, RatchetDecision.decide(baseline, two, maxDrop = null).decision.exitCode)
+    }
+
+    @Test
+    fun `a Killed mutant is a regression only when it ends undetected`() {
+        assertEquals(5, ratchet(killed, survived).decision.exitCode)
+        assertEquals(5, ratchet(killed, MutantStatus.NoCoverage).decision.exitCode)
+        for (status in listOf(MutantStatus.Timeout, MutantStatus.CompileError, MutantStatus.RuntimeError, MutantStatus.Ignored)) {
+            assertEquals(0, ratchet(killed, status).decision.exitCode, "Killed to $status")
+        }
+    }
+
+    @Test
+    fun `a Timeout that now survives is newly survived`() {
+        val out = ratchet(MutantStatus.Timeout, survived)
+        assertEquals(5, out.decision.exitCode)
+        assertEquals(listOf("id:1"), out.newlySurvived)
+    }
 }

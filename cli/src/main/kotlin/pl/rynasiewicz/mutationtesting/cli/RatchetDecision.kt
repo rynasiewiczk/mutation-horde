@@ -1,5 +1,6 @@
 package pl.rynasiewicz.mutationtesting.cli
 
+import pl.rynasiewicz.mutationtesting.controller.MutantStatus
 import pl.rynasiewicz.mutationtesting.history.Change
 import pl.rynasiewicz.mutationtesting.history.HistoryEntry
 import pl.rynasiewicz.mutationtesting.history.HistoryStore
@@ -8,7 +9,7 @@ import pl.rynasiewicz.mutationtesting.report.Metrics
 import java.util.Locale
 
 /** The ratchet verdict: [decision], the mutant keys it lists, and warnings that do not change the verdict. */
-data class RatchetOutcome(val decision: GateDecision, val newlySurvived: List<String>, val warnings: List<String>, val summary: String? = null)
+data class RatchetOutcome(val decision: GateDecision, val newlySurvived: List<String>, val warnings: List<String>, val summary: String? = null, val newSurvivors: List<String> = emptyList())
 
 /** The CI ratchet: a run fails when a mutant survives that a baseline run detected, or the score drops too far. Pure. */
 object RatchetDecision {
@@ -25,11 +26,12 @@ object RatchetDecision {
 
     /**
      * Compares [current] with [baseline] over the stable mutant keys both hold. Any newly survived mutant fails (5); so
-     * does a score drop over [maxDrop] points, the score taken over the shared mutants only. No baseline, one that is
+     * does a drop of the whole-run score over [maxDrop] points, and more than [maxNewSurvivors] stable mutants that
+     * survive in [current] without being in the baseline. No baseline, one that is
      * narrowed, for another target, empty, or whose shared keys are fewer than [minOverlap] (a fraction of this run's
      * mutants, and never zero) cannot be compared: 6.
      */
-    fun decide(baseline: HistoryEntry?, current: HistoryEntry, maxDrop: Double?, minOverlap: Double? = null): RatchetOutcome {
+    fun decide(baseline: HistoryEntry?, current: HistoryEntry, maxDrop: Double?, minOverlap: Double? = null, maxNewSurvivors: Int? = null): RatchetOutcome {
         if (baseline == null) return refuse("no baseline to compare against")
         if (baseline.audit || current.audit || !baseline.comparable || !current.comparable) {
             return refuse("no baseline to compare against: run ${baseline.runId} cannot be compared with this run")
@@ -52,17 +54,21 @@ object RatchetDecision {
             listOf("baseline ${baseline.runId} was run with a different fingerprint; comparing anyway")
         } else emptyList()
         val survived = HistoryStore.changes(baseline, current).filterValues { it == Change.NEWLY_SURVIVED }.keys.sorted()
-        val before = Metrics.of(shared.map { baseline.statuses.getValue(it) }).mutationScore
-        val after = Metrics.of(shared.map { current.statuses.getValue(it) }).mutationScore
+        val newSurvivors = current.statuses.filter { (key, status) -> MutantKeys.isStable(key) && key !in baseline.statuses && status == MutantStatus.Survived }.keys.sorted()
+        val before = Metrics.of(baseline.statuses.values).mutationScore
+        val after = Metrics.of(current.statuses.values).mutationScore
         val drop = if (before != null && after != null) before - after else null
         val reasons = mutableListOf<String>()
         if (survived.isNotEmpty()) reasons += "${survived.size} newly survived against ${baseline.runId}"
         if (maxDrop != null && drop != null && drop > maxDrop) {
             reasons += "score dropped ${points(drop)} points > max ${points(maxDrop)} against ${baseline.runId}"
         }
-        if (reasons.isNotEmpty()) return RatchetOutcome(GateDecision(REGRESSION, reasons.joinToString("; ")), survived, warnings, summary)
+        if (maxNewSurvivors != null && newSurvivors.size > maxNewSurvivors) {
+            reasons += "${newSurvivors.size} new mutants survived (not in baseline) > max $maxNewSurvivors"
+        }
+        if (reasons.isNotEmpty()) return RatchetOutcome(GateDecision(REGRESSION, reasons.joinToString("; ")), survived, warnings, summary, newSurvivors)
         val shown = drop?.let { "score change ${points(-it)} points" } ?: "no score to compare"
-        return RatchetOutcome(GateDecision(GateDecision.PASS, "ratchet: none newly survived, $shown against ${baseline.runId}"), emptyList(), warnings, summary)
+        return RatchetOutcome(GateDecision(GateDecision.PASS, "ratchet: none newly survived, $shown against ${baseline.runId}"), emptyList(), warnings, summary, newSurvivors)
     }
 
     private fun refuse(why: String) = RatchetOutcome(GateDecision(NO_BASELINE, why), emptyList(), emptyList())
