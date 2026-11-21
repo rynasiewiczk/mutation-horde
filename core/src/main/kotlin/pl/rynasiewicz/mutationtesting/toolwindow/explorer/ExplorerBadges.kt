@@ -106,7 +106,7 @@ object ExplorerBadges {
     /** The run's flaky tests: [label] "2 flaky tests", [names] sorted, [rest] the other warnings. */
     data class FlakyNote(val label: String, val names: List<String>, val rest: List<String>) {
         /** The banner line: the [label] and what it means for the survivors. */
-        val line: String get() = "$label: survivors may be unreliable"
+        val line: String get() = "$label: kills may be unreliable"
 
         /** The names an expanded banner lists: the first [MAX_LISTED], then "...and N more". */
         val listed: List<String>

@@ -48,7 +48,7 @@ class SurvivorBannerTest {
     @Test
     fun `flaky tests alone still make a banner`() {
         val b = SurvivorBanner.of(emptyList(), null, expanded = false, flaky = flaky)!!
-        assertEquals("2 flaky tests: survivors may be unreliable", b.flakyLine)
+        assertEquals("2 flaky tests: kills may be unreliable", b.flakyLine)
         assertEquals("Show tests", b.flakyToggle)
         assertEquals(emptyList<String>(), b.flakyDetails)
         assertNull(b.summary)
@@ -66,7 +66,7 @@ class SurvivorBannerTest {
         val b = SurvivorBanner.of(listOf("x"), null, expanded = false, flaky = flaky)!!
         assertEquals("1 warning", b.summary)
         assertEquals("Show", b.toggle)
-        assertEquals("2 flaky tests: survivors may be unreliable", b.flakyLine)
+        assertEquals("2 flaky tests: kills may be unreliable", b.flakyLine)
     }
 
     @Test
