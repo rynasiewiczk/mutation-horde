@@ -182,6 +182,9 @@ class DartMutantWorker implements ShardWorker {
     final file = File('$packageRoot/coverage/lcov.info');
     if (!file.existsSync()) return null;
     final text = file.readAsStringSync();
+    // The shard's scratch dir is not created anywhere else when baselineRuns is
+    // 1: only flutter's --file-reporter makes it, and that is passed for 2+.
+    File(to).parent.createSync(recursive: true);
     File(to).writeAsStringSync(text);
     file.deleteSync();
     return text;
