@@ -94,6 +94,31 @@ void main() {
     expect(m['killedBy'], ['test/a_test.dart: adds']);
   });
 
+  test('report mutants sharing an edit each take their own killedBy', () {
+    final edit = _edit(_mutated(lt, lt + 1, '<='));
+    Map<String, dynamic> killed(String test) => {
+      'type': 'mutantTested',
+      'file': edit.file,
+      'mutant': {
+        ...edit.mutant(_source, 'Killed'),
+        'killedBy': [test],
+      },
+    };
+    final r = _run(
+      [_reportMutant(lt, lt + 1, '<='), _reportMutant(lt, lt + 1, '<=')],
+      [killed('test/a_test.dart: one'), killed('test/a_test.dart: two')],
+    );
+    final mutants = [
+      for (final m
+          in ((r.report['files'] as Map)[_file] as Map)['mutants'] as List)
+        m as Map<String, dynamic>,
+    ];
+    expect(mutants.map((m) => m['killedBy']), [
+      ['test/a_test.dart: one'],
+      ['test/a_test.dart: two'],
+    ]);
+  });
+
   test('a Killed event without killedBy leaves the report mutant without', () {
     final edit = _edit(_mutated(lt, lt + 1, '<='));
     final m = _only(
