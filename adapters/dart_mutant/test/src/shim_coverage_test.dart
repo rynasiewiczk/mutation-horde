@@ -111,6 +111,31 @@ void main() {
     expect(f.existsSync(), isFalse);
   });
 
+  group('stashLcov', () {
+    late Directory dir;
+    setUp(() => dir = Directory.systemTemp.createTempSync('lcov_stash'));
+    tearDown(() => dir.deleteSync(recursive: true));
+
+    void writeLcov(String text) {
+      Directory('${dir.path}/coverage').createSync();
+      File('${dir.path}/coverage/lcov.info').writeAsStringSync(text);
+    }
+
+    test('creates a missing scratch dir, moves the report, returns its text', () {
+      writeLcov('DA:1,1');
+      final to = '${dir.path}/scratch/shard0/baseline_0.0.lcov';
+      expect(stashLcov(dir.path, to), 'DA:1,1');
+      expect(File(to).readAsStringSync(), 'DA:1,1');
+      expect(File('${dir.path}/coverage/lcov.info').existsSync(), isFalse);
+    });
+
+    test('returns null and writes nothing when the run left no report', () {
+      final to = '${dir.path}/scratch/shard0/baseline_0.0.lcov';
+      expect(stashLcov(dir.path, to), isNull);
+      expect(File(to).existsSync(), isFalse);
+    });
+  });
+
   test('a multi-line mutant is covered if any of its lines is hit', () {
     expect(noCoverageEvent(_edit(0, 7), _src, _lcov('DA:1,0\nDA:3,2')), isNull);
     expect(

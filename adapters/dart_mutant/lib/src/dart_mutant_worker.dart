@@ -126,7 +126,7 @@ class DartMutantWorker implements ShardWorker {
         }
       }
       runs.add(BaselineRun(exitCode: r.exitCode, outcomes: outcomes));
-      lcovCopies.add(_stashLcov('$scratch/baseline_$index.$run.lcov'));
+      lcovCopies.add(stashLcov(packageRoot, '$scratch/baseline_$index.$run.lcov'));
       if (r.exitCode != 0) {
         stderr.writeln(
           'shard $index baseline run ${run + 1} failed:'
@@ -173,21 +173,6 @@ class DartMutantWorker implements ShardWorker {
     File(
       eventsPath,
     ).writeAsStringSync('${warningEvent(message)}\n', mode: FileMode.append);
-  }
-
-  /// Moves the lcov a baseline run just wrote to [to] and returns its text,
-  /// or null when the run wrote none. Moving it keeps a later run that dies
-  /// before writing one from passing for this run's.
-  String? _stashLcov(String to) {
-    final file = File('$packageRoot/coverage/lcov.info');
-    if (!file.existsSync()) return null;
-    final text = file.readAsStringSync();
-    // The shard's scratch dir is not created anywhere else when baselineRuns is
-    // 1: only flutter's --file-reporter makes it, and that is passed for 2+.
-    File(to).parent.createSync(recursive: true);
-    File(to).writeAsStringSync(text);
-    file.deleteSync();
-    return text;
   }
 
   /// Reads the coverage the baseline's `--coverage` runs wrote: [lcovs] is
