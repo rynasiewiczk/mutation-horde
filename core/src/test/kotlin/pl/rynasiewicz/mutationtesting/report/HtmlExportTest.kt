@@ -3,6 +3,7 @@ package pl.rynasiewicz.mutationtesting.report
 import com.fasterxml.jackson.databind.node.ObjectNode
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertThrows
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import pl.rynasiewicz.mutationtesting.config.ConfigJson
@@ -59,5 +60,12 @@ class HtmlExportTest {
         assertTrue(Regex("""Pinned version: \d+\.\d+\.\d+""").containsMatchIn(notice))
         val sha = java.security.MessageDigest.getInstance("SHA-256").digest(File(dir, "mutation-test-elements.js").readBytes()).joinToString("") { "%02x".format(it) }
         assertTrue(notice.contains("sha256: $sha"), "NOTICE checksum matches the vendored bundle")
+    }
+
+    @Test
+    fun `a script body that could end or confuse the inline script element is rejected`() {
+        HtmlExport.checkEmbeddable("var a = '<!-- comment -->';")
+        assertThrows(IllegalStateException::class.java) { HtmlExport.checkEmbeddable("x = '</SCRIPT>'") }
+        assertThrows(IllegalStateException::class.java) { HtmlExport.checkEmbeddable("x = '<!--'; y = '<script>'") }
     }
 }

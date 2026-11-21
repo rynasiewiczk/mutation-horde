@@ -13,8 +13,14 @@ object HtmlExport {
 
     private val bundle: String by lazy {
         val text = (HtmlExport::class.java.getResourceAsStream(BUNDLE) ?: error("missing resource $BUNDLE")).use { String(it.readBytes(), Charsets.UTF_8) }
-        check(!text.contains("</script", ignoreCase = true)) { "the vendored bundle contains a script terminator" }
+        checkEmbeddable(text)
         text
+    }
+
+    /** Throws when [script] cannot sit inside an inline script element: a terminator, or the `<!--` + `<script` pair that makes the parser ignore the terminator. */
+    internal fun checkEmbeddable(script: String) {
+        check(!script.contains("</script", ignoreCase = true)) { "the vendored bundle contains a script terminator" }
+        check(!(script.contains("<!--") && script.contains("<script", ignoreCase = true))) { "the vendored bundle opens a nested script inside a comment" }
     }
 
     fun render(report: MutationReport, title: String = "Mutation report"): String = render(report.toJson(), title)
