@@ -188,7 +188,7 @@ class RunConfigCheckTest {
     fun `a protocolVersion mismatch names both versions`() {
         write(protocol = 3)
         val problem = check(RunSettings(workspace = "app")).single()
-        assertTrue(problem.contains("3") && problem.contains("2"), problem)
+        assertTrue(problem.contains("3") && problem.contains("supports 1 to 2"), problem)
     }
 
     @Test

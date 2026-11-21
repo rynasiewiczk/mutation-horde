@@ -18,6 +18,7 @@ import pl.rynasiewicz.mutationtesting.controller.ChangedLines
 import pl.rynasiewicz.mutationtesting.controller.ControllerRun
 import pl.rynasiewicz.mutationtesting.controller.FileMutant
 import pl.rynasiewicz.mutationtesting.controller.MutantResult
+import pl.rynasiewicz.mutationtesting.controller.PartialReason
 import pl.rynasiewicz.mutationtesting.controller.RunOutcome
 import pl.rynasiewicz.mutationtesting.controller.RunResult
 import pl.rynasiewicz.mutationtesting.controller.StdoutEventReader
@@ -238,6 +239,44 @@ class SmEventConverterTest {
         assertTrue(SmEvent.RootLabel("partial") in events)
         assertTrue(outputs().none { it.startsWith("Mutation score") })
         assertTrue("Partial run: no score" in outputs())
+    }
+
+    @Test
+    fun `a partial run says why it stopped`() {
+        fun finishedWith(outcome: RunOutcome): List<String> {
+            events.clear()
+            val tested = AdapterEvent.MutantTested(mutant("1", "Killed"))
+            val converter = converter()
+            converter.event(tested)
+            val reconciled = Reconciler.reconcile(listOf(tested), null, false)
+            converter.finish(MutationRunState.end(ControllerRun(RunResult(outcome, listOf(tested), invalid = false), reconciled, null), null))
+            return outputs()
+        }
+        assertTrue("Partial run: no score. The adapter said: 3 mutant(s) left Pending" in finishedWith(RunOutcome.Partial(PartialReason.ADAPTER_REPORTED, 0, "r.json", "3 mutant(s) left Pending")))
+        assertTrue("Run cancelled: no score" in finishedWith(RunOutcome.Partial(PartialReason.CANCELLED, null)))
+        assertTrue("Run timed out: no score" in finishedWith(RunOutcome.Partial(PartialReason.TIMED_OUT, null)))
+        assertTrue("The adapter ended without finishing the run (exit 3): no score" in finishedWith(RunOutcome.Partial(PartialReason.CRASHED, 3)))
+    }
+
+    @Test
+    fun `a stopped run with no result also says why`() {
+        val result = ControllerRun(RunResult(RunOutcome.Partial(PartialReason.TIMED_OUT, null), emptyList(), invalid = false), null, null)
+        assertEquals(RunEnd.Stopped("Run timed out: no score"), MutationRunState.end(result, null))
+        converter().finish(RunEnd.Stopped("Run timed out: no score"))
+        assertTrue(SmEvent.RootLabel("partial") in events)
+        assertTrue("Run timed out: no score" in outputs())
+    }
+
+    @Test
+    fun `a diff run that cannot tell which source its changed tests cover is labelled as having no score`() {
+        for (reason in ChangedLines.NO_SCORE_REASONS) {
+            val result = ControllerRun(RunResult(RunOutcome.ConfigProblem(reason), emptyList(), invalid = false), null, null, skipped = reason)
+            val end = MutationRunState.end(result, null, "lib", "main") as RunEnd.Skipped
+            assertEquals(TESTS_CHANGED_NO_SCORE, end.label)
+            events.clear()
+            converter().finish(end)
+            assertEquals(listOf("tests changed, no score"), of<SmEvent.RootLabel>().map { it.text })
+        }
     }
 
     @Test

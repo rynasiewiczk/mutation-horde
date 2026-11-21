@@ -249,12 +249,15 @@ class MutationRunState(
             listOfNotNull(deltaLine(result.record, entries), problem(result))
 
         fun end(result: ControllerRun, sampleSize: Int?, target: String = "", base: String? = null): RunEnd {
-            result.reconciled?.let { return RunEnd.Reconciled(it, result.run.invalid, sampleSize) }
-            result.skipped?.let { return RunEnd.Skipped(ChangedLines.skipSentence(it, target, base.orEmpty(), result.outside)) }
+            result.reconciled?.let { return RunEnd.Reconciled(it, result.run.invalid, sampleSize, partialLine(result.run.outcome)) }
+            result.skipped?.let {
+                val label = if (it in ChangedLines.NO_SCORE_REASONS) TESTS_CHANGED_NO_SCORE else NOTHING_TO_MUTATE
+                return RunEnd.Skipped(ChangedLines.skipSentence(it, target, base.orEmpty(), result.outside), label)
+            }
             return when (result.run.outcome) {
                 is RunOutcome.Finished -> RunEnd.Rejected("the schema errors are listed above")
                 is RunOutcome.ConfigProblem, is RunOutcome.PrepareFailed, RunOutcome.Busy -> RunEnd.NotStarted
-                else -> RunEnd.Incomplete
+                else -> partialLine(result.run.outcome)?.let(RunEnd::Stopped) ?: RunEnd.Incomplete
             }
         }
 

@@ -62,7 +62,8 @@ enum class SurvivorIcon { SURVIVED, NOT_REACHED }
 
 /** The survivors of a target: [header] names the run they come from, [note] explains an empty list. */
 /** [warnings] are the run's `warning` events as one line each, empty when it had none or predates them. */
-data class SurvivorList(val entry: HistoryEntry?, val header: String?, val note: String?, val rows: List<SurvivorRow>, val warnings: List<String> = emptyList(), val delta: RunDelta? = null)
+/** [newerIncomplete]: a newer run of the same target did not finish, so [entry] is not the latest word on it. */
+data class SurvivorList(val entry: HistoryEntry?, val header: String?, val note: String?, val rows: List<SurvivorRow>, val warnings: List<String> = emptyList(), val delta: RunDelta? = null, val newerIncomplete: Boolean = false)
 
 /**
  * The Survived and NoCoverage mutants of a target file, or of every file below a folder, from the run
@@ -119,7 +120,9 @@ object ExplorerSurvivors {
                 )
             }
         }.sortedWith(compareBy<SurvivorRow> { it.file }.thenBy { it.line }.thenBy { it.column })
-        return SurvivorList(entry, header(entry, zone), if (rows.isEmpty()) NO_SURVIVORS else null, rows, entry.warnings.orEmpty().map { it.text() }, delta)
+        // History is newest first, so the entries ahead of [entry] are the newer runs.
+        val newerIncomplete = history.entries.takeWhile { it !== entry }.any { it.partialRun && it.target == entry.target }
+        return SurvivorList(entry, header(entry, zone), if (rows.isEmpty()) NO_SURVIVORS else null, rows, entry.warnings.orEmpty().map { it.text() }, delta, newerIncomplete)
     }
 
     /** What the empty Survivors list says; only a target that never ran offers the Run link. */
@@ -135,10 +138,14 @@ object ExplorerSurvivors {
         "- ${r.file}:${r.line}:${r.column} ${r.mutator} ${r.original} -> ${r.replacement.orEmpty()}$kind"
     }
 
-    /** The Survivors header's run part: "Last run: 14 Nov 10:32", plus its size when it was sampled. */
-    fun lastRun(entry: HistoryEntry, zone: ZoneId = ZoneId.systemDefault(), now: Instant = Instant.now()): String {
+    /**
+     * The Survivors header's run part: "Last run: 14 Nov 10:32", plus its size when it was sampled. When a newer run
+     * did not finish ([newerIncomplete]) and this one is a full run, it reads "Last full run: ... · newer run incomplete".
+     */
+    fun lastRun(entry: HistoryEntry, zone: ZoneId = ZoneId.systemDefault(), now: Instant = Instant.now(), newerIncomplete: Boolean = false): String {
         val sampled = if (entry.sampled) " · sampled, ${entry.sampleSize ?: "?"} mutants" else ""
-        return "Last run: ${shortDate(entry, zone, now)}$sampled"
+        val full = newerIncomplete && !entry.partial
+        return "Last ${if (full) "full run" else "run"}: ${shortDate(entry, zone, now)}$sampled" + if (newerIncomplete) " · newer run incomplete" else ""
     }
 
     /** "14 Nov 10:32", with the year when the run is from an earlier one. */

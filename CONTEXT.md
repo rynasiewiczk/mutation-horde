@@ -97,7 +97,7 @@ _Avoid_: Mutant id, fingerprint, position (a position is only the unstable fallb
 
 **Newly survived**:
 A mutant with the same Mutant key that was Killed or Timeout in the older run and is Survived or Not reached by the selected tests in the newer run. The Explorer and the run summary show the count as "N newly survived". No delta is shown when either run is an Audit run, a PIT-partial run (never stored) or a run with the tests narrowed by the user, and a sampled or subset run counts only the keys it overlaps with. The older run is the nearest older run of the same target that qualifies; the search stops there and never looks further back for a better match.
-_Avoid_: New survivor, regression, new mutant (a new mutant is a key absent from the older run)
+_Avoid_: Regression (the Ratchet's exit 5), new mutant (a new mutant is a key absent from the older run). A New survivor is a different thing.
 
 **Newly killed**:
 The reverse of Newly survived: a mutant with the same Mutant key that was Survived or Not reached by the selected tests in the older run and is Killed or Timeout in the newer run. Same run-pair rules as Newly survived.
@@ -203,18 +203,18 @@ One execution of a shard's tests before any mutant is applied, so a failure or a
 a mutant. The workspace `baselineRuns` setting (default 2, minimum 1) sets how many a shard performs; only
 dart_mutant honours it. Comparing the runs is how a Flaky test is found. Not the Baseline run, which is the
 stored earlier run a Ratchet compares against.
-_Avoid_: Baseline run (that term is the Ratchet's), warm-up run
+_Avoid_: Baseline run (that term is the Ratchet's), warm-up run. The adapter's own log lines still say "baseline" for it (for example "baseline is red"): a leftover, not a second term.
 
 **Ratchet**:
 A CI check, `--ratchet <baseline>` on `run`, that fails a run when a mutant newly survives against a Baseline
 run, or when the score drops by more than `--max-drop` points. Both are taken over the mutants the two runs
 share, joined by the Mutant key. A newly survived mutant fails whatever `--max-drop` allows, so the point limit
 bites only when a mutant leaves the score without surviving (for example, killed to compile error). Exit 5 is a
-regression and exit 6 is no baseline (ADR 0029).
+regression and exit 6 is no baseline (ADR 0029). A narrowed current run, a narrowed or Partial run baseline, and `--max-drop` over a sampled or subset run on either side are not comparable (exit 6), and `--max-drop` with `--since` is a usage error (exit 64).
 _Avoid_: Regression gate, delta check
 
 **Partial run**:
-A run that did not finish all its work: the adapter reported `runFinished` with `partial: true` (a file that failed, a red Unmutated test run, a retired shard), exited non-zero after `runFinished`, timed out, or ended without `runFinished`. The controller never stores it as a full run and the CLI exits 4. Not a Diff run or a sampled run, which finish and are stored as subsets.
+A run that did not finish all its work: the adapter reported `runFinished` with `partial: true` (a file that failed, a red Unmutated test run, a retired shard), exited non-zero after `runFinished`, timed out, or ended without `runFinished`. The controller never stores it as a full run and the CLI exits 4. The adapter's `partialReason` shows in the console's end line ("Partial run: no score. The adapter said: ...") and in the CLI's exit-4 message, and a run cancelled, timed out or crashed has its own wording there. Not a Diff run or a sampled run, which finish and are stored as subsets.
 _Avoid_: Incomplete run, aborted run
 
 **Ratchet overlap**:
@@ -226,7 +226,7 @@ A mutant with a stable Mutant key that is Survived in the current run and absent
 _Avoid_: Added survivor
 
 **Confirm re-run**:
-The single re-run of each Newly survived mutant, with the adapter's `mutantTarget`, before the ratchet exits 5. Only a mutant that survives again counts as a regression; one that does not is warned about as not reproduced. It guards against non-determinism such as a Timeout that turns into Survived.
+The single re-run of each Newly survived mutant, with the adapter's `mutantTarget`, before the ratchet exits 5. Only a mutant that survives again counts as a regression, and one killed by a stable test, or that times out itself, is warned about as not reproduced. A re-run that cannot answer (it fails, times out, produces no result, ends NoCoverage, RuntimeError, CompileError or Ignored, or is killed only by Flaky tests) leaves the mutant a regression, with a warning. It guards against non-determinism such as a Timeout that turns into Survived. A survivor whose report names no covering test (dart_mutant records none) is re-run against the tests the run used for its file.
 _Avoid_: Retry, second opinion
 
 **Flaky-only kill**:
