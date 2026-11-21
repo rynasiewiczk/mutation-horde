@@ -144,7 +144,8 @@ _Avoid_: Threshold, gate score, min score
 A run that mutates only the lines changed against the merge-base of a base ref and HEAD, plus staged,
 unstaged and untracked changes (`--since <base>` in the CLI, "Run on Changes Since…" in the Explorer, run configuration named "Mutate <target> (since <base>)").
 It is stored as a subset: never the shown score, never clears Outdated, never a Reused result source.
-A Diff run with no changed lines, or with only test files changed, ends with the root label "nothing to mutate" (with the shared "nothing changed" or "only tests changed" sentence, plus "(N files changed outside this workspace)" when git reports changes elsewhere), not a score.
+A Diff run with no changed lines ends with the root label "nothing to mutate" (with the shared "nothing changed" sentence, plus "(N files changed outside this workspace)" when git reports changes elsewhere), not a score.
+Changed tests are mapped to the source files they are related to, and those run in full. When nothing maps, the run ends with no score for one of two reasons: "only tests changed, no source file found" or "only tests changed, cannot map tests to sources" (the CLI exits 3 on both).
 Gated by the Diff gate.
 _Avoid_: PR run, incremental run, changed-files run (that one is the `run.sh changed` script)
 

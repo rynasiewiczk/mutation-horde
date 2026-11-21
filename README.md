@@ -199,7 +199,7 @@ mutation-controller run --workspace <name> --target lib/comparison --break 70
 - `--max-new-survivors <n>` (with `--ratchet`, off by default) fails a run with more than `n` mutants that survive
   and are not in the baseline. `--max-drop` compares the whole-run scores.
 
-Exit codes: `0` passed or no gate, `2` score below break, `3` no score (no valid mutants),
+Exit codes: `0` passed or no gate, `2` score below break, `3` no score (no valid mutants, or a diff run whose changed tests map to no source),
 `4` partial or incomplete run (the adapter reported `partial`, no finished run, or timed out), `5` regression
 against the ratchet baseline, `6` no baseline to compare against, or one that is not comparable (low overlap,
 narrowed, another target), `64` usage error, `1` crash, `130` interrupted.
@@ -227,8 +227,15 @@ mutation-controller run --workspace app --target lib --since origin/main --max-s
   Only a workspace directory that git cannot find in HEAD although it tracks files there exits 64.
 - A base ref that does not exist, a shallow clone without a merge-base, or no git work tree: exit 64
   with a message naming the base. Fetch more history and rerun.
-- A change that touches only test files has no mutant on a changed line: exit 0, "only tests changed: no
-  mutants on changed lines (no coverage claimed)". A run whose mutants are all CompileError or Ignored also
+- A change that touches test files (an edit, a deletion-only hunk, a deleted file, or a shared helper under a
+  tests directory) is not a free pass. Each changed test is mapped through `listTargets` to the source files it is
+  related to (by `listTargets`, naming or learned links; a `tests.always` test relates to everything and so maps to
+  nothing), and those sources are mutated in full. When nothing maps, the run has no score and exits 3: "only
+  tests changed, no source file found" (the mapping worked and found no source in scope, or the changed file was
+  a deleted test or a helper that is no test itself), or "only tests changed, cannot map tests to sources" (the
+  adapter has no `listTargets`, or it failed or printed output that was rejected). A pipeline should read exit 3 as
+  "no score", not as a pass. Workspaces without `listTargets` (PIT, Stryker.NET) therefore exit 3 on a test-only
+  change. A run whose mutants are all CompileError or Ignored also
   exits 0 and names that; a run whose only mutants are RuntimeErrors has no score and exits 3, as a full run does.
 - Gate: a diff run is stored as a subset and is never the shown score. It has no percentage: with
   `--max-survivors N`, the run fails (exit 2) when Survived plus NoCoverage mutants on the changed lines exceed

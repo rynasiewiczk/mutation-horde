@@ -49,4 +49,6 @@ Entry format: `- **Name** (source, date): what and why.`
 - **Align IDE and CLI learned discovery** (review follow-ups m5, 2026-11-21): the CLI turns learned test discovery off while the IDE uses it, so the same target can select different tests in the two. Decide one behaviour, or make the difference visible in the run summary.
 - **Dart per-test coverage for `coveredBy`** (review follow-ups, 2026-11-21): Dart has no per-test coverage, so the adapter omits `coveredBy` rather than list tests that may not cover the mutant. Per-test lcov (one coverage run per test file) would let the per-test view show covering tests on Dart.
 
+- **Gate a test-only PR on a narrower set than the mapped sources' survivors** (review follow-ups J1, 2026-11-21): a test-only diff run mutates every source the changed tests reach, transitively, so it can fail on survivors that predate the PR. Alternatives: map direct imports only; fail only on a regression against the last full run; select mutants by `killedBy` (those the changed tests kill or could kill).
+
 Tracked work from the same review is ordered in [ROADMAP.md](ROADMAP.md).
