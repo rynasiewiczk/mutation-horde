@@ -148,7 +148,9 @@ class HeadlessRun(
     }
 
     private inner class Printer : RunObserver {
-        override fun event(event: AdapterEvent) = Unit
+        override fun event(event: AdapterEvent) {
+            if (event is AdapterEvent.Warning) err.println("warning: ${event.message}")
+        }
         override fun output(line: String) = out.println(line)
         override fun warning(message: String) = err.println("warning: $message")
     }
@@ -232,7 +234,8 @@ class HeadlessRun(
             return GateDecision.PASS
         }
         when (val outcome = result.run.outcome) {
-            is RunOutcome.Finished -> Unit
+            // A non-zero exit after runFinished is treated as partial, whatever the report says.
+            is RunOutcome.Finished -> if (outcome.exitCode != 0) return incomplete("the adapter exited with ${outcome.exitCode} after finishing the run")
             is RunOutcome.Partial -> return when (outcome.reason) {
                 PartialReason.CANCELLED -> EXIT_INTERRUPTED
                 // A non-zero exit means the adapter broke; a clean exit without runFinished is an unfinished run.

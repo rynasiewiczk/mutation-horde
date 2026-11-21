@@ -270,6 +270,64 @@ class HeadlessRunTest {
         assertFalse(history().load().entries.isNotEmpty())
     }
 
+    private fun finishedWith(finish: String, exit: Int = 0, report: String = this.report, extraEvents: String = "") = Script(
+        stdout = extraEvents + "$prefix$finish\n",
+        exit = exit,
+        onStart = { root.resolve("out").also(Files::createDirectories).resolve("report.json").writeText(report) },
+    )
+
+    private val finishPlain = """{"type":"runFinished","report":"out/report.json"}"""
+    private val finishPartial = """{"type":"runFinished","report":"out/report.json","partial":true,"partialReason":"one file failed"}"""
+
+    @Test
+    fun `runFinished with a non-zero exit is incomplete and exits 4`() {
+        writeConfig()
+        assertEquals(4, run("--workspace", "app", "--target", "lib", scripts = mapOf("run" to finishedWith(finishPlain, exit = 1))), err.toString())
+    }
+
+    @Test
+    fun `a partial runFinished with exit 0 exits 4 and names the reason`() {
+        writeConfig()
+        assertEquals(4, run("--workspace", "app", "--target", "lib", scripts = mapOf("run" to finishedWith(finishPartial))), err.toString())
+        assertTrue(err.toString().contains("one file failed"), err.toString())
+    }
+
+    @Test
+    fun `a partial diff run with an empty files report exits 4, not 0`() {
+        writeConfig()
+        val empty = mapOf("run" to finishedWith(finishPartial, report = """{"schemaVersion":"2","thresholds":{"high":80,"low":60},"files":{}}"""))
+        assertEquals(4, runSince(*sinceArgs, "--max-survivors", "0", git = FakeGit(root, diff = changeToA), scripts = empty), err.toString())
+    }
+
+    @Test
+    fun `a full run with one failed file is not a gate pass`() {
+        writeConfig()
+        assertEquals(4, run("--workspace", "app", "--target", "lib", scripts = mapOf("run" to finishedWith(finishPartial))), err.toString())
+    }
+
+    @Test
+    fun `partial wins over a score below break`() {
+        writeConfig()
+        assertEquals(4, run("--workspace", "app", "--target", "lib", "--break", "99", scripts = mapOf("run" to finishedWith(finishPartial))), err.toString())
+    }
+
+    @Test
+    fun `adapter warnings appear on stderr in order`() {
+        writeConfig()
+        val warnings = """$prefix{"type":"warning","message":"first problem"}""" + "\n" + """$prefix{"type":"warning","message":"second problem"}""" + "\n"
+        assertEquals(0, run("--workspace", "app", "--target", "lib", scripts = mapOf("run" to finishedWith(finishPlain, extraEvents = warnings))), err.toString())
+        val text = err.toString()
+        assertEquals(listOf("warning: first problem", "warning: second problem"), text.lines().filter { it.startsWith("warning: ") }.map { it.trimEnd() }, text)
+    }
+
+    @Test
+    fun `a clean run keeps exit 0 and 2`() {
+        writeConfig()
+        val scripts = mapOf("run" to finishedWith(finishPlain))
+        assertEquals(0, run("--workspace", "app", "--target", "lib", "--break", "50", scripts = scripts), err.toString())
+        assertEquals(2, run("--workspace", "app", "--target", "lib", "--break", "51", scripts = scripts), err.toString())
+    }
+
     companion object {
         private const val POLL_MILLIS = 20L
     }
