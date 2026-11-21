@@ -716,17 +716,117 @@ class HeadlessRunTest {
     }
 
     @Test
-    fun `a re-run that times out counts as not reproduced and warns`() {
+    fun `a re-run that times out stays a regression and warns`() {
         writeConfig(extra = ""","timeouts":{"run":1}""", capabilities = rerunnable)
-        assertEquals(0, ratchetAgainstKilledBaseline(Script(exit = null)), err.toString())
+        assertEquals(5, ratchetAgainstKilledBaseline(Script(exit = null)), err.toString())
         assertTrue(err.toString().contains("timed out"), err.toString())
+        assertTrue(err.toString().contains("newly survived:"), err.toString())
     }
 
     @Test
-    fun `a re-run that crashes counts as not reproduced and warns`() {
+    fun `a re-run that crashes stays a regression and warns`() {
         writeConfig(capabilities = rerunnable)
-        assertEquals(0, ratchetAgainstKilledBaseline(Script(stdout = "", exit = 3)), err.toString())
+        assertEquals(5, ratchetAgainstKilledBaseline(Script(stdout = "", exit = 3)), err.toString())
         assertTrue(err.toString().contains("crashed"), err.toString())
+    }
+
+    @Test
+    fun `a re-run that produced no result for the mutant stays a regression`() {
+        writeConfig(capabilities = rerunnable)
+        assertEquals(5, ratchetAgainstKilledBaseline(Script(stdout = "$prefix$finishPlain\n")), err.toString())
+        assertTrue(err.toString().contains("no result"), err.toString())
+    }
+
+    @Test
+    fun `a re-run that ends without a verdict stays a regression`() {
+        for (status in listOf("NoCoverage", "RuntimeError", "CompileError", "Ignored")) {
+            writeConfig(capabilities = rerunnable)
+            root.resolve("runs").toFile().deleteRecursively()
+            assertEquals(5, ratchetAgainstKilledBaseline(rerunOf(status)), "$status: $err")
+            assertTrue(err.toString().contains("ended $status"), err.toString())
+        }
+    }
+
+    @Test
+    fun `a re-run where the mutant times out counts as detected`() {
+        writeConfig(capabilities = rerunnable)
+        assertEquals(0, ratchetAgainstKilledBaseline(rerunOf("Timeout")), err.toString())
+        assertTrue(err.toString().contains("counts as detected"), err.toString())
+    }
+
+    private fun killedBy(id: String, line: Int, vararg tests: String) =
+        mutant(id, line, "Killed").removeSuffix("}") + ""","killedBy":[${tests.joinToString(",") { "\"$it\"" }}]}"""
+
+    @Test
+    fun `a re-run kill by a flaky test alone stays a regression and a kill by a stable test clears it`() {
+        writeConfig(capabilities = rerunnable)
+        assertEquals(0, run("--workspace", "app", "--target", "lib", scripts = mapOf("run" to ratchetRun("Killed"))), err.toString())
+        val baseline = history().load().entries.single().runId
+        val flakyWarning = """$prefix{"type":"warning","message":"flaky test: test/a_test.dart: a"}""" + "\n"
+        val full = finishedWith(finishPlain, report = ratchetReport("Survived"), extraEvents = flakyWarning)
+        fun killer(vararg ids: String) = Script(stdout = """$prefix{"type":"mutantTested","file":"lib/a.dart","mutant":${killedBy("2", 2, *ids)}}""" + "\n$prefix$finishPlain\n")
+        assertEquals(5, run("--workspace", "app", "--target", "lib", "--ratchet", baseline, scripts = mapOf("run" to full), again = mapOf("run" to listOf(killer("t1")))), err.toString())
+        assertTrue(err.toString().contains("killed only by flaky"), err.toString())
+        err.reset()
+        assertEquals(0, run("--workspace", "app", "--target", "lib", "--ratchet", baseline, scripts = mapOf("run" to full), again = mapOf("run" to listOf(killer("t1", "t2")))), err.toString())
+    }
+
+    private fun dartReport(second: String) = reportOf(mutant("1", 1, "Killed"), mutant("2", 2, second))
+        .removeSuffix("}") + ""","testFiles":{"test/a_test.dart":{"tests":[{"id":"t1","name":"a"}]}}}"""
+
+    @Test
+    fun `a survivor with no coveredBy is re-run against the tests the run used`() {
+        writeConfig(capabilities = rerunnable)
+        val config = root.resolve(".mutation-controller.json")
+        config.writeText(Files.readString(config).replace(""""run":["run"]""", """"run":["run","--tests","${'$'}{tests}"]"""))
+        val dartRun = { second: String -> finishedWith(finishPlain, report = dartReport(second)) }
+        assertEquals(0, run("--workspace", "app", "--target", "lib", scripts = mapOf("run" to dartRun("Killed"))), err.toString())
+        val baseline = history().load().entries.single().runId
+        argvs.clear()
+        val rerun = Script(stdout = """$prefix{"type":"mutantTested","file":"lib/a.dart","mutant":${mutant("2", 2, "Survived")}}""" + "\n$prefix$finishPlain\n")
+        assertEquals(5, run("--workspace", "app", "--target", "lib", "--ratchet", baseline, scripts = mapOf("run" to dartRun("Survived")), again = mapOf("run" to listOf(rerun))), err.toString())
+        val argv = argvs.last()
+        assertEquals("test/a_test.dart", argv[argv.indexOf("--tests") + 1])
+        assertFalse(err.toString().contains("not re-run"), err.toString())
+    }
+
+    @Test
+    fun `a baseline killer the re-run does not run is warned about`() {
+        writeConfig(capabilities = rerunnable)
+        val killedBaseline = reportOf(mutant("1", 1, "Killed"), killedBy("2", 2, "t9")).removeSuffix("}") +
+            ""","testFiles":{"test/b_test.dart":{"tests":[{"id":"t9","name":"b"}]},"test/a_test.dart":{"tests":[{"id":"t1","name":"a"}]}}}"""
+        assertEquals(0, run("--workspace", "app", "--target", "lib", scripts = mapOf("run" to finishedWith(finishPlain, report = killedBaseline))), err.toString())
+        val baseline = history().load().entries.single().runId
+        val rerun = Script(stdout = """$prefix{"type":"mutantTested","file":"lib/a.dart","mutant":${mutant("2", 2, "Survived")}}""" + "\n$prefix$finishPlain\n")
+        assertEquals(5, run("--workspace", "app", "--target", "lib", "--ratchet", baseline, scripts = mapOf("run" to finishedWith(finishPlain, report = dartReport("Survived"))), again = mapOf("run" to listOf(rerun))), err.toString())
+        assertTrue(err.toString().contains("baseline killer test/b_test.dart was not run"), err.toString())
+    }
+
+    @Test
+    fun `a gate that already failed re-runs nothing`() {
+        writeConfig(capabilities = rerunnable)
+        assertEquals(2, ratchetAgainstKilledBaseline(rerunOf("Killed"), extra = arrayOf("--break", "100")), err.toString())
+        assertEquals(1, steps.count { it == "run" })
+    }
+
+    @Test
+    fun `a ratchet that cannot compare does not claim zero new survivors`() {
+        writeConfig(capabilities = rerunnable)
+        assertEquals(0, run("--workspace", "app", "--target", "lib", scripts = mapOf("run" to ratchetRun("Killed"))), err.toString())
+        val baseline = history().load().entries.single().runId
+        out.reset()
+        err.reset()
+        val more = withTests(reportOf(covered("1", 1, "Killed"), covered("2", 2, "Killed"), covered("3", 1, "Killed").replace("ArithmeticOperator", "Other"), covered("4", 2, "Killed").replace("ArithmeticOperator", "Other")))
+        assertEquals(6, run("--workspace", "app", "--target", "lib", "--ratchet", baseline, "--min-overlap", "0.9", scripts = mapOf("run" to finishedWith(finishPlain, report = more))), err.toString())
+        assertFalse(out.toString().contains("new mutants survived"), out.toString())
+    }
+
+    @Test
+    fun `max-drop with since is a usage error`() {
+        val e = org.junit.jupiter.api.Assertions.assertThrows(IllegalArgumentException::class.java) {
+            HeadlessOptions.parse(listOf("--workspace", "app", "--target", "lib", "--since", "main", "--ratchet", "latest-full", "--max-drop", "1"))
+        }
+        assertTrue(e.message!!.contains("--max-drop") && e.message!!.contains("--since"), e.message)
     }
 
     @Test

@@ -19,7 +19,9 @@ class RatchetDecisionTest {
         sampled: Boolean = false,
         target: String? = "lib",
         narrowed: Boolean? = null,
-    ) = HistoryEntry(runId = runId, target = target, stableIds = true, statuses = mapOf(*statuses), fingerprint = fingerprint, sampled = sampled, narrowed = narrowed)
+        partialRun: Boolean = false,
+        subset: Boolean = false,
+    ) = HistoryEntry(runId = runId, target = target, stableIds = true, statuses = mapOf(*statuses), fingerprint = fingerprint, sampled = sampled, narrowed = narrowed, partialRun = partialRun, subset = subset)
 
     @Test
     fun `nothing newly survived and drop within the limit passes`() {
@@ -69,7 +71,34 @@ class RatchetDecisionTest {
     fun `a subset run compares only the shared mutants`() {
         val baseline = entry("b", "a" to killed, "b" to survived, "c" to survived)
         val subset = entry("c", "a" to killed, sampled = true)
-        assertEquals(0, RatchetDecision.decide(baseline, subset, maxDrop = 0.0).decision.exitCode)
+        assertEquals(0, RatchetDecision.decide(baseline, subset, maxDrop = null).decision.exitCode)
+    }
+
+    @Test
+    fun `max-drop over a sampled, subset or partial run is 6 whichever side it is on`() {
+        val full = entry("b", "a" to killed, "b" to killed)
+        for (odd in listOf(entry("c", "a" to killed, sampled = true), entry("c", "a" to killed, subset = true))) {
+            val out = RatchetDecision.decide(full, odd, maxDrop = 5.0)
+            assertEquals(6, out.decision.exitCode, out.decision.reason)
+            assertTrue(out.decision.reason.contains("max-drop") || out.decision.reason.contains("score"), out.decision.reason)
+        }
+        val sampledBaseline = entry("b", "a" to killed, "b" to killed, sampled = true)
+        assertEquals(6, RatchetDecision.decide(sampledBaseline, entry("c", "a" to killed, "b" to killed), maxDrop = 5.0).decision.exitCode)
+        assertEquals(0, RatchetDecision.decide(sampledBaseline, entry("c", "a" to killed, "b" to killed), maxDrop = null).decision.exitCode)
+    }
+
+    @Test
+    fun `a narrowed current run is 6`() {
+        val out = RatchetDecision.decide(entry("b", "a" to killed), entry("c", "a" to killed, narrowed = true), maxDrop = null)
+        assertEquals(6, out.decision.exitCode)
+        assertTrue(out.decision.reason.contains("narrowed"), out.decision.reason)
+    }
+
+    @Test
+    fun `a baseline that was a partial run is 6 when named`() {
+        val out = RatchetDecision.decide(entry("b", "a" to killed, partialRun = true), entry("c", "a" to killed), maxDrop = null)
+        assertEquals(6, out.decision.exitCode)
+        assertTrue(out.decision.reason.contains("partial"), out.decision.reason)
     }
 
     @Test

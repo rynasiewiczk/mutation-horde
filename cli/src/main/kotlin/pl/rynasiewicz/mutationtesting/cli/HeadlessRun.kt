@@ -132,6 +132,7 @@ data class HeadlessOptions(
             require(maxNewSurvivors == null || values[RATCHET] != null) { "$MAX_NEW_SURVIVORS needs $RATCHET" }
             require(givenOverlap == null || values[RATCHET] != null) { "$MIN_OVERLAP needs $RATCHET" }
             require(maxDrop == null || values[RATCHET] != null) { "$MAX_DROP needs $RATCHET" }
+            require(maxDrop == null || values[SINCE] == null) { "$MAX_DROP compares whole-run scores; a $SINCE run covers only its changed lines" }
             require(values[RATCHET] == null || values[RATCHET]!!.isNotBlank() && !values[RATCHET]!!.startsWith("-")) { "$RATCHET needs a run id or ${RatchetDecision.LATEST_FULL}" }
             require(values[SINCE] == null || breakAt == null) { "$BREAK gates a full run's score; a $SINCE run gates on $MAX_SURVIVORS" }
             require(reuse != true || values[SINCE] == null) { "$REUSE does not apply to a $SINCE run: a diff run never reuses or is reused" }
@@ -243,7 +244,7 @@ class HeadlessRun(
                 related = if (changed != null) relatedSources(workspace, root) else null,
             )
             val flaky = result.run.events.filterIsInstance<AdapterEvent.Warning>().map { it.message }.filter { it.startsWith(FLAKY_PREFIX) }.map { it.removePrefix(FLAKY_PREFIX) }.toSortedSet()
-            val confirm = { entry: HistoryEntry, keys: List<String> -> confirmSurvivors(workspace, history, entry, keys, context, commands, printer, cancel, flaky) }
+            val confirm = { entry: HistoryEntry, keys: List<String> -> confirmSurvivors(workspace, history, entry, baseline, keys, context, commands, printer, cancel, flaky) }
             return verdict(result, thresholds, options, cancel, history, baseline, confirm)
         } catch (e: GitCancelledException) {
             return EXIT_INTERRUPTED
@@ -295,10 +296,12 @@ class HeadlessRun(
         } else GateDecision.decide(metrics, thresholds.`break`, thresholds.usesCoveredScore(), sampled = reconciled.sampled)
         (if (gate.exitCode == GateDecision.PASS) out else err).println(gate.reason)
         if (options.ratchet == null) return gate.exitCode
-        val ratchet = RatchetDecision.decide(baseline, stored.entry, options.maxDrop, options.minOverlap, options.maxNewSurvivors) { confirm(stored.entry, it) }
+        // A failed gate decides the exit whatever the ratchet finds, so its newly survived mutants are not re-run.
+        val ratchet = RatchetDecision.decide(baseline, stored.entry, options.maxDrop, options.minOverlap, options.maxNewSurvivors,
+            confirm = if (gate.exitCode == GateDecision.PASS) { keys -> confirm(stored.entry, keys) } else null)
         if (cancel.cancelled) return EXIT_INTERRUPTED
         ratchet.summary?.let(out::println)
-        if (ratchet.summary != null) out.println("${ratchet.newSurvivors.size} new mutants survived (not in baseline)")
+        if (ratchet.summary != null && ratchet.decision.exitCode != RatchetDecision.NO_BASELINE) out.println("${ratchet.newSurvivors.size} new mutants survived (not in baseline)")
         ratchet.warnings.forEach { err.println("warning: $it") }
         ratchet.newlySurvived.forEach { err.println("newly survived: $it") }
         (if (ratchet.decision.exitCode == GateDecision.PASS) out else err).println(ratchet.decision.reason)
@@ -319,11 +322,13 @@ class HeadlessRun(
 
     /**
      * Re-runs each of [keys], the mutants of [entry] that newly survived, once through the adapter's `mutantTarget`.
-     * Only a mutant that survives again stays a regression. An adapter without the capability, a mutant with no
-     * covering test, and an unreadable report leave every first-run result standing, with a warning.
+     * Only a mutant that survives again stays a regression. A re-run that cannot answer (no result, the adapter
+     * failing or timing out, NoCoverage, RuntimeError, CompileError, Ignored, or a kill by flaky tests alone), an adapter
+     * without the capability, no test to run, and an unreadable report all leave the first-run result standing, with a
+     * warning. Only a kill by a stable test, or the mutant's own Timeout, clears it (ADR 0031).
      */
     private fun confirmSurvivors(
-        workspace: Workspace, history: HistoryStore, entry: HistoryEntry, keys: List<String>,
+        workspace: Workspace, history: HistoryStore, entry: HistoryEntry, baseline: HistoryEntry?, keys: List<String>,
         context: RunContext, commands: CommandRunner, printer: Printer, cancel: CancelToken, flaky: Set<String>,
     ): Confirmation {
         if (Capability.MUTANT_TARGET !in workspace.adapter?.capabilities.orEmpty()) {
@@ -340,8 +345,8 @@ class HeadlessRun(
             val result = when {
                 cancel.cancelled -> Rerun.Unable("the run was interrupted")
                 found == null -> Rerun.Unable("it is not in the stored report")
-                else -> runCatching { rerun(workspace, report, found, context, commands, printer, cancel, flaky) }
-                    .getOrElse { Rerun.NotReproduced("the re-run failed: ${it.message}") }
+                else -> runCatching { rerun(workspace, history, entry, baseline, report, found, key, context, commands, printer, cancel, flaky, warnings) }
+                    .getOrElse { Rerun.Unable("the re-run failed: ${it.message ?: it}") }
             }
             when (result) {
                 Rerun.Survived -> regressions += key
@@ -355,14 +360,21 @@ class HeadlessRun(
         return Confirmation(regressions, warnings)
     }
 
-    private fun rerun(workspace: Workspace, report: MutationReport, mutant: FileMutant, context: RunContext, commands: CommandRunner, printer: Printer, cancel: CancelToken, flaky: Set<String>): Rerun {
+    private fun rerun(
+        workspace: Workspace, history: HistoryStore, entry: HistoryEntry, baseline: HistoryEntry?, report: MutationReport, mutant: FileMutant, key: String,
+        context: RunContext, commands: CommandRunner, printer: Printer, cancel: CancelToken, flaky: Set<String>, warnings: MutableList<String>,
+    ): Rerun {
         val id = mutant.mutant.id
         val source = report.files.getValue(mutant.file).source
-        val covering = mutant.mutant.raw["coveredBy"]?.map { it.asText() }.orEmpty().toSet()
-        val tests = report.testFiles?.properties().orEmpty()
-            .filter { (_, node) -> node.path("tests").any { it.path("id").asText() in covering } }.map { it.key }
-        if (tests.isEmpty()) return Rerun.Unable("no test is recorded as covering it")
         val file = ReportKeys.toWorkspace(mutant.file, workspace.adapter?.reportRoot)
+        val covering = mutant.mutant.raw["coveredBy"]?.map { it.asText() }.orEmpty().toSet()
+        val covered = report.testFiles?.properties().orEmpty()
+            .filter { (_, node) -> node.path("tests").any { it.path("id").asText() in covering } }.map { it.key }
+        val tests = RerunTests.forMutant(file, covered, entry.tests)
+        if (tests.isEmpty()) return Rerun.Unable("no test is recorded for it")
+        baselineKillers(history, baseline, key)?.let { killers ->
+            RerunTests.missingKillers(killers, tests).forEach { warnings += "re-run of $key: baseline killer $it was not run" }
+        }
         val original = source.substring(DocumentRanges.range(source, mutant.mutant.location))
         val events = Files.createTempFile("mutation-events", ".jsonl")
         val reportFile = Files.createTempFile("mutation-report", ".json").also(Files::delete)
@@ -380,19 +392,37 @@ class HeadlessRun(
                 extraRunArgv = flakyFile?.let { listOf("--flaky", it.toString().replace('\\', '/')) }.orEmpty() + listOf("--mutant", id, "--original", original),
             )
             val result = commands.run(workspace, rerunContext, printer, cancel)
-            if (result.outcome !is RunOutcome.Finished) return Rerun.NotReproduced(unfinished(result.outcome))
+            if (result.outcome !is RunOutcome.Finished) return Rerun.Unable(unfinished(result.outcome))
             val tested = result.events.filterIsInstance<AdapterEvent.MutantTested>().lastOrNull { it.mutant.mutant.id == id }
-                ?: return Rerun.NotReproduced("the re-run produced no result for it")
+                ?: return Rerun.Unable("the re-run produced no result for it")
             return when (val status = tested.mutant.mutant.status) {
                 MutantStatus.Survived -> Rerun.Survived
-                MutantStatus.Killed -> Rerun.NotReproduced()
-                else -> Rerun.NotReproduced("the re-run ended $status")
+                MutantStatus.Killed -> {
+                    val killers = tested.mutant.mutant.raw["killedBy"]?.map { it.asText() }.orEmpty()
+                    val names = testNames(report)
+                    val stable = killers.filterNot { it in flaky || names[it]?.let { name -> name in flaky } == true }
+                    if (killers.isNotEmpty() && stable.isEmpty()) Rerun.Unable("it was killed only by flaky tests (${killers.joinToString()})") else Rerun.NotReproduced()
+                }
+                MutantStatus.Timeout -> Rerun.NotReproduced("the re-run timed the mutant out, which counts as detected")
+                else -> Rerun.Unable("the re-run ended $status")
             }
         } finally {
             Files.deleteIfExists(events)
             Files.deleteIfExists(reportFile)
             flakyFile?.let(Files::deleteIfExists)
         }
+    }
+
+    /** Report test id to `file: name`, the form a flaky-test warning carries. */
+    private fun testNames(report: MutationReport): Map<String, String> =
+        report.testFiles?.properties().orEmpty().flatMap { (file, node) -> node.path("tests").map { it.path("id").asText() to "$file: ${it.path("name").asText()}" } }.toMap()
+
+    /** The test files the baseline's `killedBy` named for the mutant under [key]; null when the baseline or its mutant cannot be read. */
+    private fun baselineKillers(history: HistoryStore, baseline: HistoryEntry?, key: String): List<String>? {
+        val report = baseline?.let { runCatching { history.report(it) }.getOrNull() } ?: return null
+        val mutant = MutantKeys.compute(report.mutants, report.files.mapValues { it.value.source }, baseline.stableIds).map { it.key }.zip(report.mutants).toMap()[key] ?: return null
+        val ids = mutant.mutant.raw["killedBy"]?.map { it.asText() }.orEmpty().toSet()
+        return report.testFiles?.properties().orEmpty().filter { (_, node) -> node.path("tests").any { it.path("id").asText() in ids } }.map { it.key }
     }
 
     private fun jsonString(text: String): String = "\"" + text.replace("\\", "\\\\").replace("\"", "\\\"") + "\""

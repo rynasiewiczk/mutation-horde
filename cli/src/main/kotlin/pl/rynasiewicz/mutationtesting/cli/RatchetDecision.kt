@@ -30,9 +30,10 @@ object RatchetDecision {
     /**
      * Compares [current] with [baseline] over the stable mutant keys both hold. Any newly survived mutant fails (5); so
      * does a drop of the whole-run score over [maxDrop] points, and more than [maxNewSurvivors] stable mutants that
-     * survive in [current] without being in the baseline. No baseline, one that is
-     * narrowed, for another target, empty, or whose shared keys are fewer than [minOverlap] (a fraction of this run's
-     * mutants, Ignored ones excluded on both sides, and never zero) cannot be compared: 6.
+     * survive in [current] without being in the baseline. No baseline, a narrowed current run, a baseline that is
+     * narrowed or partial, for another target, empty, or whose shared keys are fewer than [minOverlap] (a fraction of this run's
+     * mutants, Ignored ones excluded on both sides, and never zero) cannot be compared: 6. A [maxDrop] over a
+     * sampled or subset run on either side is 6 too: the scores cover different mutants.
      * With [confirm], the newly survived keys are first re-run through it; only the [Confirmation.regressions] fail,
      * and each of the others is warned about as not reproduced.
      */
@@ -49,10 +50,17 @@ object RatchetDecision {
             return refuse("no baseline to compare against: run ${baseline.runId} cannot be compared with this run")
         }
         if (baseline.narrowedRun) return refuse("baseline ${baseline.runId} is not comparable: it ran a narrowed test selection")
+        if (current.narrowedRun) return refuse("this run is not comparable: it ran a narrowed test selection, whose survivors the full suite may kill")
+        if (baseline.partialRun) return refuse("baseline ${baseline.runId} is not comparable: it was a partial run")
         if (baseline.target != current.target) {
             return refuse("baseline ${baseline.runId} is not comparable: it is for target ${baseline.target}, this run for ${current.target}")
         }
         if (baseline.statuses.isEmpty()) return refuse("baseline ${baseline.runId} is not comparable: it holds no mutants")
+        if (maxDrop != null) {
+            val unlike = if (current.sampled || current.subset) "this run is " + (if (current.sampled) "sampled" else "a subset rerun")
+            else if (baseline.sampled || baseline.subset) "baseline ${baseline.runId} is " + (if (baseline.sampled) "sampled" else "a subset rerun") else null
+            if (unlike != null) return refuse("max-drop cannot compare scores: $unlike, so the two scores cover different mutants")
+        }
         val counted = current.statuses.filterValues { it != MutantStatus.Ignored }.keys
         val shared = counted.filter { MutantKeys.isStable(it) && baseline.statuses[it].let { status -> status != null && status != MutantStatus.Ignored } }
         val total = counted.size
