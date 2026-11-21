@@ -1,6 +1,6 @@
 import 'package:test/test.dart';
 
-import '../lib/src/file_queue.dart';
+import 'package:dart_mutant_adapter/src/file_queue.dart';
 
 class _FakeWorker implements ShardWorker {
   _FakeWorker(
