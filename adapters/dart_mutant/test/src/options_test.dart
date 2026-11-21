@@ -5,9 +5,20 @@ import 'package:test/test.dart';
 void main() {
   List<String> args(String id, {String? original = '+', String tests = 't'}) =>
       [
-        '--lib', 'src', '--test-dir', 'spec', '--package', 'pkg',
-        '--target', 'src', '--tests', tests, '--report', 'r.json',
-        '--mutant', id,
+        '--lib',
+        'src',
+        '--test-dir',
+        'spec',
+        '--package',
+        'pkg',
+        '--target',
+        'src',
+        '--tests',
+        tests,
+        '--report',
+        'r.json',
+        '--mutant',
+        id,
         if (original != null) ...['--original', original],
       ];
 
