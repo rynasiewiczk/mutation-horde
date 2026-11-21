@@ -240,6 +240,7 @@ class HeadlessRun(
                     if (outcome.exitCode == 0) incomplete("the adapter exited without finishing the run")
                     else crash("the adapter ended without finishing the run (exit ${outcome.exitCode})")
                 PartialReason.TIMED_OUT -> incomplete("the run timed out")
+                PartialReason.ADAPTER_REPORTED -> incomplete("the adapter reported a partial run" + outcome.detail?.let { ": $it" }.orEmpty())
             }
             is RunOutcome.PrepareFailed -> return crash("prepare failed with exit ${outcome.exitCode}")
             is RunOutcome.ConfigProblem -> return crash(outcome.message)

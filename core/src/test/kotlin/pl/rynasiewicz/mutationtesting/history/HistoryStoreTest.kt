@@ -313,6 +313,29 @@ class HistoryStoreTest {
     }
 
     @Test
+    fun `an adapter-reported partial run is stored but is never latest-full, the shown score or a staleness baseline`() {
+        val store = store()
+        val report = report("Killed", "Survived")
+        val full = (store.record(Reconciler.reconcile(emptyList(), report, false), report, false, true, null, target = "lib") as RecordResult.Stored).entry
+        now = now.plus(Duration.ofMinutes(1))
+        val partial = (store.record(Reconciler.reconcile(emptyList(), report, false), report, false, true, null, target = "lib", partialRun = true, partialReason = "red baseline") as RecordResult.Stored).entry
+        assertTrue(partial.partial)
+        assertEquals("red baseline", store.load().entries.first { it.runId == partial.runId }.partialReason)
+        assertEquals(full.runId, store.lastFullFor("lib")!!.runId)
+        assertEquals(full.runId, store.lastScore()!!.runId)
+        assertEquals(full.runId, store.lastFor("lib")!!.runId)
+    }
+
+    @Test
+    fun `a partial run alone is not a shown score`() {
+        val store = store()
+        val report = report("Killed")
+        store.record(Reconciler.reconcile(emptyList(), report, false), report, false, true, null, target = "lib", partialRun = true)
+        assertEquals(null, store.lastScore())
+        assertEquals(null, store.lastFullFor("lib"))
+    }
+
+    @Test
     fun `the stored report is the reconciled report, named by reportName`() {
         val report = report("Killed", "Survived")
         val entry = (record(store(), report) as RecordResult.Stored).entry

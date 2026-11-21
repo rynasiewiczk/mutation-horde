@@ -115,12 +115,17 @@ class MutationRunController(private val runner: CommandRunner, private val clock
         val summary = reuseState?.let { ReuseSummary(it.plan.reused.size, it.plan.decisions.size, it.noMutants) }
 
         fun store(run: ReconciledRun, report: MutationReport, result: RunResult): RecordResult {
+            // A run that did not test everything it claims is kept for the record but never as a full run; a non-zero
+            // exit after runFinished without `partial` is treated the same way, as a defensive rule.
+            val outcome = result.outcome
+            val partialRun = outcome is RunOutcome.Partial || (outcome is RunOutcome.Finished && outcome.exitCode != 0)
+            val partialReason = (outcome as? RunOutcome.Partial)?.detail
             val reported = report.files.keys.map { ReportKeys.toWorkspace(it, workspace.adapter.reportRoot) }.toSet()
             // Report files outside the target are hashed here, for highlights: in-place edits are already
             // restored before this callback, and walking the target ("" is the whole workspace) would
             // read build output.
             val sources = targetSources + Watch.hashFiles(context.workspaceRoot, reported - targetKeys)
-            return history.record(run, report, result.invalid, stable, sampleSize, target, watched, testsRestricted = testsRestricted, subset = subset, sources = sources, fingerprint = fingerprint, tests = tests, manifests = manifests, narrowed = narrowed, startedAtMillis = startedAt, warnings = result.events.filterIsInstance<AdapterEvent.Warning>().map { it.toRunWarning() }, audit = context.audit, closures = closures, reused = reuseState?.records)
+            return history.record(run, report, result.invalid, stable, sampleSize, target, watched, testsRestricted = testsRestricted, subset = subset, sources = sources, fingerprint = fingerprint, tests = tests, manifests = manifests, narrowed = narrowed, startedAtMillis = startedAt, warnings = result.events.filterIsInstance<AdapterEvent.Warning>().map { it.toRunWarning() }, audit = context.audit, closures = closures, reused = reuseState?.records, partialRun = partialRun, partialReason = partialReason)
         }
 
         if (reuseState != null && reuseState.plan.retest.isEmpty()) {
@@ -140,14 +145,19 @@ class MutationRunController(private val runner: CommandRunner, private val clock
         var record: RecordResult? = null
         val result = runner.run(workspace, runContext, observer, cancel) { result ->
             val outcome = result.outcome
-            if (outcome !is RunOutcome.Finished) {
+            val reportPath = when (outcome) {
+                is RunOutcome.Finished -> outcome.report
+                is RunOutcome.Partial -> outcome.report
+                else -> null
+            }
+            if (reportPath == null) {
                 if (outcome is RunOutcome.Partial) reconciled = Reconciler.reconcile(result.events, null, sampleSize != null)
                 return@run
             }
             val read = try {
-                MutationReport.read(Files.readString(context.workspaceRoot.resolve(outcome.report)))
+                MutationReport.read(Files.readString(context.workspaceRoot.resolve(reportPath)))
             } catch (e: Exception) {
-                observer.warning("The final report ${outcome.report} was rejected: ${e.message}")
+                observer.warning("The final report $reportPath was rejected: ${e.message}")
                 record = RecordResult.Skipped("the report failed validation")
                 return@run
             }

@@ -46,7 +46,8 @@ sealed interface AdapterEvent {
     data class Warning(val message: String, val source: String?) : AdapterEvent {
         fun toRunWarning() = RunWarning(message, source)
     }
-    data class RunFinished(val report: String) : AdapterEvent
+    /** [partial] is the adapter saying the run did not test everything it claims; [partialReason] says why. */
+    data class RunFinished(val report: String, val partial: Boolean = false, val partialReason: String? = null) : AdapterEvent
 }
 
 /** What the readers tell the run besides events: output for the pane, and problems for the log. */
@@ -78,7 +79,7 @@ class EventDecoder(private val listener: EventListener) {
             "mutantStarted" -> AdapterEvent.MutantStarted(node["id"].asText())
             "mutantTested" -> AdapterEvent.MutantTested(fileMutant(node))
             "warning" -> AdapterEvent.Warning(node["message"].asText(), node["source"]?.asText())
-            else -> AdapterEvent.RunFinished(node["report"].asText()).also { finished = true }
+            else -> AdapterEvent.RunFinished(node["report"].asText(), node["partial"]?.asBoolean() == true, node["partialReason"]?.asText()).also { finished = true }
         }
         listener.event(event)
     }

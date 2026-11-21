@@ -66,6 +66,10 @@ data class HistoryEntry(
     val closures: Map<String, Map<String, String>>? = null,
     /** The files whose results were carried over from an earlier run, by workspace path; null when the run reused nothing or predates reuse. */
     val reused: Map<String, ReusedFile>? = null,
+    /** The run did not test everything it claims (the adapter said so, or it exited non-zero): stored for the record, never a full run. */
+    val partialRun: Boolean = false,
+    /** Why the adapter called the run partial, when it said. */
+    val partialReason: String? = null,
 ) {
     /** Its keys can be joined to another run's: id keys always, position keys only once re-keyed. */
     @get:JsonIgnore
@@ -78,17 +82,17 @@ data class HistoryEntry(
     @get:JsonIgnore
     val finishedAt: Instant get() = Instant.ofEpochMilli(finishedAtMillis)
 
-    /** Sampled, user-narrowed or a subset rerun: it never clears staleness. */
+    /** Sampled, user-narrowed, a subset rerun or an incomplete run: it never clears staleness. */
     @get:JsonIgnore
-    val partial: Boolean get() = sampled || narrowedRun || subset
+    val partial: Boolean get() = sampled || narrowedRun || subset || partialRun
 
     /** The user narrowed `${tests}`: its survivors include mutants the full suite kills. */
     @get:JsonIgnore
     val narrowedRun: Boolean get() = narrowed ?: testsRestricted
 
-    /** May give a shown score: neither a subset rerun nor an audit run. */
+    /** May give a shown score: not a subset rerun, an audit run or an incomplete run. */
     @get:JsonIgnore
-    val scored: Boolean get() = !subset && !audit
+    val scored: Boolean get() = !subset && !audit && !partialRun
 }
 
 sealed interface RecordResult {
@@ -133,6 +137,8 @@ class HistoryStore(private val dir: Path, private val workspace: String, private
         audit: Boolean = false,
         closures: Map<String, Map<String, String>>? = null,
         reused: Map<String, ReusedFile>? = null,
+        partialRun: Boolean = false,
+        partialReason: String? = null,
     ): RecordResult {
         when {
             run.partial -> return RecordResult.Skipped("the run ended without runFinished")
@@ -169,6 +175,8 @@ class HistoryStore(private val dir: Path, private val workspace: String, private
             keyVersion = MutantKeys.VERSION,
             closures = closures,
             reused = reused?.ifEmpty { null },
+            partialRun = partialRun,
+            partialReason = partialReason,
         )
         Files.write(dir.resolve(name + ENTRY_SUFFIX), ConfigJson.mapper.writeValueAsBytes(entry))
         prune()

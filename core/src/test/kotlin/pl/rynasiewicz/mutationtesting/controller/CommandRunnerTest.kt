@@ -265,6 +265,23 @@ class CommandRunnerTest {
         assertTrue(observer.warnings.any { "3" in it })
     }
 
+    private fun partialFinished(value: Boolean) = ProtocolFixtures.partialRunFinished("report.json", value, "red baseline").toString()
+
+    @Test
+    fun `runFinished with partial true is Partial AdapterReported and keeps the report path`() {
+        val launcher = FakeLauncher(mapOf("run" to Script(stdout = "$prefix${partialFinished(true)}\n"), "cleanup" to Script()))
+        val result = runner(launcher).run(workspace(), context(), RecordingObserver())
+        assertEquals(RunOutcome.Partial(PartialReason.ADAPTER_REPORTED, 0, report = "report.json", detail = "red baseline"), result.outcome)
+    }
+
+    @Test
+    fun `runFinished with partial false or absent is Finished`() {
+        listOf(partialFinished(false), finished).forEach { line ->
+            val launcher = FakeLauncher(mapOf("run" to Script(stdout = "$prefix$line\n"), "cleanup" to Script()))
+            assertEquals(RunOutcome.Finished("report.json", 0), runner(launcher).run(workspace(), context(), RecordingObserver()).outcome)
+        }
+    }
+
     @Test
     fun `run exiting non-zero without runFinished is partial and keeps its events`() {
         val launcher = FakeLauncher(mapOf("run" to Script(stdout = "$prefix$tested\n", exit = 1), "cleanup" to Script()))

@@ -79,14 +79,18 @@ data class RunContext(
     val extraRunArgv: List<String> = emptyList(),
 )
 
-enum class PartialReason { CANCELLED, TIMED_OUT, CRASHED }
+/** [ADAPTER_REPORTED]: `runFinished` arrived with `partial: true`. */
+enum class PartialReason { CANCELLED, TIMED_OUT, CRASHED, ADAPTER_REPORTED }
 
 sealed interface RunOutcome {
     /** `runFinished` arrived; [report] is its path as the adapter gave it. */
     data class Finished(val report: String, val exitCode: Int) : RunOutcome
 
-    /** No `runFinished`: the event-built results are kept, marked partial. */
-    data class Partial(val reason: PartialReason, val exitCode: Int?) : RunOutcome
+    /**
+     * The run is partial: without `runFinished` the event-built results are kept; with [PartialReason.ADAPTER_REPORTED]
+     * the adapter did finish, [report] is its report path and [detail] its `partialReason`.
+     */
+    data class Partial(val reason: PartialReason, val exitCode: Int?, val report: String? = null, val detail: String? = null) : RunOutcome
     data class PrepareFailed(val exitCode: Int) : RunOutcome
     data class ConfigProblem(val message: String) : RunOutcome
 
@@ -294,7 +298,8 @@ class CommandRunner(
         return when {
             done != null -> {
                 if (code != null && code != 0) observer.warning("run exited with code $code after runFinished; the report is kept")
-                RunOutcome.Finished(done.report, code ?: -1)
+                if (done.partial) RunOutcome.Partial(PartialReason.ADAPTER_REPORTED, code, done.report, done.partialReason)
+                else RunOutcome.Finished(done.report, code ?: -1)
             }
             cancel.cancelled -> RunOutcome.Partial(PartialReason.CANCELLED, code)
             code == null -> RunOutcome.Partial(PartialReason.TIMED_OUT, null)

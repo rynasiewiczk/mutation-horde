@@ -95,6 +95,44 @@ class MutationRunControllerTest {
         assertEquals(2, result.reconciled!!.mutants.size)
     }
 
+    private fun runWith(finished: Any, exit: Int = 0): Pair<ControllerRun, HistoryStore> {
+        Files.createDirectories(root.resolve("lib"))
+        root.resolve("lib/a.dart").writeText("a")
+        val script = Script(
+            stdout = "$prefix${ProtocolFixtures.mutantTested(ProtocolFixtures.mutant("1", 1, "Killed"))}\n$prefix$finished\n",
+            exit = exit,
+            onStart = { root.resolve("out").also(Files::createDirectories).resolve("report.json").writeText(ProtocolFixtures.report().toString()) },
+        )
+        val result = controller(mapOf("prepare" to Script(), "run" to script, "cleanup" to Script())).run(workspace(), "lib", context, RecordingObserver(), history)
+        return result to history
+    }
+
+    @Test
+    fun `a partial runFinished is stored as partial, never latest-full, with the adapter's reason`() {
+        val (result, store) = runWith(ProtocolFixtures.partialRunFinished("out/report.json", true, "red baseline"))
+        assertTrue(result.run.outcome is RunOutcome.Partial)
+        val entry = (result.record as RecordResult.Stored).entry
+        assertTrue(entry.partial)
+        assertEquals("red baseline", entry.partialReason)
+        assertNull(store.lastFullFor("lib"))
+        assertNull(store.lastScore())
+    }
+
+    @Test
+    fun `a runFinished with a non-zero exit code and no partial field is never stored as a full run`() {
+        val (result, store) = runWith(ProtocolFixtures.runFinished("out/report.json"), exit = 3)
+        assertTrue(result.run.outcome is RunOutcome.Finished)
+        assertTrue((result.record as RecordResult.Stored).entry.partial)
+        assertNull(store.lastFullFor("lib"))
+    }
+
+    @Test
+    fun `a clean runFinished is still stored as a full run`() {
+        val (result, store) = runWith(ProtocolFixtures.runFinished("out/report.json"))
+        assertFalse((result.record as RecordResult.Stored).entry.partial)
+        assertEquals((result.record as RecordResult.Stored).entry.runId, store.lastFullFor("lib")!!.runId)
+    }
+
     @Test
     fun `an audit run asks the adapter with MUTATION_AUDIT and is stored flagged audit`() {
         val scripts = mapOf("prepare" to Script(), "run" to runScript(), "cleanup" to Script())
