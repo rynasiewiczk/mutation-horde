@@ -75,4 +75,13 @@ class ExplorerMatrixLinesTest {
     fun `says so when the tool does not report killers`() {
         assertEquals(listOf(ExplorerTestLines.NO_KILLERS), ExplorerTestLines.matrixLines(matrix(mutant("Killed", "\"a\"", null))))
     }
+
+    @org.junit.jupiter.api.Test
+    fun `without coveredBy never-kills say coverage is not reported instead of covers nothing`() {
+        val m = matrix("""{"id":"1","mutatorName":"M","status":"Killed","location":{"start":{"line":1,"column":1},"end":{"line":1,"column":2}},"killedBy":["a"]}""")
+        assertEquals(
+            listOf("ta: 1 killed", "Never kills", "tb: kills none (coverage not reported by this tool)", "tc: kills none (coverage not reported by this tool)"),
+            ExplorerTestLines.matrixLines(m),
+        )
+    }
 }

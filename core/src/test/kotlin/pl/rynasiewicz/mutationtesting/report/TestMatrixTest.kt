@@ -54,6 +54,23 @@ class TestMatrixTest {
         assertFalse(m.reportsKillers)
     }
 
+    private fun withoutCoverage(id: String, status: String, killed: List<String>) =
+        """{"id":"$id","mutatorName":"M","status":"$status","location":{"start":{"line":1,"column":1},"end":{"line":1,"column":2}},
+            "killedBy":[${killed.joinToString { "\"$it\"" }}]}"""
+
+    @Test
+    fun `a report without coveredBy counts kills and says coverage is not reported`() {
+        val m = TestMatrix.of(report(listOf(withoutCoverage("1", "Killed", listOf("a")), withoutCoverage("2", "Killed", listOf("a")), withoutCoverage("3", "Survived", listOf()))))
+        assertEquals(2, byId(m)["a"]!!.kills)
+        assertTrue(m.reportsKillers)
+        assertFalse(m.reportsCoverage)
+    }
+
+    @Test
+    fun `a report with coveredBy reports coverage`() {
+        assertTrue(TestMatrix.of(report(listOf(mutant("1", "Killed", listOf("a"), listOf("a"))))).reportsCoverage)
+    }
+
     @Test
     fun `Ignored mutants are excluded`() {
         val m = TestMatrix.of(report(listOf(mutant("1", "Ignored", listOf("a"), listOf("a")))))

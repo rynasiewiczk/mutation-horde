@@ -33,13 +33,15 @@ object ExplorerTestLines {
         }
     }
 
+    const val NO_COVERAGE = "coverage not reported by this tool"
+
     const val NO_KILLERS = "This tool doesn't report which test killed a mutant"
 
     /** The per-test tab's text: tests with kills, then tests that never kill (covering something, or nothing). */
     fun matrixLines(matrix: TestMatrix): List<String> {
         if (!matrix.reportsKillers) return listOf(NO_KILLERS)
         val killers = matrix.rows.filter { it.kills > 0 }.map { "${it.name}: ${it.kills} killed" }
-        val never = matrix.neverKill.map { if (it.covered == 0) "${it.name}: covers nothing" else "${it.name}: covers ${it.covered}, kills none" }
+        val never = matrix.neverKill.map { if (!matrix.reportsCoverage) "${it.name}: kills none ($NO_COVERAGE)" else if (it.covered == 0) "${it.name}: covers nothing" else "${it.name}: covers ${it.covered}, kills none" }
         return killers + (if (never.isEmpty()) emptyList() else listOf("Never kills") + never)
     }
 }
