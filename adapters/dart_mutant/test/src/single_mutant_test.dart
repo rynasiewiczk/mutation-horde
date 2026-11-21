@@ -48,11 +48,20 @@ void main() {
     expect(File(path).readAsStringSync(), original);
   });
 
-  test('reportMutant adds killedBy only for Killed', () {
-    Map<String, Object?> ev(String s) => {
-      'mutant': {'status': s},
-    };
-    expect(reportMutant(ev('Killed'), ['t'])['killedBy'], ['t']);
-    expect(reportMutant(ev('Timeout'), ['t']).containsKey('killedBy'), isFalse);
+  test('reportMutant passes the event mutant through without coveredBy', () {
+    final m = reportMutant({
+      'mutant': {
+        'status': 'Killed',
+        'killedBy': ['t: a'],
+      },
+    });
+    expect(m['killedBy'], ['t: a']);
+    expect(m.containsKey('coveredBy'), isFalse);
+    expect(
+      reportMutant({
+        'mutant': {'status': 'Timeout'},
+      }).containsKey('killedBy'),
+      isFalse,
+    );
   });
 }

@@ -91,6 +91,7 @@ void main() {
       tests: tests,
       emit: events.add,
       timeout: const Duration(seconds: 60),
+      root: '/ws/pkg',
       run: (t) async {
         ran.add(t);
         seenDuringRun = File(path).readAsStringSync();
@@ -103,8 +104,12 @@ void main() {
 
     final failureJson = [
       jsonEncode({
+        'type': 'suite',
+        'suite': {'id': 0, 'path': '/ws/pkg/t/a_test.dart'},
+      }),
+      jsonEncode({
         'type': 'testStart',
-        'test': {'id': 1, 'name': 'adds'},
+        'test': {'id': 1, 'suiteID': 0, 'name': 'adds'},
       }),
       jsonEncode({
         'type': 'testDone',
@@ -125,6 +130,7 @@ void main() {
     test('Killed: mutated while the tests run, then restored', () async {
       final e = await go(finished(1, out: failureJson));
       expect(mutantOf(e)['status'], 'Killed');
+      expect(mutantOf(e)['killedBy'], ['t/a_test.dart: adds']);
       expect(seenDuringRun, original.replaceFirst('+', '-'));
       expectRestored();
     });
@@ -257,21 +263,25 @@ void main() {
   });
 
   group('reportMutant', () {
-    Map<String, Object?> event(String status) => {
+    Map<String, Object?> event(String status, [List<String>? killedBy]) => {
       'type': 'mutantTested',
-      'mutant': {'id': 'x', 'status': status},
+      'mutant': {
+        'id': 'x',
+        'status': status,
+        if (killedBy != null) 'killedBy': killedBy,
+      },
     };
 
-    test('a Killed mutant carries killedBy and coveredBy', () {
-      final m = reportMutant(event('Killed'), ['t/a_test.dart']);
-      expect(m['killedBy'], ['t/a_test.dart']);
-      expect(m['coveredBy'], ['t/a_test.dart']);
+    test('a Killed mutant carries the failing ids only', () {
+      final m = reportMutant(event('Killed', ['t/a_test.dart: adds']));
+      expect(m['killedBy'], ['t/a_test.dart: adds']);
+      expect(m.containsKey('coveredBy'), isFalse);
     });
 
-    test('a Survived mutant carries coveredBy only', () {
-      final m = reportMutant(event('Survived'), ['t/a_test.dart']);
+    test('a Survived mutant carries neither list', () {
+      final m = reportMutant(event('Survived'));
       expect(m.containsKey('killedBy'), isFalse);
-      expect(m['coveredBy'], ['t/a_test.dart']);
+      expect(m.containsKey('coveredBy'), isFalse);
     });
   });
 }

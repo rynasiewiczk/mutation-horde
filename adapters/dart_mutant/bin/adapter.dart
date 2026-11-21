@@ -462,6 +462,7 @@ Future<void> _runMutant(Options options) async {
       run: run,
       emit: emit,
       timeout: timeout,
+      root: Directory.current.path,
     );
     final report = File(options.report).absolute;
     report.parent.createSync(recursive: true);
@@ -472,7 +473,7 @@ Future<void> _runMutant(Options options) async {
           edit.file: {
             'language': 'dart',
             'source': File(filePath).readAsStringSync(),
-            'mutants': [reportMutant(event, options.tests)],
+            'mutants': [reportMutant(event)],
           },
         },
       }),

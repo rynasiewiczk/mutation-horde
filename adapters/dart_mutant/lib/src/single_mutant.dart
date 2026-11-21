@@ -134,7 +134,9 @@ bool _sameBytes(List<int> a, List<int> b) {
 /// in a `finally`; a backup left by a crashed run is restored first, unless
 /// the source was edited since.
 /// [run] runs the tests. A Survived result carries the number of tests
-/// selected, since it says less than a whole-suite Survived.
+/// selected, since it says less than a whole-suite Survived. A Killed result
+/// carries the failing test ids in `killedBy`, their suite paths made relative
+/// to [root].
 Future<Map<String, Object?>> runSingleMutant({
   required Edit edit,
   required String filePath,
@@ -142,6 +144,7 @@ Future<Map<String, Object?>> runSingleMutant({
   required Future<TestRun> Function(List<String> tests) run,
   required void Function(Map<String, Object?> event) emit,
   Duration? timeout,
+  String? root,
 }) async {
   if (tests.isEmpty) {
     throw const FormatException(
@@ -179,6 +182,7 @@ Future<Map<String, Object?>> runSingleMutant({
     output: result.output,
     stdoutOnly: result.stdoutOnly,
     shimTimedOut: result.timedOut,
+    root: root,
   );
   final reason =
       classified.reason ??
@@ -188,23 +192,15 @@ Future<Map<String, Object?>> runSingleMutant({
   final mutant = {
     ...edit.mutant(text, classified.status),
     if (reason != null) 'statusReason': reason,
+    if (classified.killedBy.isNotEmpty) 'killedBy': classified.killedBy,
   };
   final event = {'type': 'mutantTested', 'file': edit.file, 'mutant': mutant};
   emit(event);
   return event;
 }
 
-/// The report mutant for a `mutantTested` [event]: the mutant carrying the
-/// [tests] it ran as `coveredBy`, and as `killedBy` when it was Killed (the
-/// run does not say which of them failed), as a whole run's report does.
-Map<String, Object?> reportMutant(
-  Map<String, Object?> event,
-  List<String> tests,
-) {
-  final mutant = event['mutant']! as Map<String, Object?>;
-  return {
-    ...mutant,
-    'coveredBy': tests,
-    if (mutant['status'] == 'Killed') 'killedBy': tests,
-  };
-}
+/// The report mutant for a `mutantTested` [event]: the event's mutant, with
+/// `killedBy` naming the failing tests when it was Killed. `coveredBy` is
+/// omitted: the tests run were selected, not shown to cover the mutant.
+Map<String, Object?> reportMutant(Map<String, Object?> event) =>
+    event['mutant']! as Map<String, Object?>;
