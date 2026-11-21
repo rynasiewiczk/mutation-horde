@@ -97,10 +97,10 @@ void main() {
       );
       final mutants =
           ((r['files'] as Map)['lib/a.dart'] as Map)['mutants'] as List;
-      expect(mutants[0]['coveredBy'], ['test/a_test.dart']);
+      expect(mutants[0].containsKey('coveredBy'), isFalse);
       expect(mutants[1].containsKey('coveredBy'), isFalse);
       expect(mutants[2].containsKey('coveredBy'), isFalse);
-      expect((r['testFiles'] as Map).keys, ['test/a_test.dart']);
+      expect(r.containsKey('testFiles'), isFalse);
     });
 
     test('a file with no report goes to failedFiles with its reason', () {

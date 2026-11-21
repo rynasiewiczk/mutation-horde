@@ -86,6 +86,22 @@ void main() {
     expect(r.unmatchedEvents, isEmpty);
   });
 
+  test('a Killed event carries its killedBy into the report mutant', () {
+    final edit = _edit(_mutated(lt, lt + 1, '<='));
+    final event = _tested(edit, 'Killed');
+    (event['mutant'] as Map)['killedBy'] = ['test/a_test.dart: adds'];
+    final m = _only(_run([_reportMutant(lt, lt + 1, '<=')], [event]));
+    expect(m['killedBy'], ['test/a_test.dart: adds']);
+  });
+
+  test('a Killed event without killedBy leaves the report mutant without', () {
+    final edit = _edit(_mutated(lt, lt + 1, '<='));
+    final m = _only(
+      _run([_reportMutant(lt, lt + 1, '<=')], [_tested(edit, 'Killed')]),
+    );
+    expect(m.containsKey('killedBy'), isFalse);
+  });
+
   test('a range that includes kept text matches in minimal-diff form', () {
     final open = _source.indexOf('(x');
     final close = _source.indexOf(')', open) + 1;

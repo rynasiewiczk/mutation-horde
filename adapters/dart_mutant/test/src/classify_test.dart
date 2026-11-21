@@ -42,11 +42,22 @@ final _failed =
     _start(2, 'adds') +
     _done(2, 'failure');
 
+String _suite(int id, String path) => _ev({
+  'type': 'suite',
+  'suite': {'id': id, 'path': path},
+});
+String _startIn(int id, int suite, String name) => _ev({
+  'type': 'testStart',
+  'test': {'id': id, 'name': name, 'suiteID': suite},
+});
+
 Classified _run({
   int exitCode = 1,
   String output = '',
   bool shimTimedOut = false,
+  String? root,
 }) => classifyRun(
+  root: root,
   stillApplied: true,
   elapsed: const Duration(seconds: 1),
   timeout: const Duration(seconds: 120),
@@ -62,6 +73,56 @@ void main() {
     });
     test('a thrown error in a test is Killed', () {
       expect(_run(output: _start(2, 'x') + _done(2, 'error')).status, 'Killed');
+    });
+    group('killedBy', () {
+      final one =
+          _suite(0, 'C:/ws/s0/test/a_test.dart') +
+          _startIn(1, 0, 'adds') +
+          _done(1, 'failure');
+
+      test('one failing test is named by its suite and name', () {
+        final r = _run(output: one, root: 'C:/ws/s0');
+        expect(r.killedBy, ['test/a_test.dart: adds']);
+      });
+      test('two failing tests are both named, once each', () {
+        final out =
+            one +
+            _startIn(2, 0, 'g subtracts') +
+            _done(2, 'error') +
+            _startIn(3, 0, 'adds') +
+            _done(3, 'failure');
+        final r = _run(output: out, root: 'C:/ws/s0');
+        expect(r.killedBy, [
+          'test/a_test.dart: adds',
+          'test/a_test.dart: g subtracts',
+        ]);
+      });
+      test('a passing test is not named', () {
+        final out = one + _startIn(2, 0, 'ok') + _done(2, 'success');
+        expect(_run(output: out, root: 'C:/ws/s0').killedBy, hasLength(1));
+      });
+      test('shard roots s0 and s1 give the same id', () {
+        String id(String shard) => _run(
+          output:
+              _suite(0, r'C:\ws\' + shard + r'\test\a_test.dart') +
+              _startIn(1, 0, 'adds') +
+              _done(1, 'failure'),
+          root: 'C:/ws/$shard',
+        ).killedBy.single;
+        expect(id('s0'), id('s1'));
+        expect(id('s0'), 'test/a_test.dart: adds');
+      });
+      test('a load failure names no test', () {
+        final r = _run(output: _start(1, 'loading t') + _done(1, 'error'));
+        expect(r.status, 'Killed');
+        expect(r.killedBy, isEmpty);
+      });
+      test('Survived, Timeout, RuntimeError and CompileError name none', () {
+        expect(_run(exitCode: 0, output: one).killedBy, isEmpty);
+        expect(_run(output: one, shimTimedOut: true).killedBy, isEmpty);
+        expect(_run(output: _frontEnd + one).killedBy, isEmpty);
+        expect(_run().killedBy, isEmpty);
+      });
     });
     test('exit 0 is Survived', () {
       expect(_run(exitCode: 0, output: _failed).status, 'Survived');

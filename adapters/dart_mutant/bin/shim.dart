@@ -168,6 +168,7 @@ Future<void> main(List<String> args) async {
       output: output.toString(),
       stdoutOnly: eventOut.toString(),
       shimTimedOut: run.timedOut,
+      root: root,
     );
     final status = result.status;
     _emit(eventsPath, {
@@ -176,6 +177,7 @@ Future<void> main(List<String> args) async {
       'mutant': {
         ...edit.mutant(before!, status),
         if (result.reason != null) 'statusReason': result.reason,
+        if (result.killedBy.isNotEmpty) 'killedBy': result.killedBy,
       },
     });
     _timing(eventsPath, edit.id, elapsed, limit, status);

@@ -52,6 +52,9 @@ class Reconciled {
 /// report order; the second and later get `#2`, `#3`, ... ids. Unmatched
 /// mutants keep their values and get unique ids.
 ///
+/// A Killed event's `killedBy` (the failing test ids) is carried into the
+/// matched report mutant; a mutant with no such event has no `killedBy`.
+///
 /// A NoCoverage event (the shim found no line of the edit reached by the
 /// baseline's coverage and exited without running tests) wins over the report
 /// status the same way, and keeps the event's statusReason.
@@ -82,6 +85,7 @@ Reconciled reconcile({
   final started = <String, int>{};
   final tested = <String, List<String?>>{};
   final reasons = <String, List<String?>>{};
+  final killers = <String, List<List<String>>>{};
   for (final e in events) {
     switch (e['type']) {
       case 'mutantTested':
@@ -92,6 +96,9 @@ Reconciled reconcile({
         edits[id] = edit;
         (tested[id] ??= []).add(mutant['status'] as String?);
         (reasons[id] ??= []).add(mutant['statusReason'] as String?);
+        (killers[id] ??= []).add([
+          for (final t in mutant['killedBy'] as List? ?? const []) t as String,
+        ]);
       case 'mutantStarted':
         final id = e['id'] as String;
         final edit = Edit.fromId(id);
@@ -195,6 +202,10 @@ Reconciled reconcile({
           ..['description'] ??= mutant['mutatorName']
           ..addAll(edit.mutant(source, override ?? status))
           ..['id'] = n == 0 ? hit.key : '${hit.key}#${n + 1}';
+        if (override == null && status == 'Killed' && attempt == 'Killed') {
+          final ks = killers[hit.key]!;
+          if (n < ks.length && ks[n].isNotEmpty) mutant['killedBy'] = ks[n];
+        }
         if (ignored || unreached) {
           final rs = reasons[hit.key]!;
           mutant['statusReason'] = n < rs.length ? rs[n] : null;

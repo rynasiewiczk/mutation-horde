@@ -23,11 +23,8 @@
               "column": 2
             }
           },
-          "coveredBy": [
-            "test/a_test.dart"
-          ],
           "killedBy": [
-            "test/a_test.dart"
+            "test/a_test.dart: adds"
           ]
         },
         {
@@ -52,8 +49,8 @@
     "test/a_test.dart": {
       "tests": [
         {
-          "id": "test/a_test.dart",
-          "name": "test/a_test.dart"
+          "id": "test/a_test.dart: adds",
+          "name": "adds"
         }
       ]
     }
