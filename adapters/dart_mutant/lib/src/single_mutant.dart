@@ -133,18 +133,20 @@ bool _sameBytes(List<int> a, List<int> b) {
 /// the file at [filePath] with the [tests] and returns its `mutantTested`
 /// event.
 ///
-/// The file is backed up beside itself, mutated, and restored byte for byte
-/// in a `finally`; a backup left by a crashed run is restored first, unless
-/// the source was edited since.
 /// The selected tests run unmutated first, bounded by [timeout]. When any
 /// fails (other than only tests in [flaky]) the result is a RuntimeError with
 /// statusReason `baseline red` and the mutant is never applied. The mutant's
 /// own limit is [mutantTimeout] of that baseline's wall time, capped by
 /// [timeout]; [now] is the clock for it.
-/// [run] runs the tests under the limit it is given. A Survived result carries the number of tests
-/// selected, since it says less than a whole-suite Survived. A Killed result
-/// carries the failing test ids in `killedBy`, their suite paths made relative
-/// to [root].
+///
+/// The file is backed up beside itself, mutated, and restored byte for byte
+/// in a `finally`; a backup left by a crashed run is restored first, unless
+/// the source was edited since.
+///
+/// [run] runs the tests under the limit it is given. A Survived result carries
+/// the number of tests selected, since it says less than a whole-suite
+/// Survived. A Killed result carries the failing test ids in `killedBy`, their
+/// suite paths made relative to [root].
 Future<Map<String, Object?>> runSingleMutant({
   required Edit edit,
   required String filePath,
