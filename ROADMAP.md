@@ -19,9 +19,9 @@ When a track finishes, tick it here and move its directory to `docs/conductor_tr
 |---|---|---|---|---|
 | 1 | [`mobile_mutationdartfidelity_20261115`](../../docs/conductor_tracks_completed/mobile_mutationdartfidelity_20261115/spec.md) | 1.1, 1.2, 1.3, 1.6, 1.8 | none | Every Dart score and survivor list is unreliable until it lands; all later Dart work builds on it |
 | 2 | [`mobile_mutationrunsemantics_20261115`](../../docs/conductor_tracks_completed/mobile_mutationrunsemantics_20261115/spec.md) | 1.4, 1.5, 1.7 | 1 | The stable mutant key and "newly survived" are what 3 (ratchet) and 4 (reuse) compare against |
-| 3 | [`mobile_mutationci_20261115`](../../docs/conductor_tracks/mobile_mutationci_20261115/spec.md) | 3.1, 3.3, 3.4 | 2 | Ratchet gating needs the stable key; diff mode in 4 is only useful once CI can gate on it |
+| 3 | [`mobile_mutationci_20261115`](../../docs/conductor_tracks_completed/mobile_mutationci_20261115/spec.md) | 3.1, 3.3, 3.4 | 2 | Ratchet gating needs the stable key; diff mode in 4 is only useful once CI can gate on it |
 | 4 | [`mobile_mutationincremental_20261115`](../../docs/conductor_tracks_completed/mobile_mutationincremental_20261115/spec.md) | 2.2, 2.3, 3.2 | 2, 3 | Reuse keys on the stable mutant key; diff/PR mode is run from the CI front-end |
-| 5 | [`mobile_mutationmutantloop_20261115`](../../docs/conductor_tracks/mobile_mutationmutantloop_20261115/spec.md) | 2.1, 2.6, 2.7 | 1 | Re-running one Dart mutant is only meaningful once Dart classification and test selection are right |
+| 5 | [`mobile_mutationmutantloop_20261115`](../../docs/conductor_tracks_completed/mobile_mutationmutantloop_20261115/spec.md) | 2.1, 2.6, 2.7 | 1 | Re-running one Dart mutant is only meaningful once Dart classification and test selection are right |
 | 6 | [`mobile_mutationrobustness_20261115`](../../docs/conductor_tracks_completed/mobile_mutationrobustness_20261115/spec.md) | 2.4, 2.5 | 1 | Independent of 2–5; can run in parallel with any of them |
 
 Default sequence for a single developer: **1 → 2 → 3 → 4 → 5 → 6**. Tracks 5 and 6 may be pulled
@@ -62,9 +62,9 @@ tasks, so expect the by-trait override above the sandbox constants.
 
 ## Status
 
-- [ ] 1 `mobile_mutationdartfidelity_20261115`
+- [x] 1 `mobile_mutationdartfidelity_20261115`
 - [x] 2 `mobile_mutationrunsemantics_20261115`
-- [ ] 3 `mobile_mutationci_20261115`
+- [x] 3 `mobile_mutationci_20261115`
 - [x] 4 `mobile_mutationincremental_20261115`
-- [ ] 5 `mobile_mutationmutantloop_20261115`
-- [ ] 6 `mobile_mutationrobustness_20261115`
+- [x] 5 `mobile_mutationmutantloop_20261115`
+- [x] 6 `mobile_mutationrobustness_20261115`
