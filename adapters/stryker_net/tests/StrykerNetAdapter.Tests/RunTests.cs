@@ -177,7 +177,6 @@ public class RunTests
     [InlineData("RuntimeError", "RuntimeError")]
     [InlineData("CompileError", "CompileError")]
     [InlineData("Ignored", "Ignored")]
-    [InlineData("Pending", "Pending")]
     public void Every_status_maps(string stryker, string expected)
     {
         using var s = Solution();
@@ -196,6 +195,17 @@ public class RunTests
         Assert.True((bool?)finished["partial"]);
         Assert.Contains("Pending", (string?)finished["partialReason"]);
         Assert.Single(o.Events, e => (string?)e["type"] == "mutantTested");
+    }
+
+    [Fact]
+    public void A_leftover_pending_is_planned_but_not_written_to_the_report_and_is_counted()
+    {
+        using var s = Solution();
+        var o = Execute(s, new FakeStryker(() => Report((Abs(s, "src/Core/Calculator.cs"), [Mutant("0", "Pending"), Mutant("1", "Killed")]))));
+        Assert.Equal(0, o.Code);
+        Assert.Equal(["1"], Mutants(o.Report!, "src/Core/Calculator.cs").Select(m => (string?)m!["id"]));
+        Assert.Equal(2, o.Events[0]["mutants"]!.AsArray().Count);
+        Assert.StartsWith("1 mutant(s)", (string?)o.Events.Single(e => (string?)e["type"] == "runFinished")["partialReason"]);
     }
 
     [Fact]

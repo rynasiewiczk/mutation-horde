@@ -88,14 +88,15 @@ public static class Run
                 : Failure.NoMutants(result.Stdout) ? new JsonObject { ["schemaVersion"] = "2", ["files"] = new JsonObject() }
                 : throw new AdapterException($"Stryker.NET wrote no report to {reportFile} (exit code {result.ExitCode})");
             if (withBaseline && baselineDir is not null) Baseline.Keep(output, baselineDir);
-            var report = Mapping.Map(stryker, root, targets, filtered: target.TestCaseFilter is not null, warn: warnings.Add,
+            var planned = Mapping.Map(stryker, root, targets, filtered: target.TestCaseFilter is not null, warn: warnings.Add,
                 droppedTestFolders: target.SkippedMtp.Select(p => p.Path[..Math.Max(0, p.Path.LastIndexOf('/'))]).ToList());
             foreach (var w in warnings) log.WriteLine($"stryker-net adapter: warning: {w}");
 
+            // The final report never holds a Pending mutant (protocol schema); the plan still lists it.
+            var report = Mapping.WithoutPending(planned, out var pending);
             WriteReport(options.ReportPath, report);
-            events.Plan(report);
+            events.Plan(planned);
             events.Results(report);
-            var pending = Mapping.Mutants(report).Count(m => (string?)m.Mutant["status"] == "Pending");
             events.Finished(options.ReportPath, error: null, [.. warnings, .. cleanupWarnings],
                 partialReason: pending > 0 ? $"{pending} mutant(s) left Pending by Stryker.NET: the run ended before they were tested" : null);
             return 0;
@@ -236,6 +237,21 @@ public static class Mapping
             report["testFiles"] = rebased;
         }
         return report;
+    }
+
+    /// <summary>A copy of a mapped report without its Pending mutants, which Stryker.NET leaves when a run ends early; <paramref name="removed"/> counts them.</summary>
+    public static JsonObject WithoutPending(JsonObject report, out int removed)
+    {
+        var copy = report.DeepClone().AsObject();
+        removed = 0;
+        foreach (var (_, file) in copy["files"]!.AsObject())
+            if (file!["mutants"] is JsonArray all)
+                foreach (var pending in all.Where(m => (string?)m!["status"] == "Pending").ToList())
+                {
+                    all.Remove(pending);
+                    removed++;
+                }
+        return copy;
     }
 
     /// <summary>Each mutant of a mapped report with its file key, in report order.</summary>
