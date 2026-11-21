@@ -1,6 +1,7 @@
 {
   "$schema": "../schema/adapter-descriptor.schema.json",
   "descriptorVersion": 1,
+  "protocolVersion": 2,
   "id": "dart_mutant",
   "displayName": "Dart / Flutter (dart_mutant)",
   "adapter": "dart_mutant",

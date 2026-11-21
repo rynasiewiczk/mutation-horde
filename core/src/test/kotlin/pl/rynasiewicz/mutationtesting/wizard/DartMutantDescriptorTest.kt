@@ -18,6 +18,11 @@ class DartMutantDescriptorTest {
     }
 
     @Test
+    fun `it declares protocol version 2`() {
+        assertEquals(2, descriptor.protocolVersion)
+    }
+
+    @Test
     fun `it extracts the bundled dart_mutant adapter`() {
         assertEquals("dart_mutant", descriptor.adapter)
         assertEquals(listOf("pubspec.yaml"), descriptor.markers)

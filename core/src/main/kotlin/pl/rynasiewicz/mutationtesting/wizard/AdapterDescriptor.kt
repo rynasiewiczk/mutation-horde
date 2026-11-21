@@ -150,6 +150,8 @@ data class AdapterDescriptor(
     val gitignore: List<String> = emptyList(),
     /** How the adapter honours a mutator selection; null when it lacks the `mutatorSelection` capability. */
     val mutatorSelection: MutatorSelectionMode? = null,
+    /** The adapter protocol version the adapter speaks. */
+    val protocolVersion: Int = 1,
 ) {
     /** Whether [dir] holds a [fallbackMarkers] file. */
     fun isFallbackCandidate(dir: Path): Boolean = fallbackMarkers.any { hasFile(dir, it) }
@@ -326,6 +328,7 @@ object AdapterDescriptors {
                 suppressedBy = tree.path("suppressedBy").map { it.asText() },
                 buildOutput = buildOutput,
                 gitignore = tree.path("gitignore").map { it.asText() },
+                protocolVersion = tree["protocolVersion"]?.asInt() ?: 1,
                 mutatorSelection = tree["mutatorSelection"]?.let { MutatorSelectionMode.of(it.asText()) },
             ),
         )

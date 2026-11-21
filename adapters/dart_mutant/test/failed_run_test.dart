@@ -6,6 +6,7 @@ import 'package:test/test.dart';
 import '../lib/src/failed_run.dart';
 
 void main() {
+  runFinishedTests();
   late Directory tmp;
   setUp(() => tmp = Directory.systemTemp.createTempSync('failed_run_'));
   tearDown(() => tmp.deleteSync(recursive: true));
@@ -35,8 +36,11 @@ void main() {
     expect(lines, hasLength(1));
     expect(jsonDecode(lines.single), {
       'type': 'runFinished',
+      'protocolVersion': 2,
       'report': report.path,
       'error': 'cancelled',
+      'partial': true,
+      'partialReason': '2 files failed: cancelled',
     });
   });
 
@@ -56,5 +60,41 @@ void main() {
       jsonDecode(File(events).readAsLinesSync().single)['error'],
       'failed:shards: boom',
     );
+  });
+}
+
+void runFinishedTests() {
+  group('runFinishedEvent', () {
+    test('all files ok is not partial and has no reason', () {
+      final e = runFinishedEvent(
+        report: 'r.json',
+        failedFiles: 0,
+        failedShards: const [],
+      );
+      expect(e['partial'], isFalse);
+      expect(e['protocolVersion'], 2);
+      expect(e['type'], 'runFinished');
+      expect(e.containsKey('partialReason'), isFalse);
+    });
+
+    test('one failed file is partial and the reason names the count', () {
+      final e = runFinishedEvent(
+        report: 'r.json',
+        failedFiles: 1,
+        failedShards: const [],
+      );
+      expect(e['partial'], isTrue);
+      expect(e['partialReason'], contains('1 file'));
+    });
+
+    test('a red baseline or retired shard is partial and names the shards', () {
+      final e = runFinishedEvent(
+        report: 'r.json',
+        failedFiles: 0,
+        failedShards: const [2, 0, 2],
+      );
+      expect(e['partial'], isTrue);
+      expect(e['partialReason'], contains('0,2'));
+    });
   });
 }

@@ -221,7 +221,13 @@ Future<void> main(List<String> args) async {
     rulesFile.existsSync() ? rulesFile.readAsStringSync() : null,
   );
   run.finish(
-    jsonEncode({'type': 'runFinished', 'report': report.path}),
+    jsonEncode(
+      runFinishedEvent(
+        report: report.path,
+        failedFiles: (run.report['failedFiles'] as Map).length,
+        failedShards: [...q.redBaselines, ...q.retired],
+      ),
+    ),
     // Warnings never change the outcome: an invalid or stale ignore is
     // reported, the run still succeeds.
     warnings: [
@@ -484,9 +490,14 @@ Future<void> _runMutant(Options options) async {
   }
   if (error != null) stderr.writeln('adapter: $error');
   emit({
-    'type': 'runFinished',
-    'report': File(options.report).absolute.path,
-    if (error != null) 'error': error,
+    ...runFinishedEvent(
+      report: File(options.report).absolute.path,
+      failedFiles: 0,
+      failedShards: const [],
+      error: error,
+    ),
+    if (error != null) 'partial': true,
+    if (error != null) 'partialReason': error,
   });
   exit(code);
 }

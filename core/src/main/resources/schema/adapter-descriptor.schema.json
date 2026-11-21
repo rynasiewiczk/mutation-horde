@@ -16,6 +16,7 @@
   "properties": {
     "$schema": { "type": "string" },
     "descriptorVersion": { "const": 1, "description": "Version of this descriptor format." },
+    "protocolVersion": { "type": "integer", "minimum": 1, "description": "The adapter protocol version the adapter speaks; 1 when absent." },
     "id": { "type": "string", "pattern": "^[a-z][a-z0-9_-]*$", "description": "Identifies the descriptor, e.g. pit-gradle." },
     "displayName": { "type": "string", "minLength": 1, "description": "Shown in the wizard." },
     "adapter": {
