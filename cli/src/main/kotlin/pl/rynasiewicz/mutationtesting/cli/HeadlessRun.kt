@@ -64,6 +64,8 @@ data class HeadlessOptions(
     val ratchet: String? = null,
     /** Most score points the run may lose against the baseline, over the mutants both hold. */
     val maxDrop: Double? = null,
+    /** Least fraction (0 to 1) of this run's mutants the baseline must share for the ratchet to compare. */
+    val minOverlap: Double? = null,
 ) {
     companion object {
         const val WORKSPACE = "--workspace"
@@ -76,6 +78,7 @@ data class HeadlessOptions(
         const val REUSE = "--reuse"
         const val RATCHET = "--ratchet"
         const val MAX_DROP = "--max-drop"
+        const val MIN_OVERLAP = "--min-overlap"
         private const val MAX_BREAK = 100
 
         /** Throws [IllegalArgumentException] with a one-line message for anything the command cannot run with. */
@@ -90,7 +93,7 @@ data class HeadlessOptions(
                     "$COVERED_SCORE=true" -> covered = true
                     "$COVERED_SCORE=false" -> covered = false
                     REUSE -> reuse = true
-                    WORKSPACE, TARGET, BREAK, REPORT_OUT, SINCE, MAX_SURVIVORS, RATCHET, MAX_DROP -> {
+                    WORKSPACE, TARGET, BREAK, REPORT_OUT, SINCE, MAX_SURVIVORS, RATCHET, MAX_DROP, MIN_OVERLAP -> {
                         require(i + 1 < args.size) { "$arg needs a value" }
                         values[arg] = args[++i]
                     }
@@ -107,6 +110,10 @@ data class HeadlessOptions(
             val maxDrop = values[MAX_DROP]?.let {
                 it.toDoubleOrNull()?.takeIf { n -> n.isFinite() && n >= 0 } ?: throw IllegalArgumentException("$MAX_DROP must be a number of points, 0 or more")
             }
+            val minOverlap = values[MIN_OVERLAP]?.let {
+                it.toDoubleOrNull()?.takeIf { n -> n in 0.0..1.0 } ?: throw IllegalArgumentException("$MIN_OVERLAP must be a fraction from 0 to 1")
+            }
+            require(minOverlap == null || values[RATCHET] != null) { "$MIN_OVERLAP needs $RATCHET" }
             require(maxDrop == null || values[RATCHET] != null) { "$MAX_DROP needs $RATCHET" }
             require(values[RATCHET] == null || values[RATCHET]!!.isNotBlank() && !values[RATCHET]!!.startsWith("-")) { "$RATCHET needs a run id or ${RatchetDecision.LATEST_FULL}" }
             require(values[SINCE] == null || breakAt == null) { "$BREAK gates a full run's score; a $SINCE run gates on $MAX_SURVIVORS" }
@@ -123,6 +130,7 @@ data class HeadlessOptions(
                 reuse = ReuseWiring.wanted(EntryPoint.CLI, explicit = reuse),
                 ratchet = values[RATCHET],
                 maxDrop = maxDrop,
+                minOverlap = minOverlap,
             )
         }
     }
@@ -265,7 +273,8 @@ class HeadlessRun(
         } else GateDecision.decide(metrics, thresholds.`break`, thresholds.usesCoveredScore(), sampled = reconciled.sampled)
         (if (gate.exitCode == GateDecision.PASS) out else err).println(gate.reason)
         if (options.ratchet == null) return gate.exitCode
-        val ratchet = RatchetDecision.decide(baseline, stored.entry, options.maxDrop)
+        val ratchet = RatchetDecision.decide(baseline, stored.entry, options.maxDrop, options.minOverlap)
+        ratchet.summary?.let(out::println)
         ratchet.warnings.forEach { err.println("warning: $it") }
         ratchet.newlySurvived.forEach { err.println("newly survived: $it") }
         (if (ratchet.decision.exitCode == GateDecision.PASS) out else err).println(ratchet.decision.reason)

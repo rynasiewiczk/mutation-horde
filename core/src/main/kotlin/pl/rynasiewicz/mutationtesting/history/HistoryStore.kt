@@ -294,9 +294,10 @@ class HistoryStore(private val dir: Path, private val workspace: String, private
         /** UTC to the millisecond, so run ids sort in time order. */
         private val ID_FORMAT: DateTimeFormatter = DateTimeFormatter.ofPattern("yyyyMMdd'T'HHmmssSSS'Z'").withZone(ZoneOffset.UTC)
 
-        /** Per-mutant status changes between two runs, for keys present in both; none across an audit run or an entry that is not [HistoryEntry.comparable]. */
+        /** Per-mutant status changes between two runs, for stable keys present in both; none across an audit run or an entry that is not [HistoryEntry.comparable]. */
         fun changes(older: HistoryEntry, newer: HistoryEntry): Map<String, Change> =
             if (older.audit || newer.audit || !older.comparable || !newer.comparable) emptyMap() else newer.statuses.mapNotNull { (key, status) ->
+                if (!MutantKeys.isStable(key)) return@mapNotNull null
                 val before = older.statuses[key] ?: return@mapNotNull null
                 when {
                     before.undetected() && status.detected() -> key to Change.NEWLY_KILLED

@@ -121,6 +121,15 @@ class HistoryStoreTest {
     }
 
     @Test
+    fun `a position key is never joined across runs`() {
+        val v = MutantKeys.VERSION
+        val key = "$v:at:f:1:1|m|r"
+        val older = HistoryEntry(keyVersion = v, statuses = mapOf(key to MutantStatus.Killed))
+        val newer = HistoryEntry(keyVersion = v, statuses = mapOf(key to MutantStatus.Survived))
+        assertEquals(emptyMap<String, Change>(), HistoryStore.changes(older, newer))
+    }
+
+    @Test
     fun `a new entry is stored with the composite key and the current key version`() {
         val report = report("Survived", "Killed")
         val entry = (record(store(), report, stableIds = false) as RecordResult.Stored).entry
