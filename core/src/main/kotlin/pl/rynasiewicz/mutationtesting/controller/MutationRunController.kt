@@ -4,6 +4,7 @@ import pl.rynasiewicz.mutationtesting.decoration.ReportKeys
 import pl.rynasiewicz.mutationtesting.config.Capability
 import pl.rynasiewicz.mutationtesting.config.Workspace
 import pl.rynasiewicz.mutationtesting.discovery.DefaultDiscovery
+import pl.rynasiewicz.mutationtesting.discovery.Discovery
 import pl.rynasiewicz.mutationtesting.history.HistoryEntry
 import pl.rynasiewicz.mutationtesting.history.HistoryStore
 import pl.rynasiewicz.mutationtesting.history.RecordResult
@@ -36,6 +37,25 @@ data class ControllerRun(
  */
 fun interface RelatedSources {
     fun of(tests: List<String>): List<String>?
+
+    companion object {
+        /**
+         * The mapper over a [discovery] of the workspace: a source maps when one of the changed tests is related to it by
+         * a real link (`listTargets`, naming, learned); a test related only by `tests.always` links to every target and so
+         * maps to nothing. Null (cannot map) when the adapter has no `listTargets`, or [discovery] is null, rejected
+         * (it carries problems) or listed no target at all (the command did not print).
+         */
+        fun fromDiscovery(workspace: Workspace, discovery: () -> Discovery?): RelatedSources {
+            if (workspace.adapter?.listTargets == null) return RelatedSources { null }
+            val found by lazy { discovery()?.takeIf { it.problems.isEmpty() && it.targets.isNotEmpty() } }
+            return RelatedSources { tests ->
+                found?.targets?.filter { target ->
+                    DefaultDiscovery.isSource(workspace, target.path) &&
+                        target.tests.any { it.path in tests && it.provenance.any { source -> source != Discovery.ALWAYS } }
+                }?.map { it.path }
+            }
+        }
+    }
 }
 
 /** The earlier run a reuse draws on, and what [plan] decided for each target file. */
@@ -215,22 +235,26 @@ class MutationRunController(private val runner: CommandRunner, private val clock
         val scope = context.targetFiles.map { context.workspaceRoot.relativize(it.toAbsolutePath()).joinToString("/") }.toSet()
         val prefix = target.trim('/').takeIf { it.isNotEmpty() && it != "." }
         fun inTarget(file: String) = if (scope.isNotEmpty()) file in scope else prefix == null || file == prefix || file.startsWith("$prefix/")
-        val touched = changedAll.files.filterValues { it.isNotEmpty() }.keys
+        val touched = changedAll.touched
+        val testSide = touched.filter { DefaultDiscovery.isTestSide(workspace, it) }.sorted()
         // With a related-tests mapping, a changed test is mapped to the sources it exercises instead of being a target itself.
-        val tests = if (related == null) emptyList() else touched.filter { DefaultDiscovery.isCandidateTest(workspace, it) && workspace.tests?.include != null }.sorted()
+        // A deleted test and a shared helper that is no test itself cannot be mapped, so they never count as covered.
+        val unmappable = testSide.filter { it in changedAll.deleted || !DefaultDiscovery.isCandidateTest(workspace, it) }
+        val tests = if (related == null) emptyList() else testSide.filter { it !in unmappable }
         val mapped = if (tests.isEmpty()) emptyList() else related?.of(tests)
         val whole = mapped.orEmpty().filter(::inTarget).toSortedSet()
         val changed = ChangedLines(changedAll.files.filterKeys { it !in tests }, changedAll.outside)
         val files = (changed.files.filterValues { it.isNotEmpty() }.keys.filter(::inTarget) + whole).distinct().sorted()
         if (files.isEmpty()) {
             val reason = when {
-                !onlyTestsChanged(workspace, changedAll) -> ChangedLines.NOTHING_CHANGED
+                testSide.isEmpty() -> ChangedLines.NOTHING_CHANGED
                 related == null -> ChangedLines.ONLY_TESTS_CHANGED
-                mapped == null -> ChangedLines.CANNOT_MAP
+                mapped == null || unmappable.isNotEmpty() -> ChangedLines.CANNOT_MAP
                 else -> ChangedLines.NO_SOURCE_FOUND
             }
             return ControllerRun(RunResult(RunOutcome.ConfigProblem(reason), emptyList(), invalid = false), null, RecordResult.Skipped(reason), skipped = reason, outside = changedAll.outside)
         }
+        if (related != null && unmappable.isNotEmpty()) observer.warning("Not run, no source to map them to: ${unmappable.joinToString()}")
         if (tests.isNotEmpty() && mapped == null) observer.warning("Changed tests were not run: the adapter cannot map tests to sources")
         val effective = changed.withWhole(whole) { runCatching { ChangedLines.countLines(Files.readString(context.workspaceRoot.resolve(it))) }.getOrNull() }
         val capable = Capability.CHANGED_LINES in workspace.adapter!!.capabilities.orEmpty()
@@ -251,12 +275,6 @@ class MutationRunController(private val runner: CommandRunner, private val clock
         } finally {
             file?.let(Files::deleteIfExists)
         }
-    }
-
-    /** Whether something changed and every changed file is a test of the workspace, which must declare its tests. */
-    private fun onlyTestsChanged(workspace: Workspace, changed: ChangedLines): Boolean {
-        val paths = changed.files.filterValues { it.isNotEmpty() }.keys
-        return workspace.tests?.include != null && paths.isNotEmpty() && paths.all { DefaultDiscovery.isCandidateTest(workspace, it) }
     }
 
     private class Cut(val report: MutationReport, val events: List<AdapterEvent>, val dropped: Int)

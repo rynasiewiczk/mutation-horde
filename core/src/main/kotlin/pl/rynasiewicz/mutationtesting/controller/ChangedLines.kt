@@ -6,12 +6,23 @@ import java.nio.file.Path
 
 /**
  * The lines a diff run mutates: workspace-relative file (forward slashes) to new-side line ranges.
- * Pure: diff text in, ranges out; running git is the caller's job. Diff mode scopes to added and
- * modified lines only, so a deleted-only hunk contributes nothing.
+ * Pure: diff text in, ranges out; running git is the caller's job. Diff mode mutates added and modified
+ * lines only, but a file whose change leaves no new-side line (a deletion-only hunk, a deleted file) is still
+ * recorded in [touchedOnly] / [deleted], so a test edit that only removes lines is not mistaken for no change.
  */
-data class ChangedLines(val files: Map<String, List<IntRange>>, val outside: Int = 0) {
-    /** True when no line changed; the run is skipped with [NOTHING_CHANGED]. */
-    val isEmpty: Boolean get() = files.values.all { it.isEmpty() }
+data class ChangedLines(
+    val files: Map<String, List<IntRange>>,
+    val outside: Int = 0,
+    /** Files with a hunk of removed lines only, plus deleted files (workspace-relative). */
+    val touchedOnly: Set<String> = emptySet(),
+    /** Files the diff deletes; a subset of [touchedOnly]. */
+    val deleted: Set<String> = emptySet(),
+) {
+    /** True when nothing changed at all; the run is skipped with [NOTHING_CHANGED]. */
+    val isEmpty: Boolean get() = files.values.all { it.isEmpty() } && touchedOnly.isEmpty()
+
+    /** Every file the diff touches: those with new-side lines and those with only removed lines. */
+    val touched: Set<String> get() = files.filterValues { it.isNotEmpty() }.keys + touchedOnly
 
     /** The `MUTATION_CHANGED_LINES` file body: `{"path": [[start, end], ...]}`. */
     fun toJson(): String {
@@ -38,20 +49,20 @@ data class ChangedLines(val files: Map<String, List<IntRange>>, val outside: Int
     fun withinPrefix(prefix: String): ChangedLines {
         val kept = LinkedHashMap<String, List<IntRange>>()
         files.forEach { (file, ranges) -> relativeTo(prefix, file)?.let { kept[it] = ranges } }
-        return ChangedLines(kept)
+        return ChangedLines(kept, 0, touchedOnly.mapNotNull { relativeTo(prefix, it) }.toSet(), deleted.mapNotNull { relativeTo(prefix, it) }.toSet())
     }
 
     operator fun plus(other: ChangedLines): ChangedLines {
         val merged = LinkedHashMap<String, List<IntRange>>(files)
         other.files.forEach { (file, ranges) -> merged[file] = merge((merged[file] ?: emptyList()) + ranges) }
-        return ChangedLines(merged)
+        return ChangedLines(merged, 0, touchedOnly + other.touchedOnly, deleted + other.deleted)
     }
 
     /** [files] marked as changed on every line (at most [lineCounts] lines, or all of them when unknown); a line range already there is replaced. */
     fun withWhole(files: Collection<String>, lineCounts: (String) -> Int?): ChangedLines {
         val merged = LinkedHashMap<String, List<IntRange>>(this.files)
         files.forEach { merged[it] = listOf(1..(lineCounts(it)?.takeIf { n -> n > 0 } ?: Int.MAX_VALUE)) }
-        return ChangedLines(merged, outside)
+        return ChangedLines(merged, outside, touchedOnly, deleted)
     }
 
     companion object {
@@ -84,7 +95,10 @@ data class ChangedLines(val files: Map<String, List<IntRange>>, val outside: Int
          */
         fun parseDiff(diff: String): ChangedLines {
             val result = LinkedHashMap<String, MutableList<IntRange>>()
+            val touchedOnly = LinkedHashSet<String>()
+            val deleted = LinkedHashSet<String>()
             var current: String? = null
+            var old: String? = null
             // A "+++ " line is a file header only before the file's first hunk; below it, it is an added line.
             var inHeader = true
             for (raw in diff.split('\n')) {
@@ -92,10 +106,18 @@ data class ChangedLines(val files: Map<String, List<IntRange>>, val outside: Int
                 when {
                     line.startsWith("diff --git ") -> {
                         current = null
+                        old = null
                         inHeader = true
                     }
                     line.startsWith("Binary files ") || line.startsWith("GIT binary patch") -> current = null
-                    inHeader && line.startsWith("+++ ") -> current = line.substring(4).substringBefore('\t').takeIf { it != "/dev/null" }
+                    inHeader && line.startsWith("--- ") -> old = line.substring(4).substringBefore('\t').takeIf { it != "/dev/null" }
+                    inHeader && line.startsWith("+++ ") -> {
+                        current = line.substring(4).substringBefore('\t').takeIf { it != "/dev/null" }
+                        if (current == null) old?.let {
+                            deleted.add(it)
+                            touchedOnly.add(it)
+                        }
+                    }
                     line.startsWith("@@ ") -> {
                         inHeader = false
                         val file = current
@@ -103,12 +125,12 @@ data class ChangedLines(val files: Map<String, List<IntRange>>, val outside: Int
                         if (file != null && match != null) {
                             val start = match.groupValues[1].toInt()
                             val count = match.groupValues[2].ifEmpty { "1" }.toInt()
-                            if (count > 0) result.getOrPut(file) { mutableListOf() }.add(start until start + count)
+                            if (count > 0) result.getOrPut(file) { mutableListOf() }.add(start until start + count) else touchedOnly.add(file)
                         }
                     }
                 }
             }
-            return ChangedLines(result.mapValues { merge(it.value) })
+            return ChangedLines(result.mapValues { merge(it.value) }, 0, touchedOnly, deleted)
         }
 
         /** [file] relative to the directory [prefix] (both repository-relative, `/`-separated); null when it lies outside it. */

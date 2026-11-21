@@ -434,21 +434,7 @@ class HeadlessRun(
         )
     }
 
-    /**
-     * The adapter's `listTargets` read the other way round: the source files whose related tests include a changed test.
-     * A mapper answering null when the adapter has no `listTargets`, since naming alone is not an import graph; `tests.always` tests relate to every
-     * target and so map to nothing.
-     */
-    private fun relatedSources(workspace: Workspace, root: Path): RelatedSources {
-        if (workspace.adapter?.listTargets == null) return RelatedSources { null }
-        val targets by lazy { discovery(workspace, root).targets }
-        return RelatedSources { tests ->
-            targets.filter { target ->
-                DefaultDiscovery.isSource(workspace, target.path) &&
-                    target.tests.any { it.path in tests && it.provenance.any { source -> source != Discovery.ALWAYS } }
-            }.map { it.path }
-        }
-    }
+    private fun relatedSources(workspace: Workspace, root: Path): RelatedSources = RelatedSources.fromDiscovery(workspace) { discovery(workspace, root) }
 
     private fun variables(workspace: Workspace, target: String, tests: List<String>, sample: Int?, events: Path, report: Path): Map<String, String> {
         val defaults = workspace.defaults

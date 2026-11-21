@@ -20,6 +20,7 @@ import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.InputStream
 import java.io.PrintStream
+import pl.rynasiewicz.mutationtesting.controller.CommandRunner
 import java.nio.file.Files
 import java.nio.file.Path
 import java.time.Duration
@@ -37,6 +38,7 @@ class HeadlessRunTest {
     private val err = ByteArrayOutputStream()
     private val steps = mutableListOf<String>()
     private val argvs = mutableListOf<List<String>>()
+    private val changedLinesBodies = mutableListOf<String>()
 
     private class Node : ProcNode {
         @Volatile var alive = true
@@ -62,6 +64,7 @@ class HeadlessRunTest {
             val script = later?.let { it[minOf(n - 2, it.size - 1)] } ?: scripts.getValue(argv.first())
             steps += argv.first()
             argvs += argv
+            env[CommandRunner.CHANGED_LINES_ENV]?.let { changedLinesBodies += Files.readString(Path.of(it)) }
             script.onStart()
             return object : AdapterProcess {
                 override val stdout: InputStream = ByteArrayInputStream(script.stdout.toByteArray())
@@ -90,10 +93,10 @@ class HeadlessRunTest {
         onStart = { root.resolve("out").also(Files::createDirectories).resolve("report.json").writeText(report) },
     )
 
-    private fun writeConfig(name: String = "app", extra: String = "", capabilities: String = "") {
+    private fun writeConfig(name: String = "app", extra: String = "", capabilities: String = "", always: String = "") {
         root.resolve(".mutation-controller.json").writeText(
             """{"configVersion":1,"protocolVersion":1,"workspaces":[{"name":"$name","root":".",
-                "sources":{"include":["lib/**/*.dart"]},"tests":{"include":["test/**/*_test.dart"],"preset":"dart"},
+                "sources":{"include":["lib/**/*.dart"]},"tests":{"include":["test/**/*_test.dart"],"preset":"dart"$always},
                 "adapter":{"run":["run"],"events":"stdout","eventPrefix":"$prefix"$capabilities},
                 "storage":{"reports":"runs","reportName":"{runId}.json"}$extra}]}""",
         )
@@ -357,8 +360,8 @@ class HeadlessRunTest {
 
     private val changeToA = "diff --git lib/a.dart lib/a.dart\n--- lib/a.dart\n+++ lib/a.dart\n@@ -1,2 +1,2 @@\n-x\n+int a() => 1 + 2;\n"
 
-    private fun runSince(vararg args: String, git: GitRunner, scripts: Map<String, Script> = mapOf("run" to finishingRun())): Int =
-        HeadlessRun(root, PrintStream(out), PrintStream(err), FakeLauncher(scripts), { null }, git).run(HeadlessOptions.parse(args.toList()))
+    private fun runSince(vararg args: String, git: GitRunner, scripts: Map<String, Script> = mapOf("run" to finishingRun()), again: Map<String, List<Script>> = emptyMap()): Int =
+        HeadlessRun(root, PrintStream(out), PrintStream(err), FakeLauncher(scripts, again), { null }, git).run(HeadlessOptions.parse(args.toList()))
 
     private val sinceArgs = arrayOf("--workspace", "app", "--target", "lib", "--since", "origin/main")
 
@@ -407,12 +410,68 @@ class HeadlessRunTest {
         assertFalse("run" in steps)
     }
 
+    private val withLines = ""","capabilities":["changedLines"],"listTargets":["lt"]"""
+
     @Test
     fun `since with a test that imports a source runs that source in full`() {
-        writeConfig(capabilities = withListing)
+        writeConfig(capabilities = withLines)
         val scripts = mapOf("run" to finishingRun(), "lt" to listing)
         assertEquals(0, runSince(*sinceArgs, "--max-survivors", "1", git = FakeGit(root, diff = changeToTest), scripts = scripts), err.toString())
         assertTrue(argvs.any { it.first() == "run" }, argvs.toString())
+        assertEquals(listOf("""{"lib/a.dart":[[1,1]]}"""), changedLinesBodies)
+    }
+
+    @Test
+    fun `since with a test related to a source only through always exits 3`() {
+        writeConfig(capabilities = withLines, always = ""","always":["test/always_test.dart"]""")
+        root.resolve("test/always_test.dart").writeText("void main() {}\n")
+        val diff = changeToTest.replace("a_test", "always_test")
+        assertEquals(3, runSince(*sinceArgs, git = FakeGit(root, diff = diff), scripts = mapOf("run" to finishingRun(), "lt" to listing)), err.toString())
+        assertTrue(out.toString().contains("only tests changed, no source file found"), out.toString())
+        assertFalse("run" in steps)
+    }
+
+    @Test
+    fun `since with a listTargets that fails when asked to map the tests cannot map them and exits 3`() {
+        writeConfig(capabilities = withLines)
+        val scripts = mapOf("run" to finishingRun(), "lt" to listing)
+        assertEquals(3, runSince(*sinceArgs, git = FakeGit(root, diff = changeToTest), scripts = scripts, again = mapOf("lt" to listOf(Script(exit = 1)))), err.toString())
+        assertTrue(out.toString().contains("cannot map tests to sources"), out.toString())
+        assertFalse("run" in steps)
+    }
+
+    @Test
+    fun `since with a rejected listTargets output cannot map the tests and exits 3`() {
+        writeConfig(capabilities = withLines)
+        val scripts = mapOf("run" to finishingRun(), "lt" to Script(stdout = "not json"))
+        assertEquals(3, runSince(*sinceArgs, git = FakeGit(root, diff = changeToTest), scripts = scripts), err.toString())
+        assertTrue(out.toString().contains("cannot map tests to sources"), out.toString())
+    }
+
+    @Test
+    fun `since with a test edit that only deletes lines runs the imported source in full`() {
+        writeConfig(capabilities = withLines)
+        val diff = "diff --git test/a_test.dart test/a_test.dart\n--- test/a_test.dart\n+++ test/a_test.dart\n@@ -1 +0,0 @@\n-void main() {}\n"
+        val scripts = mapOf("run" to finishingRun(), "lt" to listing)
+        assertEquals(0, runSince(*sinceArgs, "--max-survivors", "1", git = FakeGit(root, diff = diff), scripts = scripts), err.toString())
+        assertEquals(listOf("""{"lib/a.dart":[[1,1]]}"""), changedLinesBodies)
+    }
+
+    @Test
+    fun `since with a deleted test file exits 3, never a pass`() {
+        writeConfig(capabilities = withLines)
+        val diff = "diff --git test/a_test.dart test/a_test.dart\n--- test/a_test.dart\n+++ /dev/null\n@@ -1 +0,0 @@\n-void main() {}\n"
+        val scripts = mapOf("run" to finishingRun(), "lt" to listing)
+        assertEquals(3, runSince(*sinceArgs, git = FakeGit(root, diff = diff), scripts = scripts), err.toString())
+        assertFalse("run" in steps)
+    }
+
+    @Test
+    fun `since with a changed shared test helper exits 3, never a pass`() {
+        writeConfig(capabilities = withLines)
+        val diff = "diff --git test/helpers/fake.dart test/helpers/fake.dart\n--- test/helpers/fake.dart\n+++ test/helpers/fake.dart\n@@ -1 +1 @@\n+x\n"
+        assertEquals(3, runSince(*sinceArgs, git = FakeGit(root, diff = diff), scripts = mapOf("run" to finishingRun(), "lt" to listing)), err.toString())
+        assertFalse("run" in steps)
     }
 
     @Test

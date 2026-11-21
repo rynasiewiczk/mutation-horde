@@ -31,6 +31,7 @@ import pl.rynasiewicz.mutationtesting.controller.ControllerRun
 import pl.rynasiewicz.mutationtesting.controller.JavaProcessLauncher
 import pl.rynasiewicz.mutationtesting.controller.MutationRunController
 import pl.rynasiewicz.mutationtesting.controller.ProcessLauncher
+import pl.rynasiewicz.mutationtesting.controller.RelatedSources
 import pl.rynasiewicz.mutationtesting.controller.RunContext
 import pl.rynasiewicz.mutationtesting.controller.RunOutcome
 import pl.rynasiewicz.mutationtesting.controller.RunSlots
@@ -150,6 +151,7 @@ class MutationRunState(
             val result = MutationRunController(commands).run(
                 workspace, request.target.orEmpty(), context, converter, history, cancel, request.sampleSize, request.subset, request.testsRestricted, fingerprint, usedTests(request), request.narrowed,
                 reuse = reuseRequest, closures = ReuseWiring.closures(files), changed = changed,
+                related = if (changed != null) RelatedSources.fromDiscovery(workspace) { discovered ?: WorkspaceDiscovery.of(slots, workspace, request.workspaceRoot).also { discovered = it } } else null,
             )
             describeCache.invalidate()
             AttemptStore.summary(result)?.let {

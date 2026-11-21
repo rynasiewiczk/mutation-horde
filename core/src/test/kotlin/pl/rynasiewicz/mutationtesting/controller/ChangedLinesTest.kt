@@ -40,9 +40,13 @@ class ChangedLinesTest {
     }
 
     @Test
-    fun `a deleted-only hunk yields no lines and the run counts as empty`() {
+    fun `a deleted-only hunk yields no lines but records the file as touched`() {
         val parsed = ChangedLines.parseDiff(diff("diff --git a.dart a.dart", "--- a.dart", "+++ a.dart", "@@ -4,2 +3,0 @@", "-x", "-y"))
-        assertTrue(parsed.isEmpty)
+        assertTrue(parsed.files.isEmpty())
+        assertEquals(setOf("a.dart"), parsed.touchedOnly)
+        assertEquals(setOf("a.dart"), parsed.touched)
+        assertFalse(parsed.isEmpty)
+        assertTrue(parsed.deleted.isEmpty())
     }
 
     @Test
@@ -62,9 +66,23 @@ class ChangedLinesTest {
     }
 
     @Test
-    fun `a deleted file has no new side`() {
+    fun `a deleted file has no new side but is recorded under its old path`() {
         val parsed = ChangedLines.parseDiff(diff("diff --git a.dart a.dart", "--- a.dart", "+++ /dev/null", "@@ -1,3 +0,0 @@"))
-        assertTrue(parsed.isEmpty)
+        assertTrue(parsed.files.isEmpty())
+        assertEquals(setOf("a.dart"), parsed.deleted)
+        assertEquals(setOf("a.dart"), parsed.touchedOnly)
+        assertFalse(parsed.isEmpty)
+    }
+
+    @Test
+    fun `touched and deleted files survive prefix filtering and merging`() {
+        val parsed = ChangedLines.parseDiff(diff("diff --git app/a app/a", "--- app/a", "+++ /dev/null", "@@ -1 +0,0 @@", "diff --git x/b x/b", "--- x/b", "+++ x/b", "@@ -1 +0,0 @@"))
+        val within = parsed.withinPrefix("app")
+        assertEquals(setOf("a"), within.deleted)
+        assertEquals(setOf("a"), within.touchedOnly)
+        val merged = within + ChangedLines(emptyMap(), 0, setOf("z"), setOf("z"))
+        assertEquals(setOf("a", "z"), merged.deleted)
+        assertEquals(setOf("a", "z"), merged.touchedOnly)
     }
 
     @Test

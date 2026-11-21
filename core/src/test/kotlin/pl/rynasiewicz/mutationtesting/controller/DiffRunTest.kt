@@ -240,6 +240,8 @@ class DiffRunTest {
 
     private fun testsWorkspace() = workspace(Capability.CHANGED_LINES).copy(tests = TestFiles(include = listOf("test/**")))
 
+    private fun strictTestsWorkspace() = workspace(Capability.CHANGED_LINES).copy(tests = TestFiles(include = listOf("test/**/*_test.dart")))
+
     private fun writeLib(vararg names: String) {
         Files.createDirectories(root.resolve("lib"))
         names.forEach { root.resolve("lib/$it").writeText("a\nb\nc\nd\ne\n") }
@@ -303,6 +305,45 @@ class DiffRunTest {
         run(testsWorkspace(), ChangedLines(mapOf("lib/a.dart" to listOf(3..4), "test/a_test.dart" to listOf(1..2))), observer, related = RelatedSources { null })
         assertEquals("""{"lib/a.dart":[[3,4]]}""", envFileBody)
         assertTrue(observer.warnings.any { "cannot map tests to sources" in it }, observer.warnings.toString())
+    }
+
+    @Test
+    fun `a deletion-only edit of a test maps to its source like any other test change`() {
+        writeLib("a.dart")
+        run(testsWorkspace(), ChangedLines(emptyMap(), 0, setOf("test/a_test.dart")), related = RelatedSources { listOf("lib/a.dart") })
+        assertEquals(listOf("run", "lib/a.dart"), argv)
+        assertEquals("""{"lib/a.dart":[[1,5]]}""", envFileBody)
+    }
+
+    @Test
+    fun `a deleted test cannot be mapped so the run ends with no score, never nothing changed`() {
+        val lines = ChangedLines(emptyMap(), 0, setOf("test/a_test.dart"), setOf("test/a_test.dart"))
+        val result = run(testsWorkspace(), lines, related = RelatedSources { listOf("lib/a.dart") })
+        assertFalse(started)
+        assertEquals(ChangedLines.CANNOT_MAP, result.skipped)
+    }
+
+    @Test
+    fun `a changed shared test helper that is no test itself cannot be mapped and never passes`() {
+        val result = run(strictTestsWorkspace(), ChangedLines(mapOf("test/helpers/fake_backend.dart" to listOf(1..2))), related = RelatedSources { listOf("lib/a.dart") })
+        assertFalse(started)
+        assertEquals(ChangedLines.CANNOT_MAP, result.skipped)
+    }
+
+    @Test
+    fun `a changed helper next to a mapped test still runs the mapped source and warns about the helper`() {
+        writeLib("a.dart")
+        val observer = RecordingObserver()
+        val lines = ChangedLines(mapOf("test/a_test.dart" to listOf(1..2), "test/helpers/fake_backend.dart" to listOf(1..2)))
+        run(strictTestsWorkspace(), lines, observer, related = RelatedSources { listOf("lib/a.dart") })
+        assertEquals(listOf("run", "lib/a.dart"), argv)
+        assertTrue(observer.warnings.any { "test/helpers/fake_backend.dart" in it }, observer.warnings.toString())
+    }
+
+    @Test
+    fun `a deletion-only edit of a source is still nothing to mutate`() {
+        val result = run(testsWorkspace(), ChangedLines(emptyMap(), 0, setOf("lib/a.dart")), related = RelatedSources { listOf("lib/a.dart") })
+        assertEquals(ChangedLines.NOTHING_CHANGED, result.skipped)
     }
 
     @Test
