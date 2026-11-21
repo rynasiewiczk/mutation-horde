@@ -5,7 +5,7 @@ import 'dart:io';
 import 'classify.dart';
 import 'dart_mutant_worker.dart' show parseTestOutcomes;
 import 'diff.dart' show Edit;
-import 'flaky.dart' show baselineExitCode;
+import 'flaky.dart' show baselineExitCode, flakyKillReason;
 import 'mutant_timeout.dart';
 
 /// A mutant's span in a source file.
@@ -221,6 +221,7 @@ Future<Map<String, Object?>> runSingleMutant({
   );
   final reason =
       classified.reason ??
+      flakyKillReason(classified.status, classified.killedBy, flaky) ??
       (classified.status == 'Survived'
           ? 'not killed by the ${tests.length} tests selected'
           : null);

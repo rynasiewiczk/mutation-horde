@@ -211,6 +211,28 @@ void main() {
       expect(ran, isEmpty);
     });
 
+    test('Killed only by a flaky test is Killed with the reason', () async {
+      final e = await go(
+        finished(1, out: failureJson),
+        flaky: {'t/a_test.dart: adds'},
+      );
+      expect(mutantOf(e)['status'], 'Killed');
+      expect(
+        mutantOf(e)['statusReason'],
+        'killed only by flaky test(s): t/a_test.dart: adds',
+      );
+      expectRestored();
+    });
+
+    test('Killed by a non-flaky test has no reason', () async {
+      final e = await go(
+        finished(1, out: failureJson),
+        flaky: {'t/other_test.dart: x'},
+      );
+      expect(mutantOf(e)['status'], 'Killed');
+      expect(mutantOf(e).containsKey('statusReason'), isFalse);
+    });
+
     test('a baseline failing only a flaky test proceeds', () async {
       final e = await go(
         finished(0),

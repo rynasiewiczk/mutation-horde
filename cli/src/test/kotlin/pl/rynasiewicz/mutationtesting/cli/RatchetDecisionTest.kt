@@ -198,4 +198,43 @@ class RatchetDecisionTest {
         assertEquals(5, out.decision.exitCode)
         assertEquals(listOf("id:1"), out.newlySurvived)
     }
+
+    private val twoNew = entry("b", "id:1" to killed, "id:2" to killed) to entry("c", "id:1" to survived, "id:2" to survived)
+
+    @Test
+    fun `only the keys that survive again on the re-run fail the ratchet`() {
+        val asked = mutableListOf<List<String>>()
+        val out = RatchetDecision.decide(twoNew.first, twoNew.second, maxDrop = null) { keys ->
+            asked += keys
+            Confirmation(listOf("id:2"))
+        }
+        assertEquals(listOf(listOf("id:1", "id:2")), asked)
+        assertEquals(5, out.decision.exitCode)
+        assertEquals(listOf("id:2"), out.newlySurvived)
+        assertTrue(out.warnings.single().contains("id:1") && out.warnings.single().contains("did not reproduce"), out.warnings.toString())
+    }
+
+    @Test
+    fun `when every re-run is killed the ratchet passes with a warning each`() {
+        val out = RatchetDecision.decide(twoNew.first, twoNew.second, maxDrop = null) { Confirmation(emptyList(), listOf("re-run of id:1 timed out")) }
+        assertEquals(0, out.decision.exitCode)
+        assertTrue(out.newlySurvived.isEmpty())
+        assertEquals(3, out.warnings.size, out.warnings.toString())
+        assertTrue(out.warnings.any { it.contains("timed out") })
+        assertEquals(2, out.warnings.count { it.contains("did not reproduce") })
+    }
+
+    @Test
+    fun `a confirmation is not asked for when nothing newly survived`() {
+        val same = entry("b", "id:1" to killed)
+        val out = RatchetDecision.decide(same, entry("c", "id:1" to killed), maxDrop = null) { error("must not re-run") }
+        assertEquals(0, out.decision.exitCode)
+    }
+
+    @Test
+    fun `a confirmation's own warnings are kept when the regression stands`() {
+        val out = RatchetDecision.decide(twoNew.first, twoNew.second, maxDrop = null) { Confirmation(it, listOf("not re-run")) }
+        assertEquals(5, out.decision.exitCode)
+        assertEquals(listOf("not re-run"), out.warnings)
+    }
 }

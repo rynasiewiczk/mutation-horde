@@ -212,6 +212,20 @@ int baselineExitCode(
   return 0;
 }
 
+/// The statusReason of a [status] Killed mutant whose failing tests
+/// ([killedBy]) are all in [flaky]: a kill a flaky test may have caused. Null
+/// for any other status, for a kill with no named test, and when any killer is
+/// not flaky. The status itself never changes. Pure.
+String? flakyKillReason(
+  String status,
+  List<String> killedBy,
+  Set<String> flaky,
+) {
+  if (status != 'Killed' || killedBy.isEmpty) return null;
+  if (!killedBy.every(flaky.contains)) return null;
+  return 'killed only by flaky test(s): ${killedBy.join(', ')}';
+}
+
 /// [path] with `\` separators turned into `/`, nothing else changed. Pure.
 String slashPath(String path) => path.replaceAll(r'\', '/');
 

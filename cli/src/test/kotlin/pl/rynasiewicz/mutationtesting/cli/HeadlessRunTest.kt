@@ -36,6 +36,7 @@ class HeadlessRunTest {
     private val out = ByteArrayOutputStream()
     private val err = ByteArrayOutputStream()
     private val steps = mutableListOf<String>()
+    private val argvs = mutableListOf<List<String>>()
 
     private class Node : ProcNode {
         @Volatile var alive = true
@@ -51,10 +52,16 @@ class HeadlessRunTest {
 
     private class Script(val stdout: String = "", val exit: Int? = 0, val node: Node = Node(), val onStart: () -> Unit = {})
 
-    private inner class FakeLauncher(val scripts: Map<String, Script>) : ProcessLauncher {
+    /** [again] holds, per command, the scripts for its second and later starts; the last one repeats. */
+    private inner class FakeLauncher(val scripts: Map<String, Script>, val again: Map<String, List<Script>> = emptyMap()) : ProcessLauncher {
+        private val starts = mutableMapOf<String, Int>()
+
         override fun start(argv: List<String>, env: Map<String, String>, workingDir: Path): AdapterProcess {
-            val script = scripts.getValue(argv.first())
+            val n = starts.merge(argv.first(), 1, Int::plus)!!
+            val later = again[argv.first()]?.takeIf { n > 1 }
+            val script = later?.let { it[minOf(n - 2, it.size - 1)] } ?: scripts.getValue(argv.first())
             steps += argv.first()
+            argvs += argv
             script.onStart()
             return object : AdapterProcess {
                 override val stdout: InputStream = ByteArrayInputStream(script.stdout.toByteArray())
@@ -96,8 +103,8 @@ class HeadlessRunTest {
         root.resolve("test/a_test.dart").writeText("void main() {}\n")
     }
 
-    private fun run(vararg args: String, scripts: Map<String, Script> = mapOf("run" to finishingRun()), cancel: CancelToken = CancelToken()): Int =
-        HeadlessRun(root, PrintStream(out), PrintStream(err), FakeLauncher(scripts), { null }).run(HeadlessOptions.parse(args.toList()), cancel)
+    private fun run(vararg args: String, scripts: Map<String, Script> = mapOf("run" to finishingRun()), cancel: CancelToken = CancelToken(), again: Map<String, List<Script>> = emptyMap()): Int =
+        HeadlessRun(root, PrintStream(out), PrintStream(err), FakeLauncher(scripts, again), { null }).run(HeadlessOptions.parse(args.toList()), cancel)
 
     private fun history() = HistoryStore(root.resolve("runs"), "app", Storage(reportName = "{runId}.json"))
 
@@ -575,5 +582,80 @@ class HeadlessRunTest {
         assertEquals(0, run(*args, "--reuse", scripts = empty), err.toString())
         val note = "Reuse is off: List imports ran but printed no import graph, so every file is tested again"
         assertEquals(1, out.toString().lines().count { it.contains(note) }, out.toString())
+    }
+
+    private fun covered(id: String, line: Int, status: String) = mutant(id, line, status).removeSuffix("}") + ""","coveredBy":["t1"]}"""
+
+    private fun withTests(report: String) = report.removeSuffix("}") + ""","testFiles":{"test/a_test.dart":{"tests":[{"id":"t1","name":"a"}]}}}"""
+
+    private fun ratchetReport(second: String) = withTests(reportOf(covered("1", 1, "Killed"), covered("2", 2, second)))
+
+    private fun ratchetRun(second: String): Script = finishedWith(finishPlain, report = ratchetReport(second))
+
+    private fun rerunOf(status: String) = Script(
+        stdout = """$prefix{"type":"mutantTested","file":"lib/a.dart","mutant":${covered("2", 2, status)}}""" + "\n$prefix$finishPlain\n",
+    )
+
+    /** Stores a baseline with every mutant Killed, then runs the ratchet against it; the re-run scripts are [again]. */
+    private fun ratchetAgainstKilledBaseline(vararg again: Script, extra: Array<String> = emptyArray()): Int {
+        assertEquals(0, run("--workspace", "app", "--target", "lib", scripts = mapOf("run" to ratchetRun("Killed"))), err.toString())
+        val baseline = history().load().entries.single().runId
+        steps.clear()
+        argvs.clear()
+        out.reset()
+        err.reset()
+        return run("--workspace", "app", "--target", "lib", "--ratchet", baseline, *extra, scripts = mapOf("run" to ratchetRun("Survived")), again = mapOf("run" to again.toList()))
+    }
+
+    private val rerunnable = ""","capabilities":["mutantTarget"]"""
+
+    @Test
+    fun `a newly survived mutant that survives again on the re-run exits 5`() {
+        writeConfig(capabilities = rerunnable)
+        assertEquals(5, ratchetAgainstKilledBaseline(rerunOf("Survived")), err.toString())
+        assertEquals(2, steps.count { it == "run" }, "the full run, then one re-run")
+        val rerun = argvs.last()
+        assertEquals(listOf("--mutant", "2", "--original", "int"), rerun.takeLast(4))
+        assertTrue(err.toString().contains("newly survived:"), err.toString())
+    }
+
+    @Test
+    fun `a newly survived mutant killed on the re-run exits 0 with a did not reproduce warning`() {
+        writeConfig(capabilities = rerunnable)
+        assertEquals(0, ratchetAgainstKilledBaseline(rerunOf("Killed")), err.toString())
+        assertTrue(err.toString().contains("did not reproduce"), err.toString())
+        assertFalse(err.toString().contains("newly survived:"), err.toString())
+    }
+
+    @Test
+    fun `an adapter without mutantTarget is not re-run, exits 5 and says why`() {
+        writeConfig()
+        assertEquals(5, ratchetAgainstKilledBaseline(), err.toString())
+        assertEquals(1, steps.count { it == "run" })
+        assertTrue(err.toString().contains("mutantTarget"), err.toString())
+    }
+
+    @Test
+    fun `a re-run that times out counts as not reproduced and warns`() {
+        writeConfig(extra = ""","timeouts":{"run":1}""", capabilities = rerunnable)
+        assertEquals(0, ratchetAgainstKilledBaseline(Script(exit = null)), err.toString())
+        assertTrue(err.toString().contains("timed out"), err.toString())
+    }
+
+    @Test
+    fun `a re-run that crashes counts as not reproduced and warns`() {
+        writeConfig(capabilities = rerunnable)
+        assertEquals(0, ratchetAgainstKilledBaseline(Script(stdout = "", exit = 3)), err.toString())
+        assertTrue(err.toString().contains("crashed"), err.toString())
+    }
+
+    @Test
+    fun `no mutant is re-run when none newly survived`() {
+        writeConfig(capabilities = rerunnable)
+        assertEquals(0, run("--workspace", "app", "--target", "lib", scripts = mapOf("run" to ratchetRun("Killed"))), err.toString())
+        val baseline = history().load().entries.single().runId
+        steps.clear()
+        assertEquals(0, run("--workspace", "app", "--target", "lib", "--ratchet", baseline, scripts = mapOf("run" to ratchetRun("Killed"))), err.toString())
+        assertEquals(1, steps.count { it == "run" })
     }
 }

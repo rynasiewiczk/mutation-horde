@@ -157,4 +157,34 @@ void relativeTestIdTests() {
       expect(baselineExitCode(0, {'a': p}, {'a'}), 0);
     });
   });
+
+  group('flakyKillReason', () {
+    test('Killed only by flaky tests names them', () {
+      expect(
+        flakyKillReason('Killed', ['a', 'b'], {'a', 'b', 'c'}),
+        'killed only by flaky test(s): a, b',
+      );
+    });
+    test('Killed by a flaky and a non-flaky test has no reason', () {
+      expect(flakyKillReason('Killed', ['a', 'b'], {'a'}), isNull);
+    });
+    test('Killed with no named test has no reason', () {
+      expect(flakyKillReason('Killed', const [], {'a'}), isNull);
+    });
+    test('no flaky set has no reason', () {
+      expect(flakyKillReason('Killed', ['a'], const {}), isNull);
+    });
+    test('every other status is unchanged by flakiness', () {
+      for (final status in [
+        'Survived',
+        'Timeout',
+        'CompileError',
+        'RuntimeError',
+        'NoCoverage',
+        'Ignored',
+      ]) {
+        expect(flakyKillReason(status, ['a'], {'a'}), isNull, reason: status);
+      }
+    });
+  });
 }

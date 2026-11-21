@@ -11,6 +11,9 @@ import java.util.Locale
 /** The ratchet verdict: [decision], the mutant keys it lists, and warnings that do not change the verdict. */
 data class RatchetOutcome(val decision: GateDecision, val newlySurvived: List<String>, val warnings: List<String>, val summary: String? = null, val newSurvivors: List<String> = emptyList())
 
+/** What a confirm re-run settled: the newly survived keys that survived again ([regressions]) and what to warn about. */
+data class Confirmation(val regressions: List<String>, val warnings: List<String> = emptyList())
+
 /** The CI ratchet: a run fails when a mutant survives that a baseline run detected, or the score drops too far. Pure. */
 object RatchetDecision {
     const val REGRESSION = 5
@@ -30,8 +33,17 @@ object RatchetDecision {
      * survive in [current] without being in the baseline. No baseline, one that is
      * narrowed, for another target, empty, or whose shared keys are fewer than [minOverlap] (a fraction of this run's
      * mutants, and never zero) cannot be compared: 6.
+     * With [confirm], the newly survived keys are first re-run through it; only the [Confirmation.regressions] fail,
+     * and each of the others is warned about as not reproduced.
      */
-    fun decide(baseline: HistoryEntry?, current: HistoryEntry, maxDrop: Double?, minOverlap: Double? = null, maxNewSurvivors: Int? = null): RatchetOutcome {
+    fun decide(
+        baseline: HistoryEntry?,
+        current: HistoryEntry,
+        maxDrop: Double?,
+        minOverlap: Double? = null,
+        maxNewSurvivors: Int? = null,
+        confirm: ((List<String>) -> Confirmation)? = null,
+    ): RatchetOutcome {
         if (baseline == null) return refuse("no baseline to compare against")
         if (baseline.audit || current.audit || !baseline.comparable || !current.comparable) {
             return refuse("no baseline to compare against: run ${baseline.runId} cannot be compared with this run")
@@ -50,10 +62,18 @@ object RatchetDecision {
             val why = "baseline ${baseline.runId} is not comparable: $summary, overlap ${points(overlap * 100)}%$need"
             return RatchetOutcome(GateDecision(NO_BASELINE, why), emptyList(), emptyList(), summary)
         }
-        val warnings = if (baseline.fingerprint != current.fingerprint) {
-            listOf("baseline ${baseline.runId} was run with a different fingerprint; comparing anyway")
-        } else emptyList()
-        val survived = HistoryStore.changes(baseline, current).filterValues { it == Change.NEWLY_SURVIVED }.keys.sorted()
+        val warnings = mutableListOf<String>()
+        if (baseline.fingerprint != current.fingerprint) {
+            warnings += "baseline ${baseline.runId} was run with a different fingerprint; comparing anyway"
+        }
+        val changed = HistoryStore.changes(baseline, current).filterValues { it == Change.NEWLY_SURVIVED }.keys.sorted()
+        val survived = if (confirm == null || changed.isEmpty()) changed else {
+            val confirmation = confirm(changed)
+            val kept = confirmation.regressions.toSet()
+            warnings += confirmation.warnings
+            changed.filter { it !in kept }.forEach { warnings += "newly survived mutant $it did not reproduce on the re-run" }
+            changed.filter { it in kept }
+        }
         val newSurvivors = current.statuses.filter { (key, status) -> MutantKeys.isStable(key) && key !in baseline.statuses && status == MutantStatus.Survived }.keys.sorted()
         val before = Metrics.of(baseline.statuses.values).mutationScore
         val after = Metrics.of(current.statuses.values).mutationScore
