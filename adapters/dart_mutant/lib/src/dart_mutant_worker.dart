@@ -97,6 +97,8 @@ class DartMutantWorker implements ShardWorker {
     _coverageUnavailable = false;
     // A leftover report from an earlier run must never pass for this one's.
     deleteStaleLcov(packageRoot);
+    // Every file the baseline writes under the scratch directory needs it to exist.
+    Directory(scratch).createSync(recursive: true);
     final runs = <BaselineRun>[];
     // Each run's lcov, copied before the next run overwrites it; null when
     // the run wrote none.
