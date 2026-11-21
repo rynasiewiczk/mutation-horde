@@ -177,7 +177,7 @@ public class RunTests
     [InlineData("RuntimeError", "RuntimeError")]
     [InlineData("CompileError", "CompileError")]
     [InlineData("Ignored", "Ignored")]
-    [InlineData("Pending", "RuntimeError")]
+    [InlineData("Pending", "Pending")]
     public void Every_status_maps(string stryker, string expected)
     {
         using var s = Solution();
@@ -187,11 +187,23 @@ public class RunTests
     }
 
     [Fact]
-    public void A_leftover_pending_becomes_runtime_error_with_a_reason()
+    public void A_leftover_pending_makes_the_run_partial_and_sends_no_result_for_it()
     {
         using var s = Solution();
-        var o = Execute(s, new FakeStryker(() => Report((Abs(s, "src/Core/Calculator.cs"), [Mutant("0", "Pending")]))));
-        Assert.Contains("Pending", (string?)Mutants(o.Report!, "src/Core/Calculator.cs")[0]!["statusReason"]);
+        var o = Execute(s, new FakeStryker(() => Report((Abs(s, "src/Core/Calculator.cs"), [Mutant("0", "Pending"), Mutant("1", "Killed")]))));
+        Assert.Equal(0, o.Code);
+        var finished = o.Events.Single(e => (string?)e["type"] == "runFinished");
+        Assert.True((bool?)finished["partial"]);
+        Assert.Contains("Pending", (string?)finished["partialReason"]);
+        Assert.Single(o.Events, e => (string?)e["type"] == "mutantTested");
+    }
+
+    [Fact]
+    public void A_run_without_pending_is_not_partial()
+    {
+        using var s = Solution();
+        var o = Execute(s, new FakeStryker(() => Report((Abs(s, "src/Core/Calculator.cs"), [Mutant("0", "Killed")]))));
+        Assert.Null(o.Events.Single(e => (string?)e["type"] == "runFinished")["partial"]);
     }
 
     [Fact]
@@ -320,12 +332,12 @@ public class RunTests
     }
 
     [Fact]
-    public void A_filtered_run_turns_NoCoverage_into_Ignored_with_a_reason()
+    public void A_filtered_run_keeps_NoCoverage_and_gives_it_a_reason()
     {
         using var s = Solution();
         var o = Execute(s, new FakeStryker(() => Report((Abs(s, "src/Core/Calculator.cs"), [Mutant("0", "NoCoverage")]))), tests: "tests/Core.Tests/CalculatorTests.cs");
         var m = Mutants(o.Report!, "src/Core/Calculator.cs")[0]!;
-        Assert.Equal("Ignored", (string?)m["status"]);
+        Assert.Equal("NoCoverage", (string?)m["status"]);
         Assert.Equal("not covered by the selected tests", (string?)m["statusReason"]);
         Assert.Contains("-f", o.Stryker.Args);
     }
