@@ -395,13 +395,34 @@ class HeadlessRunTest {
         assertTrue(steps.isEmpty())
     }
 
+    private val changeToTest = "diff --git test/a_test.dart test/a_test.dart\n--- test/a_test.dart\n+++ test/a_test.dart\n@@ -1 +1 @@\n+void main() {}\n"
+    private val listing = Script(stdout = """[{"target":"lib/a.dart","tests":["test/a_test.dart"]}]""")
+    private val withListing = ""","listTargets":["lt"]"""
+
     @Test
-    fun `since with only a test file changed exits 0 and claims no coverage`() {
+    fun `since with only a test file changed and no way to map it exits 3`() {
         writeConfig()
-        val diff = "diff --git test/a_test.dart test/a_test.dart\n--- test/a_test.dart\n+++ test/a_test.dart\n@@ -1 +1 @@\n+void main() {}\n"
-        assertEquals(0, runSince(*sinceArgs, "--max-survivors", "0", git = FakeGit(root, diff = diff)), err.toString())
-        assertTrue(out.toString().contains("Only tests changed since origin/main; no mutants on changed lines."), out.toString())
-        assertTrue(steps.isEmpty())
+        assertEquals(3, runSince(*sinceArgs, "--max-survivors", "0", git = FakeGit(root, diff = changeToTest)), err.toString())
+        assertTrue(out.toString().contains("cannot map tests to sources"), out.toString())
+        assertFalse("run" in steps)
+    }
+
+    @Test
+    fun `since with a test that imports a source runs that source in full`() {
+        writeConfig(capabilities = withListing)
+        val scripts = mapOf("run" to finishingRun(), "lt" to listing)
+        assertEquals(0, runSince(*sinceArgs, "--max-survivors", "1", git = FakeGit(root, diff = changeToTest), scripts = scripts), err.toString())
+        assertTrue(argvs.any { it.first() == "run" }, argvs.toString())
+    }
+
+    @Test
+    fun `since with a test that imports nothing in scope exits 3 with no source found`() {
+        writeConfig(capabilities = withListing)
+        root.resolve("test/other_test.dart").writeText("void main() {}\n")
+        val diff = changeToTest.replace("a_test", "other_test")
+        assertEquals(3, runSince(*sinceArgs, git = FakeGit(root, diff = diff), scripts = mapOf("run" to finishingRun(), "lt" to listing)), err.toString())
+        assertTrue(out.toString().contains("only tests changed, no source file found"), out.toString())
+        assertFalse("run" in steps)
     }
 
     @Test

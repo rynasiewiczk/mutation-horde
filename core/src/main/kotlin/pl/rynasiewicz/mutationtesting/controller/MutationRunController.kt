@@ -30,6 +30,14 @@ data class ControllerRun(
     val outside: Int = 0,
 )
 
+/**
+ * The adapter's related-tests capability, inverted: the source files the given changed tests exercise. [of] returns null
+ * when the adapter cannot say, which is not the same as an empty answer.
+ */
+fun interface RelatedSources {
+    fun of(tests: List<String>): List<String>?
+}
+
 /** The earlier run a reuse draws on, and what [plan] decided for each target file. */
 private class ReuseState(val plan: ReusePlan, val entry: HistoryEntry, val report: MutationReport, val reusedKeys: Set<String>, val priorFiles: Map<String, PriorFile>) {
     /** Retested files the earlier run reported with no mutant: nothing to carry over, so they never become reusable. */
@@ -74,8 +82,9 @@ class MutationRunController(private val runner: CommandRunner, private val clock
         reuse: ReuseRequest? = null,
         closures: Map<String, Map<String, String>>? = reuse?.let { ReuseWiring.closures(it.files) },
         changed: ChangedLines? = null,
+        related: RelatedSources? = null,
     ): ControllerRun {
-        if (changed != null) return runDiff(workspace, target, context, observer, history, cancel, testsRestricted, fingerprint, usedTests, changed)
+        if (changed != null) return runDiff(workspace, target, context, observer, history, cancel, testsRestricted, fingerprint, usedTests, changed, related)
         return execute(workspace, target, context, observer, history, cancel, sampleSize, subset, testsRestricted, fingerprint, usedTests, narrowed, reuse, closures, scope = null)
     }
 
@@ -200,20 +209,33 @@ class MutationRunController(private val runner: CommandRunner, private val clock
      */
     private fun runDiff(
         workspace: Workspace, target: String, context: RunContext, observer: RunObserver, history: HistoryStore, cancel: CancelToken,
-        testsRestricted: Boolean, fingerprint: RunFingerprint?, usedTests: Map<String, List<String>>?, changed: ChangedLines,
+        testsRestricted: Boolean, fingerprint: RunFingerprint?, usedTests: Map<String, List<String>>?, changedAll: ChangedLines,
+        related: RelatedSources?,
     ): ControllerRun {
         val scope = context.targetFiles.map { context.workspaceRoot.relativize(it.toAbsolutePath()).joinToString("/") }.toSet()
         val prefix = target.trim('/').takeIf { it.isNotEmpty() && it != "." }
-        val files = changed.files.filterValues { it.isNotEmpty() }.keys.filter { file ->
-            if (scope.isNotEmpty()) file in scope else prefix == null || file == prefix || file.startsWith("$prefix/")
-        }.sorted()
+        fun inTarget(file: String) = if (scope.isNotEmpty()) file in scope else prefix == null || file == prefix || file.startsWith("$prefix/")
+        val touched = changedAll.files.filterValues { it.isNotEmpty() }.keys
+        // With a related-tests mapping, a changed test is mapped to the sources it exercises instead of being a target itself.
+        val tests = if (related == null) emptyList() else touched.filter { DefaultDiscovery.isCandidateTest(workspace, it) && workspace.tests?.include != null }.sorted()
+        val mapped = if (tests.isEmpty()) emptyList() else related?.of(tests)
+        val whole = mapped.orEmpty().filter(::inTarget).toSortedSet()
+        val changed = ChangedLines(changedAll.files.filterKeys { it !in tests }, changedAll.outside)
+        val files = (changed.files.filterValues { it.isNotEmpty() }.keys.filter(::inTarget) + whole).distinct().sorted()
         if (files.isEmpty()) {
-            val reason = if (onlyTestsChanged(workspace, changed)) ChangedLines.ONLY_TESTS_CHANGED else ChangedLines.NOTHING_CHANGED
-            return ControllerRun(RunResult(RunOutcome.ConfigProblem(reason), emptyList(), invalid = false), null, RecordResult.Skipped(reason), skipped = reason, outside = changed.outside)
+            val reason = when {
+                !onlyTestsChanged(workspace, changedAll) -> ChangedLines.NOTHING_CHANGED
+                related == null -> ChangedLines.ONLY_TESTS_CHANGED
+                mapped == null -> ChangedLines.CANNOT_MAP
+                else -> ChangedLines.NO_SOURCE_FOUND
+            }
+            return ControllerRun(RunResult(RunOutcome.ConfigProblem(reason), emptyList(), invalid = false), null, RecordResult.Skipped(reason), skipped = reason, outside = changedAll.outside)
         }
+        if (tests.isNotEmpty() && mapped == null) observer.warning("Changed tests were not run: the adapter cannot map tests to sources")
+        val effective = changed.withWhole(whole) { runCatching { ChangedLines.countLines(Files.readString(context.workspaceRoot.resolve(it))) }.getOrNull() }
         val capable = Capability.CHANGED_LINES in workspace.adapter!!.capabilities.orEmpty()
         val file = if (capable) Files.createTempFile("mutation-changed-lines", ".json") else null
-        if (file != null) ChangedLines(changed.files.filterKeys { it in files }).write(file)
+        if (file != null) ChangedLines(effective.files.filterKeys { it in files }).write(file)
         else observer.warning("The adapter does not declare changedLines, so every mutant in the changed files is tested, not only those on changed lines")
         try {
             val scoped = context.copy(
@@ -224,7 +246,7 @@ class MutationRunController(private val runner: CommandRunner, private val clock
             return execute(
                 workspace, target, scoped, observer, history, cancel, sampleSize = null, subset = true, testsRestricted = testsRestricted,
                 fingerprint = fingerprint, usedTests = usedTests, narrowed = testsRestricted, reuse = null, closures = null,
-                scope = ChangedLines(changed.files.filterKeys { it in files }),
+                scope = ChangedLines(effective.files.filterKeys { it in files }),
             )
         } finally {
             file?.let(Files::deleteIfExists)

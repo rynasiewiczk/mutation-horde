@@ -80,8 +80,8 @@ class DiffRunTest {
     private val context by lazy { RunContext(root, mapOf("target" to "lib"), { null }) }
     private val changed = ChangedLines(mapOf("lib/a.dart" to listOf(3..4), "lib/b.dart" to listOf(1..1), "other/c.dart" to listOf(1..2)))
 
-    private fun run(ws: Workspace, lines: ChangedLines = changed, observer: RecordingObserver = RecordingObserver()) =
-        MutationRunController(CommandRunner(Launcher(), RunSlots(), NoLock)).run(ws, "lib", context, observer, history, changed = lines)
+    private fun run(ws: Workspace, lines: ChangedLines = changed, observer: RecordingObserver = RecordingObserver(), related: RelatedSources? = null) =
+        MutationRunController(CommandRunner(Launcher(), RunSlots(), NoLock)).run(ws, "lib", context, observer, history, changed = lines, related = related)
 
     @Test
     fun `a capable adapter receives MUTATION_CHANGED_LINES with the changed files only`() {
@@ -236,6 +236,73 @@ class DiffRunTest {
         assertFalse(started)
         assertEquals(ChangedLines.ONLY_TESTS_CHANGED, result.skipped)
         assertTrue("no coverage claimed" in result.skipped!!)
+    }
+
+    private fun testsWorkspace() = workspace(Capability.CHANGED_LINES).copy(tests = TestFiles(include = listOf("test/**")))
+
+    private fun writeLib(vararg names: String) {
+        Files.createDirectories(root.resolve("lib"))
+        names.forEach { root.resolve("lib/$it").writeText("a\nb\nc\nd\ne\n") }
+    }
+
+    @Test
+    fun `a changed test maps to the source it imports and that source runs in full`() {
+        writeLib("a.dart")
+        val seen = mutableListOf<List<String>>()
+        run(testsWorkspace(), ChangedLines(mapOf("test/a_test.dart" to listOf(1..2))), related = RelatedSources { seen += it; listOf("lib/a.dart") })
+        assertEquals(listOf(listOf("test/a_test.dart")), seen)
+        assertEquals("""{"lib/a.dart":[[1,5]]}""", envFileBody)
+        assertEquals(listOf("run", "lib/a.dart"), argv)
+    }
+
+    @Test
+    fun `two changed tests map to the union of their sources without duplicates`() {
+        writeLib("a.dart", "b.dart")
+        val lines = ChangedLines(mapOf("test/a_test.dart" to listOf(1..2), "test/b_test.dart" to listOf(1..1)))
+        run(testsWorkspace(), lines, related = RelatedSources { listOf("lib/b.dart", "lib/a.dart", "lib/a.dart") })
+        assertEquals(listOf("run", "lib/a.dart,lib/b.dart"), argv)
+        assertEquals("""{"lib/a.dart":[[1,5]],"lib/b.dart":[[1,5]]}""", envFileBody)
+    }
+
+    @Test
+    fun `a changed test that maps to nothing in scope skips the run with no source found`() {
+        val result = run(testsWorkspace(), ChangedLines(mapOf("test/a_test.dart" to listOf(1..2))), related = RelatedSources { listOf("other/x.dart") })
+        assertFalse(started)
+        assertEquals(ChangedLines.NO_SOURCE_FOUND, result.skipped)
+        assertTrue("only tests changed, no source file found" in result.skipped!!)
+    }
+
+    @Test
+    fun `source and test both changed run the source by its lines and the mapped file in full`() {
+        writeLib("a.dart", "b.dart")
+        val lines = ChangedLines(mapOf("lib/a.dart" to listOf(3..4), "test/b_test.dart" to listOf(1..2)))
+        run(testsWorkspace(), lines, related = RelatedSources { listOf("lib/b.dart") })
+        assertEquals("""{"lib/a.dart":[[3,4]],"lib/b.dart":[[1,5]]}""", envFileBody)
+        assertEquals(listOf("run", "lib/a.dart,lib/b.dart"), argv)
+    }
+
+    @Test
+    fun `a mapped file that also changed runs in full, not by its lines`() {
+        writeLib("a.dart")
+        val lines = ChangedLines(mapOf("lib/a.dart" to listOf(3..4), "test/a_test.dart" to listOf(1..2)))
+        run(testsWorkspace(), lines, related = RelatedSources { listOf("lib/a.dart") })
+        assertEquals("""{"lib/a.dart":[[1,5]]}""", envFileBody)
+    }
+
+    @Test
+    fun `an adapter that cannot map tests skips an only-tests run saying so`() {
+        val result = run(testsWorkspace(), ChangedLines(mapOf("test/a_test.dart" to listOf(1..2))), related = RelatedSources { null })
+        assertFalse(started)
+        assertEquals(ChangedLines.CANNOT_MAP, result.skipped)
+        assertTrue("cannot map tests to sources" in result.skipped!!)
+    }
+
+    @Test
+    fun `an adapter that cannot map tests still runs the changed sources and warns`() {
+        val observer = RecordingObserver()
+        run(testsWorkspace(), ChangedLines(mapOf("lib/a.dart" to listOf(3..4), "test/a_test.dart" to listOf(1..2))), observer, related = RelatedSources { null })
+        assertEquals("""{"lib/a.dart":[[3,4]]}""", envFileBody)
+        assertTrue(observer.warnings.any { "cannot map tests to sources" in it }, observer.warnings.toString())
     }
 
     @Test

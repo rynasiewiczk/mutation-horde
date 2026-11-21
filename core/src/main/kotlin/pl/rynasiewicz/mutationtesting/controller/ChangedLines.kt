@@ -47,15 +47,34 @@ data class ChangedLines(val files: Map<String, List<IntRange>>, val outside: Int
         return ChangedLines(merged)
     }
 
+    /** [files] marked as changed on every line (at most [lineCounts] lines, or all of them when unknown); a line range already there is replaced. */
+    fun withWhole(files: Collection<String>, lineCounts: (String) -> Int?): ChangedLines {
+        val merged = LinkedHashMap<String, List<IntRange>>(this.files)
+        files.forEach { merged[it] = listOf(1..(lineCounts(it)?.takeIf { n -> n > 0 } ?: Int.MAX_VALUE)) }
+        return ChangedLines(merged, outside)
+    }
+
     companion object {
         const val NOTHING_CHANGED = "nothing changed"
         const val ONLY_TESTS_CHANGED = "only tests changed: no mutants on changed lines (no coverage claimed)"
 
-        /** The one sentence the IDE and the CLI show for a skipped diff run; [reason] is [NOTHING_CHANGED] or [ONLY_TESTS_CHANGED]. */
+        /** Only tests changed and the adapter's related-tests capability found no source file in scope for them. */
+        const val NO_SOURCE_FOUND = "only tests changed, no source file found"
+
+        /** Tests changed and the adapter has no related-tests capability to map them to source files. */
+        const val CANNOT_MAP = "only tests changed, cannot map tests to sources"
+
+        /** Reasons of a diff run that has changed tests but no score; the CLI exits 3 on them. */
+        val NO_SCORE_REASONS = setOf(NO_SOURCE_FOUND, CANNOT_MAP)
+
+        /** The one sentence the IDE and the CLI show for a skipped diff run; [reason] is one of the constants above. */
         fun skipSentence(reason: String, target: String, base: String, outside: Int = 0): String =
-            (if (reason == ONLY_TESTS_CHANGED) "Only tests changed since $base; no mutants on changed lines."
-            else "No changed lines in ${target.ifBlank { "the workspace" }} since $base; nothing to mutate.") +
-                if (outside > 0) " ($outside ${if (outside == 1) "file" else "files"} changed outside this workspace)" else ""
+            (when (reason) {
+                ONLY_TESTS_CHANGED -> "Only tests changed since $base; no mutants on changed lines."
+                NO_SOURCE_FOUND -> "No score: $NO_SOURCE_FOUND (changes since $base)."
+                CANNOT_MAP -> "No score: $CANNOT_MAP (changes since $base)."
+                else -> "No changed lines in ${target.ifBlank { "the workspace" }} since $base; nothing to mutate."
+            }) + if (outside > 0) " ($outside ${if (outside == 1) "file" else "files"} changed outside this workspace)" else ""
 
         private val HUNK = Regex("""^@@ -\S+ \+(\d+)(?:,(\d+))? @@""")
 

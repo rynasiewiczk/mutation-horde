@@ -28,6 +28,7 @@ import pl.rynasiewicz.mutationtesting.controller.ProcessLauncher
 import pl.rynasiewicz.mutationtesting.controller.RunContext
 import pl.rynasiewicz.mutationtesting.controller.RunObserver
 import pl.rynasiewicz.mutationtesting.controller.RunOutcome
+import pl.rynasiewicz.mutationtesting.controller.RelatedSources
 import pl.rynasiewicz.mutationtesting.controller.ReuseRequest
 import pl.rynasiewicz.mutationtesting.controller.ReuseWiring
 import pl.rynasiewicz.mutationtesting.controller.RunFingerprint
@@ -239,6 +240,7 @@ class HeadlessRun(
                 workspace, options.target, context, printer, history, cancel,
                 sampleSize = sample, testsRestricted = selection.restricted, fingerprint = prepared?.fingerprint, usedTests = prepared?.usedTests,
                 narrowed = false, reuse = prepared?.reuse, closures = prepared?.closures, changed = changed,
+                related = if (changed != null) relatedSources(workspace, root) else null,
             )
             val flaky = result.run.events.filterIsInstance<AdapterEvent.Warning>().map { it.message }.filter { it.startsWith(FLAKY_PREFIX) }.map { it.removePrefix(FLAKY_PREFIX) }.toSortedSet()
             val confirm = { entry: HistoryEntry, keys: List<String> -> confirmSurvivors(workspace, history, entry, keys, context, commands, printer, cancel, flaky) }
@@ -259,7 +261,7 @@ class HeadlessRun(
         if (cancel.cancelled) return EXIT_INTERRUPTED
         result.skipped?.let {
             out.println(ChangedLines.skipSentence(it, options.target, options.since.orEmpty(), result.outside))
-            return GateDecision.PASS
+            return if (it in ChangedLines.NO_SCORE_REASONS) GateDecision.NO_SCORE else GateDecision.PASS
         }
         when (val outcome = result.run.outcome) {
             // A non-zero exit after runFinished is treated as partial, whatever the report says.
@@ -430,6 +432,22 @@ class HeadlessRun(
             selections.flatMap { it.tests }.distinct().sorted(), selections.all { it.restricted },
             selections.flatMap { it.provenance.entries }.groupBy({ it.key }, { it.value }).mapValues { (_, v) -> v.flatten().distinct() },
         )
+    }
+
+    /**
+     * The adapter's `listTargets` read the other way round: the source files whose related tests include a changed test.
+     * A mapper answering null when the adapter has no `listTargets`, since naming alone is not an import graph; `tests.always` tests relate to every
+     * target and so map to nothing.
+     */
+    private fun relatedSources(workspace: Workspace, root: Path): RelatedSources {
+        if (workspace.adapter?.listTargets == null) return RelatedSources { null }
+        val targets by lazy { discovery(workspace, root).targets }
+        return RelatedSources { tests ->
+            targets.filter { target ->
+                DefaultDiscovery.isSource(workspace, target.path) &&
+                    target.tests.any { it.path in tests && it.provenance.any { source -> source != Discovery.ALWAYS } }
+            }.map { it.path }
+        }
     }
 
     private fun variables(workspace: Workspace, target: String, tests: List<String>, sample: Int?, events: Path, report: Path): Map<String, String> {
