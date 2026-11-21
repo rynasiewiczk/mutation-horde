@@ -21,7 +21,7 @@ import 'dart:io';
 import '../lib/src/dart_mutant_worker.dart';
 import '../lib/src/event_merge.dart' show warningEvent;
 import '../lib/src/failed_run.dart';
-import '../lib/src/flaky.dart' show FlakyRegistry;
+import '../lib/src/flaky.dart' show FlakyRegistry, flakyEnv, readFlakySet;
 import '../lib/src/history_row.dart';
 import '../lib/src/ignore_rules.dart';
 import '../lib/src/ignore_warnings.dart';
@@ -420,7 +420,7 @@ Future<void> _runMutant(Options options) async {
     },
   );
   final timeout = Duration(seconds: options.timeout);
-  Future<TestRun> run(List<String> tests) async {
+  Future<TestRun> run(List<String> tests, Duration? limit) async {
     final process = await Process.start(
       'flutter',
       flutterTestArgs(['test'], tests, Platform.environment),
@@ -439,7 +439,7 @@ Future<void> _runMutant(Options options) async {
     final r = await timedRun(
       pid: process.pid,
       exitCode: process.exitCode,
-      limit: timeout,
+      limit: limit,
       kill: killTree,
     );
     await Future.wait(done);
@@ -463,6 +463,7 @@ Future<void> _runMutant(Options options) async {
       emit: emit,
       timeout: timeout,
       root: Directory.current.path,
+      flaky: readFlakySet(Platform.environment[flakyEnv]),
     );
     final report = File(options.report).absolute;
     report.parent.createSync(recursive: true);

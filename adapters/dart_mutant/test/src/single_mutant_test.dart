@@ -23,7 +23,7 @@ void main() {
       filePath: path,
       tests: ['t'],
       emit: (_) {},
-      run: (_) async {
+      run: (_, _) async {
         seen['backup'] = File(backupPathOf(path)).existsSync();
         seen['applied'] = File('${backupPathOf(path)}.applied').existsSync();
         seen['tmp'] = File('${backupPathOf(path)}.tmp').existsSync();

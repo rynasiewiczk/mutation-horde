@@ -3,7 +3,10 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'classify.dart';
+import 'dart_mutant_worker.dart' show parseTestOutcomes;
 import 'diff.dart' show Edit;
+import 'flaky.dart' show baselineExitCode;
+import 'mutant_timeout.dart';
 
 /// A mutant's span in a source file.
 ///
@@ -133,7 +136,12 @@ bool _sameBytes(List<int> a, List<int> b) {
 /// The file is backed up beside itself, mutated, and restored byte for byte
 /// in a `finally`; a backup left by a crashed run is restored first, unless
 /// the source was edited since.
-/// [run] runs the tests. A Survived result carries the number of tests
+/// The selected tests run unmutated first, bounded by [timeout]. When any
+/// fails (other than only tests in [flaky]) the result is a RuntimeError with
+/// statusReason `baseline red` and the mutant is never applied. The mutant's
+/// own limit is [mutantTimeout] of that baseline's wall time, capped by
+/// [timeout]; [now] is the clock for it.
+/// [run] runs the tests under the limit it is given. A Survived result carries the number of tests
 /// selected, since it says less than a whole-suite Survived. A Killed result
 /// carries the failing test ids in `killedBy`, their suite paths made relative
 /// to [root].
@@ -141,10 +149,12 @@ Future<Map<String, Object?>> runSingleMutant({
   required Edit edit,
   required String filePath,
   required List<String> tests,
-  required Future<TestRun> Function(List<String> tests) run,
+  required Future<TestRun> Function(List<String> tests, Duration? limit) run,
   required void Function(Map<String, Object?> event) emit,
   Duration? timeout,
   String? root,
+  Set<String> flaky = const {},
+  DateTime Function() now = DateTime.now,
 }) async {
   if (tests.isEmpty) {
     throw const FormatException(
@@ -163,21 +173,46 @@ Future<Map<String, Object?>> runSingleMutant({
     edit.replacement,
   );
   emit({'type': 'mutantStarted', 'id': edit.id});
-  final started = DateTime.now();
+  final baselineStarted = now();
+  final baseline = await run(tests, timeout);
+  final baselineElapsed = now().difference(baselineStarted);
+  final baselineCode = baseline.timedOut
+      ? 1
+      : baselineExitCode(
+          baseline.exitCode,
+          parseTestOutcomes(baseline.stdoutOnly, root: root),
+          flaky,
+        );
+  if (baselineCode != 0) {
+    final event = {
+      'type': 'mutantTested',
+      'file': edit.file,
+      'mutant': {
+        ...edit.mutant(text, 'RuntimeError'),
+        'statusReason': 'baseline red',
+      },
+    };
+    emit(event);
+    return event;
+  }
+  final limit = timeout == null
+      ? null
+      : mutantTimeout(baseline: baselineElapsed, ceiling: timeout);
+  final started = now();
   final TestRun result;
   final mutatedBytes = utf8.encode(mutated);
   try {
     _writeWhole(backupPathOf(filePath), bytes);
     _writeWhole(_appliedPathOf(filePath), mutatedBytes);
     file.writeAsBytesSync(mutatedBytes, flush: true);
-    result = await run(tests);
+    result = await run(tests, limit);
   } finally {
     recoverBackup(filePath);
   }
   final classified = classifyRun(
     stillApplied: true,
-    elapsed: DateTime.now().difference(started),
-    timeout: timeout,
+    elapsed: now().difference(started),
+    timeout: limit,
     exitCode: result.exitCode,
     output: result.output,
     stdoutOnly: result.stdoutOnly,
