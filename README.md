@@ -191,11 +191,18 @@ mutation-controller run --workspace <name> --target lib/comparison --break 70
 - `--ratchet <run-id|latest-full>` also fails a run that regresses against a stored baseline run: any mutant
   that the baseline detected and this run does not, or (with `--max-drop <points>`) a score drop over the limit,
   both over the mutants the two runs share. `latest-full` is the newest full run of the target. A baseline with
-  a different fingerprint only warns.
+  a different fingerprint only warns. The run prints "compared N of M mutants"; before a regression fails
+  with exit 5, each newly survived mutant is re-run once and only those that survive again count.
+- `--min-overlap <0-1>` (with `--ratchet`, default 0.5) is the least fraction of this run's mutants that must
+  also be in the baseline. Below it, or with none shared, the baseline is not comparable and the run exits 6.
+  A baseline for another target or from a narrowed run is not comparable either.
+- `--max-new-survivors <n>` (with `--ratchet`, off by default) fails a run with more than `n` mutants that survive
+  and are not in the baseline. `--max-drop` compares the whole-run scores.
 
 Exit codes: `0` passed or no gate, `2` score below break, `3` no score (no valid mutants),
-`4` incomplete run (no finished run, or timed out), `5` regression against the ratchet baseline,
-`6` no baseline to compare against, `64` usage error, `1` crash, `130` interrupted.
+`4` partial or incomplete run (the adapter reported `partial`, no finished run, or timed out), `5` regression
+against the ratchet baseline, `6` no baseline to compare against, or one that is not comparable (low overlap,
+narrowed, another target), `64` usage error, `1` crash, `130` interrupted.
 A sampled run gates too, and its summary says `(sampled)`.
 
 ### Offline HTML report

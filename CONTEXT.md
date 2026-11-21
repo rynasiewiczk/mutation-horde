@@ -194,8 +194,8 @@ A test whose outcome differs between two Unmutated test runs of the same shard. 
 run's warnings name it and the Explorer shows "N flaky tests" with the names in an expandable list. A flaky test never
 changes a mutant's status and nothing is re-run.
 _Avoid_: Unstable test, intermittent test. "Flaky kill" (re-running a Killed mutant whose only failing test
-is flaky and reporting it as a RuntimeError) is not used: the flag-only decision of 2026-11-19 rejected it,
-so the term is not to be reintroduced.
+is flaky and reporting it as a RuntimeError) is not used: the flag-only decision of 2026-11-19 rejected it.
+The status-preserving case is a Flaky-only kill.
 
 **Unmutated test run**:
 One execution of a shard's tests before any mutant is applied, so a failure or a differing outcome cannot come from
@@ -211,6 +211,26 @@ share, joined by the Mutant key. A newly survived mutant fails whatever `--max-d
 bites only when a mutant leaves the score without surviving (for example, killed to compile error). Exit 5 is a
 regression and exit 6 is no baseline (ADR 0029).
 _Avoid_: Regression gate, delta check
+
+**Partial run**:
+A run that did not finish all its work: the adapter reported `runFinished` with `partial: true` (a file that failed, a red Unmutated test run, a retired shard), exited non-zero after `runFinished`, timed out, or ended without `runFinished`. The controller never stores it as a full run and the CLI exits 4. Not a Diff run or a sampled run, which finish and are stored as subsets.
+_Avoid_: Incomplete run, aborted run
+
+**Ratchet overlap**:
+The fraction N / M a Ratchet compares at: N is the number of current mutants with a stable Mutant key that the Baseline run also holds, M is the current run's mutants, Ignored ones excluded on both sides. The run prints "compared N of M mutants". Below `--min-overlap` (default 0.5), or with no shared key, the baseline is not comparable and the CLI exits 6.
+_Avoid_: Coverage of the baseline, match rate
+
+**New survivor**:
+A mutant with a stable Mutant key that is Survived in the current run and absent from the Baseline run. Not a Newly survived mutant, which is in both runs. The ratchet prints "N new mutants survived (not in baseline)" and fails only past the opt-in `--max-new-survivors`.
+_Avoid_: Added survivor
+
+**Confirm re-run**:
+The single re-run of each Newly survived mutant, with the adapter's `mutantTarget`, before the ratchet exits 5. Only a mutant that survives again counts as a regression; one that does not is warned about as not reproduced. It guards against non-determinism such as a Timeout that turns into Survived.
+_Avoid_: Retry, second opinion
+
+**Flaky-only kill**:
+A Killed mutant whose only failing tests are Flaky tests. Its status stays Killed and its statusReason reads "killed only by flaky test(s): ...", so the score is unchanged and a reader can discount it. Nothing is re-run for it. Not the rejected "flaky kill" re-run, which would have reported it as a RuntimeError.
+_Avoid_: Flaky kill, unreliable kill
 
 **Baseline run**:
 The earlier stored run that a Ratchet compares against: a run id, or `latest-full`, the newest full run of the

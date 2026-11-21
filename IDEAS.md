@@ -45,4 +45,8 @@ Entry format: `- **Name** (source, date): what and why.`
 - **Infection and cargo-mutants adapters** (gap review 3.7, 2026-11-15): candidates after
   StrykerJS and mutmut; cargo-mutants has no schema report and needs conversion.
 
+- **Flaky-kill re-run during a normal run** (review follow-ups m7, 2026-11-21): re-run a Killed mutant whose only failing tests are flaky and report it as a RuntimeError instead of Killed. The robustness track chose flag-only (2026-11-19); the status stays Killed with the reason "killed only by flaky test(s)". Needs the failing-test ids in `killedBy` and costs one extra mutant run per flaky kill.
+- **Align IDE and CLI learned discovery** (review follow-ups m5, 2026-11-21): the CLI turns learned test discovery off while the IDE uses it, so the same target can select different tests in the two. Decide one behaviour, or make the difference visible in the run summary.
+- **Dart per-test coverage for `coveredBy`** (review follow-ups, 2026-11-21): Dart has no per-test coverage, so the adapter omits `coveredBy` rather than list tests that may not cover the mutant. Per-test lcov (one coverage run per test file) would let the per-test view show covering tests on Dart.
+
 Tracked work from the same review is ordered in [ROADMAP.md](ROADMAP.md).
