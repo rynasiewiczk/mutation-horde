@@ -128,7 +128,7 @@ class RerunPlanTest {
         tests: List<String> = listOf("test/a_test.dart"),
         unsaved: Boolean = false,
         exists: (String) -> Boolean = { true },
-    ) = RerunPlan.ofMutant(status, "m1", "lib/a.dart", "a + b", tests, capabilities, unsaved, exists)
+    ) = RerunPlan.ofMutant(status, "m1", "lib/a.dart", "a + b", tests, capabilities, unsaved, exists = exists)
 
     @Test
     fun `mutantTarget alone selects the one-mutant plan, with its covering tests and per-run argv`() {

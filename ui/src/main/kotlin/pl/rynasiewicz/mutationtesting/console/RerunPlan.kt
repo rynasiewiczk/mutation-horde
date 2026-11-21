@@ -31,13 +31,14 @@ sealed interface RerunPlan {
      * One mutant rerun alone: its tests are the ones that covered it, and the adapter gets the id and
      * the text its span must still hold through [RunSettings.extraArgv], which a static argv cannot carry.
      */
-    data class Mutant(val id: String, val file: String, val original: String, val tests: List<String>) : RerunPlan {
+    data class Mutant(val id: String, val file: String, val original: String, val tests: List<String>, val flakyFile: String? = null) : RerunPlan {
+        /** [flakyFile] names the run's flaky tests (a JSON list), so the rerun's baseline tolerates them as the run's did. */
         fun settings(base: RunSettings) = rerun(base).copy(
             target = file,
             tests = tests.joinToString(RunRequest.TESTS_SEPARATOR),
             testsRestricted = true,
             mutants = id,
-            extraArgv = listOf("--mutant", id, "--original", original),
+            extraArgv = flakyFile?.let { listOf("--flaky", it) }.orEmpty() + listOf("--mutant", id, "--original", original),
         )
     }
 
@@ -89,6 +90,7 @@ sealed interface RerunPlan {
             tests: List<String>,
             capabilities: Set<Capability>,
             unsavedBuffer: Boolean,
+            flakyFile: String? = null,
             exists: (String) -> Boolean,
         ): RerunPlan {
             if (status !in RERUNNABLE) return Disabled("only a Survived or Timeout mutant can be rerun")
@@ -96,7 +98,7 @@ sealed interface RerunPlan {
             if (unsavedBuffer) return Disabled("$file has unsaved changes; save it first")
             if (Capability.MUTANT_TARGET in capabilities) {
                 if (tests.isEmpty()) return Disabled("nothing covers this mutant")
-                return Mutant(id, file, original, tests)
+                return Mutant(id, file, original, tests, flakyFile)
             }
             if (Capability.FILE_TARGET in capabilities) return Files(listOf(file), emptyList())
             return Disabled("the adapter takes neither a mutant nor a file target")

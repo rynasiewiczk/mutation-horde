@@ -4,6 +4,7 @@ import pl.rynasiewicz.mutationtesting.config.Capability
 import pl.rynasiewicz.mutationtesting.console.MutantUrl
 import pl.rynasiewicz.mutationtesting.console.RerunPlan
 import pl.rynasiewicz.mutationtesting.controller.MutantStatus
+import pl.rynasiewicz.mutationtesting.controller.RerunTests
 import pl.rynasiewicz.mutationtesting.decoration.MutantDiff
 import pl.rynasiewicz.mutationtesting.console.RelatedTest
 import pl.rynasiewicz.mutationtesting.console.RelatedTests
@@ -42,13 +43,51 @@ object SurvivorActions {
      * The plan behind "Re-run this mutant". [tests] are the workspace paths of the tests that covered
      * the mutant; [unsavedBuffer] says whether its file has edits not yet on disk.
      */
-    fun rerunPlan(row: SurvivorRow, tests: List<String>, capabilities: Set<Capability>, unsavedBuffer: Boolean, exists: (String) -> Boolean): RerunPlan =
-        RerunPlan.ofMutant(status(row), row.mutantId, row.file, row.original, tests, capabilities, unsavedBuffer, exists)
+    fun rerunPlan(row: SurvivorRow, tests: List<String>, capabilities: Set<Capability>, unsavedBuffer: Boolean, flakyFile: String? = null, exists: (String) -> Boolean): RerunPlan =
+        RerunPlan.ofMutant(status(row), row.mutantId, row.file, row.original, tests, capabilities, unsavedBuffer, flakyFile, exists)
 
-    /** The list after a rerun gave [mutantId] [status]: a mutant that is no longer undetected leaves it. */
+    /**
+     * The tests "Re-run this mutant" runs: [named], the ones the report links to the mutant, or, when the report links
+     * none (dart_mutant records no coverage), the tests [entry]'s run used for the row's file.
+     */
+    fun rerunTests(row: SurvivorRow, named: List<String>, entry: pl.rynasiewicz.mutationtesting.history.HistoryEntry?): List<String> =
+        RerunTests.forMutant(row.file, named, entry?.tests)
+
+    /** The list after a rerun gave [mutantId] [status]: only a mutant that is now detected (Killed, Timeout) leaves it. */
     fun afterRerun(list: SurvivorList, mutantId: String, status: MutantStatus): SurvivorList =
-        if (status == MutantStatus.Survived || status == MutantStatus.NoCoverage) list
-        else list.copy(rows = list.rows.filterNot { it.mutantId == mutantId })
+        if (status == MutantStatus.Killed || status == MutantStatus.Timeout) list.copy(rows = list.rows.filterNot { it.mutantId == mutantId })
+        else list
+
+    /** What a one-mutant rerun settled, for the Explorer and the balloon. */
+    sealed interface RerunReport {
+        /** The rerun answered: [status] is Killed, Timeout or Survived. */
+        data class Settled(val status: MutantStatus) : RerunReport
+
+        /** The rerun could not decide, so the mutant stays listed; [message] is the balloon text. */
+        data class Inconclusive(val message: String) : RerunReport
+
+        /** The rerun came back without a result for the mutant. */
+        data object NoResult : RerunReport
+    }
+
+    /** Text of a kill that only flaky tests caused, as an adapter words it. */
+    private const val FLAKY_KILL = "killed only by flaky test"
+
+    /**
+     * Reads a one-mutant rerun: [status] is the mutant's result (null when none came back), [unfinished] says the run
+     * ended early or was partial, [statusReason] the adapter's reason for it. Only a Killed (by a stable test),
+     * Timeout or Survived result settles anything; anything else leaves the mutant listed, with a reason.
+     */
+    fun rerunReport(status: MutantStatus?, unfinished: Boolean, statusReason: String?): RerunReport {
+        fun inconclusive(why: String) = RerunReport.Inconclusive("Re-run inconclusive: $why. The mutant stays in the list.")
+        return when {
+            unfinished -> inconclusive("the re-run did not finish")
+            status == null -> RerunReport.NoResult
+            status == MutantStatus.Killed && statusReason?.startsWith(FLAKY_KILL) == true -> inconclusive("only flaky tests killed it")
+            status in setOf(MutantStatus.Killed, MutantStatus.Timeout, MutantStatus.Survived) -> RerunReport.Settled(status)
+            else -> inconclusive("the mutant ended $status")
+        }
+    }
 
     /** The diff popup's content for [row] against the file's current text; a row without a span has nothing to diff. */
     fun diff(row: SurvivorRow, currentSource: CharSequence): MutantDiff {

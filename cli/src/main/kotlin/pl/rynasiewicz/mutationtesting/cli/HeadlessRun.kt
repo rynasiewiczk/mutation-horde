@@ -29,6 +29,7 @@ import pl.rynasiewicz.mutationtesting.controller.RunContext
 import pl.rynasiewicz.mutationtesting.controller.RunObserver
 import pl.rynasiewicz.mutationtesting.controller.RunOutcome
 import pl.rynasiewicz.mutationtesting.controller.RelatedSources
+import pl.rynasiewicz.mutationtesting.controller.RerunTests
 import pl.rynasiewicz.mutationtesting.controller.ReuseRequest
 import pl.rynasiewicz.mutationtesting.controller.ReuseWiring
 import pl.rynasiewicz.mutationtesting.controller.RunFingerprint
@@ -380,7 +381,7 @@ class HeadlessRun(
         val reportFile = Files.createTempFile("mutation-report", ".json").also(Files::delete)
         // The adapter reads the run's flaky tests from this file, so the re-run's baseline tolerates them as the run's did.
         val flakyFile = if (flaky.isEmpty()) null else Files.createTempFile("mutation-flaky", ".json").also {
-            Files.writeString(it, flaky.joinToString(",", "[", "]") { id -> jsonString(id) })
+            Files.writeString(it, RerunTests.flakyJson(flaky))
         }
         try {
             val rerunContext = context.copy(
@@ -424,8 +425,6 @@ class HeadlessRun(
         val ids = mutant.mutant.raw["killedBy"]?.map { it.asText() }.orEmpty().toSet()
         return report.testFiles?.properties().orEmpty().filter { (_, node) -> node.path("tests").any { it.path("id").asText() in ids } }.map { it.key }
     }
-
-    private fun jsonString(text: String): String = "\"" + text.replace("\\", "\\\\").replace("\"", "\\\"") + "\""
 
     private fun unfinished(outcome: RunOutcome): String = when (outcome) {
         is RunOutcome.Partial -> when (outcome.reason) {

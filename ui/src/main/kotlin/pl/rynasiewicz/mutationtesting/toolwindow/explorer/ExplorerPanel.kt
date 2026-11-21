@@ -646,11 +646,19 @@ class ExplorerPanel(private val project: Project) : SimpleToolWindowPanel(true, 
         val view = loaded.views[selected.workspace]
         val workspaceRoot = wsRoot(selected.workspace)
         val paths = pl.rynasiewicz.mutationtesting.report.ReportPaths(workspaceRoot, view?.reportRoot)
-        val tests = actionState.state.survivorTests(row).map { workspaceRoot.relativize(paths.resolve(it.file)).joinToString("/") }
+        val named = actionState.state.survivorTests(row).map { workspaceRoot.relativize(paths.resolve(it.file)).joinToString("/") }
+        val tests = SurvivorActions.rerunTests(row, named, survivorList.entry)
+        // The rerun's baseline tolerates the tests the run found flaky, as the run's own did.
+        val flakyFile = ExplorerBadges.flaky(survivorList.warnings)?.names?.takeIf { it.isNotEmpty() }?.let { names ->
+            java.nio.file.Files.createTempFile("mutation-flaky", ".json").also {
+                java.nio.file.Files.writeString(it, pl.rynasiewicz.mutationtesting.controller.RerunTests.flakyJson(names))
+                it.toFile().deleteOnExit()
+            }.toString().replace(java.io.File.separatorChar, '/')
+        }
         val unsaved = com.intellij.openapi.vfs.LocalFileSystem.getInstance().findFileByNioFile(workspaceRoot.resolve(row.file))
             ?.let { com.intellij.openapi.fileEditor.FileDocumentManager.getInstance().isFileModified(it) } == true
         val plan = SurvivorActions.rerunPlan(
-            row, tests, adapter?.capabilities.orEmpty().toSet(), unsaved,
+            row, tests, adapter?.capabilities.orEmpty().toSet(), unsaved, flakyFile,
         ) { file -> java.nio.file.Files.exists(workspaceRoot.resolve(file)) }
         val base = pl.rynasiewicz.mutationtesting.runconfig.RunSettings(workspace = selected.workspace)
         val settings = when (plan) {

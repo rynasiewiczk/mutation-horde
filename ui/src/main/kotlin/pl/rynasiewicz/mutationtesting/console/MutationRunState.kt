@@ -43,6 +43,7 @@ import pl.rynasiewicz.mutationtesting.history.HistoryStore
 import pl.rynasiewicz.mutationtesting.history.RecordResult
 import pl.rynasiewicz.mutationtesting.history.RunDelta
 import pl.rynasiewicz.mutationtesting.report.ReportPaths
+import pl.rynasiewicz.mutationtesting.toolwindow.explorer.SurvivorActions
 import pl.rynasiewicz.mutationtesting.runconfig.MutationRunConfiguration
 import pl.rynasiewicz.mutationtesting.runconfig.RunRequest
 import pl.rynasiewicz.mutationtesting.runconfig.WorkspaceDiscovery
@@ -159,11 +160,18 @@ class MutationRunState(
                 project.messageBus.syncPublisher(RunStoredListener.TOPIC).runStored(workspace.name!!)
             }
             request.variables[RunSettings.MUTANTS]?.takeIf { request.extraArgv.isNotEmpty() }?.let { id ->
-                result.reconciled?.mutants?.firstOrNull { it.mutant.mutant.id == id }?.mutant?.mutant?.status?.let {
-                    project.messageBus.syncPublisher(MutantRerunListener.TOPIC).rerun(workspace.name!!, id, it)
-                } ?: com.intellij.notification.NotificationGroupManager.getInstance().getNotificationGroup(MutationTerms.NOTIFICATION_GROUP_ID)
-                    ?.createNotification(pl.rynasiewicz.mutationtesting.toolwindow.explorer.SurvivorActions.NO_RERUN_RESULT, com.intellij.notification.NotificationType.WARNING)
-                    ?.notify(project)
+                val found = result.reconciled?.mutants?.firstOrNull { it.mutant.mutant.id == id }?.mutant?.mutant
+                val unfinished = result.run.outcome !is RunOutcome.Finished || result.reconciled?.partial == true
+                val warn = { text: String ->
+                    com.intellij.notification.NotificationGroupManager.getInstance().getNotificationGroup(MutationTerms.NOTIFICATION_GROUP_ID)
+                        ?.createNotification(text, com.intellij.notification.NotificationType.WARNING)?.notify(project)
+                    Unit
+                }
+                when (val report = SurvivorActions.rerunReport(found?.status, unfinished, found?.raw?.get("statusReason")?.asText())) {
+                    is SurvivorActions.RerunReport.Settled -> project.messageBus.syncPublisher(MutantRerunListener.TOPIC).rerun(workspace.name!!, id, report.status)
+                    is SurvivorActions.RerunReport.Inconclusive -> warn(report.message)
+                    SurvivorActions.RerunReport.NoResult -> warn(SurvivorActions.NO_RERUN_RESULT)
+                }
             }
             if (result.record is RecordResult.Stored) project.messageBus.syncPublisher(RunStoredListener.TOPIC).runStored(workspace.name!!)
             afterRunLines(result) { history.load().entries }.forEach(converter::output)

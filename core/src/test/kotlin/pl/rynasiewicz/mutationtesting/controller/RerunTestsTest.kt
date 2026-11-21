@@ -1,8 +1,7 @@
-package pl.rynasiewicz.mutationtesting.cli
+package pl.rynasiewicz.mutationtesting.controller
 
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Test
-import pl.rynasiewicz.mutationtesting.controller.UsedTest
 
 class RerunTestsTest {
     private fun used(vararg tests: Pair<String, List<String>>) = tests.associate { (path, provenance) -> path to UsedTest("h", provenance) }
@@ -28,6 +27,13 @@ class RerunTestsTest {
     fun `when provenance matches nothing every test the run used is run, and none recorded gives none`() {
         assertEquals(listOf("t/a_test.dart"), RerunTests.forMutant("lib/x.dart", emptyList(), used("t/a_test.dart" to listOf("lib/a.dart"))))
         assertEquals(emptyList<String>(), RerunTests.forMutant("lib/x.dart", emptyList(), null))
+    }
+
+    @Test
+    fun `flaky ids are written as a JSON list with quotes and backslashes escaped`() {
+        assertEquals("[]", RerunTests.flakyJson(emptyList()))
+        assertEquals("[\"t/a_test.dart: adds\",\"say \\\"x\\\"\"]", RerunTests.flakyJson(listOf("t/a_test.dart: adds", "say \"x\"")))
+        assertEquals("[\"c:\\\\d\"]", RerunTests.flakyJson(listOf("c:\\d")))
     }
 
     @Test

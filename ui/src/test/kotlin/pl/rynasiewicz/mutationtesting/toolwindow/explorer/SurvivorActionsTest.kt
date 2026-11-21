@@ -7,6 +7,7 @@ import org.junit.jupiter.api.Test
 import pl.rynasiewicz.mutationtesting.config.ConfigJson
 import pl.rynasiewicz.mutationtesting.console.MutantUrl
 import pl.rynasiewicz.mutationtesting.console.RelatedTests
+import pl.rynasiewicz.mutationtesting.controller.MutantStatus
 import pl.rynasiewicz.mutationtesting.protocol.ProtocolFixtures
 import pl.rynasiewicz.mutationtesting.report.MutationReport
 
@@ -79,12 +80,52 @@ class SurvivorActionsTest {
     }
 
     @Test
-    fun `a Killed result removes the row and a Survived result keeps it`() {
+    fun `a Killed or Timeout result removes the row and every other result keeps it`() {
         val other = row.copy(mutantId = "9")
         val list = SurvivorList(null, null, null, listOf(row, other))
-        val killed = SurvivorActions.afterRerun(list, "2", pl.rynasiewicz.mutationtesting.controller.MutantStatus.Killed)
-        assertEquals(listOf(other), killed.rows)
-        assertEquals(list, SurvivorActions.afterRerun(list, "2", pl.rynasiewicz.mutationtesting.controller.MutantStatus.Survived))
+        assertEquals(listOf(other), SurvivorActions.afterRerun(list, "2", MutantStatus.Killed).rows)
+        assertEquals(listOf(other), SurvivorActions.afterRerun(list, "2", MutantStatus.Timeout).rows)
+        for (kept in listOf(MutantStatus.Survived, MutantStatus.NoCoverage, MutantStatus.RuntimeError, MutantStatus.CompileError, MutantStatus.Ignored)) {
+            assertEquals(list, SurvivorActions.afterRerun(list, "2", kept), kept.name)
+        }
+    }
+
+    @Test
+    fun `a rerun settles only with an answer from a finished run`() {
+        val settled = SurvivorActions.RerunReport.Settled(MutantStatus.Killed)
+        assertEquals(settled, SurvivorActions.rerunReport(MutantStatus.Killed, unfinished = false, statusReason = null))
+        assertEquals(SurvivorActions.RerunReport.Settled(MutantStatus.Timeout), SurvivorActions.rerunReport(MutantStatus.Timeout, false, null))
+        assertEquals(SurvivorActions.RerunReport.Settled(MutantStatus.Survived), SurvivorActions.rerunReport(MutantStatus.Survived, false, null))
+        assertEquals(SurvivorActions.RerunReport.NoResult, SurvivorActions.rerunReport(null, false, null))
+        for (bad in listOf(MutantStatus.RuntimeError, MutantStatus.CompileError, MutantStatus.NoCoverage, MutantStatus.Ignored)) {
+            val report = SurvivorActions.rerunReport(bad, false, null) as SurvivorActions.RerunReport.Inconclusive
+            assertTrue(report.message.startsWith("Re-run inconclusive:") && report.message.contains(bad.name), report.message)
+        }
+        // A partial re-run decides nothing, whatever result it carries.
+        assertTrue(SurvivorActions.rerunReport(MutantStatus.Killed, unfinished = true, statusReason = null) is SurvivorActions.RerunReport.Inconclusive)
+        assertTrue(SurvivorActions.rerunReport(null, unfinished = true, statusReason = null) is SurvivorActions.RerunReport.Inconclusive)
+        assertTrue(SurvivorActions.rerunReport(MutantStatus.Killed, false, "killed only by flaky test(s): a") is SurvivorActions.RerunReport.Inconclusive)
+    }
+
+    @Test
+    fun `a survivor the report links to no test is re-run against the tests its run used`() {
+        val entry = pl.rynasiewicz.mutationtesting.history.HistoryEntry(
+            tests = mapOf("test/a_test.dart" to pl.rynasiewicz.mutationtesting.controller.UsedTest("h", listOf(row.file)), "test/z_test.dart" to pl.rynasiewicz.mutationtesting.controller.UsedTest("h", listOf("lib/other.dart"))),
+        )
+        assertEquals(listOf("test/a_test.dart"), SurvivorActions.rerunTests(row, emptyList(), entry))
+        assertEquals(listOf("test/named_test.dart"), SurvivorActions.rerunTests(row, listOf("test/named_test.dart"), entry))
+        assertEquals(emptyList<String>(), SurvivorActions.rerunTests(row, emptyList(), null))
+        val caps = setOf(pl.rynasiewicz.mutationtesting.config.Capability.MUTANT_TARGET)
+        val plan = SurvivorActions.rerunPlan(row, SurvivorActions.rerunTests(row, emptyList(), entry), caps, unsavedBuffer = false) { true }
+        assertTrue(plan is pl.rynasiewicz.mutationtesting.console.RerunPlan.Mutant, plan.toString())
+    }
+
+    @Test
+    fun `a rerun passes the run's flaky file to the adapter`() {
+        val caps = setOf(pl.rynasiewicz.mutationtesting.config.Capability.MUTANT_TARGET)
+        val plan = SurvivorActions.rerunPlan(row, listOf("t"), caps, unsavedBuffer = false, flakyFile = "/tmp/flaky.json") { true }
+            as pl.rynasiewicz.mutationtesting.console.RerunPlan.Mutant
+        assertEquals(listOf("--flaky", "/tmp/flaky.json", "--mutant", "2", "--original", "3"), plan.settings(pl.rynasiewicz.mutationtesting.runconfig.RunSettings()).extraArgv)
     }
 
     private val span = pl.rynasiewicz.mutationtesting.controller.Location(
