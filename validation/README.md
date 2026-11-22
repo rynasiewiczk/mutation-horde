@@ -40,7 +40,12 @@ and the manifest `steps`. Conventions a fixture follows:
 - Steps: `{"patch": "<file>"}` (`git apply`), `{"commit": true}`, `{"run": true, "flags": [...], "expect": "<name>"}`.
   A run step without `expect` is not judged unless it is the last one, which uses the scenario's `expect` (default: its id).
   Before a run with `--since` the scratch tree may show only the paths the patches touched; anything else is exit 2.
-- Oracle: `expected/<adapter>/<expect>.json`.
+- Oracle: `expected/<adapter>/<expect>.json`. Beside the per-file histogram, an optional `intents` list
+  (`{"file", "status", "reasonContains"}`) asserts that some mutant of `file` has that Stryker status and a
+  `statusReason` containing the text, so a golden with the right `Ignored` count but the wrong source (a rule
+  instead of a marker) fails. A malformed `intents` entry is exit 2.
+- A catalogue entry with `requires` may not list in `notApplicable` an adapter whose descriptor meets those
+  `requires`: `check.py parity` fails naming both.
 
 ### Adapter extraction
 

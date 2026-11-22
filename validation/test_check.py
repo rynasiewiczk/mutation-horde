@@ -242,6 +242,60 @@ class CompareTest(unittest.TestCase):
         self.assertEqual(self.run_compare(rep({}), e, stderr=err, stdout="").code, 1)
 
 
+class IntentTest(CompareTest):
+    """Intent assertions: a status at a file whose reason names its source."""
+
+    run_compare = CompareTest.run_compare
+
+    def reported(self, status, reason):
+        r = rep({"lib/math_util.dart": [status]})
+        r["files"]["lib/math_util.dart"]["mutants"][0]["statusReason"] = reason
+        return r
+
+    def intent(self, **kw):
+        base = {"file": "lib/math_util.dart", "status": "Ignored", "reasonContains": "mutation-ignore.json#0"}
+        base.update(kw)
+        return [base]
+
+    def judge(self, status, reason, intents):
+        return self.run_compare(self.reported(status, reason),
+                                exp({"lib/math_util.dart": {"Ignored" if status == "Ignored" else "detected": 1}},
+                                    intents=intents))
+
+    def test_status_and_source_both_right_passes(self):
+        res = self.judge("Ignored", "equivalent (ignored by mutation-ignore.json#0)", self.intent())
+        self.assertEqual((res.code, res.failures), (0, []))
+
+    def test_right_status_wrong_source_fails_naming_file_and_source(self):
+        res = self.judge("Ignored", "equivalent (ignored by lib/math_util.dart:2)", self.intent())
+        self.assertEqual(res.code, 1)
+        self.assertIn("lib/math_util.dart", " ".join(res.failures))
+        self.assertIn("mutation-ignore.json#0", " ".join(res.failures))
+
+    def test_right_source_wrong_status_fails(self):
+        res = self.judge("Killed", "mutation-ignore.json#0", self.intent())
+        self.assertEqual(res.code, 1)
+
+    def test_audit_intent_killed_no_longer_needed(self):
+        res = self.judge("Killed", "ignore lib/math_util.dart:2 no longer needed",
+                         self.intent(status="Killed", reasonContains="no longer needed"))
+        self.assertEqual((res.code, res.failures), (0, []))
+
+    def test_a_file_with_no_matching_mutant_fails(self):
+        res = self.judge("Ignored", "mutation-ignore.json#0", self.intent(file="lib/other.dart"))
+        self.assertEqual(res.code, 1)
+        self.assertIn("lib/other.dart", " ".join(res.failures))
+
+    def test_no_intents_in_the_oracle_is_not_checked(self):
+        res = self.judge("Ignored", "anything", [])
+        self.assertEqual(res.code, 0)
+
+    def test_a_malformed_intent_is_a_driver_error(self):
+        for bad in ({"file": "a"}, "x", [{"file": "a", "status": "Ignored"}], [3]):
+            res = self.judge("Ignored", "r", bad)
+            self.assertEqual(res.code, 2, bad)
+
+
 class RecordTest(unittest.TestCase):
     def record(self, report, code=0, stderr="", stdout="", killed_by=False):
         with tempfile.TemporaryDirectory() as d:
@@ -426,6 +480,37 @@ class ParityTest(unittest.TestCase):
                              cat_entry("ign", (("MathUtil", "abs"),),
                                        not_applicable={"dart_mutant": "no such machinery"}))
         self.fixture("dart", "dart_mutant", ["kill"], ["lib/pricing.dart"])
+        self.assertEqual(self.run_parity(cat).code, 0)
+
+    def test_not_applicable_for_a_descriptor_that_meets_requires_fails_naming_both(self):
+        self.descriptor(caps=["mutantTarget"])
+        self.put("desc/pit-gradle.json", descriptor(caps=["mutantTarget"]))
+        cat = self.catalogue(cat_entry("kill"),
+                             cat_entry("ign", (("MathUtil", "abs"),), requires=["capability:mutantTarget"],
+                                       not_applicable={"pit-gradle": "no machinery yet"}))
+        self.fixture("dart", "dart_mutant", ["kill", "ign"], ["lib/pricing.dart", "lib/math_util.dart"])
+        res = self.run_parity(cat)
+        self.assertEqual(res.code, 1)
+        text = " ".join(res.failures)
+        self.assertIn("ign", text)
+        self.assertIn("pit-gradle", text)
+        self.assertIn("capability:mutantTarget", text)
+
+    def test_not_applicable_for_a_descriptor_lacking_requires_still_passes(self):
+        self.descriptor(caps=["mutantTarget"])
+        self.put("desc/pit-gradle.json", descriptor(caps=[]))
+        cat = self.catalogue(cat_entry("kill"),
+                             cat_entry("ign", (("MathUtil", "abs"),), requires=["capability:mutantTarget"],
+                                       not_applicable={"pit-gradle": "no machinery yet"}))
+        self.fixture("dart", "dart_mutant", ["kill", "ign"], ["lib/pricing.dart", "lib/math_util.dart"])
+        self.assertEqual(self.run_parity(cat).code, 0)
+
+    def test_an_entry_without_requires_keeps_its_plain_exemption(self):
+        self.descriptor()
+        self.put("desc/pit-gradle.json", descriptor())
+        cat = self.catalogue(cat_entry("kill"),
+                             cat_entry("ign", (("MathUtil", "abs"),), not_applicable={"pit-gradle": "no machinery"}))
+        self.fixture("dart", "dart_mutant", ["kill", "ign"], ["lib/pricing.dart", "lib/math_util.dart"])
         self.assertEqual(self.run_parity(cat).code, 0)
 
     def test_descriptor_gaining_capability_or_command_flips_result(self):

@@ -135,6 +135,16 @@ def _histogram(report):
     return hist, killers
 
 
+def _intents(expected):
+    """The oracle's intent assertions, validated: [{file, status, reasonContains}]."""
+    intents = expected.get("intents", [])
+    if not isinstance(intents, list) or not all(
+            isinstance(i, dict) and all(isinstance(i.get(k), str) and i[k] for k in ("file", "status", "reasonContains"))
+            for i in intents):
+        raise ManifestError("expected file: intents must be a list of {file, status, reasonContains}")
+    return intents
+
+
 def _count(prefix, text):
     return sum(1 for line in text.splitlines() if line.startswith(prefix))
 
@@ -187,6 +197,18 @@ def compare(report_path, expected_path, exit_code, stderr_path=None, stdout_path
                 failures.append(f"{path}: killer test {t} missing")
             for t in sorted(got - set(tests)):
                 failures.append(f"{path}: unexpected killer test {t}")
+
+    if report is not None:
+        # An intent says what a mutant is reported as and why: a histogram cannot tell a rule's Ignored from a marker's.
+        try:
+            intents = _intents(expected)
+        except ManifestError as e:
+            return Result(2, [str(e)])
+        for i in intents:
+            mutants = ((report.get("files") or {}).get(i["file"]) or {}).get("mutants", [])
+            if not any(m.get("status") == i["status"] and i["reasonContains"] in str(m.get("statusReason") or "")
+                       for m in mutants):
+                failures.append(f"{i['file']}: no {i['status']} mutant whose reason contains {i['reasonContains']!r}")
 
     stderr, stdout = _read_text(stderr_path), _read_text(stdout_path)
     warns = [l[len("warning: "):] for l in stderr.splitlines() if l.startswith("warning: ")]
@@ -393,6 +415,26 @@ def _tracked_files(root):
     return [f for f in out.split("\0") if f]
 
 
+def _not_applicable_failures(catalogue, descriptor_dir):
+    """An entry with requires may not exempt an adapter whose descriptor meets them: it would hide a gap.
+
+    An entry without requires is a plain exemption (nothing for a descriptor to meet), so it is left alone.
+    """
+    failures = []
+    for c in catalogue:
+        requires = c.get("requires", [])
+        if not requires:
+            continue
+        for adapter, why in sorted(c.get("notApplicable", {}).items()):
+            if not os.path.isfile(os.path.join(descriptor_dir, adapter + ".json")):
+                continue
+            if _holds(requires, _descriptor_facts(descriptor_dir, adapter)):
+                failures.append(
+                    f"catalogue scenario {c['id']} is notApplicable for {adapter} ({why}) "
+                    f"although its descriptor meets requires {', '.join(requires)}")
+    return failures
+
+
 def parity(catalogue_path, fixtures_dir, descriptor_dir):
     """Cross-language check of every fixture under fixtures_dir against the catalogue."""
     try:
@@ -403,7 +445,7 @@ def parity(catalogue_path, fixtures_dir, descriptor_dir):
                 kind, _, name = r.partition(":")
                 if kind == "capability" and name not in known:
                     raise ManifestError(f"{c['id']}: no descriptor declares capability {name!r}")
-        failures = []
+        failures = _not_applicable_failures(catalogue, descriptor_dir)
         try:
             names = sorted(n for n in os.listdir(fixtures_dir)
                            if os.path.isfile(os.path.join(fixtures_dir, n, "scenarios.json")))
