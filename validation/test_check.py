@@ -94,5 +94,148 @@ class ManifestLoaderTest(unittest.TestCase):
             check.load_manifest("/no/such/scenarios.json")
 
 
+
+def rep(files, test_files=None):
+    """files: {path: [status | (status, [killer ids])]}"""
+    out = {"files": {}}
+    for path, muts in files.items():
+        ms = []
+        for i, m in enumerate(muts):
+            status, killers = (m, None) if isinstance(m, str) else m
+            d = {"id": f"{path}:{i}", "status": status}
+            if killers:
+                d["killedBy"] = killers
+            ms.append(d)
+        out["files"][path] = {"mutants": ms}
+    if test_files:
+        out["testFiles"] = {p: {"tests": [{"id": i, "name": i} for i in ids]}
+                            for p, ids in test_files.items()}
+    return out
+
+
+def exp(files=None, **kw):
+    d = {"exit": 0, "report": "present", "files": files if files is not None else {}}
+    d.update(kw)
+    return d
+
+
+class CompareTest(unittest.TestCase):
+    def run_compare(self, report, expected, code=0, stderr="", stdout=""):
+        with tempfile.TemporaryDirectory() as d:
+            rp = None
+            if report is not None:
+                rp = os.path.join(d, "r.json")
+                with open(rp, "w") as f:
+                    f.write(report if isinstance(report, str) else json.dumps(report))
+            ep = os.path.join(d, "e.json")
+            with open(ep, "w") as f:
+                json.dump(expected, f)
+            sp = os.path.join(d, "stderr.txt")
+            with open(sp, "w") as f:
+                f.write(stderr)
+            op = os.path.join(d, "stdout.txt")
+            with open(op, "w") as f:
+                f.write(stdout)
+            return check.compare(rp, ep, code, sp, op)
+
+    def test_status_mapping(self):
+        r = rep({"a.dart": ["Killed", "Timeout", "Survived", "NoCoverage",
+                            "CompileError", "RuntimeError", "Ignored"]})
+        e = exp({"a.dart": {"detected": 2, "Survived": 1, "NoCoverage": 1,
+                            "CompileError": 1, "RuntimeError": 1, "Ignored": 1}})
+        self.assertEqual(self.run_compare(r, e).code, 0)
+
+    def test_killed_timeout_swap_passes(self):
+        r = rep({"a.dart": ["Timeout"]})
+        self.assertEqual(self.run_compare(r, exp({"a.dart": {"detected": 1}})).code, 0)
+
+    def test_survived_killed_swap_fails_naming_file_and_class(self):
+        res = self.run_compare(rep({"a.dart": ["Killed"]}), exp({"a.dart": {"Survived": 1}}))
+        self.assertEqual(res.code, 1)
+        text = "\n".join(res.failures)
+        self.assertIn("a.dart", text)
+        self.assertIn("Survived", text)
+
+    def test_compile_runtime_swap_fails(self):
+        r = rep({"a.dart": ["RuntimeError"]})
+        self.assertEqual(self.run_compare(r, exp({"a.dart": {"CompileError": 1}})).code, 1)
+
+    def test_unexpected_runtime_error_fails(self):
+        r = rep({"a.dart": ["Killed", "RuntimeError"]})
+        self.assertEqual(self.run_compare(r, exp({"a.dart": {"detected": 1}})).code, 1)
+
+    def test_file_on_one_side_only_fails(self):
+        r = rep({"a.dart": ["Killed"], "b.dart": ["Killed"]})
+        self.assertEqual(self.run_compare(r, exp({"a.dart": {"detected": 1}})).code, 1)
+        r = rep({"a.dart": ["Killed"]})
+        e = exp({"a.dart": {"detected": 1}, "b.dart": {"detected": 1}})
+        self.assertEqual(self.run_compare(r, e).code, 1)
+
+    def test_empty_files_matches_empty_report(self):
+        self.assertEqual(self.run_compare({"files": {}}, exp({})).code, 0)
+
+    def test_absent_without_report_passes(self):
+        e = {"exit": 3, "report": "absent"}
+        self.assertEqual(self.run_compare(None, e, code=3).code, 0)
+
+    def test_absent_with_report_is_setup_error(self):
+        e = {"exit": 3, "report": "absent"}
+        self.assertEqual(self.run_compare(rep({}), e, code=3).code, 2)
+
+    def test_present_with_missing_or_unreadable_report_is_setup_error(self):
+        self.assertEqual(self.run_compare(None, exp()).code, 2)
+        self.assertEqual(self.run_compare("{not json", exp()).code, 2)
+
+    def test_unexpected_exit_code_fails(self):
+        for code in (1, 3, 4, 64):
+            res = self.run_compare(rep({}), exp(), code=code)
+            self.assertEqual(res.code, 1, code)
+
+    def test_exit_mismatch_with_absent_report_is_fail_not_setup_error(self):
+        e = {"exit": 3, "report": "absent"}
+        self.assertEqual(self.run_compare(None, e, code=64).code, 1)
+
+    def test_killed_by_matching_passes(self):
+        r = rep({"a.dart": [("Killed", ["t1"])]}, {"test/a_test.dart": ["t1", "t2"]})
+        e = exp({"a.dart": {"detected": 1}}, killedBy={"a.dart": ["test/a_test.dart"]})
+        self.assertEqual(self.run_compare(r, e).code, 0)
+
+    def test_killed_by_missing_killer_fails(self):
+        r = rep({"a.dart": [("Killed", ["t1"])]},
+                {"test/a_test.dart": ["t1"], "test/b_test.dart": ["t2"]})
+        e = exp({"a.dart": {"detected": 1}},
+                killedBy={"a.dart": ["test/a_test.dart", "test/b_test.dart"]})
+        res = self.run_compare(r, e)
+        self.assertEqual(res.code, 1)
+        self.assertIn("b_test.dart", "\n".join(res.failures))
+
+    def test_no_killed_by_in_oracle_is_not_checked(self):
+        r = rep({"a.dart": [("Killed", ["t1"])]}, {"test/a_test.dart": ["t1"]})
+        self.assertEqual(self.run_compare(r, exp({"a.dart": {"detected": 1}})).code, 0)
+
+    def test_missing_warning_fails_extra_tolerated(self):
+        e = exp(warnings=["stale ignore"])
+        self.assertEqual(self.run_compare(rep({}), e, stderr="warning: stale ignore x\n"
+                                          "warning: other\n").code, 0)
+        self.assertEqual(self.run_compare(rep({}), e, stderr="warning: other\n").code, 1)
+
+    def test_warning_must_be_on_a_warning_line(self):
+        e = exp(warnings=["stale"])
+        self.assertEqual(self.run_compare(rep({}), e, stderr="info: stale\n").code, 1)
+
+    def test_durations_and_ids_ignored(self):
+        r = rep({"a.dart": ["Killed"]})
+        r["files"]["a.dart"]["mutants"][0]["duration"] = 12345
+        r["files"]["a.dart"]["mutants"][0]["id"] = "zzz"
+        self.assertEqual(self.run_compare(r, exp({"a.dart": {"detected": 1}})).code, 0)
+
+    def test_newly_survived_counts_from_stderr(self):
+        e = exp(newlySurvived=2, newSurvivors=1)
+        err = "newly survived: k1\nnewly survived: k2\n"
+        out = "1 new mutants survived (not in baseline)\n"
+        self.assertEqual(self.run_compare(rep({}), e, stderr=err, stdout=out).code, 0)
+        self.assertEqual(self.run_compare(rep({}), e, stderr=err, stdout="").code, 1)
+
+
 if __name__ == "__main__":
     unittest.main()
