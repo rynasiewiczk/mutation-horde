@@ -14,6 +14,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Properties;
+import java.util.TreeMap;
 import java.util.stream.Collectors;
 import org.pitest.classpath.ClassPath;
 import org.pitest.coverage.TestInfo;
@@ -36,6 +37,8 @@ final class ControllerRun {
   final Path workspaceRoot;
   private final ChangedLines changedLines;
   private final MutatorSelection mutators;
+  private final IgnoreRules ignores;
+  private final Map<String, List<String>> ignoredByFile = new TreeMap<>();
   private final List<String> targets;
   private final List<String> tests;
   private final String excludeDescriptions;
@@ -67,6 +70,7 @@ final class ControllerRun {
     this.eventsFile = Path.of(required(props, "eventsFile"));
     this.reportPath = Path.of(required(props, "reportPath"));
     this.workspaceRoot = Path.of(required(props, "workspaceRoot")).toAbsolutePath().normalize();
+    this.ignores = IgnoreRules.read(workspaceRoot);
     this.targets = list(props.getProperty("target", "")).stream()
         .map(t -> t.replaceAll("/+$", "")).collect(Collectors.toList());
     this.tests = list(props.getProperty("tests", "")).stream()
@@ -76,6 +80,41 @@ final class ControllerRun {
     this.excludeDescriptions = exclude.isEmpty() ? null : exclude;
     this.sourceDirs = sourceDirs;
     this.classBytes = classBytes == null ? name -> null : classBytes;
+  }
+
+  /** Warnings about `mutation-ignore.json`: a malformed file, a rejected rule, an unknown mutator. */
+  List<String> ignoreWarnings() {
+    return ignores.warnings;
+  }
+
+  /** Why the run is partial because of the ignore file, or null. */
+  String partialReason() {
+    return ignores.partialReason();
+  }
+
+  /** The `path` rule that ignores the mutant, or null. */
+  IgnoreRules.Rule ignoredBy(MutationDetails d) {
+    return ignores.firstPathMatch(path(d), simpleMutator(d));
+  }
+
+  private static String simpleMutator(MutationDetails d) {
+    String m = d.getMutator();
+    return m.substring(m.lastIndexOf('.') + 1);
+  }
+
+  /** Records [d] as ignored by [rule] for the final report and returns its mutant JSON. */
+  synchronized String recordIgnored(MutationDetails d, IgnoreRules.Rule rule) {
+    String mutant = Mutants.ignored(d, rule.statusReason(), lines(path(d)),
+        () -> smap(d.getClassName().asJavaName()));
+    ignoredByFile.computeIfAbsent(path(d), k -> new ArrayList<>()).add(mutant);
+    return mutant;
+  }
+
+  /** The ignored mutants recorded so far, by workspace-relative file. */
+  synchronized Map<String, List<String>> ignoredMutants() {
+    Map<String, List<String>> copy = new TreeMap<>();
+    ignoredByFile.forEach((k, v) -> copy.put(k, new ArrayList<>(v)));
+    return copy;
   }
 
   /** The comma-separated entries of [value], trimmed, empty ones dropped. */

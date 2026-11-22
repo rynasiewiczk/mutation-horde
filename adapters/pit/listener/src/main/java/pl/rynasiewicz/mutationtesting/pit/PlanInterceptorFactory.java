@@ -1,6 +1,8 @@
 package pl.rynasiewicz.mutationtesting.pit;
 
+import java.util.ArrayList;
 import java.util.Collection;
+import java.util.List;
 import java.util.Optional;
 import java.util.stream.Collectors;
 import org.pitest.mutationtest.build.InterceptorParameters;
@@ -23,18 +25,7 @@ public final class PlanInterceptorFactory implements ProjectMutationInterceptorF
     return new ProjectMutationInterceptor() {
       @Override
       public Collection<MutationDetails> intercept(Collection<MutationDetails> all) {
-        for (String warning : run.selectionWarnings(params.data().getMutationEngine())) {
-          run.emit("{\"type\":\"warning\",\"protocolVersion\":1,\"message\":" + Json.str(warning) + "}");
-        }
-        Collection<MutationDetails> kept = all.stream().filter(run::keeps).collect(Collectors.toList());
-        String note = run.takeUnmappedNote();
-        if (note != null) System.err.println(note);
-        String planned = kept.stream()
-            .map(d -> "{\"file\":" + Json.str(run.path(d)) + ",\"mutant\":"
-                + run.mutant(d, Optional.empty()) + "}")
-            .collect(Collectors.joining(","));
-        run.emit("{\"type\":\"planReady\",\"protocolVersion\":1,\"mutants\":[" + planned + "]}");
-        return kept;
+        return plan(run, all, params.data().getMutationEngine());
       }
 
       @Override
@@ -42,6 +33,40 @@ public final class PlanInterceptorFactory implements ProjectMutationInterceptorF
         return InterceptorType.REPORT;
       }
     };
+  }
+
+  /**
+   * The mutants PIT should test. Mutants outside the run are dropped silently; every other mutant
+   * is in `planReady`, and those an ignore rule covers are not tested but reported as Ignored with
+   * `<reason> (ignored by <source>)`, as a `mutantTested` event and in the final report.
+   */
+  static Collection<MutationDetails> plan(ControllerRun run, Collection<MutationDetails> all,
+      String mutationEngine) {
+    for (String warning : run.selectionWarnings(mutationEngine)) warn(run, warning);
+    for (String warning : run.ignoreWarnings()) warn(run, warning);
+    Collection<MutationDetails> kept = all.stream().filter(run::keeps).collect(Collectors.toList());
+    String note = run.takeUnmappedNote();
+    if (note != null) System.err.println(note);
+    String planned = kept.stream()
+        .map(d -> "{\"file\":" + Json.str(run.path(d)) + ",\"mutant\":"
+            + run.mutant(d, Optional.empty()) + "}")
+        .collect(Collectors.joining(","));
+    run.emit("{\"type\":\"planReady\",\"protocolVersion\":1,\"mutants\":[" + planned + "]}");
+    List<MutationDetails> toTest = new ArrayList<>();
+    for (MutationDetails d : kept) {
+      IgnoreRules.Rule rule = run.ignoredBy(d);
+      if (rule == null) {
+        toTest.add(d);
+        continue;
+      }
+      run.emit("{\"type\":\"mutantTested\",\"protocolVersion\":1,\"file\":" + Json.str(run.path(d))
+          + ",\"mutant\":" + run.recordIgnored(d, rule) + "}");
+    }
+    return toTest;
+  }
+
+  private static void warn(ControllerRun run, String message) {
+    run.emit("{\"type\":\"warning\",\"protocolVersion\":1,\"message\":" + Json.str(message) + "}");
   }
 
   @Override

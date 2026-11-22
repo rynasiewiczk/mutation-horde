@@ -24,6 +24,14 @@ final class Mutants {
     return mutator.substring(mutator.lastIndexOf('.') + 1);
   }
 
+  /** A mutant dropped by an ignore rule: reported as Ignored with [statusReason], never tested. */
+  static String ignored(MutationDetails d, String statusReason, List<String> source, Supplier<Smap> smap) {
+    String pending = json(d, Optional.empty(), source, smap);
+    String tail = ",\"status\":\"Pending\"}";
+    return pending.substring(0, pending.length() - tail.length())
+        + ",\"status\":\"Ignored\",\"statusReason\":" + Json.str(statusReason) + "}";
+  }
+
   /**
    * PIT reports no columns, so the location is the whole line, from column 1 to one past its last
    * character. A line past the end of the file is mapped back through the class's SMAP; PIT's own

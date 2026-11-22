@@ -117,8 +117,8 @@ final class MutatorSelection {
       return new MutatorSelection(Set.of(), false, Set.of(), warnings);
     }
     boolean includeGiven = include.stream().anyMatch(p -> !p.trim().isEmpty());
-    Set<String> includeIds = resolve(include, "include", warnings);
-    Set<String> excludeIds = resolve(exclude, "exclude", warnings);
+    Set<String> includeIds = resolve(include, "mutators.include", warnings);
+    Set<String> excludeIds = resolve(exclude, "mutators.exclude", warnings);
     // An include naming nothing known selects nothing, as it does in the other adapters.
     if (includeGiven && includeIds.isEmpty()) {
       warnings.add("pit: no name in mutators.include is a known mutator; no mutants will run");
@@ -127,7 +127,7 @@ final class MutatorSelection {
   }
 
   /** The ids the glob patterns select; each pattern may name a group or an id. */
-  private static Set<String> resolve(List<String> patterns, String key, List<String> warnings) {
+  private static Set<String> resolve(List<String> patterns, String where, List<String> warnings) {
     Set<String> ids = new LinkedHashSet<>();
     for (String raw : patterns) {
       String pattern = raw.trim();
@@ -147,12 +147,22 @@ final class MutatorSelection {
         }
       }
       if (!matched) {
-        warnings.add("pit: unknown mutator '" + pattern + "' in mutators." + key + " (ids: "
+        warnings.add("pit: unknown mutator '" + pattern + "' in " + where + " (ids: "
             + String.join(", ", CLASS_NAMES.keySet()) + "; groups: "
             + String.join(", ", GROUPS.keySet()) + "); ignored");
       }
     }
     return ids;
+  }
+
+  /**
+   * The simple class names PIT reports for the mutators [patterns] name (ids or groups, as in the
+   * selection); an unknown pattern adds a warning naming [where] and selects nothing.
+   */
+  static Set<String> classNames(List<String> patterns, String where, List<String> warnings) {
+    Set<String> names = new LinkedHashSet<>();
+    for (String id : resolve(patterns, where, warnings)) names.add(CLASS_NAMES.get(id));
+    return names;
   }
 
   private static Pattern glob(String pattern) {
