@@ -1,5 +1,6 @@
 package pl.rynasiewicz.mutationtesting.pit;
 
+import org.pitest.classpath.ClassPath;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
@@ -111,7 +112,7 @@ class MutatorSelectionTest {
     props.setProperty("eventsFile", "events");
     props.setProperty("reportPath", "report.json");
     props.setProperty("workspaceRoot", ".");
-    return new ControllerRun(props, List.of(), null, Map.of(MutatorSelection.ENV, json));
+    return new ControllerRun(props, List.of(), (ClassPath) null, Map.of(MutatorSelection.ENV, json));
   }
 
   @Test
