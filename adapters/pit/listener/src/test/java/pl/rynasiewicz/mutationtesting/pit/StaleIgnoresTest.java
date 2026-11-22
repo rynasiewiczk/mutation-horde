@@ -136,8 +136,28 @@ class StaleIgnoresTest {
   }
 
   @Test
-  void aRunWithNoMutantsCoversNothingAndWarnsAboutNothing() throws Exception {
-    ControllerRun run = run(rules(rule("path", "src/**", "r")), SOURCE);
+  void aSourceFileInTheTargetIsCoveredEvenWithoutMutants() throws Exception {
+    ControllerRun run = run(rules(rule("path", "src/main/java/p/J.java", "no mutable code")), SOURCE);
+    plan(run);
+    finish(run);
+    List<String> w = warnings();
+    assertEquals(1, w.size(), w.toString());
+    assertTrue(w.get(0).contains("mutation-ignore.json#0"), w.get(0));
+  }
+
+  @Test
+  void aMarkerInAFileWithoutMutantsIsStaleToo() throws Exception {
+    ControllerRun run = run(null, "package p;", "class J {", "  // mutation-ignore next-line : r", "  static final int V = 42;", "}");
+    plan(run);
+    finish(run);
+    List<String> w = warnings();
+    assertEquals(1, w.size(), w.toString());
+    assertTrue(w.get(0).contains(JAVA + ":3"), w.get(0));
+  }
+
+  @Test
+  void aRunWithNoSourceFilesCoversNothingAndWarnsAboutNothing() throws Exception {
+    ControllerRun run = run(rules(rule("path", "src/**", "r")), "src/main/java/other", Map.of(), SOURCE);
     plan(run);
     finish(run);
     assertEquals(List.of(), warnings());

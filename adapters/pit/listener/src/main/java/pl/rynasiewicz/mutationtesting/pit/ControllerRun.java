@@ -164,15 +164,22 @@ final class ControllerRun {
   }
 
   /**
-   * Warnings for the rules and markers that matched no mutant in the files this run covers: the
-   * mutants of every file in the target, before changed lines, mutator selection and re-run
-   * filters narrow them. A `path` rule is judged only when its glob covers a covered file; a
+   * Warnings for the rules and markers that matched no mutant in the files this run covers: every
+   * source file in the target, with the mutants it has before changed lines, mutator selection and
+   * re-run filters narrow them. A `path` rule is judged only when its glob covers a covered file; a
    * `call` rule only on a run without a target, which sees every class; a marker only in a covered
    * file. A single-mutant re-run covers nothing, so it warns about nothing.
    */
   synchronized List<String> staleWarnings() {
     List<String> out = new ArrayList<>();
-    if (mutantRun || coveredFiles.isEmpty()) return out;
+    if (mutantRun) return out;
+    // A file in the target counts as covered even when it has no mutants (a rule on it is stale).
+    for (String path : sourceFiles()) {
+      coveredFiles.add(path);
+      List<String> source = lines(path);
+      if (!source.isEmpty()) parsedMarkers(path, source);
+    }
+    if (coveredFiles.isEmpty()) return out;
     for (IgnoreRules.Rule rule : ignores.rules) {
       if (matchedRules.contains(rule.index)) continue;
       String what;
