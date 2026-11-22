@@ -1,5 +1,6 @@
 package pl.rynasiewicz.mutationtesting.toolwindow.explorer
 
+import pl.rynasiewicz.mutationtesting.config.Capability
 import pl.rynasiewicz.mutationtesting.controller.Location
 import pl.rynasiewicz.mutationtesting.decoration.DocumentRanges
 
@@ -18,7 +19,12 @@ object IgnoreMarker {
         data class Refused(val message: String) : Insertion
     }
 
-    fun offered(row: SurvivorRow?): Boolean = row != null && !row.noCoverage
+    /**
+     * Whether "Ignore..." is offered for [row]: only an adapter declaring `ignores` reads a marker, and a
+     * row no test reached (NoCoverage) has no run to ignore. The list holds Survived and NoCoverage rows only.
+     */
+    fun offered(row: SurvivorRow?, capabilities: Set<Capability>): Boolean =
+        row != null && Capability.IGNORES in capabilities && !row.noCoverage
 
     /** Where a marker for a mutant goes ([line], 1-based) and the mutator [filter] it carries. */
     data class Target(val line: Int, val filter: String?)

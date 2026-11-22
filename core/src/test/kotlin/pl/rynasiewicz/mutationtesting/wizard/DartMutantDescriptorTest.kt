@@ -83,6 +83,12 @@ class DartMutantDescriptorTest {
     }
 
     @Test
+    fun `it declares ignores next to audit`() {
+        val capabilities = descriptor.workspace["adapter"]["capabilities"].map { it.asText() }
+        assertTrue("ignores" in capabilities && "audit" in capabilities, capabilities.toString())
+    }
+
+    @Test
     fun `it declares mutantTarget next to fileTarget`() {
         val capabilities = descriptor.workspace["adapter"]["capabilities"].map { it.asText() }
         assertTrue("mutantTarget" in capabilities && "fileTarget" in capabilities, capabilities.toString())

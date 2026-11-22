@@ -121,7 +121,7 @@
               "type": "array",
               "uniqueItems": true,
               "description": "What the adapter supports; gates the UI.",
-              "items": { "enum": ["sample", "nested", "testSelection", "liveEvents", "fileTarget", "mutantTarget", "mutantTimeout", "stableIds", "audit", "parallelJobs", "changedLines", "mutatorSelection"] }
+              "items": { "enum": ["sample", "nested", "testSelection", "liveEvents", "fileTarget", "mutantTarget", "mutantTimeout", "stableIds", "audit", "ignores", "parallelJobs", "changedLines", "mutatorSelection"] }
             },
             "env": { "$ref": "#/$defs/env" },
             "windows": { "$ref": "#/$defs/osOverride" },

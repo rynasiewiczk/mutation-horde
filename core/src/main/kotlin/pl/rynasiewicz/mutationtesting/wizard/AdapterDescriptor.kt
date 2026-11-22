@@ -277,9 +277,18 @@ object AdapterDescriptors {
         DescriptorLoad.Invalid(listOf(ConfigError("", "Not valid JSON: ${e.originalMessage}")))
     }
 
+    /** An audit run tests ignored mutants, so an adapter claiming `audit` must claim `ignores` too. */
+    private fun capabilityErrors(tree: JsonNode): List<ConfigError> {
+        val declared = tree["workspace"]["adapter"]["capabilities"].map { it.asText() }
+        if ("audit" !in declared || "ignores" in declared) return emptyList()
+        return listOf(ConfigError("/workspace/adapter/capabilities", "descriptor ${tree["id"].asText()} declares audit without ignores; an audit run has no ignores to test"))
+    }
+
     fun parse(tree: JsonNode): DescriptorLoad {
         val schemaErrors = schema.validate(tree).map { ConfigError(it.instanceLocation.toString(), it.message) }
         if (schemaErrors.isNotEmpty()) return DescriptorLoad.Invalid(schemaErrors)
+        val capabilityErrors = capabilityErrors(tree)
+        if (capabilityErrors.isNotEmpty()) return DescriptorLoad.Invalid(capabilityErrors)
         val questions = tree["questions"].map(::question)
         val variableErrors = unknownVariables(tree["workspace"], "/workspace", questions.map { it.id }.toSet()) +
             tree["prerequisites"].flatMapIndexed { i, p -> unknownVariables(p, "/prerequisites/$i", questions.map { it.id }.toSet()) } +

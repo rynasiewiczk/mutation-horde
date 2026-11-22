@@ -120,6 +120,23 @@ class AdapterDescriptorTest {
     }
 
     @Test
+    fun `audit without ignores is an error naming the descriptor`() {
+        val tree = valid().also { (it["workspace"]["adapter"] as ObjectNode).putArray("capabilities").add("audit") }
+        val message = errors(tree).single().message
+        assertTrue(tree["id"].asText() in message && "audit" in message && "ignores" in message, message)
+        val both = valid().also { (it["workspace"]["adapter"] as ObjectNode).putArray("capabilities").add("audit").add("ignores") }
+        assertTrue(AdapterDescriptors.parse(both) is DescriptorLoad.Ok)
+    }
+
+    @Test
+    fun `every shipped descriptor loads and none claims audit without ignores`() {
+        AdapterDescriptors.bundled().forEach {
+            val caps = it.workspace["adapter"]["capabilities"].map { c -> c.asText() }
+            assertTrue("audit" !in caps || "ignores" in caps, it.id)
+        }
+    }
+
+    @Test
     fun `a default timeout without a mutantTimeout claim is rejected, since no adapter would enforce it`() {
         val tree = valid().apply { (this["workspace"] as ObjectNode).putObject("defaults").put("timeout", 60) }
         assertTrue(errors(tree).any { "timeout" in it.message }, errors(tree).toString())

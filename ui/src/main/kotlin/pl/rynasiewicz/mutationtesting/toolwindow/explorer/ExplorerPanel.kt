@@ -212,6 +212,7 @@ class ExplorerPanel(private val project: Project) : SimpleToolWindowPanel(true, 
                 }
                 override fun update(e: AnActionEvent) {
                     val plan = auditPlan()
+                    e.presentation.isVisible = AuditRun.offered(selectedCapabilities())
                     e.presentation.isEnabled = plan.settings != null
                     e.presentation.description = plan.disabledReason ?: AuditRun.DESCRIPTION
                 }
@@ -288,7 +289,7 @@ class ExplorerPanel(private val project: Project) : SimpleToolWindowPanel(true, 
                 action("Copy as Prompt", AllIcons.Actions.Copy) { copyPrompt() },
                 object : DumbAwareAction("Ignore…", "Insert a mutation-ignore marker above this mutant", AllIcons.RunConfigurations.TestIgnored) {
                     override fun actionPerformed(e: AnActionEvent) { survivors.selectedValue?.let(::ignoreSurvivor) }
-                    override fun update(e: AnActionEvent) { e.presentation.isEnabledAndVisible = IgnoreMarker.offered(survivors.selectedValue) }
+                    override fun update(e: AnActionEvent) { e.presentation.isEnabledAndVisible = IgnoreMarker.offered(survivors.selectedValue, selectedCapabilities()) }
                     override fun getActionUpdateThread() = ActionUpdateThread.EDT
                 },
                 object : DumbAwareAction(ExplorerActions.RERUN_MUTANT, "Rerun only this mutant against the tests that covered it", ExplorerActions.spec(ExplorerActions.RERUN_MUTANT).icon) {
@@ -729,6 +730,12 @@ class ExplorerPanel(private val project: Project) : SimpleToolWindowPanel(true, 
         val selected = selected() ?: return ExplorerLaunch.RunState(selected = false, relatedTests = 0, keptTests = 0)
         val related = selected.target.tests.map { it.path }
         return ExplorerLaunch.RunState(selected = true, relatedTests = related.size, keptTests = (related - unticked()).size)
+    }
+
+    /** The capabilities the selected workspace's adapter declares; empty without a selection. */
+    private fun selectedCapabilities(): Set<pl.rynasiewicz.mutationtesting.config.Capability> {
+        val selected = selected() ?: return emptySet()
+        return loaded.config?.workspaces.orEmpty().firstOrNull { it.name == selected.workspace }?.adapter?.capabilities.orEmpty().toSet()
     }
 
     /** The "Audit Ignores" button's plan for the selection: its Run settings marked audit, when the adapter supports it. */

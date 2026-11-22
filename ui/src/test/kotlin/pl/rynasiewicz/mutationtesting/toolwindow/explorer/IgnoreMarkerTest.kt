@@ -7,6 +7,7 @@ import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.TestFactory
 import org.junit.jupiter.api.DynamicTest
+import pl.rynasiewicz.mutationtesting.config.Capability
 import pl.rynasiewicz.mutationtesting.config.ConfigJson
 import pl.rynasiewicz.mutationtesting.controller.Location
 import pl.rynasiewicz.mutationtesting.controller.Position
@@ -66,10 +67,19 @@ class IgnoreMarkerTest {
     }
 
     @Test
-    fun `the action is offered on Survived rows only`() {
+    fun `the action is offered on Survived rows of an adapter declaring ignores`() {
         val row = SurvivorRow("lib/a.dart", "lib/a.dart", "1", 1, 1, "m", "a", "b", noCoverage = false, reason = null)
-        assertTrue(IgnoreMarker.offered(row))
-        assertFalse(IgnoreMarker.offered(row.copy(noCoverage = true)))
-        assertFalse(IgnoreMarker.offered(null))
+        val ignores = setOf(Capability.IGNORES)
+        assertTrue(IgnoreMarker.offered(row, ignores))
+        assertFalse(IgnoreMarker.offered(row.copy(noCoverage = true), ignores))
+        assertFalse(IgnoreMarker.offered(null, ignores))
+    }
+
+    @Test
+    fun `an adapter without ignores is never offered the action, for a Survived or a NoCoverage row`() {
+        val row = SurvivorRow("lib/a.dart", "lib/a.dart", "1", 1, 1, "m", "a", "b", noCoverage = false, reason = null)
+        val others = setOf(Capability.FILE_TARGET, Capability.AUDIT, Capability.MUTANT_TARGET)
+        listOf(row, row.copy(noCoverage = true)).forEach { assertFalse(IgnoreMarker.offered(it, others)) }
+        assertFalse(IgnoreMarker.offered(row, emptySet()))
     }
 }

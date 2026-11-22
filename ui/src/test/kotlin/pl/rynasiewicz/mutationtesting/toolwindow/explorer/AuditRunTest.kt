@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.node.ArrayNode
 import com.fasterxml.jackson.databind.node.ObjectNode
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNull
+import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
@@ -62,6 +63,13 @@ class AuditRunTest {
         assertTrue(AuditRun.plan(base, null, setOf(Capability.FILE_TARGET)).disabledReason!!.contains("audit"))
         assertEquals("Select a folder or file to run", AuditRun.plan(null, null, withAudit).disabledReason)
         assertEquals("no tests", AuditRun.plan(base, "no tests", withAudit).disabledReason)
+    }
+
+    @Test
+    fun `the button is shown only for an adapter declaring audit`() {
+        assertTrue(AuditRun.offered(withAudit))
+        assertFalse(AuditRun.offered(setOf(Capability.FILE_TARGET, Capability.IGNORES)))
+        assertFalse(AuditRun.offered(emptySet()))
     }
 
     @Test

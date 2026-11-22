@@ -24,6 +24,9 @@ object AuditRun {
     /** The newest audit [entry] for a path and one `file:line reason` line per ignore no longer needed. */
     data class Results(val entry: HistoryEntry?, val lines: List<String>)
 
+    /** Whether the button is shown at all: an adapter without `audit` has nothing to audit. */
+    fun offered(capabilities: Set<Capability>): Boolean = Capability.AUDIT in capabilities
+
     /** [runReason] is why Run is disabled for the selection; [base] its Run settings. */
     fun plan(base: RunSettings?, runReason: String?, capabilities: Set<Capability>): Plan = when {
         Capability.AUDIT !in capabilities -> Plan(null, "The adapter does not support audit runs")
