@@ -138,8 +138,12 @@ class AdapterDescriptorTest {
     }
 
     @Test
-    fun `no shipped descriptor sets a dialect until the PIT and Stryker readers exist`() {
-        AdapterDescriptors.bundled().forEach { assertTrue(it.workspace["adapter"].path("ignoreMarkerDialect").isMissingNode, it.id) }
+    fun `only a descriptor whose adapter reads that comment sets a dialect`() {
+        // pit: the listener reads inline markers. stryker-net: the Stryker reader arrives with its adapter work.
+        val readers = mapOf("pit-gradle" to "pit", "pit-maven" to "pit")
+        AdapterDescriptors.bundled().forEach {
+            assertEquals(readers[it.id], it.workspace["adapter"].path("ignoreMarkerDialect").takeUnless { n -> n.isMissingNode }?.asText(), it.id)
+        }
     }
 
     @Test

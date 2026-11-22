@@ -1,0 +1,10 @@
+{
+  "exit": 3,
+  "report": "present",
+  "files": {
+    "src/Shop/Discount.cs": {}
+  },
+  "warnings": [
+    "unknown mutator"
+  ]
+}

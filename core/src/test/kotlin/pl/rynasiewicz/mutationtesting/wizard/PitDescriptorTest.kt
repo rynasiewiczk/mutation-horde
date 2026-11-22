@@ -41,6 +41,12 @@ class PitDescriptorTest {
     }
 
     @ParameterizedTest
+    @ValueSource(strings = ["pit-gradle", "pit-maven"])
+    fun `the Ignore action writes PIT's marker dialect`(id: String) {
+        assertEquals("pit", descriptor(id).workspace["adapter"]["ignoreMarkerDialect"].asText())
+    }
+
+    @ParameterizedTest
     @CsvSource("1.0.0,false", "1.0.0+abc123,false", "1.1.0,true", "1.1.0+abc123,true", "1.10.0,true")
     fun `a listener older than 1_1_0 is refused and a newer one runs`(reported: String, runs: Boolean) {
         val problem = pl.rynasiewicz.mutationtesting.controller.AdapterVersions.problem("1.1.0", reported)

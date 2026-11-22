@@ -1,0 +1,7 @@
+{
+  "exit": 3,
+  "report": "present",
+  "files": {
+    "src/Shop/Constants.cs": {}
+  }
+}

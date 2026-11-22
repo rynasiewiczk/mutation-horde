@@ -91,6 +91,7 @@
     },
     "adapter": {
       "minAdapterVersion": "1.1.0",
+      "ignoreMarkerDialect": "pit",
       "prepare": [
         "${adapterDir}/listener/gradlew",
         "-q",

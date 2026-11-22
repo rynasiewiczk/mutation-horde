@@ -14,12 +14,14 @@
       "sources": { "include": ["src/main/kotlin/**/*.kt", "src/main/java/**/*.java"] },
       "tests": { "include": ["src/test/kotlin/**/*.kt", "src/test/java/**/*.java"], "preset": "kotlin" },
       "adapter": {
+        "minAdapterVersion": "1.1.0",
         "prepare": ["${workspaceRoot}/.mutation/adapters/pit/listener/gradlew", "-q", "-p", "${workspaceRoot}/.mutation/adapters/pit/listener", "publishToMavenLocal"],
         "describe": ["${workspaceRoot}/gradlew", "-q", "describe"],
         "run": ["${workspaceRoot}/gradlew", "-q", "pitest", "-PeventsFile=${eventsFile}", "-PreportPath=${reportPath}", "-PworkspaceRoot=${workspaceRoot}", "-Ptarget=${target}", "-Ptests=${tests}"],
         "events": "file",
         "mutatesInPlace": false,
         "exclusiveRun": true,
+        "ignoreMarkerDialect": "pit",
         "capabilities": ["testSelection", "liveEvents", "fileTarget", "changedLines", "mutatorSelection"],
         "windows": {
           "prepare": ["${workspaceRoot}/.mutation/adapters/pit/listener/gradlew.bat", "-q", "-p", "${workspaceRoot}/.mutation/adapters/pit/listener", "publishToMavenLocal"],

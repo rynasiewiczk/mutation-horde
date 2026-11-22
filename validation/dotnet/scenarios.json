@@ -75,7 +75,7 @@
                 "Statement"
               ],
               "exclude": [
-                "Equality"
+                "Statement"
               ]
             }
           }
@@ -120,7 +120,7 @@
       "target": "src/Shop/Pricing.cs",
       "flags": [
         "--break",
-        "66"
+        "50"
       ]
     },
     {
@@ -129,7 +129,7 @@
       "target": "src/Shop/Discount.cs",
       "flags": [
         "--break",
-        "67"
+        "76"
       ]
     },
     {
