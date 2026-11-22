@@ -24,7 +24,7 @@ When a track finishes, tick it in Status below. The track's close has already mo
 | 4 | [`mobile_mutationincremental_20261115`](../../docs/conductor_tracks_completed/mobile_mutationincremental_20261115/spec.md) | 2.2, 2.3, 3.2 | 2, 3 | Reuse keys on the stable mutant key; diff/PR mode is run from the CI front-end |
 | 5 | [`mobile_mutationmutantloop_20261115`](../../docs/conductor_tracks_completed/mobile_mutationmutantloop_20261115/spec.md) | 2.1, 2.6, 2.7 | 1 | Re-running one Dart mutant is only meaningful once Dart classification and test selection are right |
 | 6 | [`mobile_mutationrobustness_20261115`](../../docs/conductor_tracks_completed/mobile_mutationrobustness_20261115/spec.md) | 2.4, 2.5 | 1 | Independent of 2–5; can run in parallel with any of them |
-| 7 | [`mobile_mutationreviewfollowups_20261121`](../../docs/conductor_tracks/mobile_mutationreviewfollowups_20261121/spec.md) | review findings B1, M1–M7, m1–m10 | 2, 3, 5, 6 | Fixes what the 2026-11-21 roadmap review found in the code those tracks shipped: the partial-run contract, Dart per-test killedBy, ratchet comparability, diff mode for test-only changes |
+| 7 | [`mobile_mutationreviewfollowups_20261121`](../../docs/conductor_tracks_completed/mobile_mutationreviewfollowups_20261121/spec.md) | review findings B1, M1–M7, m1–m10 | 2, 3, 5, 6 | Fixes what the 2026-11-21 roadmap review found in the code those tracks shipped: the partial-run contract, Dart per-test killedBy, ratchet comparability, diff mode for test-only changes |
 
 Default sequence for a single developer: **1 → 2 → 3 → 4 → 5 → 6 → 7**. Tracks 5 and 6 may be pulled
 forward to run in parallel with 2–4 once track 1 is done; nothing in 2–4 depends on them.
