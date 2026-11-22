@@ -80,8 +80,14 @@ Known gaps: the CLI prints no "newly killed" line, so the oracle has `newlySurvi
   dir>`; the scratch dir name starts with a per-run tag so stale shards of deleted scratch repos never collide. Delete old
   `C:/mshards/*` dirs occasionally. On Windows, `dart_mutant.bat` must be on PATH (a pub-global install provides it).
 - JVM fixture (Phase 3, Maven/PIT): only units whose scenarios apply to PIT exist (Pricing, Discount, Loops, Constants,
-  `nested/deep/Tax`), because `parity` flags a source file no applicable scenario maps. PIT has no `listTargets`, so a
-  directory target has no related tests; `per-test-view` targets `Discount.java` and asserts `killedBy` is `DiscountTest` only.
-  Finding: `unknown-mutator-glob` on PIT ends exit 4 ("the adapter exited without finishing the run") with no report and no
-  `warning:` line, because PIT with zero mutants never finishes the listener run; the golden pins that behaviour.
-  The listener jar now carries `Implementation-Title`/`-Vendor`, which PIT 1.30.1 requires of an engine plugin.
+  `nested/deep/Tax`), because `parity` flags a source file no applicable scenario maps. Thresholds are bracketed around the
+  2/3 score (`--break 66` passes, `67` fails). `Constants` is a compile-time constant that javac inlines, so on the JVM it is
+  never loaded; it still yields zero mutants (exit 3). Pricing/Discount/Tax use `int`, only Loops uses `long` (spec FR 1 says
+  `long`; the goldens were recorded with this shape).
+  Findings (see IDEAS.md): `per-test-view` targets `Discount.java` because a directory target `src/main/java/shop` gave
+  "No related tests ... nothing to run" on PIT, and PIT's `killedBy` holds raw junit5 ids since the listener writes no
+  `testFiles`; `unknown-mutator-glob` ends exit 4 with no report and no `warning:` line because PIT stops at the engine stage when
+  it generates zero mutants, before the listener is built (Constants differs: its mutants exist but none are generated for it
+  by a filter). The goldens pin today's behaviour; the fixes will turn them into FAILs.
+  The listener jar carries `Implementation-Title`/`-Vendor`, which PIT 1.30.1 requires of an engine plugin.
+  `wizard-fixtures/pit-maven/configured/expected.json` counts this fixture's sources (`targets`): adding a unit changes it.

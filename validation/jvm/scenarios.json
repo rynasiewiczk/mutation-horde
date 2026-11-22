@@ -95,7 +95,7 @@
       "target": "src/main/java/shop/Pricing.java",
       "flags": [
         "--break",
-        "10"
+        "66"
       ]
     },
     {
@@ -104,7 +104,7 @@
       "target": "src/main/java/shop/Discount.java",
       "flags": [
         "--break",
-        "100"
+        "67"
       ]
     },
     {

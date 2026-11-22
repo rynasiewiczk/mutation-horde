@@ -52,3 +52,12 @@ Entry format: `- **Name** (source, date): what and why.`
 - **Gate a test-only PR on a narrower set than the mapped sources' survivors** (review follow-ups J1, 2026-11-21): a test-only diff run mutates every source the changed tests reach, transitively, so it can fail on survivors that predate the PR. Alternatives: map direct imports only; fail only on a regression against the last full run; select mutants by `killedBy` (those the changed tests kill or could kill).
 
 Tracked work from the same review is ordered in [ROADMAP.md](ROADMAP.md).
+
+## PIT findings from the JVM validation fixture (2026-11-22)
+- PIT stops at the engine stage when a mutator include matches nothing ("No mutations found"): the listener is never built, so no
+  `warning` event and no finish event; the run ends exit 4 "adapter exited without finishing the run". Dart gives exit 3 plus a warning.
+  Golden: `validation/jvm/expected/pit-maven/unknown-mutator-glob.json` pins the current behaviour.
+- The listener writes no `testFiles` and `killedBy` holds raw pitest-junit5 ids, so the Per-test view has no rows for PIT.
+- A directory target (`src/main/java/shop`) selects no related tests on PIT ("No related tests ... nothing to run"), unlike Dart's `lib`;
+  check whether discovery without `listTargets` should collect tests below a folder.
+- PIT's default `fullMutationMatrix=false` records only the first killing test per mutant.

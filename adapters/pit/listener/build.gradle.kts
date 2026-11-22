@@ -39,7 +39,7 @@ tasks.jar {
     // PIT refuses an engine plugin whose jar manifest lacks Implementation-Title, -Vendor or -Version.
     manifest.attributes(
         "Implementation-Title" to project.name,
-        "Implementation-Vendor" to "pl.rynasiewicz.mutationtesting",
+        "Implementation-Vendor" to project.group,
         "Implementation-Version" to project.version,
     )
 }
