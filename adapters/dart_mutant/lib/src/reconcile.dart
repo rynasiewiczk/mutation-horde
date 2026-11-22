@@ -69,7 +69,10 @@ class Reconciled {
 /// a mutant an ignore covers that ends up anything but Ignored becomes
 /// RuntimeError (see [ignoreGuardReason]). In an [audit] run the shim tested
 /// every mutant, so there is no guard: a covered mutant keeps its status and
-/// its statusReason says whether the ignore is still needed.
+/// its statusReason says whether the ignore is still needed (Killed: no longer
+/// needed; Timeout: the same, marked timed out; Survived or NoCoverage: still
+/// needed; CompileError and RuntimeError: no label, since nothing was detected
+/// or missed).
 ///
 /// An [outOfScope] edit is a mutant a diff run's shim skipped without a word
 /// (outside the changed lines): the report mutant with the same file, start
@@ -252,6 +255,10 @@ Reconciled reconcile({
           final status = mutant['status'];
           if (status == 'Killed') {
             mutant['statusReason'] = 'ignore ${match.source} no longer needed';
+          } else if (status == 'Timeout') {
+            // A timeout is a detection: the mutant is not a survivor.
+            mutant['statusReason'] =
+                'ignore ${match.source} (timed out) no longer needed';
           } else if (status == 'Survived' || status == 'NoCoverage') {
             mutant['statusReason'] = 'ignore ${match.source} still needed';
           }

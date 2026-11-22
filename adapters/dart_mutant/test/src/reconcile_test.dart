@@ -523,6 +523,62 @@ void main() {
       },
     );
 
+    test(
+      'audit: a matched Timeout mutant keeps Timeout and is no longer needed',
+      () {
+        final r = _run(
+          [reportMutant()],
+          [tested(edit(), 'Timeout')],
+          ignores: ignores,
+          source: marked,
+          audit: true,
+        );
+        final m = all(r).single;
+        expect(m['status'], 'Timeout');
+        expect(
+          m['statusReason'],
+          'ignore $_file:2 (timed out) no longer needed',
+        );
+        expect(r.ignoreGuardTripped, 0);
+      },
+    );
+
+    test('audit: a matched NoCoverage mutant is still needed', () {
+      final r = _run(
+        [reportMutant(status: 'Survived')],
+        [tested(edit(), 'NoCoverage')],
+        ignores: ignores,
+        source: marked,
+        audit: true,
+      );
+      final m = all(r).single;
+      expect(m['status'], 'NoCoverage');
+      expect(m['statusReason'], contains('still needed'));
+    });
+
+    test(
+      'audit: a matched CompileError or RuntimeError mutant gets no label',
+      () {
+        for (final status in ['CompileError', 'RuntimeError']) {
+          final r = _run(
+            [reportMutant()],
+            [tested(edit(), status)],
+            ignores: ignores,
+            source: marked,
+            audit: true,
+          );
+          final m = all(r).single;
+          expect(m['status'], status, reason: status);
+          expect(
+            '${m['statusReason'] ?? ''}',
+            isNot(contains('needed')),
+            reason: status,
+          );
+          expect(r.ignoreGuardTripped, 0, reason: status);
+        }
+      },
+    );
+
     test('audit: a matched Survived mutant stays Survived, still needed', () {
       final r = _run(
         [reportMutant(status: 'Survived')],

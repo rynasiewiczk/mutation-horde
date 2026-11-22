@@ -18,6 +18,9 @@ object AuditRun {
     /** The statusReason suffix the adapter gives a Killed mutant an ignore covers in an audit run. */
     private const val NO_LONGER_NEEDED = "no longer needed"
 
+    /** The statuses that count as detecting a mutant an ignore covers. */
+    private val DETECTED = setOf(MutantStatus.Killed, MutantStatus.Timeout)
+
     /** [settings] is null exactly when [disabledReason] is set. */
     data class Plan(val settings: RunSettings?, val disabledReason: String?)
 
@@ -57,7 +60,8 @@ object AuditRun {
             if (!ReportKeys.encloses(path, workspacePath)) return@flatMap emptyList()
             file.mutants.mapNotNull { m ->
                 val reason = m.raw["statusReason"]?.takeUnless { it.isNull }?.asText()
-                if (m.status != MutantStatus.Killed || reason?.endsWith(NO_LONGER_NEEDED) != true) null
+                // A timed-out mutant is detected too; the adapter marks it in the reason's wording only.
+                if (m.status !in DETECTED || reason?.endsWith(NO_LONGER_NEEDED) != true) null
                 else "$workspacePath:${m.location.start.line} $reason"
             }
         }

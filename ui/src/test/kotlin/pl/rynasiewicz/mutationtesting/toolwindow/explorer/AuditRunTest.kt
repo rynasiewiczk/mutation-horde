@@ -90,6 +90,21 @@ class AuditRunTest {
     }
 
     @Test
+    fun `a Timeout ignore is removable too and is counted, while other statuses are not listed`() {
+        val withTimeout = HistoryEntry(runId = "r3", target = file, finishedAtMillis = 3, audit = true) to report(
+            mutant("1", 1, "Killed", "ignore $file:1 no longer needed"),
+            mutant("2", 2, "Timeout", "ignore $file:2 (timed out) no longer needed"),
+            mutant("3", 3, "Survived", "ignore $file:3 still needed"),
+            mutant("4", 4, "CompileError"),
+            mutant("5", 5, "RuntimeError"),
+            mutant("6", 6, "Survived", "ignore $file:6 no longer needed"),
+        )
+        val results = AuditRun.results(FakeHistory(listOf(withTimeout)), file, reportRoot = null)
+        assertEquals(listOf("$file:1 ignore $file:1 no longer needed", "$file:2 ignore $file:2 (timed out) no longer needed"), results.lines)
+        assertTrue(AuditRun.text(results)!![0].endsWith("2 ignores are no longer needed"))
+    }
+
+    @Test
     fun `no audit run gives no results`() {
         val results = AuditRun.results(FakeHistory(listOf(normal)), file, reportRoot = null)
         assertNull(results.entry)
