@@ -1,4 +1,7 @@
 {
   "exit": 4,
-  "report": "absent"
+  "report": "absent",
+  "stderrContains": [
+    "incomplete: the run timed out"
+  ]
 }

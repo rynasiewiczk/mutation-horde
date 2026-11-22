@@ -48,6 +48,12 @@
             "defaults": {
               "timeout": 10,
               "jobs": 1
+            },
+            "sources": {
+              "include": [
+                "lib/pricing.dart",
+                "lib/discount.dart"
+              ]
             }
           }
         ]

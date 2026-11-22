@@ -1,11 +1,7 @@
 {
   "exit": 0,
   "report": "present",
-  "files": {
-    "lib/flaky.dart": {
-      "detected": 2
-    }
-  },
+  "files": "*",
   "warnings": [
     "flaky test: test/flaky_test.dart: alternates across runs"
   ]

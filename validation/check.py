@@ -139,9 +139,10 @@ def _intents(expected):
     """The oracle's intent assertions, validated: [{file, status, reasonContains}]."""
     intents = expected.get("intents", [])
     if not isinstance(intents, list) or not all(
-            isinstance(i, dict) and all(isinstance(i.get(k), str) and i[k] for k in ("file", "status", "reasonContains"))
+            isinstance(i, dict) and all(isinstance(i.get(k), str) and i[k] for k in ("file", "status"))
+            and isinstance(i.get("reasonContains", ""), str)
             for i in intents):
-        raise ManifestError("expected file: intents must be a list of {file, status, reasonContains}")
+        raise ManifestError("expected file: intents must be a list of {file, status, reasonContains?}")
     return intents
 
 
@@ -180,6 +181,8 @@ def compare(report_path, expected_path, exit_code, stderr_path=None, stdout_path
     if report is not None:
         hist, killers = _histogram(report)
         want = expected.get("files", {})
+        if want == "*":  # histogram deliberately not asserted (e.g. a flaky test's kills)
+            want = {p: dict(c) for p, c in hist.items()}
         for path in sorted(set(hist) | set(want)):
             if path not in hist:
                 failures.append(f"{path}: expected in the report, absent")
@@ -206,15 +209,21 @@ def compare(report_path, expected_path, exit_code, stderr_path=None, stdout_path
             return Result(2, [str(e)])
         for i in intents:
             mutants = ((report.get("files") or {}).get(i["file"]) or {}).get("mutants", [])
-            if not any(m.get("status") == i["status"] and i["reasonContains"] in str(m.get("statusReason") or "")
+            if not any(m.get("status") == i["status"] and i.get("reasonContains", "") in str(m.get("statusReason") or "")
                        for m in mutants):
-                failures.append(f"{i['file']}: no {i['status']} mutant whose reason contains {i['reasonContains']!r}")
+                failures.append(f"{i['file']}: no {i['status']} mutant whose reason contains {i.get('reasonContains', '')!r}")
 
     stderr, stdout = _read_text(stderr_path), _read_text(stdout_path)
     warns = [l[len("warning: "):] for l in stderr.splitlines() if l.startswith("warning: ")]
     for w in expected.get("warnings", []):
         if not any(w in line for line in warns):
             failures.append(f"missing warning containing {w!r}")
+    for sub in expected.get("stderrContains", []):
+        if sub not in stderr:
+            failures.append(f"stderr lacks {sub!r}")
+    for sub in expected.get("stdoutContains", []):
+        if sub not in stdout:
+            failures.append(f"stdout lacks {sub!r}")
     if "newlySurvived" in expected:
         got = _count("newly survived:", stderr)
         if got != expected["newlySurvived"]:

@@ -145,6 +145,32 @@ class CompareTest(unittest.TestCase):
                             "CompileError": 4, "RuntimeError": 5, "Ignored": 6}})
         self.assertEqual(self.run_compare(r, e).code, 0)
 
+    def test_files_star_does_not_assert_the_histogram(self):
+        r = rep({"a.dart": ["Killed", "Survived"]})
+        self.assertEqual(self.run_compare(r, {"exit": 0, "report": "present", "files": "*"}).code, 0)
+
+    def test_stderr_contains_passes_and_fails(self):
+        e = exp({"a.dart": {"detected": 1}})
+        e["stderrContains"] = ["the run timed out"]
+        r = rep({"a.dart": ["Killed"]})
+        self.assertEqual(self.run_compare(r, e, stderr="incomplete: the run timed out").code, 0)
+        res = self.run_compare(r, e, stderr="incomplete: something else")
+        self.assertEqual(res.code, 1)
+        self.assertIn("the run timed out", " ".join(res.failures))
+
+    def test_stdout_contains_passes_and_fails(self):
+        e = exp({"a.dart": {"detected": 1}})
+        e["stdoutContains"] = ["deliberately red"]
+        r = rep({"a.dart": ["Killed"]})
+        self.assertEqual(self.run_compare(r, e, stdout="x: deliberately red [E]").code, 0)
+        self.assertEqual(self.run_compare(r, e, stdout="nothing").code, 1)
+
+    def test_intent_without_reason_matches_on_status_alone(self):
+        e = exp({"a.dart": {"detected": 1}})
+        e["intents"] = [{"file": "a.dart", "status": "Timeout"}]
+        self.assertEqual(self.run_compare(rep({"a.dart": ["Timeout"]}), e).code, 0)
+        self.assertEqual(self.run_compare(rep({"a.dart": ["Killed"]}), e).code, 1)
+
     def test_killed_timeout_swap_passes(self):
         r = rep({"a.dart": ["Timeout"]})
         self.assertEqual(self.run_compare(r, exp({"a.dart": {"detected": 1}})).code, 0)
@@ -291,7 +317,7 @@ class IntentTest(CompareTest):
         self.assertEqual(res.code, 0)
 
     def test_a_malformed_intent_is_a_driver_error(self):
-        for bad in ({"file": "a"}, "x", [{"file": "a", "status": "Ignored"}], [3]):
+        for bad in ({"file": "a"}, "x", [{"file": "a"}], [3], [{"file": "a", "status": "Ignored", "reasonContains": 3}]):
             res = self.judge("Ignored", "r", bad)
             self.assertEqual(res.code, 2, bad)
 

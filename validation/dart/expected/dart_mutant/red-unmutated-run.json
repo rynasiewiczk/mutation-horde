@@ -3,5 +3,8 @@
   "report": "absent",
   "warnings": [
     "run exited with code 1 after runFinished; the report is kept"
+  ],
+  "stdoutContains": [
+    "deliberately red"
   ]
 }
