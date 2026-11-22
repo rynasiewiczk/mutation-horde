@@ -115,6 +115,7 @@
       ],
       "events": "file",
       "mutatesInPlace": false,
+      "exclusiveRun": true,
       "capabilities": [
         "testSelection",
         "liveEvents",

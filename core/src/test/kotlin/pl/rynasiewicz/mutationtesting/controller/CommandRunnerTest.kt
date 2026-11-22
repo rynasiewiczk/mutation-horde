@@ -103,15 +103,18 @@ class CommandRunnerTest {
         events: EventChannel = EventChannel.STDOUT,
         env: Map<String, String>? = null,
         timeouts: Timeouts? = null,
+        mutantRunInPlace: Boolean? = null,
+        exclusiveRun: Boolean? = null,
+        parallelRuns: Int = 1,
     ) = Workspace(
         name = "app",
         adapter = Adapter(
             prepare = prepare, listTargets = listTargets, describe = describe, run = run, cleanup = cleanup, events = events, eventPrefix = prefix,
-            mutatesInPlace = inPlace, capabilities = capabilities, env = env,
+            mutatesInPlace = inPlace, mutantRunMutatesInPlace = mutantRunInPlace, exclusiveRun = exclusiveRun, capabilities = capabilities, env = env,
         ),
         defaults = RunDefaults(timeout = 120),
         timeouts = timeouts,
-        concurrency = Concurrency(parallelRuns = 1),
+        concurrency = Concurrency(parallelRuns = parallelRuns),
     )
 
     private fun target() = root.resolve("lib/a.dart").also { Files.createDirectories(it.parent); if (!Files.exists(it)) it.writeText("original") }
@@ -535,7 +538,7 @@ class CommandRunnerTest {
         assertEquals(emptyList<Launch>(), inner.launches)
     }
 
-    private fun mutantRun() = workspace(run = listOf("run", "\${mutants}"), capabilities = listOf(Capability.MUTANT_TARGET), inPlace = false)
+    private fun mutantRun() = workspace(run = listOf("run", "\${mutants}"), capabilities = listOf(Capability.MUTANT_TARGET), inPlace = false, mutantRunInPlace = true)
 
     private fun mutantContext() = context().let { it.copy(variables = it.variables + ("mutants" to "7"), rerun = RerunTarget("7", "+")) }
 
@@ -559,6 +562,69 @@ class CommandRunnerTest {
         assertEquals("original", file.readText())
         assertFalse(Files.exists(journal))
         assertTrue(editor.locked.isEmpty())
+    }
+
+    /** Whether a mutant run of [workspace] was journalled and locked while its command ran. */
+    private fun mutantRunIsInPlace(workspace: Workspace): Boolean {
+        val journal = context().journal!!
+        var inPlace = false
+        val file = target()
+        val launcher = FakeLauncher(mapOf("run" to Script(stdout = "$prefix$finished\n") { inPlace = Files.exists(journal) && file in editor.locked }, "cleanup" to Script()))
+        runner(launcher).run(workspace, mutantContext(), RecordingObserver())
+        return inPlace
+    }
+
+    @Test
+    fun `an absent mutantRunMutatesInPlace takes the value of mutatesInPlace, and absent both means not in place`() {
+        val capabilities = listOf(Capability.MUTANT_TARGET)
+        assertTrue(mutantRunIsInPlace(workspace(capabilities = capabilities, inPlace = true)))
+        assertFalse(mutantRunIsInPlace(workspace(capabilities = capabilities, inPlace = false)))
+        assertFalse(mutantRunIsInPlace(Workspace(name = "app", adapter = Adapter(run = listOf("run"), events = EventChannel.STDOUT, eventPrefix = prefix, capabilities = capabilities))))
+    }
+
+    @Test
+    fun `an explicit mutantRunMutatesInPlace wins over mutatesInPlace for a mutant run only`() {
+        val capabilities = listOf(Capability.MUTANT_TARGET)
+        assertTrue(mutantRunIsInPlace(workspace(capabilities = capabilities, inPlace = false, mutantRunInPlace = true)))
+        assertFalse(mutantRunIsInPlace(workspace(capabilities = capabilities, inPlace = true, mutantRunInPlace = false)))
+        val journal = context().journal!!
+        var journalAtStart = false
+        val launcher = FakeLauncher(mapOf("run" to Script(stdout = "$prefix$finished\n") { journalAtStart = Files.exists(journal) }, "cleanup" to Script()))
+        runner(launcher).run(workspace(capabilities = capabilities, inPlace = true, mutantRunInPlace = false), context(), RecordingObserver())
+        assertTrue(journalAtStart, "a whole run of an in-place adapter is still in place")
+    }
+
+    private fun fullRun() = workspace(capabilities = listOf(Capability.MUTANT_TARGET), mutantRunInPlace = false, parallelRuns = 3)
+
+    private fun notInPlaceMutantRun() = workspace(run = listOf("run", "\${mutants}"), capabilities = listOf(Capability.MUTANT_TARGET), mutantRunInPlace = false, parallelRuns = 3)
+
+    @Test
+    fun `a mutant run that is not in place is refused as Busy while a full run goes, and a full run is refused while it goes`() {
+        val slots = RunSlots()
+        lateinit var second: RunResult
+        val inner = FakeLauncher(mapOf("run" to ok(), "cleanup" to Script()))
+        val outer = FakeLauncher(mapOf("run" to Script(stdout = "$prefix$finished\n") { second = runner(inner, slots).run(notInPlaceMutantRun(), mutantContext(), RecordingObserver()) }, "cleanup" to Script()))
+        runner(outer, slots).run(fullRun(), context(), RecordingObserver())
+        assertEquals(RunOutcome.Busy, second.outcome)
+        assertEquals(emptyList<Launch>(), inner.launches)
+
+        lateinit var third: RunResult
+        val inner2 = FakeLauncher(mapOf("run" to ok(), "cleanup" to Script()))
+        val outer2 = FakeLauncher(mapOf("run" to Script(stdout = "$prefix$finished\n") { third = runner(inner2, slots).run(fullRun(), context(), RecordingObserver()) }, "cleanup" to Script()))
+        runner(outer2, slots).run(notInPlaceMutantRun(), mutantContext(), RecordingObserver())
+        assertEquals(RunOutcome.Busy, third.outcome, "a full run never starts alongside a mutant run")
+    }
+
+    @Test
+    fun `an exclusiveRun adapter refuses a second run of the workspace although parallelRuns allows it`() {
+        val slots = RunSlots()
+        val workspace = workspace(exclusiveRun = true, parallelRuns = 4)
+        lateinit var second: RunResult
+        val inner = FakeLauncher(mapOf("run" to ok(), "cleanup" to Script()))
+        val outer = FakeLauncher(mapOf("run" to Script(stdout = "$prefix$finished\n") { second = runner(inner, slots).run(workspace, context(), RecordingObserver()) }, "cleanup" to Script()))
+        runner(outer, slots).run(workspace, context(), RecordingObserver())
+        assertEquals(RunOutcome.Busy, second.outcome)
+        assertFalse(mutantRunIsInPlace(workspace), "exclusiveRun alone does not lock the editor")
     }
 
     @Test

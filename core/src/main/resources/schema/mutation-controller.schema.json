@@ -115,6 +115,8 @@
             "eventPrefix": { "type": "string", "minLength": 1, "description": "Prefix marking an event line on stdout when events is stdout." },
             "reportRoot": { "type": "string", "description": "Directory the final report's file paths are relative to, when it is not the workspace root." },
             "mutatesInPlace": { "type": "boolean", "description": "The tool rewrites source files; the controller snapshots and restores them and allows one run at a time." },
+            "mutantRunMutatesInPlace": { "type": "boolean", "description": "A single-mutant run (Re-run this mutant, Confirm re-run) rewrites source files; the controller then snapshots, locks and restores them. Absent, it takes the value of mutatesInPlace." },
+            "exclusiveRun": { "type": "boolean", "description": "Allow one run of the workspace at a time although the tool edits no file, because runs share build output. Overrides concurrency.parallelRuns." },
             "capabilities": {
               "type": "array",
               "uniqueItems": true,

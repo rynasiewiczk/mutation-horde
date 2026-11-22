@@ -110,6 +110,16 @@ class AdapterDescriptorTest {
     }
 
     @Test
+    fun `the single-mutant and exclusive-run template keys are accepted as booleans and rejected otherwise`() {
+        for (key in listOf("mutantRunMutatesInPlace", "exclusiveRun")) {
+            val ok = valid().also { (it["workspace"]["adapter"] as ObjectNode).put(key, true) }
+            assertTrue(AdapterDescriptors.parse(ok) is DescriptorLoad.Ok, key)
+            val bad = valid().also { (it["workspace"]["adapter"] as ObjectNode).put(key, "yes") }
+            assertTrue(errors(bad).any { key in it.message || "boolean" in it.message }, errors(bad).toString())
+        }
+    }
+
+    @Test
     fun `a default timeout without a mutantTimeout claim is rejected, since no adapter would enforce it`() {
         val tree = valid().apply { (this["workspace"] as ObjectNode).putObject("defaults").put("timeout", 60) }
         assertTrue(errors(tree).any { "timeout" in it.message }, errors(tree).toString())

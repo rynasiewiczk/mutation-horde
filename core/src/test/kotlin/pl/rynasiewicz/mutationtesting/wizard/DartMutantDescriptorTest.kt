@@ -78,6 +78,11 @@ class DartMutantDescriptorTest {
     }
 
     @Test
+    fun `its single-mutant run edits files in place although a whole run does not`() {
+        assertEquals(true, descriptor.workspace["adapter"]["mutantRunMutatesInPlace"].asBoolean())
+    }
+
+    @Test
     fun `it declares mutantTarget next to fileTarget`() {
         val capabilities = descriptor.workspace["adapter"]["capabilities"].map { it.asText() }
         assertTrue("mutantTarget" in capabilities && "fileTarget" in capabilities, capabilities.toString())

@@ -73,6 +73,10 @@ data class Adapter(
     val eventPrefix: String? = null,
     val reportRoot: String? = null,
     val mutatesInPlace: Boolean? = null,
+    /** Whether a single-mutant run rewrites source files; absent, it takes the value of [mutatesInPlace]. */
+    val mutantRunMutatesInPlace: Boolean? = null,
+    /** At most one run of the workspace at a time although the tool edits no file (it shares build output). */
+    val exclusiveRun: Boolean? = null,
     val capabilities: List<Capability>? = null,
     val env: Map<String, String>? = null,
     val windows: OsOverride? = null,

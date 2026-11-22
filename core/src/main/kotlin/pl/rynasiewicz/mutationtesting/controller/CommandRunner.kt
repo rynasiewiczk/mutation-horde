@@ -234,9 +234,10 @@ class CommandRunner(
     ): RunResult {
         val workspace = configured.onOs()
         val adapter = workspace.adapter!!
-        // A single-mutant run rewrites the real source whatever the adapter does for a whole-file run.
+        // Whether a single-mutant run rewrites the real source is the descriptor's mutantRunMutatesInPlace.
         val mutantRun = context.rerunFile != null
-        val inPlace = adapter.mutatesInPlace == true || mutantRun
+        val inPlace = if (mutantRun) adapter.mutantRunMutatesInPlace ?: (adapter.mutatesInPlace == true) else adapter.mutatesInPlace == true
+        val exclusive = inPlace || mutantRun || adapter.exclusiveRun == true
         val events = mutableListOf<AdapterEvent>()
         val recording = object : RunObserver {
             override fun event(event: AdapterEvent) {
@@ -255,7 +256,7 @@ class CommandRunner(
         } catch (e: VariableException) {
             return RunResult(RunOutcome.ConfigProblem(e.message!!), emptyList(), invalid = false)
         }
-        val slot = slots.acquire(workspace.name!!, inPlace, workspace.concurrency?.parallelRuns ?: 1)
+        val slot = slots.acquire(workspace.name!!, exclusive, workspace.concurrency?.parallelRuns ?: 1)
             ?: return RunResult(RunOutcome.Busy, emptyList(), invalid = false)
         val guard = if (inPlace) context.journal?.let(::InPlaceGuard) else null
         val deadline = workspace.timeouts?.run?.let { clock() + Duration.ofSeconds(it.toLong()).toNanos() }

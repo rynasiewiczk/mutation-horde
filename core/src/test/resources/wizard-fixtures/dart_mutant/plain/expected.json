@@ -24,6 +24,7 @@
         ],
         "events": "file",
         "mutatesInPlace": false,
+        "mutantRunMutatesInPlace": true,
         "windows": { "executable": "dart.bat" },
         "capabilities": ["testSelection", "liveEvents", "fileTarget", "mutantTarget", "mutantTimeout", "audit", "parallelJobs", "changedLines", "mutatorSelection"]
       },

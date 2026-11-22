@@ -85,6 +85,8 @@ object ConfigLabels {
         add("adapter/eventPrefix", "Event line prefix", "Marks an event line in the tool's output.", ConfigGroup.MUTATION_TOOL)
         add("adapter/reportRoot", "Report root", "The folder the report's file paths are relative to.", ConfigGroup.MUTATION_TOOL)
         add("adapter/mutatesInPlace", "Edits source files in place", "The tool rewrites your files, so they are restored after a run and one run goes at a time.", ConfigGroup.MUTATION_TOOL)
+        add("adapter/mutantRunMutatesInPlace", "Edits source files for one mutant", "Whether re-running a single mutant rewrites your files; unset, it follows 'Edits source files in place'.", ConfigGroup.MUTATION_TOOL)
+        add("adapter/exclusiveRun", "One run at a time", "The tool shares build output between runs, so one run of the workspace goes at a time.", ConfigGroup.MUTATION_TOOL)
         add("adapter/capabilities", "Tool capabilities", "What the tool supports; this decides which options are shown.", ConfigGroup.MUTATION_TOOL)
         add("adapter/env/*", "Environment variable", "Set for every tool command.", ConfigGroup.MUTATION_TOOL)
         add("adapter/*/executable", "Program replacement", OS_ONLY, ConfigGroup.MUTATION_TOOL)

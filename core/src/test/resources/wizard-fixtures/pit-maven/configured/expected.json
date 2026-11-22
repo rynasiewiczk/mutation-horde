@@ -21,6 +21,7 @@
         "run": ["${workspaceRoot}/mvnw", "-q", "test-compile", "org.pitest:pitest-maven:mutationCoverage", "-DeventsFile=${eventsFile}", "-DreportPath=${reportPath}", "-DworkspaceRoot=${workspaceRoot}", "-Dtarget=${target}", "-Dtests=${tests}"],
         "events": "file",
         "mutatesInPlace": false,
+        "exclusiveRun": true,
         "capabilities": ["testSelection", "liveEvents", "fileTarget", "changedLines", "mutatorSelection"],
         "windows": {
           "prepare": ["${workspaceRoot}/.mutation/adapters/pit/listener/gradlew.bat", "-q", "-p", "${workspaceRoot}/.mutation/adapters/pit/listener", "publishToMavenLocal"],

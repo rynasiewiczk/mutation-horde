@@ -103,6 +103,12 @@ class PitDescriptorTest {
 
     @ParameterizedTest
     @ValueSource(strings = ["pit-gradle", "pit-maven"])
+    fun `it allows one run per workspace, since runs share build output`(id: String) {
+        assertEquals(true, descriptor(id).workspace["adapter"]["exclusiveRun"].asBoolean())
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = ["pit-gradle", "pit-maven"])
     fun `no per-mutant timeout is written, since PIT never receives one`(id: String) {
         val workspace = descriptor(id).workspace
         assertTrue(workspace["adapter"]["capabilities"].none { it.asText() == "mutantTimeout" })
