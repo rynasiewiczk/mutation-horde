@@ -1,0 +1,146 @@
+{
+  "adapter": "stryker-net",
+  "scenarios": [
+    {
+      "id": "fully-killed",
+      "workspace": "shop",
+      "target": "src/Shop/Pricing.cs"
+    },
+    {
+      "id": "known-survivor",
+      "workspace": "shop",
+      "target": "src/Shop/Discount.cs"
+    },
+    {
+      "id": "stryker-disable-comment",
+      "workspace": "shop",
+      "target": "src/Shop/MathUtil.cs"
+    },
+    {
+      "id": "not-reached",
+      "workspace": "shop",
+      "target": "src/Shop/Pricing.cs"
+    },
+    {
+      "id": "timeout",
+      "workspace": "shop",
+      "target": "src/Shop/Loops.cs"
+    },
+    {
+      "id": "deep-path",
+      "workspace": "shop",
+      "target": "src/Shop/Nested/Deep/Tax.cs"
+    },
+    {
+      "id": "compile-error",
+      "workspace": "shop",
+      "target": "src/Shop/Codes.cs"
+    },
+    {
+      "id": "exit3-no-score",
+      "workspace": "shop",
+      "target": "src/Shop/Constants.cs"
+    },
+    {
+      "id": "per-test-view",
+      "workspace": "shop",
+      "target": "src/Shop/Discount.cs"
+    },
+    {
+      "id": "parallel-jobs",
+      "workspace": "shop",
+      "target": "src/Shop/Pricing.cs",
+      "overlay": {
+        "workspaces": [
+          {
+            "name": "shop",
+            "defaults": {
+              "jobs": 3
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "mutator-selection",
+      "workspace": "shop",
+      "target": "src/Shop/Discount.cs",
+      "overlay": {
+        "workspaces": [
+          {
+            "name": "shop",
+            "mutators": {
+              "include": [
+                "Equality",
+                "Statement"
+              ],
+              "exclude": [
+                "Equality"
+              ]
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "unknown-mutator-glob",
+      "workspace": "shop",
+      "target": "src/Shop/Discount.cs",
+      "overlay": {
+        "workspaces": [
+          {
+            "name": "shop",
+            "mutators": {
+              "include": [
+                "no-such-mutator-*"
+              ]
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "timeouts-run",
+      "workspace": "shop",
+      "target": "src/Shop/Loops.cs",
+      "overlay": {
+        "workspaces": [
+          {
+            "name": "shop",
+            "timeouts": {
+              "run": 5
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "break-threshold-pass",
+      "workspace": "shop",
+      "target": "src/Shop/Pricing.cs",
+      "flags": [
+        "--break",
+        "66"
+      ]
+    },
+    {
+      "id": "break-threshold-fail",
+      "workspace": "shop",
+      "target": "src/Shop/Discount.cs",
+      "flags": [
+        "--break",
+        "67"
+      ]
+    },
+    {
+      "id": "covered-score",
+      "workspace": "shop",
+      "target": "src/Shop/Pricing.cs",
+      "flags": [
+        "--covered-score",
+        "--break",
+        "100"
+      ]
+    }
+  ]
+}

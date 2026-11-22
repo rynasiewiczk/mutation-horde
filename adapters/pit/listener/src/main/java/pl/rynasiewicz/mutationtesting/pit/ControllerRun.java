@@ -10,10 +10,12 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Properties;
+import java.util.Set;
 import java.util.TreeMap;
 import java.util.stream.Collectors;
 import org.pitest.classpath.ClassPath;
@@ -46,6 +48,9 @@ final class ControllerRun {
   private final ClassBytes classBytes;
   private final Map<String, List<String>> sources = new HashMap<>();
   private final Map<String, Smap> smaps = new HashMap<>();
+  private final Map<String, InlineMarkers> markers = new HashMap<>();
+  private final Set<String> unreadableClasses = new HashSet<>();
+  private final List<String> markerWarnings = new ArrayList<>();
   private int unmapped;
   private int reportedUnmapped;
 
@@ -92,9 +97,45 @@ final class ControllerRun {
     return ignores.partialReason();
   }
 
-  /** The `path` rule that ignores the mutant, or null. */
-  IgnoreRules.Rule ignoredBy(MutationDetails d) {
-    return ignores.firstPathMatch(path(d), simpleMutator(d));
+  /** The `path` rule or inline marker that ignores the mutant, or null; a rule wins. */
+  synchronized Ignore ignoredBy(MutationDetails d) {
+    String path = path(d);
+    IgnoreRules.Rule rule = ignores.firstPathMatch(path, simpleMutator(d));
+    if (rule != null) return rule;
+    return markersOf(path, d.getClassName().asJavaName()).find(reportLine(d), simpleMutator(d));
+  }
+
+  /**
+   * The markers of the source file at [path], read once per file. A class whose source cannot be
+   * found warns once, naming the class: its markers cannot be honoured, and the mutants are tested.
+   */
+  private InlineMarkers markersOf(String path, String className) {
+    List<String> source = lines(path);
+    if (source.isEmpty()) {
+      if (unreadableClasses.add(className)) {
+        markerWarnings.add("pit: source " + path + " of " + className + " was not found under the"
+            + " source directories; inline markers in it were not read");
+      }
+      return InlineMarkers.NONE;
+    }
+    return markers.computeIfAbsent(path, p -> {
+      InlineMarkers parsed = InlineMarkers.parse(p, source, p.endsWith(".kt"));
+      markerWarnings.addAll(parsed.warnings);
+      return parsed;
+    });
+  }
+
+  /** The warnings about inline markers raised since the last call. */
+  synchronized List<String> takeMarkerWarnings() {
+    List<String> out = new ArrayList<>(markerWarnings);
+    markerWarnings.clear();
+    return out;
+  }
+
+  /** The source line a mutant is reported on: PIT's line, or the call site of an inlined one. */
+  int reportLine(MutationDetails d) {
+    int line = d.getLineNumber();
+    return line > lines(path(d)).size() ? smap(d.getClassName().asJavaName()).callSite(line) : line;
   }
 
   private static String simpleMutator(MutationDetails d) {
@@ -103,8 +144,8 @@ final class ControllerRun {
   }
 
   /** Records [d] as ignored by [rule] for the final report and returns its mutant JSON. */
-  synchronized String recordIgnored(MutationDetails d, IgnoreRules.Rule rule) {
-    String mutant = Mutants.ignored(d, rule.statusReason(), lines(path(d)),
+  synchronized String recordIgnored(MutationDetails d, Ignore ignore) {
+    String mutant = Mutants.ignored(d, ignore.statusReason(), lines(path(d)),
         () -> smap(d.getClassName().asJavaName()));
     ignoredByFile.computeIfAbsent(path(d), k -> new ArrayList<>()).add(mutant);
     return mutant;

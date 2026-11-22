@@ -54,14 +54,15 @@ public final class PlanInterceptorFactory implements ProjectMutationInterceptorF
     run.emit("{\"type\":\"planReady\",\"protocolVersion\":1,\"mutants\":[" + planned + "]}");
     List<MutationDetails> toTest = new ArrayList<>();
     for (MutationDetails d : kept) {
-      IgnoreRules.Rule rule = run.ignoredBy(d);
-      if (rule == null) {
+      Ignore ignore = run.ignoredBy(d);
+      if (ignore == null) {
         toTest.add(d);
         continue;
       }
       run.emit("{\"type\":\"mutantTested\",\"protocolVersion\":1,\"file\":" + Json.str(run.path(d))
-          + ",\"mutant\":" + run.recordIgnored(d, rule) + "}");
+          + ",\"mutant\":" + run.recordIgnored(d, ignore) + "}");
     }
+    for (String warning : run.takeMarkerWarnings()) warn(run, warning);
     return toTest;
   }
 

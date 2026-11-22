@@ -21,7 +21,7 @@ final class IgnoreRules {
   static final String FILE = "mutation-ignore.json";
 
   /** One usable rule; its [index] is its position in the file, valid or not. */
-  static final class Rule {
+  static final class Rule implements Ignore {
     final int index;
     final String path;
     final String call;
@@ -41,13 +41,13 @@ final class IgnoreRules {
       this.mutatorsGiven = mutatorsGiven;
     }
 
-    /** `mutation-ignore.json#<index>`, shown wherever the ignore is reported. */
-    String source() {
+    @Override
+    public String source() {
       return FILE + "#" + index;
     }
 
-    /** The reason as reported on an ignored mutant. */
-    String statusReason() {
+    @Override
+    public String statusReason() {
       return reason + " (ignored by " + source() + ")";
     }
 
