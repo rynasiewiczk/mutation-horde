@@ -27,6 +27,8 @@ final class IgnoreRules {
     final String call;
     final String reason;
     private final Pattern pathPattern;
+    private final Pattern callTarget;
+    private final Pattern callMethod;
     private final Set<String> mutatorClasses;
     private final boolean mutatorsGiven;
 
@@ -37,6 +39,10 @@ final class IgnoreRules {
       this.call = call;
       this.reason = reason;
       this.pathPattern = path == null ? null : glob(path);
+      // `<target glob>.<method>`; a bare `<method>` has no target and matches any owner.
+      int dot = call == null ? -1 : call.lastIndexOf('.');
+      this.callTarget = dot < 0 ? null : glob(call.substring(0, dot));
+      this.callMethod = call == null ? null : glob(call.substring(dot + 1));
       this.mutatorClasses = mutatorClasses;
       this.mutatorsGiven = mutatorsGiven;
     }
@@ -54,6 +60,31 @@ final class IgnoreRules {
     /** Whether the mutator filter accepts [mutator], a mutator's simple class name. */
     boolean mutatorOk(String mutator) {
       return !mutatorsGiven || mutatorClasses.contains(mutator);
+    }
+
+    boolean isCall() {
+      return call != null;
+    }
+
+    boolean hasCallTarget() {
+      return callTarget != null;
+    }
+
+    /** Whether [name], a call's method name, matches the rule's method part. */
+    boolean callMethodMatches(String name) {
+      return callMethod != null && callMethod.matcher(name).matches();
+    }
+
+    /**
+     * Whether [owner], a dotted class name (`a.b.Outer$Inner`), matches the rule's target by its
+     * qualified name, its simple name (`Outer$Inner`) or its innermost name (`Inner`).
+     */
+    boolean callTargetMatches(String owner) {
+      if (callTarget == null) return true;
+      String simple = owner.substring(owner.lastIndexOf('.') + 1);
+      String innermost = simple.substring(simple.lastIndexOf('$') + 1);
+      return callTarget.matcher(owner).matches() || callTarget.matcher(simple).matches()
+          || callTarget.matcher(innermost).matches();
     }
 
     /** A `path` rule: the file glob and the mutator filter both match. */
@@ -120,6 +151,9 @@ final class IgnoreRules {
         } else if (!(mutators instanceof List)
             || ((List<?>) mutators).stream().anyMatch(x -> !(x instanceof String))) {
           problem = "mutators must be a list of strings";
+        } else if (call instanceof String && (((String) call).trim().isEmpty()
+            || ((String) call).trim().endsWith(".") || ((String) call).trim().startsWith("."))) {
+          problem = "a call rule needs a method name, as <method> or <target>.<method>";
         } else if (!(reason instanceof String) || ((String) reason).trim().isEmpty()) {
           problem = "a rule needs a non-empty reason";
         } else {
@@ -127,7 +161,7 @@ final class IgnoreRules {
           for (Object x : (List<?>) mutators) patterns.add((String) x);
           boolean given = patterns.stream().anyMatch(p -> !p.trim().isEmpty());
           Set<String> classes = MutatorSelection.classNames(patterns, source + " mutators", warnings);
-          rules.add(new Rule(i, (String) path, (String) call, classes, given, ((String) reason).trim()));
+          rules.add(new Rule(i, (String) path, call == null ? null : ((String) call).trim(), classes, given, ((String) reason).trim()));
         }
       }
       if (problem != null) warnings.add("pit: " + source + ": " + problem + "; the rule is ignored");
@@ -140,12 +174,20 @@ final class IgnoreRules {
         List.of("pit: " + FILE + " " + why + "; no ignore rule was applied"), true);
   }
 
-  /** The first `path` rule covering the mutant, or null. */
-  Rule firstPathMatch(String file, String mutator) {
+  /**
+   * The first rule, in file order, covering the mutant, or null: a `path` rule by the file and the
+   * mutator, a `call` rule by [callMatch] (which also applies the mutator filter).
+   */
+  Rule firstMatch(String file, String mutator, java.util.function.Predicate<Rule> callMatch) {
     for (Rule rule : rules) {
-      if (rule.matchesPath(file, mutator)) return rule;
+      if (rule.isCall() ? callMatch.test(rule) : rule.matchesPath(file, mutator)) return rule;
     }
     return null;
+  }
+
+  /** The first `path` rule covering the mutant, or null. */
+  Rule firstPathMatch(String file, String mutator) {
+    return firstMatch(file, mutator, r -> false);
   }
 
   /** Why a run with these rules is partial, or null: a file that cannot be used applies no rule. */

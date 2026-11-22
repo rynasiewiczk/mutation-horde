@@ -48,9 +48,11 @@ final class ControllerRun {
   private final ClassBytes classBytes;
   private final Map<String, List<String>> sources = new HashMap<>();
   private final Map<String, Smap> smaps = new HashMap<>();
+  private final CallSlices calls;
   private final Map<String, InlineMarkers> markers = new HashMap<>();
   private final Set<String> unreadableClasses = new HashSet<>();
   private final List<String> markerWarnings = new ArrayList<>();
+  private final Set<String> reportedCallFailures = new HashSet<>();
   private int unmapped;
   private int reportedUnmapped;
 
@@ -85,6 +87,7 @@ final class ControllerRun {
     this.excludeDescriptions = exclude.isEmpty() ? null : exclude;
     this.sourceDirs = sourceDirs;
     this.classBytes = classBytes == null ? name -> null : classBytes;
+    this.calls = new CallSlices(this.classBytes);
   }
 
   /** Warnings about `mutation-ignore.json`: a malformed file, a rejected rule, an unknown mutator. */
@@ -100,7 +103,7 @@ final class ControllerRun {
   /** The `path` rule or inline marker that ignores the mutant, or null; a rule wins. */
   synchronized Ignore ignoredBy(MutationDetails d) {
     String path = path(d);
-    IgnoreRules.Rule rule = ignores.firstPathMatch(path, simpleMutator(d));
+    IgnoreRules.Rule rule = ignores.firstMatch(path, simpleMutator(d), r -> calls.matches(r, d));
     if (rule != null) return rule;
     return markersOf(path, d.getClassName().asJavaName()).find(reportLine(d), simpleMutator(d));
   }
@@ -125,10 +128,18 @@ final class ControllerRun {
     });
   }
 
-  /** The warnings about inline markers raised since the last call. */
+  /**
+   * The warnings about inline markers and call rules raised since the last call: a marker that
+   * cannot be used, a source that was not found, a class or method whose bytecode could not be read.
+   */
   synchronized List<String> takeMarkerWarnings() {
     List<String> out = new ArrayList<>(markerWarnings);
     markerWarnings.clear();
+    for (String failure : calls.failures()) {
+      if (reportedCallFailures.add(failure)) {
+        out.add("pit: call rules were not applied to " + failure + ": its bytecode could not be read");
+      }
+    }
     return out;
   }
 
@@ -308,7 +319,7 @@ final class ControllerRun {
     return smaps.computeIfAbsent(className, name -> {
       try {
         return Smap.fromClass(classBytes.get(name));
-      } catch (IOException e) {
+      } catch (IOException | RuntimeException e) {
         return Smap.EMPTY;
       }
     });
