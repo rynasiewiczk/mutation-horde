@@ -448,8 +448,11 @@ class CommandRunner(
         /** The JSON file `{"id", "original", "flaky": [...]}` of a single-mutant run, set only for an adapter with `mutantTarget`. */
         const val RERUN_ENV = "MUTATION_RERUN"
 
-        /** Variables only the controller sets; an inherited copy must not reach any command. */
-        private val CONTROLLER_ENV = setOf(NESTED_ROOTS_ENV, AUDIT_ENV, CHANGED_LINES_ENV, RERUN_ENV)
+        /**
+         * Variables only the controller sets; an inherited copy must not reach any command. Every `*_ENV` constant of
+         * this class and [MutatorEnv.NAME] belongs here (a test scans for a missing one).
+         */
+        internal val CONTROLLER_ENV = setOf(NESTED_ROOTS_ENV, AUDIT_ENV, CHANGED_LINES_ENV, RERUN_ENV, BASELINE_RUNS_ENV, MutatorEnv.NAME)
 
         const val TIMEOUT = "timeout"
         private const val JOBS = "jobs"

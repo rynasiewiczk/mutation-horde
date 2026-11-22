@@ -133,6 +133,9 @@ class CommandRunnerTest {
         CommandRunner.CHANGED_LINES_ENV to "/stale/lines.json",
         CommandRunner.AUDIT_ENV to "1",
         CommandRunner.NESTED_ROOTS_ENV to "stale",
+        CommandRunner.RERUN_ENV to "/stale/rerun.json",
+        CommandRunner.BASELINE_RUNS_ENV to "9",
+        MutatorEnv.NAME to "{}",
         "PATH" to "/bin",
     )
 
@@ -158,8 +161,28 @@ class CommandRunnerTest {
             assertFalse(CommandRunner.CHANGED_LINES_ENV in child, "${launch.argv.first()} kept ${CommandRunner.CHANGED_LINES_ENV}")
             assertFalse(CommandRunner.AUDIT_ENV in child, "${launch.argv.first()} kept ${CommandRunner.AUDIT_ENV}")
             assertFalse(CommandRunner.NESTED_ROOTS_ENV in child, "${launch.argv.first()} kept ${CommandRunner.NESTED_ROOTS_ENV}")
+            CommandRunner.CONTROLLER_ENV.forEach { assertFalse(it in child, "${launch.argv.first()} kept $it") }
             assertEquals("/bin", child["PATH"])
         }
+    }
+
+    @Test
+    fun `every const val ending in _ENV in CommandRunner, and MutatorEnv's name, is a stripped controller variable`() {
+        val declared = CommandRunner.Companion::class.java.declaringClass.declaredFields
+            .filter { it.name.endsWith("_ENV") && java.lang.reflect.Modifier.isStatic(it.modifiers) && it.type == String::class.java }
+            .map { f -> f.isAccessible = true; f.get(null) as String }
+        assertTrue(declared.size >= 5, declared.toString())
+        val missing = (declared + MutatorEnv.NAME).filterNot { it in CommandRunner.CONTROLLER_ENV }
+        assertEquals(emptyList<String>(), missing, "missing from CONTROLLER_ENV")
+    }
+
+    @Test
+    fun `an adapter env entry still passes through and wins over a stripped name`() {
+        val launcher = FakeLauncher(mapOf("run" to ok(), "cleanup" to Script()))
+        runner(launcher).run(workspace(env = mapOf("MY_TOOL" to "x", MutatorEnv.NAME to "adapter-set")), context(), RecordingObserver())
+        val child = launcher.launches.first().childEnv(inherited)
+        assertEquals("x", child["MY_TOOL"])
+        assertEquals("adapter-set", child[MutatorEnv.NAME])
     }
 
     @Test
