@@ -4,7 +4,7 @@
   "files": {
     "src/Shop/Discount.cs": {}
   },
-  "warnings": [
-    "unknown mutator"
+  "stdoutContains": [
+    "unknown mutator 'no-such-mutator-*'"
   ]
 }
