@@ -50,9 +50,11 @@ final class ControllerRun {
   private final Map<String, List<String>> sources = new HashMap<>();
   private final Map<String, Smap> smaps = new HashMap<>();
   static final String RERUN_ENV = "MUTATION_RERUN";
+  static final String AUDIT_ENV = "MUTATION_AUDIT";
 
   private final CallSlices calls;
   private final boolean mutantRun;
+  private final boolean audit;
   private Set<String> activeClasses;
   private final Set<Integer> matchedRules = new HashSet<>();
   private final Set<String> matchedMarkers = new HashSet<>();
@@ -98,6 +100,7 @@ final class ControllerRun {
     this.calls = new CallSlices(this.classBytes);
     String rerun = env.get(RERUN_ENV);
     this.mutantRun = rerun != null && !rerun.isBlank();
+    this.audit = "1".equals(env.get(AUDIT_ENV));
   }
 
   /** Warnings about `mutation-ignore.json`: a malformed file, a rejected rule, an unknown mutator. */
@@ -444,7 +447,17 @@ final class ControllerRun {
   }
 
   String mutant(MutationDetails d, Optional<MutationResult> result) {
-    return Mutants.json(d, result, lines(path(d)), () -> smap(d.getClassName().asJavaName()));
+    String auditSource = null;
+    if (audit && result.isPresent()) {
+      Ignore ignore = ignoredBy(d);
+      if (ignore != null) auditSource = ignore.source();
+    }
+    return Mutants.json(d, result, lines(path(d)), () -> smap(d.getClassName().asJavaName()), auditSource);
+  }
+
+  /** Whether this is an audit run (`MUTATION_AUDIT=1`): ignored mutants are tested, not withheld. */
+  boolean audit() {
+    return audit;
   }
 
   private synchronized Smap smap(String className) {

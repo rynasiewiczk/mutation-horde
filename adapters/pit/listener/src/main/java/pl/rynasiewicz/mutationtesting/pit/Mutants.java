@@ -39,6 +39,27 @@ final class Mutants {
    */
   static String json(MutationDetails d, Optional<MutationResult> result, List<String> source,
       Supplier<Smap> smap) {
+    return json(d, result, source, smap, null);
+  }
+
+  /**
+   * The statusReason of a mutant an ignore covers that was tested in an audit run: whether the
+   * ignore is still needed, for the statuses that say so; null for the others, which keep their
+   * own reason. A Timeout counts as detected, marked in the wording only.
+   */
+  static String auditReason(String reportStatus, String ignoreSource) {
+    switch (reportStatus) {
+      case "Killed": return "ignore " + ignoreSource + " no longer needed";
+      case "Timeout": return "ignore " + ignoreSource + " (timed out) no longer needed";
+      case "Survived":
+      case "NoCoverage": return "ignore " + ignoreSource + " still needed";
+      default: return null;
+    }
+  }
+
+  /** The same, with [auditSource] naming the ignore that covers the mutant in an audit run, or null. */
+  static String json(MutationDetails d, Optional<MutationResult> result, List<String> source,
+      Supplier<Smap> smap, String auditSource) {
     int pitLine = d.getLineNumber();
     int line = pitLine > source.size() ? smap.get().callSite(pitLine) : pitLine;
     int endColumn = line >= 1 && line <= source.size() ? source.get(line - 1).length() + 1 : 2;
@@ -58,8 +79,12 @@ final class Mutants {
       return b.append(",\"status\":\"Pending\"}").toString();
     }
     MutationResult r = result.get();
-    b.append(",\"status\":").append(Json.str(Statuses.reportStatus(r.getStatus())));
-    if (r.getStatus() == DetectionStatus.EQUIVALENT) {
+    String reportStatus = Statuses.reportStatus(r.getStatus());
+    b.append(",\"status\":").append(Json.str(reportStatus));
+    String audited = auditSource == null ? null : auditReason(reportStatus, auditSource);
+    if (audited != null) {
+      b.append(",\"statusReason\":").append(Json.str(audited));
+    } else if (r.getStatus() == DetectionStatus.EQUIVALENT) {
       b.append(",\"statusReason\":\"equivalent\"");
     } else if (r.getKillingTest().isPresent()) {
       b.append(",\"statusReason\":").append(Json.str(r.getKillingTest().get()));

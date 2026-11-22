@@ -62,7 +62,7 @@ public final class PlanInterceptorFactory implements ProjectMutationInterceptorF
     List<MutationDetails> toTest = new ArrayList<>();
     for (MutationDetails d : kept) {
       Ignore ignore = verdicts.get(d);
-      if (ignore == null) {
+      if (ignore == null || run.audit()) {
         toTest.add(d);
         continue;
       }

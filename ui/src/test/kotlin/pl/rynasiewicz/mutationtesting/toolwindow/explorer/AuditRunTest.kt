@@ -104,6 +104,22 @@ class AuditRunTest {
         assertTrue(AuditRun.text(results)!![0].endsWith("2 ignores are no longer needed"))
     }
 
+    @Test
+    fun `a PIT ignore is removable for Killed or Timeout, whatever file or marker names it`() {
+        val pit = HistoryEntry(runId = "r4", target = file, finishedAtMillis = 4, audit = true) to report(
+            mutant("1", 1, "Killed", "ignore mutation-ignore.json#2 no longer needed"),
+            mutant("2", 2, "Timeout", "ignore $file:7 (timed out) no longer needed"),
+            mutant("3", 3, "Survived", "ignore mutation-ignore.json#0 still needed"),
+            mutant("4", 4, "NoCoverage", "ignore mutation-ignore.json#1 still needed"),
+            mutant("5", 5, "CompileError", "p.JTest.kills()"),
+        )
+        val results = AuditRun.results(FakeHistory(listOf(pit)), file, reportRoot = null)
+        assertEquals(
+            listOf("$file:1 ignore mutation-ignore.json#2 no longer needed", "$file:2 ignore $file:7 (timed out) no longer needed"),
+            results.lines,
+        )
+    }
+
     private fun auditWith(unaudited: Int?, vararg mutants: ObjectNode) =
         AuditRun.Results(HistoryEntry(runId = "r9", target = file, finishedAtMillis = 9, audit = true, unaudited = unaudited), AuditRun.results(FakeHistory(listOf(HistoryEntry(runId = "r9", target = file, finishedAtMillis = 9, audit = true) to report(*mutants))), file, null).lines)
 
