@@ -104,6 +104,26 @@ class AuditRunTest {
         assertTrue(AuditRun.text(results)!![0].endsWith("2 ignores are no longer needed"))
     }
 
+    private fun auditWith(unaudited: Int?, vararg mutants: ObjectNode) =
+        AuditRun.Results(HistoryEntry(runId = "r9", target = file, finishedAtMillis = 9, audit = true, unaudited = unaudited), AuditRun.results(FakeHistory(listOf(HistoryEntry(runId = "r9", target = file, finishedAtMillis = 9, audit = true) to report(*mutants))), file, null).lines)
+
+    @Test
+    fun `the audit line says how many ignores were not audited, only when the adapter said so`() {
+        val killed = mutant("1", 1, "Killed", "ignore $file:1 no longer needed")
+        assertTrue(AuditRun.text(auditWith(null, killed))!![0].endsWith("1 ignore is no longer needed"))
+        assertTrue(AuditRun.text(auditWith(0, killed))!![0].endsWith("1 ignore is no longer needed"))
+        assertTrue(AuditRun.text(auditWith(3, killed))!![0].endsWith("1 ignore is no longer needed · 3 not audited"))
+    }
+
+    @Test
+    fun `an audit with nothing removable and some ignores not audited never reads every ignore is still needed`() {
+        val survived = mutant("1", 1, "Survived", "ignore $file:1 still needed")
+        assertTrue(AuditRun.text(auditWith(null, survived))!![0].endsWith("every ignore is still needed"))
+        val line = AuditRun.text(auditWith(2, survived))!![0]
+        assertTrue("every ignore is still needed" !in line, line)
+        assertTrue(line.endsWith("every audited ignore is still needed · 2 not audited"), line)
+    }
+
     @Test
     fun `no audit run gives no results`() {
         val results = AuditRun.results(FakeHistory(listOf(normal)), file, reportRoot = null)

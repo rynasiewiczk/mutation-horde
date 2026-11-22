@@ -161,7 +161,7 @@ class MutationRunController(private val runner: CommandRunner, private val clock
             // restored before this callback, and walking the target ("" is the whole workspace) would
             // read build output.
             val sources = targetSources + Watch.hashFiles(context.workspaceRoot, reported - targetKeys)
-            return history.record(run, report, result.invalid, stable, sampleSize, target, watched, testsRestricted = testsRestricted, subset = subset, sources = sources, fingerprint = fingerprint, tests = tests, manifests = manifests, narrowed = narrowed, startedAtMillis = startedAt, warnings = result.events.filterIsInstance<AdapterEvent.Warning>().map { it.toRunWarning() }, audit = context.audit, closures = closures, reused = reuseState?.records, partialRun = partialRun, partialReason = partialReason)
+            return history.record(run, report, result.invalid, stable, sampleSize, target, watched, testsRestricted = testsRestricted, subset = subset, sources = sources, fingerprint = fingerprint, tests = tests, manifests = manifests, narrowed = narrowed, startedAtMillis = startedAt, warnings = result.events.filterIsInstance<AdapterEvent.Warning>().map { it.toRunWarning() }, audit = context.audit, closures = closures, reused = reuseState?.records, partialRun = partialRun, partialReason = partialReason, unaudited = if (context.audit) result.events.filterIsInstance<AdapterEvent.RunFinished>().lastOrNull()?.unaudited else null)
         }
 
         if (reuseState != null && reuseState.plan.retest.isEmpty()) {

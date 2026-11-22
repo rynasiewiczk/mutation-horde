@@ -42,12 +42,15 @@ object AuditRun {
     fun text(results: Results, zone: java.time.ZoneId = java.time.ZoneId.systemDefault(), now: java.time.Instant = java.time.Instant.now()): List<String>? {
         val entry = results.entry ?: return null
         val n = results.lines.size
+        val unaudited = entry.unaudited?.takeIf { it > 0 }
+        // With ignores the audit could not test, "every ignore" would claim more than it checked.
         val verdict = when (n) {
-            0 -> "every ignore is still needed"
+            0 -> if (unaudited == null) "every ignore is still needed" else "every audited ignore is still needed"
             1 -> "1 ignore is no longer needed"
             else -> "$n ignores are no longer needed"
         }
-        return listOf("Last audit: ${ExplorerSurvivors.shortDate(entry, zone, now)} · $verdict") + results.lines
+        val skipped = unaudited?.let { " · $it not audited" }.orEmpty()
+        return listOf("Last audit: ${ExplorerSurvivors.shortDate(entry, zone, now)} · $verdict$skipped") + results.lines
     }
 
     fun tooltip(entry: HistoryEntry): String = ExplorerSurvivors.runTooltip(entry)

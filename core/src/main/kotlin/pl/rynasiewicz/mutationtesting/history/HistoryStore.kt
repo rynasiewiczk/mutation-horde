@@ -70,6 +70,8 @@ data class HistoryEntry(
     val partialRun: Boolean = false,
     /** Why the adapter called the run partial, when it said. */
     val partialReason: String? = null,
+    /** In an audit run, how many ignores the adapter could not test (`runFinished.unaudited`); null when it said nothing. */
+    val unaudited: Int? = null,
 ) {
     /** Its keys can be joined to another run's: id keys always, position keys only once re-keyed. */
     @get:JsonIgnore
@@ -139,6 +141,7 @@ class HistoryStore(private val dir: Path, private val workspace: String, private
         reused: Map<String, ReusedFile>? = null,
         partialRun: Boolean = false,
         partialReason: String? = null,
+        unaudited: Int? = null,
     ): RecordResult {
         when {
             run.partial -> return RecordResult.Skipped("the run ended without runFinished")
@@ -177,6 +180,7 @@ class HistoryStore(private val dir: Path, private val workspace: String, private
             reused = reused?.ifEmpty { null },
             partialRun = partialRun,
             partialReason = partialReason,
+            unaudited = unaudited,
         )
         Files.write(dir.resolve(name + ENTRY_SUFFIX), ConfigJson.mapper.writeValueAsBytes(entry))
         prune()

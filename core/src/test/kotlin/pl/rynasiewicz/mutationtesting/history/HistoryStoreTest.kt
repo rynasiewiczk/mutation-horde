@@ -330,6 +330,9 @@ class HistoryStoreTest {
         val partial = (store.record(Reconciler.reconcile(emptyList(), report, false), report, false, true, null, target = "lib", partialRun = true, partialReason = "red baseline") as RecordResult.Stored).entry
         assertTrue(partial.partial)
         assertEquals("red baseline", store.load().entries.first { it.runId == partial.runId }.partialReason)
+        val audited = (store.record(Reconciler.reconcile(emptyList(), report, false), report, false, true, null, target = "lib", audit = true, unaudited = 2) as RecordResult.Stored).entry
+        assertEquals(2, store.load().entries.first { it.runId == audited.runId }.unaudited)
+        assertEquals(null, store.load().entries.first { it.runId == full.runId }.unaudited)
         assertEquals(full.runId, store.lastFullFor("lib")!!.runId)
         assertEquals(full.runId, store.lastScore()!!.runId)
         assertEquals(full.runId, store.lastFor("lib")!!.runId)

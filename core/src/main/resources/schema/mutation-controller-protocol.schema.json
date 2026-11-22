@@ -79,7 +79,8 @@
         "protocolVersion": { "$ref": "#/$defs/protocolVersion" },
         "report": { "type": "string", "minLength": 1 },
         "partial": { "description": "Protocol 2. True when the run did not test everything it claims (a failed or red-baseline run, a retired shard, pending mutants): the controller stores it as a partial run, never as a full one. Absent means false.", "type": "boolean", "default": false },
-        "partialReason": { "description": "Protocol 2. Why the run is partial, shown to the user.", "type": "string" }
+        "partialReason": { "description": "Protocol 2. Why the run is partial, shown to the user.", "type": "string" },
+        "unaudited": { "description": "Optional, additive. In an audit run, how many ignores the adapter could not test (for example Stryker comment ignores). The Explorer shows it beside the audit result; absent means none.", "type": "integer", "minimum": 0 }
       }
     },
     "event": {
