@@ -1,6 +1,7 @@
 package pl.rynasiewicz.mutationtesting.toolwindow.explorer
 
 import pl.rynasiewicz.mutationtesting.config.Capability
+import pl.rynasiewicz.mutationtesting.config.IgnoreMarkerDialect
 import pl.rynasiewicz.mutationtesting.controller.Location
 import pl.rynasiewicz.mutationtesting.decoration.DocumentRanges
 
@@ -23,8 +24,19 @@ object IgnoreMarker {
      * Whether "Ignore..." is offered for [row]: only an adapter declaring `ignores` reads a marker, and a
      * row no test reached (NoCoverage) has no run to ignore. The list holds Survived and NoCoverage rows only.
      */
-    fun offered(row: SurvivorRow?, capabilities: Set<Capability>): Boolean =
-        row != null && Capability.IGNORES in capabilities && !row.noCoverage
+    fun offered(row: SurvivorRow?, capabilities: Set<Capability>, dialect: IgnoreMarkerDialect = IgnoreMarkerDialect.MUTATION_IGNORE): Boolean =
+        row != null && Capability.IGNORES in capabilities && !row.noCoverage &&
+            (dialect != IgnoreMarkerDialect.STRYKER || StrykerMutatorTypes.token(row.mutator) != null)
+
+    /**
+     * What goes after the keyword for [row]: the diff filter for mutation-ignore ([diffFilter], from [target]),
+     * the mutator id for PIT (a PIT report mutant has no replacement to diff), the type token for Stryker.
+     */
+    fun filterFor(dialect: IgnoreMarkerDialect, mutator: String, diffFilter: String?): String? = when (dialect) {
+        IgnoreMarkerDialect.MUTATION_IGNORE -> diffFilter
+        IgnoreMarkerDialect.PIT -> mutator.takeIf { it.isNotBlank() && it.none(Char::isWhitespace) }
+        IgnoreMarkerDialect.STRYKER -> StrykerMutatorTypes.token(mutator)
+    }
 
     /** Where a marker for a mutant goes ([line], 1-based) and the mutator [filter] it carries. */
     data class Target(val line: Int, val filter: String?)
@@ -60,7 +72,14 @@ object IgnoreMarker {
      * The marker for [line] (1-based) of [document], indented like that line. Refused when [reason]
      * is blank, or when the line no longer reads [expectedLine] (the file changed since the run).
      */
-    fun insertion(document: String, line: Int, expectedLine: String, filter: String?, reason: String): Insertion {
+    fun insertion(
+        document: String,
+        line: Int,
+        expectedLine: String,
+        filter: String?,
+        reason: String,
+        dialect: IgnoreMarkerDialect = IgnoreMarkerDialect.MUTATION_IGNORE,
+    ): Insertion {
         val oneLine = reason.split(' ', '\n', '\r', '\t').filter { it.isNotEmpty() }.joinToString(" ")
         if (oneLine.isEmpty()) return Insertion.Refused("An ignore needs a reason")
         val lines = document.split('\n')
@@ -70,7 +89,12 @@ object IgnoreMarker {
         val offset = lines.take(line - 1).sumOf { it.length + 1 }
         val indent = lines[line - 1].takeWhile { it == ' ' || it == '\t' }
         val head = filter?.let { " $it" }.orEmpty()
-        return Insertion.Ok(offset, "$indent// mutation-ignore next-line$head : $oneLine\n")
+        val comment = when (dialect) {
+            IgnoreMarkerDialect.STRYKER ->
+                if (filter == null) return Insertion.Refused("No Stryker mutator type is known for this mutant") else "// Stryker disable once$head : $oneLine"
+            else -> "// mutation-ignore next-line$head : $oneLine"
+        }
+        return Insertion.Ok(offset, "$indent$comment\n")
     }
 
     private fun writable(side: String): Boolean =

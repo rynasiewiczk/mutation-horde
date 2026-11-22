@@ -77,6 +77,8 @@ data class Adapter(
     val mutantRunMutatesInPlace: Boolean? = null,
     /** At most one run of the workspace at a time although the tool edits no file (it shares build output). */
     val exclusiveRun: Boolean? = null,
+    /** The comment syntax the adapter reads for an inline ignore marker; absent, [IgnoreMarkerDialect.MUTATION_IGNORE]. */
+    val ignoreMarkerDialect: IgnoreMarkerDialect? = null,
     val capabilities: List<Capability>? = null,
     val env: Map<String, String>? = null,
     val windows: OsOverride? = null,
@@ -140,6 +142,13 @@ data class OutputOptions(val noisePatterns: List<String>? = null)
 enum class EventChannel {
     @JsonProperty("stdout") STDOUT,
     @JsonProperty("file") FILE,
+}
+
+/** How an inline ignore marker is written: dart_mutant's, PIT's mutator-id one, or Stryker.NET's own comment. */
+enum class IgnoreMarkerDialect {
+    @JsonProperty("mutation-ignore") MUTATION_IGNORE,
+    @JsonProperty("pit") PIT,
+    @JsonProperty("stryker") STRYKER,
 }
 
 enum class Capability {

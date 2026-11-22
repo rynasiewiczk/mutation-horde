@@ -120,6 +120,21 @@ class AdapterDescriptorTest {
     }
 
     @Test
+    fun `the descriptor accepts the three marker dialects and rejects any other`() {
+        for (dialect in listOf("mutation-ignore", "pit", "stryker")) {
+            val ok = valid().also { (it["workspace"]["adapter"] as ObjectNode).put("ignoreMarkerDialect", dialect) }
+            assertTrue(AdapterDescriptors.parse(ok) is DescriptorLoad.Ok, dialect)
+        }
+        val bad = valid().also { (it["workspace"]["adapter"] as ObjectNode).put("ignoreMarkerDialect", "jacoco") }
+        assertTrue(errors(bad).isNotEmpty())
+    }
+
+    @Test
+    fun `no shipped descriptor sets a dialect until the PIT and Stryker readers exist`() {
+        AdapterDescriptors.bundled().forEach { assertTrue(it.workspace["adapter"].path("ignoreMarkerDialect").isMissingNode, it.id) }
+    }
+
+    @Test
     fun `audit without ignores is an error naming the descriptor`() {
         val tree = valid().also { (it["workspace"]["adapter"] as ObjectNode).putArray("capabilities").add("audit") }
         val message = errors(tree).single().message

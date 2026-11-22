@@ -289,7 +289,7 @@ class ExplorerPanel(private val project: Project) : SimpleToolWindowPanel(true, 
                 action("Copy as Prompt", AllIcons.Actions.Copy) { copyPrompt() },
                 object : DumbAwareAction("Ignore…", "Insert a mutation-ignore marker above this mutant", AllIcons.RunConfigurations.TestIgnored) {
                     override fun actionPerformed(e: AnActionEvent) { survivors.selectedValue?.let(::ignoreSurvivor) }
-                    override fun update(e: AnActionEvent) { e.presentation.isEnabledAndVisible = IgnoreMarker.offered(survivors.selectedValue, selectedCapabilities()) }
+                    override fun update(e: AnActionEvent) { e.presentation.isEnabledAndVisible = IgnoreMarker.offered(survivors.selectedValue, selectedCapabilities(), selectedDialect()) }
                     override fun getActionUpdateThread() = ActionUpdateThread.EDT
                 },
                 object : DumbAwareAction(ExplorerActions.RERUN_MUTANT, "Rerun only this mutant against the tests that covered it", ExplorerActions.spec(ExplorerActions.RERUN_MUTANT).icon) {
@@ -605,7 +605,9 @@ class ExplorerPanel(private val project: Project) : SimpleToolWindowPanel(true, 
                 override fun checkInput(input: String?) = !input.isNullOrBlank()
                 override fun canClose(input: String?) = checkInput(input)
             }) ?: return
-        when (val result = IgnoreMarker.insertion(document.text, row.ignoreTarget.line, row.lineText, row.ignoreTarget.filter, reason)) {
+        val dialect = selectedDialect()
+        val filter = IgnoreMarker.filterFor(dialect, row.mutator, row.ignoreTarget.filter)
+        when (val result = IgnoreMarker.insertion(document.text, row.ignoreTarget.line, row.lineText, filter, reason, dialect)) {
             is IgnoreMarker.Insertion.Refused -> Messages.showErrorDialog(project, result.message, "Ignore Mutant")
             is IgnoreMarker.Insertion.Ok -> com.intellij.openapi.command.WriteCommandAction.runWriteCommandAction(project, "Ignore Mutant", null, {
                 document.insertString(result.offset, result.text)
@@ -730,6 +732,13 @@ class ExplorerPanel(private val project: Project) : SimpleToolWindowPanel(true, 
         val selected = selected() ?: return ExplorerLaunch.RunState(selected = false, relatedTests = 0, keptTests = 0)
         val related = selected.target.tests.map { it.path }
         return ExplorerLaunch.RunState(selected = true, relatedTests = related.size, keptTests = (related - unticked()).size)
+    }
+
+    /** The ignore-marker comment style of the selected workspace's adapter. */
+    private fun selectedDialect(): pl.rynasiewicz.mutationtesting.config.IgnoreMarkerDialect {
+        val selected = selected() ?: return pl.rynasiewicz.mutationtesting.config.IgnoreMarkerDialect.MUTATION_IGNORE
+        return loaded.config?.workspaces.orEmpty().firstOrNull { it.name == selected.workspace }?.adapter?.ignoreMarkerDialect
+            ?: pl.rynasiewicz.mutationtesting.config.IgnoreMarkerDialect.MUTATION_IGNORE
     }
 
     /** The capabilities the selected workspace's adapter declares; empty without a selection. */

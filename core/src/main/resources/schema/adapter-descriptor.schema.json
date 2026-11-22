@@ -130,6 +130,7 @@
             "mutatesInPlace": { "type": "boolean" },
             "mutantRunMutatesInPlace": { "type": "boolean" },
             "exclusiveRun": { "type": "boolean" },
+            "ignoreMarkerDialect": { "enum": ["mutation-ignore", "pit", "stryker"] },
             "capabilities": { "type": "array", "items": { "type": "string" } }
           }
         },
