@@ -152,8 +152,9 @@ class MutationRunControllerTest {
         return envs.getValue("run")[MutatorEnv.NAME] to observer
     }
 
-    private fun baselineEnv(runs: Int?): String? {
-        val ws = workspace().copy(baselineRuns = runs)
+    private fun baselineEnv(runs: Int?, declared: Boolean = true): String? {
+        val base = workspace()
+        val ws = base.copy(baselineRuns = runs, adapter = base.adapter!!.copy(capabilities = base.adapter!!.capabilities.orEmpty() + listOfNotNull(Capability.BASELINE_RUNS.takeIf { declared })))
         controller(mapOf("prepare" to Script(), "run" to runScript(), "cleanup" to Script())).run(ws, "lib", context, RecordingObserver(), history)
         return envs.getValue("run")[CommandRunner.BASELINE_RUNS_ENV]
     }
@@ -161,6 +162,11 @@ class MutationRunControllerTest {
     @Test
     fun `an absent baselineRuns sets no variable so the adapter default applies`() {
         assertNull(baselineEnv(null))
+    }
+
+    @Test
+    fun `baselineRuns is not passed to an adapter that does not declare the capability`() {
+        assertNull(baselineEnv(3, declared = false))
     }
 
     @Test

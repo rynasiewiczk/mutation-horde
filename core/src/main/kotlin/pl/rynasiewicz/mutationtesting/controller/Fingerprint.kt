@@ -39,7 +39,7 @@ object Fingerprint {
     /** The mutator selection, present only when set and the adapter honours it, so a workspace without one keeps its fingerprint. */
     const val MUTATORS = "run.mutators"
 
-    /** The baseline run count, present only when set, so a workspace without one keeps its fingerprint. */
+    /** The baseline run count, present only when set and the adapter honours it, so a workspace without one keeps its fingerprint. */
     const val BASELINE_RUNS = "run.baselineRuns"
 
     /**
@@ -73,7 +73,7 @@ object Fingerprint {
         )
         val auditKey = if (audit) mapOf(AUDIT to "true") else emptyMap()
         val mutators = MutatorEnv.value(workspace)?.let { mapOf(MUTATORS to sha256(it)) }.orEmpty()
-        val baseline = workspace.baselineRuns?.let { mapOf(BASELINE_RUNS to it.toString()) }.orEmpty()
+        val baseline = workspace.baselineRuns?.takeIf { Capability.BASELINE_RUNS in workspace.adapter?.capabilities.orEmpty() }?.let { mapOf(BASELINE_RUNS to it.toString()) }.orEmpty()
         return RunFingerprint((keys + auditKey + mutators + baseline + adapterFiles(workspaceRoot, described[AdapterDescription.ADAPTER_ID])).toSortedMap(), os.variableValue)
     }
 

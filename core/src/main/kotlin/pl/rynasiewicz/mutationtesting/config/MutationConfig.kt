@@ -164,6 +164,8 @@ enum class Capability {
     @JsonProperty("audit") AUDIT,
     /** Reads `mutation-ignore.json` rules and inline markers (ADR 0027): the Ignore... action, ignore warnings and Audit run need it. */
     @JsonProperty("ignores") IGNORES,
+    /** Honours `MUTATION_BASELINE_RUNS`: runs its tests unmutated that many times first, to flag flaky ones. */
+    @JsonProperty("baselineRuns") BASELINE_RUNS,
     /** Runs `${jobs}` mutants at once without them disturbing each other, e.g. each job in its own worktree. */
     @JsonProperty("parallelJobs") PARALLEL_JOBS,
     /** Honours `MUTATION_CHANGED_LINES` (a JSON file of path to line ranges): drops mutants outside those lines before testing. */

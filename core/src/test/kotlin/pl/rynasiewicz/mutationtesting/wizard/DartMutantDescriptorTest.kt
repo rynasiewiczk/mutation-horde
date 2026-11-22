@@ -83,6 +83,13 @@ class DartMutantDescriptorTest {
     }
 
     @Test
+    fun `it declares baselineRuns, the only descriptor that does`() {
+        assertTrue(descriptor.workspace["adapter"]["capabilities"].any { it.asText() == "baselineRuns" })
+        val others = AdapterDescriptors.bundled().filter { it.id != descriptor.id }
+        assertTrue(others.none { d -> d.workspace["adapter"]["capabilities"].any { it.asText() == "baselineRuns" } })
+    }
+
+    @Test
     fun `it declares ignores next to audit`() {
         val capabilities = descriptor.workspace["adapter"]["capabilities"].map { it.asText() }
         assertTrue("ignores" in capabilities && "audit" in capabilities, capabilities.toString())

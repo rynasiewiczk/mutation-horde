@@ -31,6 +31,12 @@ class ConfigSchemaTest {
     }
 
     @Test
+    fun `the baselineRuns and ignores capabilities are accepted`() {
+        val tree = example().also { (it.adapter().putArray("capabilities")).add("baselineRuns").add("ignores") }
+        assertEquals(emptyList<String>(), pointers(tree))
+    }
+
+    @Test
     fun `the config protocolVersion accepts 1 and 2 and rejects others`() {
         fun errors(v: Int) = ConfigSchema.validate(example().also { it.put("protocolVersion", v) }).map { it.pointer }
         assertEquals(emptyList<String>(), errors(1))

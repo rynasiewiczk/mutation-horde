@@ -420,7 +420,7 @@ class CommandRunner(
         val rerun = context.rerunFile?.let { mapOf(RERUN_ENV to it.toAbsolutePath().toString()) }.orEmpty()
         val changed = context.changedLinesFile?.let { mapOf(CHANGED_LINES_ENV to it.toAbsolutePath().toString()) }.orEmpty()
         val mutators = MutatorEnv.value(workspace)?.let { mapOf(MutatorEnv.NAME to it) }.orEmpty()
-        val baseline = workspace.baselineRuns?.let { mapOf(BASELINE_RUNS_ENV to it.toString()) }.orEmpty()
+        val baseline = workspace.baselineRuns?.takeIf { Capability.BASELINE_RUNS in adapter.capabilities.orEmpty() }?.let { mapOf(BASELINE_RUNS_ENV to it.toString()) }.orEmpty()
         return variables.expandArgv(if (parallel) argv else ArgvRules.withoutJobs(argv)) to nested + audit + changed + rerun + mutators + baseline + adapter.env.orEmpty().mapValues { variables.expand(it.value) }
     }
 
