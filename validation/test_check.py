@@ -291,5 +291,189 @@ class RecordTest(unittest.TestCase):
         self.assertEqual(rt.code, 0, rt.failures)
 
 
+import shutil  # noqa: E402
+import subprocess  # noqa: E402
+
+
+def descriptor(caps=(), commands=("run",), include=("lib/**/*.dart",), exclude=()):
+    adapter = {c: ["x"] for c in commands}
+    adapter["capabilities"] = list(caps)
+    return {"id": "x", "workspace": {
+        "sources": {"include": list(include), "exclude": list(exclude)},
+        "adapter": adapter}}
+
+
+def cat_entry(sid, units=(("Pricing", "total"),), requires=(), not_applicable=None):
+    return {"id": sid, "intent": "i", "deliberateGaps": [],
+            "units": [{"unit": u, "method": m} for u, m in units],
+            "requires": list(requires), "notApplicable": not_applicable or {}}
+
+
+class ParityTest(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self.tmp, True)
+        os.makedirs(os.path.join(self.tmp, "desc"))
+        os.makedirs(os.path.join(self.tmp, "fx"))
+
+    def put(self, rel, content=""):
+        path = os.path.join(self.tmp, rel)
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "w") as f:
+            f.write(content if isinstance(content, str) else json.dumps(content))
+        return path
+
+    def descriptor(self, adapter="dart_mutant", **kw):
+        self.put("desc/%s.json" % adapter, descriptor(**kw))
+
+    def catalogue(self, *entries):
+        return self.put("catalogue.json", {"scenarios": list(entries)})
+
+    def fixture(self, name, adapter, ids, files):
+        self.put("fx/%s/scenarios.json" % name, manifest(
+            *[scenario(id=i) for i in ids], adapter=adapter))
+        for f in files:
+            self.put("fx/%s/%s" % (name, f))
+        root = os.path.join(self.tmp, "fx", name)
+        subprocess.run(["git", "init", "-q"], cwd=root, check=True)
+        subprocess.run(["git", "add", "-A"], cwd=root, check=True)
+
+    def run_parity(self, cat):
+        return check.parity(cat, os.path.join(self.tmp, "fx"), os.path.join(self.tmp, "desc"))
+
+    def test_consistent_passes(self):
+        self.descriptor()
+        cat = self.catalogue(cat_entry("kill"))
+        self.fixture("dart", "dart_mutant", ["kill"], ["lib/pricing.dart", "test/a_test.dart"])
+        res = self.run_parity(cat)
+        self.assertEqual((res.code, res.failures), (0, []))
+
+    def test_missing_catalogue_id_fails_naming_scenario_and_fixture(self):
+        self.descriptor()
+        cat = self.catalogue(cat_entry("kill"), cat_entry("survive", (("Discount", "rate"),)))
+        self.fixture("dart", "dart_mutant", ["kill"],
+                     ["lib/pricing.dart", "lib/discount.dart"])
+        res = self.run_parity(cat)
+        self.assertEqual(res.code, 1)
+        text = " ".join(res.failures)
+        self.assertIn("survive", text)
+        self.assertIn("dart", text)
+
+    def test_unknown_id_in_fixture_fails(self):
+        self.descriptor()
+        cat = self.catalogue(cat_entry("kill"))
+        self.fixture("dart", "dart_mutant", ["kill", "ghost"], ["lib/pricing.dart"])
+        res = self.run_parity(cat)
+        self.assertEqual(res.code, 1)
+        self.assertIn("ghost", " ".join(res.failures))
+
+    def test_missing_unit_file_fails_including_second_of_pair(self):
+        self.descriptor()
+        cat = self.catalogue(cat_entry("pair", (("Audit", "log"), ("Checkout", "run"))))
+        self.fixture("dart", "dart_mutant", ["pair"], ["lib/audit.dart"])
+        res = self.run_parity(cat)
+        self.assertEqual(res.code, 1)
+        self.assertIn("lib/checkout.dart", " ".join(res.failures))
+
+    def test_orphan_source_file_fails(self):
+        self.descriptor()
+        cat = self.catalogue(cat_entry("kill"))
+        self.fixture("dart", "dart_mutant", ["kill"], ["lib/pricing.dart", "lib/stray.dart"])
+        res = self.run_parity(cat)
+        self.assertEqual(res.code, 1)
+        self.assertIn("lib/stray.dart", " ".join(res.failures))
+
+    def test_untracked_file_is_not_an_orphan(self):
+        self.descriptor()
+        cat = self.catalogue(cat_entry("kill"))
+        self.fixture("dart", "dart_mutant", ["kill"], ["lib/pricing.dart"])
+        self.put("fx/dart/lib/untracked.dart")
+        self.assertEqual(self.run_parity(cat).code, 0)
+
+    def test_non_source_files_are_not_orphans(self):
+        self.descriptor(exclude=("**/*.g.dart",))
+        cat = self.catalogue(cat_entry("kill"))
+        self.fixture("dart", "dart_mutant", ["kill"],
+                     ["lib/pricing.dart", "lib/pricing.g.dart", "test/a_test.dart",
+                      "pubspec.yaml", ".gitignore"])
+        self.assertEqual(self.run_parity(cat).code, 0)
+
+    def test_absent_id_excluded_by_capability_passes(self):
+        self.descriptor()
+        cat = self.catalogue(cat_entry("kill"),
+                             cat_entry("confirm", (("Discount", "rate"),),
+                                       requires=["capability:mutantTarget"]))
+        self.fixture("dart", "dart_mutant", ["kill"], ["lib/pricing.dart"])
+        self.assertEqual(self.run_parity(cat).code, 0)
+
+    def test_absent_id_excluded_by_command_passes(self):
+        self.descriptor()
+        cat = self.catalogue(cat_entry("kill"),
+                             cat_entry("out", (("Shipping", "fee"),),
+                                       requires=["command:listImports"]))
+        self.fixture("dart", "dart_mutant", ["kill"], ["lib/pricing.dart"])
+        self.assertEqual(self.run_parity(cat).code, 0)
+
+    def test_absent_id_excluded_by_not_applicable_passes(self):
+        self.descriptor()
+        cat = self.catalogue(cat_entry("kill"),
+                             cat_entry("ign", (("MathUtil", "abs"),),
+                                       not_applicable={"dart_mutant": "no such machinery"}))
+        self.fixture("dart", "dart_mutant", ["kill"], ["lib/pricing.dart"])
+        self.assertEqual(self.run_parity(cat).code, 0)
+
+    def test_descriptor_gaining_capability_or_command_flips_result(self):
+        cat = self.catalogue(cat_entry("kill"),
+                             cat_entry("confirm", (("Discount", "rate"),),
+                                       requires=["capability:mutantTarget"]),
+                             cat_entry("imp", (("Shipping", "fee"),),
+                                       requires=["command:listImports"]))
+        self.fixture("dart", "dart_mutant", ["kill"], ["lib/pricing.dart"])
+        self.descriptor()
+        self.assertEqual(self.run_parity(cat).code, 0)
+        self.descriptor(caps=["mutantTarget"])
+        res = self.run_parity(cat)
+        self.assertEqual(res.code, 1)
+        self.assertIn("confirm", " ".join(res.failures))
+        self.descriptor(commands=("run", "listImports"))
+        res = self.run_parity(cat)
+        self.assertEqual(res.code, 1)
+        self.assertIn("imp", " ".join(res.failures))
+
+    def test_malformed_inputs_exit_2(self):
+        self.descriptor()
+        self.fixture("dart", "dart_mutant", ["kill"], ["lib/pricing.dart"])
+        self.assertEqual(self.run_parity(self.put("bad.json", "{nope")).code, 2)
+        self.assertEqual(self.run_parity(self.put("bad2.json", {"scenarios": [{"id": "x"}]})).code, 2)
+        cat = self.catalogue(cat_entry("kill", requires=["bogus"]))
+        self.assertEqual(self.run_parity(cat).code, 2)
+        cat = self.catalogue(cat_entry("kill"))
+        self.put("fx/dart/scenarios.json", "{nope")
+        self.assertEqual(self.run_parity(cat).code, 2)
+
+    def test_unreadable_descriptor_exits_2(self):
+        cat = self.catalogue(cat_entry("kill"))
+        self.fixture("dart", "dart_mutant", ["kill"], ["lib/pricing.dart"])
+        self.assertEqual(self.run_parity(cat).code, 2)
+        self.put("desc/dart_mutant.json", "{nope")
+        self.assertEqual(self.run_parity(cat).code, 2)
+
+    def test_name_mapping_rules(self):
+        m = check.unit_path
+        self.assertEqual(m("dart_mutant", "MathUtil"), "lib/math_util.dart")
+        self.assertEqual(m("dart_mutant", "nested/deep/Tax"), "lib/nested/deep/tax.dart")
+        self.assertEqual(m("pit-maven", "MathUtil"), "src/main/java/shop/MathUtil.java")
+        self.assertEqual(m("pit-maven", "nested/deep/Tax"),
+                         "src/main/java/shop/nested/deep/Tax.java")
+        self.assertEqual(m("stryker-net", "MathUtil"), "src/Shop/MathUtil.cs")
+        self.assertEqual(m("stryker-net", "nested/deep/Tax"), "src/Shop/Nested/Deep/Tax.cs")
+
+    def test_deep_unit_maps_in_a_fixture(self):
+        self.descriptor()
+        cat = self.catalogue(cat_entry("deep", (("nested/deep/Tax", "rate"),)))
+        self.fixture("dart", "dart_mutant", ["deep"], ["lib/nested/deep/tax.dart"])
+        self.assertEqual(self.run_parity(cat).code, 0)
+
+
 if __name__ == "__main__":
     unittest.main()

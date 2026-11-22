@@ -1,0 +1,259 @@
+{
+  "scenarios": [
+    {
+      "id": "fully-killed",
+      "intent": "Every mutant of Pricing.total is detected.",
+      "units": [
+        {
+          "unit": "Pricing",
+          "method": "total"
+        }
+      ],
+      "deliberateGaps": [],
+      "requires": [],
+      "notApplicable": {}
+    },
+    {
+      "id": "known-survivor",
+      "intent": "A mutant survives because the >= 100 boundary of Discount.rate is untested.",
+      "units": [
+        {
+          "unit": "Discount",
+          "method": "rate"
+        }
+      ],
+      "deliberateGaps": [
+        "the >= 100 boundary of Discount.rate"
+      ],
+      "requires": [],
+      "notApplicable": {}
+    },
+    {
+      "id": "ignore-rule-equivalent",
+      "intent": "An equivalent mutant of MathUtil.abs (>= to >) is reported Ignored through an Ignore rule or an Inline marker.",
+      "units": [
+        {
+          "unit": "MathUtil",
+          "method": "abs"
+        }
+      ],
+      "deliberateGaps": [],
+      "requires": [],
+      "notApplicable": {
+        "pit-gradle": "Dart only: the ignore machinery, baselineRuns and the red-run toggle live in dart_mutant",
+        "pit-maven": "Dart only: the ignore machinery, baselineRuns and the red-run toggle live in dart_mutant",
+        "stryker-net": "Dart only: the ignore machinery, baselineRuns and the red-run toggle live in dart_mutant"
+      }
+    },
+    {
+      "id": "stryker-disable-comment",
+      "intent": "Stryker's own disable-once comment on MathUtil.abs makes its equivalent mutant Ignored.",
+      "units": [
+        {
+          "unit": "MathUtil",
+          "method": "abs"
+        }
+      ],
+      "deliberateGaps": [],
+      "requires": [],
+      "notApplicable": {
+        "dart_mutant": "the comment is Stryker.NET syntax",
+        "pit-gradle": "the comment is Stryker.NET syntax",
+        "pit-maven": "the comment is Stryker.NET syntax"
+      }
+    },
+    {
+      "id": "call-ignore-rule",
+      "intent": "A call Ignore rule on Audit.log, called from Checkout, ignores the mutants of that call.",
+      "units": [
+        {
+          "unit": "Audit",
+          "method": "log"
+        },
+        {
+          "unit": "Checkout",
+          "method": "run"
+        }
+      ],
+      "deliberateGaps": [],
+      "requires": [],
+      "notApplicable": {
+        "pit-gradle": "Dart only: the ignore machinery, baselineRuns and the red-run toggle live in dart_mutant",
+        "pit-maven": "Dart only: the ignore machinery, baselineRuns and the red-run toggle live in dart_mutant",
+        "stryker-net": "Dart only: the ignore machinery, baselineRuns and the red-run toggle live in dart_mutant"
+      }
+    },
+    {
+      "id": "stale-ignore",
+      "intent": "A path rule on a covered file with no mutants is reported as a stale ignore.",
+      "units": [
+        {
+          "unit": "Constants",
+          "method": "value"
+        }
+      ],
+      "deliberateGaps": [],
+      "requires": [],
+      "notApplicable": {
+        "pit-gradle": "Dart only: the ignore machinery, baselineRuns and the red-run toggle live in dart_mutant",
+        "pit-maven": "Dart only: the ignore machinery, baselineRuns and the red-run toggle live in dart_mutant",
+        "stryker-net": "Dart only: the ignore machinery, baselineRuns and the red-run toggle live in dart_mutant"
+      }
+    },
+    {
+      "id": "not-reached",
+      "intent": "Pricing.legacyFormat is called by no test and is reported NoCoverage.",
+      "units": [
+        {
+          "unit": "Pricing",
+          "method": "legacyFormat"
+        }
+      ],
+      "deliberateGaps": [
+        "Pricing.legacyFormat is never called by a test"
+      ],
+      "requires": [],
+      "notApplicable": {}
+    },
+    {
+      "id": "timeout",
+      "intent": "The +/- mutant of Loops.spin never ends and is reported Timeout.",
+      "units": [
+        {
+          "unit": "Loops",
+          "method": "spin"
+        }
+      ],
+      "deliberateGaps": [],
+      "requires": [],
+      "notApplicable": {}
+    },
+    {
+      "id": "flaky-test",
+      "intent": "A test that alternates deterministically is flagged as flaky.",
+      "units": [
+        {
+          "unit": "Flaky",
+          "method": "tick"
+        }
+      ],
+      "deliberateGaps": [],
+      "requires": [],
+      "notApplicable": {
+        "pit-gradle": "Dart only: the ignore machinery, baselineRuns and the red-run toggle live in dart_mutant",
+        "pit-maven": "Dart only: the ignore machinery, baselineRuns and the red-run toggle live in dart_mutant",
+        "stryker-net": "Dart only: the ignore machinery, baselineRuns and the red-run toggle live in dart_mutant"
+      }
+    },
+    {
+      "id": "red-unmutated-run",
+      "intent": "A failing test makes the Unmutated test run red and the run exit 4.",
+      "units": [],
+      "deliberateGaps": [],
+      "requires": [],
+      "notApplicable": {
+        "pit-gradle": "Dart only: the ignore machinery, baselineRuns and the red-run toggle live in dart_mutant",
+        "pit-maven": "Dart only: the ignore machinery, baselineRuns and the red-run toggle live in dart_mutant",
+        "stryker-net": "Dart only: the ignore machinery, baselineRuns and the red-run toggle live in dart_mutant"
+      }
+    },
+    {
+      "id": "deep-path",
+      "intent": "File paths and Mutant keys are correct for a file three levels down.",
+      "units": [
+        {
+          "unit": "nested/deep/Tax",
+          "method": "rate"
+        }
+      ],
+      "deliberateGaps": [],
+      "requires": [],
+      "notApplicable": {}
+    },
+    {
+      "id": "cross-file-outdated",
+      "intent": "Editing Limits.threshold makes the result of Shipping Outdated through its import.",
+      "units": [
+        {
+          "unit": "Shipping",
+          "method": "fee"
+        },
+        {
+          "unit": "Limits",
+          "method": "threshold"
+        }
+      ],
+      "deliberateGaps": [],
+      "requires": [
+        "command:listImports"
+      ],
+      "notApplicable": {}
+    },
+    {
+      "id": "reused-result",
+      "intent": "A second run with --reuse reuses the results of unchanged targets.",
+      "units": [
+        {
+          "unit": "Shipping",
+          "method": "fee"
+        },
+        {
+          "unit": "Limits",
+          "method": "threshold"
+        }
+      ],
+      "deliberateGaps": [],
+      "requires": [
+        "command:listImports"
+      ],
+      "notApplicable": {}
+    },
+    {
+      "id": "compile-error",
+      "intent": "A mutant that cannot compile is reported CompileError, never RuntimeError.",
+      "units": [
+        {
+          "unit": "Codes",
+          "method": "label"
+        }
+      ],
+      "deliberateGaps": [],
+      "requires": [],
+      "notApplicable": {
+        "dart_mutant": "no deterministic CompileError trigger known; decided by the Phase 2 spike",
+        "pit-gradle": "no CompileError trigger on PIT",
+        "pit-maven": "no CompileError trigger on PIT"
+      }
+    },
+    {
+      "id": "exit3-no-score",
+      "intent": "A covered file with no mutants gives exit 3 and no report.",
+      "units": [
+        {
+          "unit": "Constants",
+          "method": "value"
+        }
+      ],
+      "deliberateGaps": [],
+      "requires": [],
+      "notApplicable": {}
+    },
+    {
+      "id": "per-test-view",
+      "intent": "PricingTest and DiscountTest kill different mutants, visible per test.",
+      "units": [
+        {
+          "unit": "Pricing",
+          "method": "total"
+        },
+        {
+          "unit": "Discount",
+          "method": "rate"
+        }
+      ],
+      "deliberateGaps": [],
+      "requires": [],
+      "notApplicable": {}
+    }
+  ]
+}
