@@ -159,6 +159,37 @@ class MutationRunControllerTest {
         return envs.getValue("run")[CommandRunner.BASELINE_RUNS_ENV]
     }
 
+    @Test
+    fun `an adapter that fails closed on a malformed ignore file is a partial run with that one warning and no stored score`() {
+        Files.createDirectories(root.resolve("lib"))
+        root.resolve("lib/a.dart").writeText("a")
+        val warning = ProtocolFixtures.warning("mutation-ignore.json: not valid JSON").toString()
+        val finished = ProtocolFixtures.partialRunFinished("out/report.json", true, "mutation-ignore.json is malformed; no ignore rule was applied").toString()
+        val script = Script(
+            stdout = "$prefix$warning\n$prefix$finished\n",
+            onStart = { root.resolve("out").also(Files::createDirectories).resolve("report.json").writeText(ProtocolFixtures.report().toString()) },
+        )
+        val observer = RecordingObserver()
+        val result = controller(mapOf("prepare" to Script(), "run" to script, "cleanup" to Script())).run(workspace(), "lib", context, observer, history)
+        val outcome = result.run.outcome as RunOutcome.Partial
+        assertEquals(PartialReason.ADAPTER_REPORTED, outcome.reason)
+        assertTrue("malformed" in outcome.detail.orEmpty(), outcome.detail.toString())
+        assertEquals(1, observer.events.count { it is AdapterEvent.Warning })
+        assertTrue(result.reconciled!!.partial)
+        assertTrue((result.record as RecordResult.Stored).entry.partialRun, "stored as partial, never the shown score")
+    }
+
+    @Test
+    fun `an adapter that errors on a malformed re-run file ends without a run and is never a stored full run`() {
+        Files.createDirectories(root.resolve("lib"))
+        root.resolve("lib/a.dart").writeText("a")
+        val result = controller(mapOf("prepare" to Script(), "run" to Script(exit = 64), "cleanup" to Script())).run(workspace(), "lib", context, RecordingObserver(), history)
+        assertTrue(result.run.outcome is RunOutcome.Partial, result.run.outcome.toString())
+        assertEquals(PartialReason.CRASHED, (result.run.outcome as RunOutcome.Partial).reason)
+        assertTrue(result.record == null || result.record is RecordResult.Skipped || (result.record as? RecordResult.Stored)?.entry?.partialRun == true)
+        assertTrue(history.load().entries.none { !it.partialRun }, "no full run stored")
+    }
+
     private fun versionRun(minimum: String?, reported: String?): Pair<RunResult, List<String>> {
         val base = workspace()
         val ws = base.copy(adapter = base.adapter!!.copy(minAdapterVersion = minimum))

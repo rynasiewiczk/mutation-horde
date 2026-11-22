@@ -83,10 +83,27 @@ void main() {
   });
 
   test('malformed JSON gives one problem and no rules', () {
+    expect(parseIgnoreRules('{nope').malformed, isTrue);
     final r = parseIgnoreRules('{"rules": [');
     expect(r.rules, isEmpty);
     expect(r.problems.single.source, 'mutation-ignore.json');
   });
+
+  test(
+    'only a file that cannot be read as rules is malformed, not a bad rule',
+    () {
+      expect(parseIgnoreRules(null).malformed, isFalse);
+      expect(parseIgnoreRules('{"rules": []}').malformed, isFalse);
+      expect(
+        parseIgnoreRules('{"rules": [{"path": "lib/a.dart"}]}').malformed,
+        isFalse,
+        reason:
+            'a rule without a reason is dropped with a problem, the file is fine',
+      );
+      expect(parseIgnoreRules('[1]').malformed, isTrue);
+      expect(parseIgnoreRules('{"rules": "x"}').malformed, isTrue);
+    },
+  );
 
   test('a top level other than an object with a rules list is a problem', () {
     for (final json in [

@@ -46,10 +46,15 @@ class IgnoreProblem {
 }
 
 class IgnoreRules {
-  IgnoreRules(this.rules, this.problems);
+  IgnoreRules(this.rules, this.problems, {this.malformed = false});
 
   final List<IgnoreRule> rules;
   final List<IgnoreProblem> problems;
+
+  /// The file as a whole is unusable (not JSON, or not `{"rules": [...]}`):
+  /// no rule applies and the run is partial. A single bad rule is only a
+  /// problem; the others still apply.
+  final bool malformed;
 }
 
 /// Parses the rules file's [text]; null means the file does not exist.
@@ -63,13 +68,13 @@ IgnoreRules parseIgnoreRules(String? text) {
   } on FormatException catch (e) {
     return IgnoreRules(const [], [
       IgnoreProblem(ignoreRulesFileName, 'not valid JSON: ${e.message}'),
-    ]);
+    ], malformed: true);
   }
   final list = json is Map ? json['rules'] : null;
   if (list is! List) {
     return IgnoreRules(const [], [
       IgnoreProblem(ignoreRulesFileName, 'expected {"rules": [...]}'),
-    ]);
+    ], malformed: true);
   }
   final rules = <IgnoreRule>[];
   final problems = <IgnoreProblem>[];

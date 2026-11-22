@@ -77,6 +77,17 @@ void runFinishedTests() {
       expect(e.containsKey('partialReason'), isFalse);
     });
 
+    test('an extra reason alone makes the run partial and is named', () {
+      final e = runFinishedEvent(
+        report: 'r.json',
+        failedFiles: 0,
+        failedShards: const [],
+        extraPartialReasons: const ['mutation-ignore.json is malformed'],
+      );
+      expect(e['partial'], isTrue);
+      expect(e['partialReason'], 'mutation-ignore.json is malformed');
+    });
+
     test('one failed file is partial and the reason names the count', () {
       final e = runFinishedEvent(
         report: 'r.json',

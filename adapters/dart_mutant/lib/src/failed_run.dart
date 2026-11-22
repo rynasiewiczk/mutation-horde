@@ -16,6 +16,7 @@ Map<String, Object?> runFinishedEvent({
   required List<int> failedShards,
   String? error,
   Map<int, String> baselineErrors = const {},
+  List<String> extraPartialReasons = const [],
 }) {
   final shards = failedShards.toSet().toList()..sort();
   final reasons = [
@@ -24,6 +25,7 @@ Map<String, Object?> runFinishedEvent({
     if (shards.isNotEmpty) 'shard ${shards.join(',')} failed or retired',
     for (final e in baselineErrors.entries)
       'shard ${e.key} baseline threw: ${e.value}',
+    ...extraPartialReasons,
   ];
   return {
     'type': 'runFinished',
