@@ -139,10 +139,10 @@ class CompareTest(unittest.TestCase):
             return check.compare(rp, ep, code, sp, op)
 
     def test_status_mapping(self):
-        r = rep({"a.dart": ["Killed", "Timeout", "Survived", "NoCoverage",
-                            "CompileError", "RuntimeError", "Ignored"]})
-        e = exp({"a.dart": {"detected": 2, "Survived": 1, "NoCoverage": 1,
-                            "CompileError": 1, "RuntimeError": 1, "Ignored": 1}})
+        r = rep({"a.dart": ["Killed", "Timeout"] + ["Survived"] * 2 + ["NoCoverage"] * 3
+                            + ["CompileError"] * 4 + ["RuntimeError"] * 5 + ["Ignored"] * 6})
+        e = exp({"a.dart": {"detected": 2, "Survived": 2, "NoCoverage": 3,
+                            "CompileError": 4, "RuntimeError": 5, "Ignored": 6}})
         self.assertEqual(self.run_compare(r, e).code, 0)
 
     def test_killed_timeout_swap_passes(self):
@@ -320,6 +320,7 @@ class ParityTest(unittest.TestCase):
         self.addCleanup(shutil.rmtree, self.tmp, True)
         os.makedirs(os.path.join(self.tmp, "desc"))
         os.makedirs(os.path.join(self.tmp, "fx"))
+        self.put("desc/pit-maven.json", descriptor(caps=["mutantTarget"]))  # declares the capability
 
     def put(self, rel, content=""):
         path = os.path.join(self.tmp, rel)
@@ -445,6 +446,25 @@ class ParityTest(unittest.TestCase):
         self.assertEqual(res.code, 1)
         self.assertIn("imp", " ".join(res.failures))
 
+    def test_unknown_capability_or_command_in_requires_exits_2(self):
+        self.descriptor()
+        self.fixture("dart", "dart_mutant", ["kill"], ["lib/pricing.dart"])
+        for req in ("capability:mutantTarge", "command:run", "command:capabilities"):
+            cat = self.catalogue(cat_entry("kill"), cat_entry("x", requires=[req]))
+            self.assertEqual(self.run_parity(cat).code, 2, req)
+
+    def test_disabled_applicable_scenario_fails_parity(self):
+        self.descriptor()
+        cat = self.catalogue(cat_entry("kill"))
+        self.put("fx/dart/scenarios.json", manifest(scenario(enabled=False)))
+        self.put("fx/dart/lib/pricing.dart")
+        root = os.path.join(self.tmp, "fx", "dart")
+        subprocess.run(["git", "init", "-q"], cwd=root, check=True)
+        subprocess.run(["git", "add", "-A"], cwd=root, check=True)
+        res = self.run_parity(cat)
+        self.assertEqual(res.code, 1)
+        self.assertIn("disabled", " ".join(res.failures))
+
     def test_malformed_inputs_exit_2(self):
         self.descriptor()
         self.fixture("dart", "dart_mutant", ["kill"], ["lib/pricing.dart"])
@@ -478,6 +498,234 @@ class ParityTest(unittest.TestCase):
         cat = self.catalogue(cat_entry("deep", (("nested/deep/Tax", "rate"),)))
         self.fixture("dart", "dart_mutant", ["deep"], ["lib/nested/deep/tax.dart"])
         self.assertEqual(self.run_parity(cat).code, 0)
+
+
+class ReviewFixesCompareTest(unittest.TestCase):
+    def run_compare(self, report, expected, code=0, stderr="", stdout=""):
+        return CompareTest.run_compare(self, report, expected, code, stderr, stdout)
+
+    def test_extra_killer_test_fails(self):
+        r = rep({"a.dart": [("Killed", ["t1", "t2"])]},
+                {"test/a_test.dart": ["t1"], "test/b_test.dart": ["t2"]})
+        e = exp({"a.dart": {"detected": 1}}, killedBy={"a.dart": ["test/a_test.dart"]})
+        res = self.run_compare(r, e)
+        self.assertEqual(res.code, 1)
+        self.assertIn("unexpected killer test test/b_test.dart", " ".join(res.failures))
+
+    def test_ignore_guard_runtime_error_is_its_own_class(self):
+        r = rep({"a.dart": ["RuntimeError"]})
+        r["files"]["a.dart"]["mutants"][0]["statusReason"] = "tested despite matching ignore"
+        self.assertEqual(self.run_compare(r, exp({"a.dart": {"IgnoreGuard": 1}})).code, 0)
+        self.assertEqual(self.run_compare(r, exp({"a.dart": {"RuntimeError": 1}})).code, 1)
+
+    def test_wrong_shape_report_is_a_driver_error(self):
+        with tempfile.TemporaryDirectory() as d:
+            r, e = os.path.join(d, "r.json"), os.path.join(d, "e.json")
+            open(r, "w").close()
+            with open(r, "w") as f:
+                f.write("[]")
+            with open(e, "w") as f:
+                json.dump(exp(), f)
+            self.assertEqual(check.main(["compare", r, e, "--exit", "0"]), 2)
+
+    def test_zero_newly_survived_is_recorded_after_a_ratchet_summary(self):
+        with tempfile.TemporaryDirectory() as d:
+            ep, op = os.path.join(d, "e.txt"), os.path.join(d, "o.txt")
+            with open(ep, "w") as f:
+                f.write("")
+            with open(op, "w") as f:
+                f.write("0 new mutants survived (not in baseline)\n")
+            doc = check.record(None, 0, ep, op)
+        self.assertEqual((doc["newlySurvived"], doc["newSurvivors"]), (0, 0))
+
+
+class DriverHelpersTest(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self.tmp, True)
+        self.fx = os.path.join(self.tmp, "fx")
+        self.scratch = os.path.join(self.tmp, "scratch")
+        self.desc = os.path.join(self.tmp, "desc")
+        self.src = os.path.join(self.tmp, "src")
+        for d in (self.fx, self.scratch, self.desc, self.src):
+            os.makedirs(d)
+
+    def put(self, path, content=""):
+        full = os.path.join(self.tmp, path)
+        os.makedirs(os.path.dirname(full), exist_ok=True)
+        with open(full, "w", newline="\n") as f:
+            f.write(content if isinstance(content, str) else json.dumps(content))
+        return full
+
+    def git_init(self, root):
+        subprocess.run(["git", "init", "-q"], cwd=root, check=True)
+        subprocess.run(["git", "add", "-A"], cwd=root, check=True)
+
+    def fixture(self, scenarios, files=None, adapter="dart_mutant"):
+        self.put("fx/scenarios.json", manifest(*scenarios, adapter=adapter))
+        for rel, content in (files or {}).items():
+            self.put("fx/" + rel, content)
+        self.git_init(self.fx)
+
+    def descriptor(self, extract=None, **kw):
+        d = descriptor(**{k: v for k, v in kw.items() if k in ("caps", "commands", "include", "exclude")})
+        d["adapter"] = "fake"
+        d["extract"] = extract or {"include": ["bin/**"], "buildOutput": []}
+        d["prerequisites"] = kw.get("prerequisites", [])
+        d["questions"] = kw.get("questions", [])
+        self.put("desc/dart_mutant.json", d)
+        return d
+
+    def prepare(self):
+        check.prepare_scratch(self.fx, "kill", self.scratch, self.desc, self.src)
+
+    def test_toggle_renames_the_opt_in_file(self):
+        self.descriptor()
+        self.put("src/fake/bin/run", "x")
+        self.fixture([scenario(toggles=["broken"])],
+                     {"test/broken_test.dart.toggle-broken": "t", "test/ok_test.dart": "t"})
+        self.prepare()
+        self.assertTrue(os.path.exists(os.path.join(self.scratch, "test", "broken_test.dart")))
+        self.assertFalse(os.path.exists(
+            os.path.join(self.scratch, "test", "broken_test.dart.toggle-broken")))
+
+    def test_toggle_without_a_file_is_an_error(self):
+        self.descriptor()
+        self.put("src/fake/bin/run", "x")
+        self.fixture([scenario(toggles=["flaky"])], {"lib/a.dart": ""})
+        with self.assertRaises(check.ManifestError):
+            self.prepare()
+
+    def test_ignore_variant_replaces_the_ignore_file(self):
+        self.descriptor()
+        self.put("src/fake/bin/run", "x")
+        self.fixture([scenario(ignore="stale")],
+                     {"mutation-ignore.json": "{}", "ignore-variants/stale.json": '{"v": 1}'})
+        self.prepare()
+        with open(os.path.join(self.scratch, "mutation-ignore.json")) as f:
+            self.assertEqual(json.load(f), {"v": 1})
+
+    def test_missing_ignore_variant_is_an_error(self):
+        self.descriptor()
+        self.put("src/fake/bin/run", "x")
+        self.fixture([scenario(ignore="nope")], {"lib/a.dart": ""})
+        with self.assertRaises(check.ManifestError):
+            self.prepare()
+
+    def test_wizard_local_is_the_overlay_base_and_ignored_files_are_not_copied(self):
+        self.descriptor()
+        self.put("src/fake/bin/run", "x")
+        ov = {"workspaces": [{"name": "shop", "baselineRuns": 2}]}
+        self.fixture([scenario(overlay=ov)],
+                     {".gitignore": ".mutation-controller.local.json\n",
+                      "wizard-local.json": {"workspaces": [{"name": "shop", "jobs": 2}]},
+                      ".mutation-controller.json": {"workspaces": [{"name": "shop"}]}})
+        self.prepare()
+        with open(os.path.join(self.scratch, ".mutation-controller.local.json")) as f:
+            self.assertEqual(json.load(f)["workspaces"],
+                             [{"name": "shop", "jobs": 2, "baselineRuns": 2}])
+
+    def test_overlay_for_an_unknown_workspace_is_an_error(self):
+        self.descriptor()
+        self.put("src/fake/bin/run", "x")
+        ov = {"workspaces": [{"name": "ghost", "baselineRuns": 2}]}
+        self.fixture([scenario(overlay=ov)],
+                     {".mutation-controller.json": {"workspaces": [{"name": "shop"}]}})
+        with self.assertRaises(check.ManifestError):
+            self.prepare()
+
+    def extracted(self):
+        base = os.path.join(self.scratch, ".mutation", "adapters", "fake")
+        return sorted(os.path.relpath(os.path.join(b, f), base).replace(os.sep, "/")
+                      for b, _d, fs in os.walk(base) for f in fs)
+
+    def test_extraction_filters_like_the_plugin_bundle(self):
+        self.descriptor(extract={"include": ["bin/**", "lib/**", "test/**"],
+                                 "buildOutput": ["**/build/**"], "exclude": ["lib/skip.dart"]})
+        for rel in ("bin/run", "lib/keep.dart", "lib/skip.dart", "lib/build/out.o",
+                    "test/t_test.dart"):
+            self.put("src/fake/" + rel, "x")
+        subprocess.run(["git", "init", "-q"], cwd=self.src, check=True)
+        subprocess.run(["git", "add", "-A"], cwd=self.src, check=True)
+        self.put("src/fake/bin/untracked", "x")
+        self.fixture([scenario()], {"lib/a.dart": ""})
+        self.prepare()
+        self.assertEqual(self.extracted(), ["bin/run", "lib/keep.dart"])
+
+    def test_adapter_source_missing_is_not_extracted(self):
+        self.descriptor()
+        self.fixture([scenario()], {"lib/a.dart": ""})
+        with self.assertRaises(check.ManifestError):
+            self.prepare()
+
+    def test_setup_commands_expand_placeholders(self):
+        d = self.descriptor(prerequisites=[
+            {"id": "p", "kind": "file", "install": {
+                "command": ["dart", "pub", "get", "--directory", "${adapterDir}"],
+                "windows": {"executable": "dart.bat"}, "runBy": "wizard"}},
+            {"id": "q", "kind": "file", "install": {"command": ["x"], "runBy": "user"}}],
+            questions=[{"id": "package", "defaultFrom": {
+                "file": "pubspec.yaml", "pattern": "(?m)^name:\\s*(\\S+)"}}])
+        d["workspace"]["adapter"]["prepare"] = ["build", "${workspaceRoot}", "${answer:package}"]
+        self.put("desc/dart_mutant.json", d)
+        self.put("scratch/pubspec.yaml", "name: shop\n")
+        cmds = check.setup_commands("dart_mutant", self.scratch, self.desc)
+        adapter_dir = os.path.join(self.scratch, ".mutation", "adapters", "fake")
+        first = ["dart.bat" if os.name == "nt" else "dart", "pub", "get", "--directory", adapter_dir]
+        self.assertEqual(cmds, [first, ["build", self.scratch, "shop"]])
+
+    def test_steps_carry_per_step_expect_and_expect_exit(self):
+        steps = [{"run": True}, {"patch": "p.patch"}, {"commit": True},
+                 {"run": True, "expect": "mid", "flags": ["--since", "HEAD~1"]},
+                 {"run": True, "expectExit": 3}, {"run": True}]
+        self.fixture([scenario(steps=steps, expect="final")])
+        got = check.scenario_steps(self.fx, "kill")
+        self.assertEqual(got, ["run\t-\t-\t0", "patch\tp.patch", "commit",
+                               "run\tmid\t--since 'HEAD~1'\t0", "run\t-\t-\t3", "run\tfinal\t-\t0"])
+
+    def test_deep_merge_null_and_list_replacement(self):
+        base = {"a": {"b": 1, "c": 2}, "l": [1, 2], "workspaces": [{"name": "x", "k": 1}]}
+        check.deep_merge(base, {"a": {"b": None}, "l": [3],
+                                "workspaces": [{"name": "x", "j": 2}, {"name": "y"}]})
+        self.assertEqual(base, {"a": {"b": None, "c": 2}, "l": [3],
+                                "workspaces": [{"name": "x", "k": 1, "j": 2}, {"name": "y"}]})
+
+
+class PlanTest(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self.tmp, True)
+        os.makedirs(os.path.join(self.tmp, "fx"))
+        os.makedirs(os.path.join(self.tmp, "desc"))
+        for rel, doc in (("desc/dart_mutant.json", descriptor()),
+                         ("desc/pit-maven.json", descriptor(caps=["mutantTarget"])),
+                         ("fx/scenarios.json", manifest(scenario(), scenario(id="off", enabled=False))),
+                         ("catalogue.json", {"scenarios": [
+                             cat_entry("kill"), cat_entry("off"),
+                             cat_entry("flaky", not_applicable={"dart_mutant": "dart has no such thing"}),
+                             cat_entry("confirm", requires=["capability:mutantTarget"])]})):
+            with open(os.path.join(self.tmp, rel), "w") as f:
+                json.dump(doc, f)
+
+    def plan(self, scenario_id=None):
+        return check.plan(os.path.join(self.tmp, "catalogue.json"), os.path.join(self.tmp, "fx"),
+                          os.path.join(self.tmp, "desc"), scenario_id)[1]
+
+    def test_full_plan_runs_skips_and_marks_disabled(self):
+        self.assertEqual(self.plan(), [
+            ("RUN", "kill", ""), ("SKIP", "off", "disabled"),
+            ("SKIP", "flaky", "dart has no such thing"),
+            ("SKIP", "confirm", "requires capability:mutantTarget")])
+
+    def test_scenario_filter_gives_skip_for_a_not_applicable_scenario(self):
+        self.assertEqual(self.plan("flaky"), [("SKIP", "flaky", "dart has no such thing")])
+
+    def test_scenario_filter_runs_a_disabled_scenario_when_named(self):
+        self.assertEqual(self.plan("off"), [("RUN", "off", "")])
+
+    def test_unknown_scenario_is_an_error(self):
+        with self.assertRaises(check.ManifestError):
+            self.plan("ghost")
 
 
 if __name__ == "__main__":

@@ -53,6 +53,11 @@ done
 [ -n "${FAKE_REPORT:-}" ] && cp "$FAKE_REPORT" "$out"
 [ -n "${FAKE_DUMP:-}" ] && cp .mutation-controller.local.json "$FAKE_DUMP"
 [ -n "${FAKE_STRAY:-}" ] && echo x > stray.txt
+[ -n "${FAKE_STRAY_DIR:-}" ] && mkdir -p stray_dir && echo x > "stray_dir/a b.txt"
+if [ -n "${FAKE_EXIT_FIRST:-}" ] && [ ! -e "$PWD/.first-run-done" ]; then
+  touch .first-run-done
+  exit "$FAKE_EXIT_FIRST"
+fi
 [ -n "${FAKE_STDERR:-}" ] && echo "$FAKE_STDERR" >&2
 exit "${FAKE_EXIT:-0}"
 """
@@ -90,9 +95,14 @@ class ValidateTest(unittest.TestCase):
         self.write(self.catalogue, {"scenarios": [entry("kill")]})
         self.scenario = {"id": "kill", "workspace": "shop", "target": "lib/pricing.dart"}
         self.write(f"{self.stub}/lib/pricing.dart", "int total() => 1;\n")
-        self.write(f"{self.stub}/.gitignore", ".mutation/\n")
-        self.write(f"{self.stub}/.mutation-controller.local.json",
-                   {"workspaces": [{"name": "shop", "jobs": 2}]})
+        # the wizard gitignores its local file, so the fixture commits its content as wizard-local.json
+        self.write(f"{self.stub}/.gitignore", ".mutation/\n.mutation-controller.local.json\n")
+        self.write(f"{self.stub}/wizard-local.json", {"workspaces": [{"name": "shop", "jobs": 2}]})
+        self.write(f"{self.stub}/.mutation-controller.json", {"workspaces": [{"name": "shop"}]})
+        other = json.loads(json.dumps(DESCRIPTOR))
+        other["id"] = other["adapter"] = "pit"
+        other["workspace"]["adapter"]["capabilities"] = ["mutantTarget"]
+        self.write(f"{self.desc}/pit-maven.json", other)  # declares a capability the catalogue may require
         self.write(f"{self.stub}/expected/dart_mutant/kill.json", EXPECTED)
         self.write(f"{self.stub}/patches/p.patch", PATCH)
         self.env_extra = {"FAKE_REPORT": self.report, "FAKE_MARKER": self.marker}
@@ -199,6 +209,35 @@ class ValidateTest(unittest.TestCase):
         self.assertEqual(done.returncode, 0, done.stderr)
         merged = json.load(open(dump))
         self.assertEqual(merged["workspaces"], [{"name": "shop", "jobs": 2, "baselineRuns": 2}])
+
+    def test_disabled_scenario_prints_a_skip_line(self):
+        self.write(self.catalogue, {"scenarios": [entry("kill"), entry("off", not_applicable={"dart_mutant": "n/a"})]})
+        self.scenario["id"] = "kill"
+        self.commit_fixture()
+        done = self.validate()
+        self.assertIn("SKIP off n/a", done.stdout)
+
+    def test_scenario_filter_on_a_not_applicable_scenario_is_a_skip(self):
+        self.write(self.catalogue, {"scenarios": [
+            entry("kill"), entry("dart-only", not_applicable={"dart_mutant": "not here"})]})
+        self.commit_fixture()
+        done = self.validate("--scenario", "dart-only")
+        self.assertEqual((done.returncode, done.stdout.strip()), (0, "SKIP dart-only not here"), done.stderr)
+
+    def test_unjudged_step_with_a_bad_exit_is_a_fail(self):
+        self.scenario["steps"] = [{"run": True}, {"run": True}]
+        self.commit_fixture()
+        done = self.validate(FAKE_EXIT_FIRST=1)
+        self.assertEqual(done.returncode, 1, done.stderr)
+        self.assertIn("FAIL kill run step 1 exited 1", done.stdout)
+
+    def test_stray_untracked_directory_before_a_diff_step_exits_2(self):
+        self.scenario["steps"] = [{"run": True},
+                                  {"run": True, "flags": ["--since", "HEAD~1"]}]
+        self.commit_fixture()
+        done = self.validate(FAKE_STRAY_DIR=1)
+        self.assertEqual(done.returncode, 2, done.stdout)
+        self.assertIn("stray", done.stderr)
 
     def test_unknown_scenario_exits_2(self):
         self.commit_fixture()

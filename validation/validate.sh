@@ -3,7 +3,7 @@
 #
 #   validation/validate.sh [--adapter <id>] [--scenario <id>] [--keep]
 #                          [--fixtures <dir>] [--catalogue <file>] [--descriptors <dir>]
-#                          [--adapters-src <dir>] [--launcher <file>]
+#                          [--adapters-src <dir>] [--launcher <file>] [--build] [--timeout <seconds>]
 #
 # Prints one line per scenario: PASS <id>, FAIL <id> <reason> or SKIP <id> <reason>.
 # Exit 0: every enabled scenario passed. 1: a scenario failed (or parity failed). 2: setup or driver error.
@@ -17,6 +17,8 @@ mut="$(cd "$here/.." && { pwd -W 2>/dev/null || pwd; })"
 adapter_filter=""
 scenario_filter=""
 keep=0
+build=0
+timeout_secs=3600
 fixtures="$here"
 catalogue="$here/catalogue.json"
 descriptors="$mut/core/src/main/resources/adapters"
@@ -30,6 +32,8 @@ while [ $# -gt 0 ]; do
     --adapter) adapter_filter="${2:?--adapter needs a value}"; shift 2 ;;
     --scenario) scenario_filter="${2:?--scenario needs a value}"; shift 2 ;;
     --keep) keep=1; shift ;;
+    --build) build=1; shift ;;
+    --timeout) timeout_secs="${2:?--timeout needs seconds}"; shift 2 ;;
     --fixtures) fixtures="${2:?}"; shift 2 ;;
     --catalogue) catalogue="${2:?}"; shift 2 ;;
     --descriptors) descriptors="${2:?}"; shift 2 ;;
@@ -46,6 +50,9 @@ for tool in git "$py"; do
 done
 check() { "$py" "$here/check.py" "$@"; }
 
+if [ ! -f "$launcher" ] && [ "$build" -eq 1 ]; then
+  (cd "$mut" && ./gradlew -q :cli:installDist) || die "building the launcher failed"
+fi
 [ -f "$launcher" ] || die "mutation-controller launcher not found: $launcher (build it with ./gradlew :cli:installDist)"
 
 # Parity first: a catalogue/fixture mismatch stops the run before any scenario starts.
@@ -62,6 +69,8 @@ if [ "$keep" -eq 0 ]; then trap 'rm -rf "$work"' EXIT; else echo "scratch kept: 
 winpath() { if command -v cygpath >/dev/null 2>&1; then cygpath -m "$1"; else echo "$1"; fi; }
 work="$(winpath "$work")"
 
+timeout_cmd=""
+command -v timeout >/dev/null 2>&1 && timeout_cmd="timeout $timeout_secs"
 overall=0
 ran=0
 checked_tools=" "
@@ -86,7 +95,7 @@ run_scenario() {
 
   : > "$work/patched"
   local verdict="PASS" reason=""
-  while IFS=$'\t' read -r kind a b; do
+  while IFS=$'\t' read -r kind a b c; do
     case "$kind" in
       patch)
         [ -f "$fixture/$a" ] || die "$id: patch $a not found"
@@ -103,17 +112,21 @@ run_scenario() {
         case " ${flags[*]} " in
           *" --since "*)
             local line
-            while IFS= read -r line; do
+            while IFS= read -r -d '' line; do
               [ -z "$line" ] && continue
               grep -Fxq -- "${line:3}" "$work/patched" || die "$id: stray change before a Diff step: $line"
-            done < <(git -C "$scratch" status --porcelain) ;;
+            done < <(git -C "$scratch" status --porcelain -uall -z) ;;
         esac
         local out="$work/$id.$step_no"
         rm -f "$out.report"
-        (cd "$scratch" && "$BASH" "$launcher" run --workspace "$WORKSPACE" --target "$TARGET" \
+        (cd "$scratch" && $timeout_cmd "$BASH" "$launcher" run --workspace "$WORKSPACE" --target "$TARGET" \
             --report-out "$out.report" "${flags[@]}" </dev/null >"$out.stdout" 2>"$out.stderr")
         local rc=$?
-        if [ "$a" != "-" ]; then
+        if [ "$a" = "-" ]; then
+          if [ "$rc" -ne "${c:-0}" ] && [ "$verdict" = PASS ]; then
+            verdict="FAIL"; reason="run step $step_no exited $rc, expected ${c:-0}"
+          fi
+        else
           local oracle="$expected_dir/$a.json" report="-"
           [ -f "$oracle" ] || die "$id: no oracle $oracle"
           [ -f "$out.report" ] && report="$out.report"

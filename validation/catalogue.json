@@ -40,9 +40,9 @@
       "deliberateGaps": [],
       "requires": [],
       "notApplicable": {
-        "pit-gradle": "Dart only: the ignore machinery, baselineRuns and the red-run toggle live in dart_mutant",
-        "pit-maven": "Dart only: the ignore machinery, baselineRuns and the red-run toggle live in dart_mutant",
-        "stryker-net": "Dart only: the ignore machinery, baselineRuns and the red-run toggle live in dart_mutant"
+        "pit-gradle": "Ignore rules and Inline markers are implemented only in the dart_mutant adapter (ignore_warnings.dart)",
+        "pit-maven": "Ignore rules and Inline markers are implemented only in the dart_mutant adapter (ignore_warnings.dart)",
+        "stryker-net": "Ignore rules and Inline markers are implemented only in the dart_mutant adapter (ignore_warnings.dart)"
       }
     },
     {
@@ -78,9 +78,9 @@
       "deliberateGaps": [],
       "requires": [],
       "notApplicable": {
-        "pit-gradle": "Dart only: the ignore machinery, baselineRuns and the red-run toggle live in dart_mutant",
-        "pit-maven": "Dart only: the ignore machinery, baselineRuns and the red-run toggle live in dart_mutant",
-        "stryker-net": "Dart only: the ignore machinery, baselineRuns and the red-run toggle live in dart_mutant"
+        "pit-gradle": "the call Ignore rule is implemented only in the dart_mutant adapter (ignore_warnings.dart)",
+        "pit-maven": "the call Ignore rule is implemented only in the dart_mutant adapter (ignore_warnings.dart)",
+        "stryker-net": "the call Ignore rule is implemented only in the dart_mutant adapter (ignore_warnings.dart)"
       }
     },
     {
@@ -95,9 +95,9 @@
       "deliberateGaps": [],
       "requires": [],
       "notApplicable": {
-        "pit-gradle": "Dart only: the ignore machinery, baselineRuns and the red-run toggle live in dart_mutant",
-        "pit-maven": "Dart only: the ignore machinery, baselineRuns and the red-run toggle live in dart_mutant",
-        "stryker-net": "Dart only: the ignore machinery, baselineRuns and the red-run toggle live in dart_mutant"
+        "pit-gradle": "stale-ignore warnings come from the dart_mutant ignore machinery; PIT and Stryker.NET have none",
+        "pit-maven": "stale-ignore warnings come from the dart_mutant ignore machinery; PIT and Stryker.NET have none",
+        "stryker-net": "stale-ignore warnings come from the dart_mutant ignore machinery; PIT and Stryker.NET have none"
       }
     },
     {
@@ -140,9 +140,9 @@
       "deliberateGaps": [],
       "requires": [],
       "notApplicable": {
-        "pit-gradle": "Dart only: the ignore machinery, baselineRuns and the red-run toggle live in dart_mutant",
-        "pit-maven": "Dart only: the ignore machinery, baselineRuns and the red-run toggle live in dart_mutant",
-        "stryker-net": "Dart only: the ignore machinery, baselineRuns and the red-run toggle live in dart_mutant"
+        "pit-gradle": "baselineRuns, which flags a flaky test, is honoured only by dart_mutant",
+        "pit-maven": "baselineRuns, which flags a flaky test, is honoured only by dart_mutant",
+        "stryker-net": "baselineRuns, which flags a flaky test, is honoured only by dart_mutant"
       }
     },
     {
@@ -152,9 +152,9 @@
       "deliberateGaps": [],
       "requires": [],
       "notApplicable": {
-        "pit-gradle": "Dart only: the ignore machinery, baselineRuns and the red-run toggle live in dart_mutant",
-        "pit-maven": "Dart only: the ignore machinery, baselineRuns and the red-run toggle live in dart_mutant",
-        "stryker-net": "Dart only: the ignore machinery, baselineRuns and the red-run toggle live in dart_mutant"
+        "pit-gradle": "the Unmutated test run (exit 4) is performed only by dart_mutant",
+        "pit-maven": "the Unmutated test run (exit 4) is performed only by dart_mutant",
+        "stryker-net": "the Unmutated test run (exit 4) is performed only by dart_mutant"
       }
     },
     {

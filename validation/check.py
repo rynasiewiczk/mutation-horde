@@ -87,6 +87,7 @@ def load_manifest(path):
 CLASSES = {"Killed": "detected", "Timeout": "detected", "Survived": "Survived",
            "NoCoverage": "NoCoverage", "CompileError": "CompileError",
            "RuntimeError": "RuntimeError", "Ignored": "Ignored"}
+IGNORE_GUARD_REASON = "tested despite matching ignore"
 
 
 class Result:
@@ -124,6 +125,8 @@ def _histogram(report):
         counts, ks = {}, set()
         for m in body.get("mutants", []):
             cls = CLASSES.get(m.get("status"), str(m.get("status")))
+            if cls == "RuntimeError" and IGNORE_GUARD_REASON in str(m.get("statusReason") or ""):
+                cls = "IgnoreGuard"
             counts[cls] = counts.get(cls, 0) + 1
             for k in m.get("killedBy") or []:
                 ks.add(test_of.get(k, k))
@@ -179,9 +182,11 @@ def compare(report_path, expected_path, exit_code, stderr_path=None, stdout_path
                 if got != exp_n:
                     failures.append(f"{path}: {cls} {got}, expected {exp_n}")
         for path, tests in expected.get("killedBy", {}).items():
-            missing = set(tests) - killers.get(path, set())
-            for t in sorted(missing):
+            got = killers.get(path, set())
+            for t in sorted(set(tests) - got):
                 failures.append(f"{path}: killer test {t} missing")
+            for t in sorted(got - set(tests)):
+                failures.append(f"{path}: unexpected killer test {t}")
 
     stderr, stdout = _read_text(stderr_path), _read_text(stdout_path)
     warns = [l[len("warning: "):] for l in stderr.splitlines() if l.startswith("warning: ")]
@@ -241,12 +246,12 @@ def record(report_path, exit_code, stderr_path=None, stdout_path=None, killed_by
                     if l.startswith("warning: ")} - {""})
     if warns:
         doc["warnings"] = warns
-    n = _count("newly survived:", stderr)
-    if n:
-        doc["newlySurvived"] = n
     m = re.search(r"(\d+) new mutants survived", stdout)
     if m:
         doc["newSurvivors"] = int(m.group(1))
+    n = _count("newly survived:", stderr)
+    if n or m:
+        doc["newlySurvived"] = n
     return doc
 
 
@@ -327,7 +332,7 @@ def _load_catalogue(path):
             raise ManifestError(f"{c['id']}: units must be a list of {{unit, method}}")
         for r in c.get("requires", []):
             if not (isinstance(r, str) and re.fullmatch(
-                    r"(capability|command):[A-Za-z]+", r)):
+                    r"capability:[A-Za-z]+|command:(listTargets|listImports)", r)):
                 raise ManifestError(f"{c['id']}: bad requires predicate {r!r}")
         na = c.get("notApplicable", {})
         if not isinstance(na, dict):
@@ -348,6 +353,22 @@ def _descriptor_facts(descriptor_dir, adapter):
                 "exclude": list(sources.get("exclude", []))}
     except (KeyError, TypeError, AttributeError) as e:
         raise ManifestError(f"descriptor {path} lacks workspace facts: {e}")
+
+
+def _known_capabilities(descriptor_dir):
+    """Every capability any descriptor in descriptor_dir declares (read, never restated)."""
+    known = set()
+    try:
+        names = [n for n in os.listdir(descriptor_dir) if n.endswith(".json") and n != "index.json"]
+    except OSError as e:
+        raise ManifestError(f"cannot list descriptors: {e}")
+    for n in names:
+        d = _read_json(os.path.join(descriptor_dir, n), "descriptor")
+        try:
+            known |= set(d["workspace"]["adapter"].get("capabilities", []))
+        except (KeyError, TypeError, AttributeError):
+            continue
+    return known
 
 
 def _holds(requires, facts):
@@ -376,6 +397,12 @@ def parity(catalogue_path, fixtures_dir, descriptor_dir):
     """Cross-language check of every fixture under fixtures_dir against the catalogue."""
     try:
         catalogue = _load_catalogue(catalogue_path)
+        known = _known_capabilities(descriptor_dir)
+        for c in catalogue:
+            for r in c.get("requires", []):
+                kind, _, name = r.partition(":")
+                if kind == "capability" and name not in known:
+                    raise ManifestError(f"{c['id']}: no descriptor declares capability {name!r}")
         failures = []
         try:
             names = sorted(n for n in os.listdir(fixtures_dir)
@@ -394,9 +421,13 @@ def parity(catalogue_path, fixtures_dir, descriptor_dir):
                 failures.append(f"{tag}: scenario {sid} is not in the catalogue")
             tracked = set(_tracked_files(root))
             mapped = set()
+            disabled = {s["id"] for s in manifest.scenarios if not s.get("enabled", True)}
             for c in catalogue:
                 if not applicable(c, adapter, facts):
                     continue
+                if c["id"] in disabled:
+                    failures.append(f"{tag}: catalogue scenario {c['id']} is disabled "
+                                    "although its requirements hold")
                 if c["id"] not in ids:
                     failures.append(f"{tag}: catalogue scenario {c['id']} is missing "
                                     "although its requirements hold")
@@ -461,26 +492,25 @@ def deep_merge(base, overlay):
 
 
 def plan(catalogue_path, fixture_dir, descriptor_dir, scenario_id=None):
-    """Lines `RUN <id>` or `SKIP <id> <reason>` for one fixture, in manifest then catalogue order."""
+    """Lines `RUN <id>`, or `SKIP <id> <reason>`, for one fixture."""
     catalogue = {c["id"]: c for c in _load_catalogue(catalogue_path)}
     manifest = load_manifest(os.path.join(fixture_dir, "scenarios.json"))
     facts = _descriptor_facts(descriptor_dir, manifest.adapter)
-    chosen = manifest.select(scenario_id)
+    listed = {s["id"]: s for s in manifest.scenarios}
+    wanted = [scenario_id] if scenario_id else list(listed) + [c for c in catalogue if c not in listed]
     lines = []
-    for s in chosen:
-        c = catalogue.get(s["id"])
+    for sid in wanted:
+        s, c = listed.get(sid), catalogue.get(sid)
+        if s is None and c is None:
+            raise ManifestError(f"unknown scenario: {sid}")
         if c is not None and not applicable(c, manifest.adapter, facts):
-            lines.append(("SKIP", s["id"], _skip_reason(c, manifest.adapter, facts)))
+            lines.append(("SKIP", sid, _skip_reason(c, manifest.adapter, facts)))
+        elif s is None:
+            continue  # applicable but not in this fixture: parity reports it
+        elif not s.get("enabled", True) and not scenario_id:
+            lines.append(("SKIP", sid, "disabled"))
         else:
-            lines.append(("RUN", s["id"], ""))
-    listed = {s["id"] for s in manifest.scenarios}
-    for cid, c in catalogue.items():
-        if cid in listed or (scenario_id and cid != scenario_id):
-            continue
-        if not applicable(c, manifest.adapter, facts):
-            lines.append(("SKIP", cid, _skip_reason(c, manifest.adapter, facts)))
-    if scenario_id and not lines:
-        raise ManifestError(f"unknown scenario: {scenario_id}")
+            lines.append(("RUN", sid, ""))
     return manifest.adapter, lines
 
 
@@ -521,7 +551,7 @@ def scenario_steps(fixture_dir, scenario_id):
         elif "run" in step:
             expect = step.get("expect") or (s.get("expect", s["id"]) if last else "-")
             extra = " ".join(shlex.quote(f) for f in step.get("flags", [])) or "-"
-            out.append(f"run\t{expect}\t{extra}")
+            out.append(f"run\t{expect}\t{extra}\t{step.get('expectExit', 0)}")
         else:
             raise ManifestError(f"{s['id']}: step {i} is none of patch, commit, run")
     return out
@@ -561,12 +591,35 @@ def prepare_scratch(fixture_dir, scenario_id, scratch, descriptor_dir, adapters_
         if not os.path.isfile(variant):
             raise ManifestError(f"{s['id']}: ignore variant {s['ignore']} not found")
         shutil.copyfile(variant, os.path.join(scratch, "mutation-ignore.json"))
+    local = os.path.join(scratch, ".mutation-controller.local.json")
+    wizard_local = os.path.join(scratch, "wizard-local.json")
+    if os.path.exists(wizard_local):
+        os.replace(wizard_local, local)
     if s.get("overlay"):
-        local = os.path.join(scratch, ".mutation-controller.local.json")
         base = _read_json(local, "local config") if os.path.exists(local) else {}
+        shared = os.path.join(scratch, ".mutation-controller.json")
+        known = {w.get("name") for w in (_read_json(shared, "config") if os.path.exists(shared) else {}).get("workspaces", [])}
+        known |= {w.get("name") for w in base.get("workspaces", [])}
+        for w in s["overlay"].get("workspaces", []):
+            if w["name"] not in known:
+                raise ManifestError(f"{s['id']}: overlay names workspace {w['name']!r}, which no config defines")
         with open(local, "w", encoding="utf-8", newline="") as f:
             json.dump(deep_merge(base, s["overlay"]), f, indent=2)
     extract_adapter(manifest.adapter, scratch, descriptor_dir, adapters_src)
+
+
+def _adapter_files(src):
+    """Files the plugin would bundle: git-tracked when src is in a repository, else every file."""
+    try:
+        out = subprocess.run(["git", "ls-files", "-z", "--cached"], cwd=src, check=True,
+                             capture_output=True).stdout.decode("utf-8")
+        tracked = [f for f in out.split("\0") if f]
+        if tracked:
+            return tracked
+    except (OSError, subprocess.CalledProcessError):
+        pass
+    return [os.path.relpath(os.path.join(b, f), src).replace(os.sep, "/")
+            for b, _d, fs in os.walk(src) for f in fs]
 
 
 def extract_adapter(adapter_id, scratch, descriptor_dir, adapters_src):
@@ -577,17 +630,15 @@ def extract_adapter(adapter_id, scratch, descriptor_dir, adapters_src):
     dest = os.path.join(scratch, ".mutation", "adapters", name)
     if not os.path.isdir(src):
         raise ManifestError(f"adapter {name} is not extracted: no source folder {src}")
-    include = d.get("extract", {}).get("include", [])
-    build_output = d.get("extract", {}).get("buildOutput", [])
+    ex = d.get("extract", {})
+    skip = list(ex.get("buildOutput", [])) + list(ex.get("exclude", [])) + ["test/**"]
     copied = 0
-    for base, _dirs, files in os.walk(src):
-        for f in files:
-            rel = os.path.relpath(os.path.join(base, f), src).replace(os.sep, "/")
-            if _matches(rel, include) and not _matches(rel, build_output):
-                target = os.path.join(dest, rel)
-                os.makedirs(os.path.dirname(target), exist_ok=True)
-                shutil.copy2(os.path.join(base, f), target)
-                copied += 1
+    for rel in _adapter_files(src):
+        if _matches(rel, ex.get("include", [])) and not _matches(rel, skip):
+            target = os.path.join(dest, rel)
+            os.makedirs(os.path.dirname(target), exist_ok=True)
+            shutil.copy2(os.path.join(src, rel), target)
+            copied += 1
     if not copied:
         raise ManifestError(f"adapter {name} is not extracted: nothing matched extract.include")
 
@@ -740,6 +791,9 @@ def main(argv):
         return cmds[argv[0]](argv[1:])
     except ManifestError as e:
         print(f"error: {e}", file=sys.stderr)
+        return 2
+    except Exception as e:  # a malformed input must not read as a scenario FAIL
+        print(f"error: {type(e).__name__}: {e}", file=sys.stderr)
         return 2
 
 

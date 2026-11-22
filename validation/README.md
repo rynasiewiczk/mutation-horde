@@ -50,3 +50,20 @@ descriptor's `extract.include` and `extract.buildOutput`, into `.mutation/adapte
 `.adapter-version` stamp. Setup steps are the descriptor's wizard-run installs (`pub get`) and `adapter.prepare`.
 
 Known gaps: the CLI prints no "newly killed" line, so the oracle has `newlySurvived` and `newSurvivors` only.
+
+### Review-driven conventions
+
+- The wizard gitignores `.mutation-controller.local.json`, so a fixture commits that file's content as `wizard-local.json`;
+  the driver renames it to `.mutation-controller.local.json` in the scratch dir and merges the overlay onto it. An overlay
+  may only name workspaces that `.mutation-controller.json` or `wizard-local.json` define.
+- A run step without `expect` must exit 0 unless it carries `"expectExit": <n>`.
+- A scenario with `"enabled": false` prints `SKIP <id> disabled`, and parity fails if its requirements hold.
+- `requires` accepts `capability:<x>` (some descriptor must declare it) and `command:listTargets|listImports`.
+- `--timeout <s>` (default 3600) wraps each run when `timeout` exists; `--build` builds the launcher if it is missing.
+- A mutant that `GateDecision` turns from RuntimeError into Ignored ("tested despite matching ignore") counts as the class
+  `IgnoreGuard`, so a broken harness cannot pass as an ignore-guard hit.
+- Adapter extraction copies git-tracked adapter files, honours `extract.exclude` and drops root `test/`, like the plugin
+  bundle. The copy has no `.adapter-version` stamp, so the run fingerprint has no `ADAPTER_FILES` key (`Fingerprint.kt`);
+  Reused-result scenarios must not depend on it.
+- Dart fixtures (Phase 2): commit `pubspec.lock`; gitignore `.flutter-plugins*` and `.dart_tool/`, since `pub get` writes them
+  and a Diff run counts untracked files.
