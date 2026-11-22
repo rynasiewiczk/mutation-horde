@@ -227,7 +227,7 @@
     },
     {
       "id": "exit3-no-score",
-      "intent": "A covered file with no mutants gives exit 3 and no report.",
+      "intent": "A covered file with no mutants gives exit 3 (no score); the report holds no files.",
       "units": [
         {
           "unit": "Constants",
