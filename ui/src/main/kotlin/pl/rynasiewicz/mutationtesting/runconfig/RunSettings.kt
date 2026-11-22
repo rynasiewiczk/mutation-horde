@@ -37,10 +37,12 @@ data class RunSettings(
     /** A diff run: the base ref whose merge-base with HEAD bounds the changed lines to mutate. */
     val since: String? = null,
     /**
-     * Literal arguments appended to the adapter's run argv for this run only, which a descriptor's
-     * static argv cannot carry (a single-mutant run's `--mutant` and `--original`). Never expanded.
+     * Set only by Re-run this mutant: the text the mutant named by [mutants] must still hold. With it the run
+     * is a single-mutant run and the adapter reads it, with [rerunFlaky], from the `MUTATION_RERUN` file.
      */
-    val extraArgv: List<String>? = null,
+    val rerunOriginal: String? = null,
+    /** The test ids the earlier run found flaky, which a single-mutant run's baseline tolerates. */
+    val rerunFlaky: List<String>? = null,
 ) {
     fun toMap(): Map<String, String> = listOfNotNull(
         workspace?.let { WORKSPACE to it },
@@ -55,7 +57,8 @@ data class RunSettings(
         testsRestricted?.let { TESTS_RESTRICTED to it.toString() },
         audit?.let { AUDIT to it.toString() },
         since?.let { SINCE to it },
-        extraArgv?.let { EXTRA_ARGV to it.joinToString(ARGV_SEPARATOR) },
+        rerunOriginal?.let { RERUN_ORIGINAL to it },
+        rerunFlaky?.let { RERUN_FLAKY to it.joinToString(LIST_SEPARATOR) },
     ).toMap()
 
     /** The run-configuration merge layer, the last one; null without a workspace. */
@@ -86,9 +89,10 @@ data class RunSettings(
         const val TESTS_RESTRICTED = "testsRestricted"
         const val AUDIT = "audit"
         const val SINCE = "since"
-        const val EXTRA_ARGV = "extraArgv"
-        /** Unit separator: never part of an id, a path or source text a mutant replaces. */
-        const val ARGV_SEPARATOR = ""
+        const val RERUN_ORIGINAL = "rerunOriginal"
+        const val RERUN_FLAKY = "rerunFlaky"
+        /** Unit separator: never part of a test id. */
+        const val LIST_SEPARATOR = ""
         private const val NAME = "name"
         private const val DEFAULTS = "defaults"
         private const val WORKSPACES = "workspaces"
@@ -106,7 +110,8 @@ data class RunSettings(
             testsRestricted = map[TESTS_RESTRICTED]?.toBooleanStrictOrNull(),
             audit = map[AUDIT]?.toBooleanStrictOrNull(),
             since = map[SINCE],
-            extraArgv = map[EXTRA_ARGV]?.split(ARGV_SEPARATOR),
+            rerunOriginal = map[RERUN_ORIGINAL],
+            rerunFlaky = map[RERUN_FLAKY]?.split(LIST_SEPARATOR)?.filter { it.isNotEmpty() },
         )
     }
 }
@@ -134,8 +139,8 @@ data class RunRequest(
     val audit: Boolean = false,
     /** The base ref of a diff run; see [RunSettings.since]. */
     val since: String? = null,
-    /** Literal per-run arguments for the adapter's run argv; see [RunSettings.extraArgv]. */
-    val extraArgv: List<String> = emptyList(),
+    /** The one mutant of a single-mutant run; see [RunSettings.rerunOriginal]. */
+    val rerun: pl.rynasiewicz.mutationtesting.controller.RerunTarget? = null,
 ) {
     companion object {
         const val FROM_SETTINGS = "runConfiguration"
@@ -185,7 +190,11 @@ data class RunRequest(
                 selections.orEmpty().flatMap { it.provenance.entries }.groupBy({ it.key }, { it.value }).mapValues { (_, lists) -> lists.flatten().distinct() }
             }
             val narrowed = settings.testsRestricted ?: (settings.tests != null)
-            return RunRequest(workspace, root, target, tests, sample, values, settings.subset == true, restricted, provenance, narrowed, settings.audit == true, settings.since, settings.extraArgv.orEmpty())
+            return RunRequest(workspace, root, target, tests, sample, values, settings.subset == true, restricted, provenance, narrowed, settings.audit == true, settings.since, rerunTarget(settings))
+        }
+
+        private fun rerunTarget(settings: RunSettings) = settings.rerunOriginal?.let { original ->
+            settings.mutants?.let { id -> pl.rynasiewicz.mutationtesting.controller.RerunTarget(id, original, settings.rerunFlaky.orEmpty()) }
         }
 
         private const val TARGET_SEPARATOR = ","

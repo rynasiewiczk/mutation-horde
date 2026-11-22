@@ -43,8 +43,8 @@ object SurvivorActions {
      * The plan behind "Re-run this mutant". [tests] are the workspace paths of the tests that covered
      * the mutant; [unsavedBuffer] says whether its file has edits not yet on disk.
      */
-    fun rerunPlan(row: SurvivorRow, tests: List<String>, capabilities: Set<Capability>, unsavedBuffer: Boolean, flakyFile: String? = null, exists: (String) -> Boolean): RerunPlan =
-        RerunPlan.ofMutant(status(row), row.mutantId, row.file, row.original, tests, capabilities, unsavedBuffer, flakyFile, exists)
+    fun rerunPlan(row: SurvivorRow, tests: List<String>, capabilities: Set<Capability>, unsavedBuffer: Boolean, flaky: List<String> = emptyList(), exists: (String) -> Boolean): RerunPlan =
+        RerunPlan.ofMutant(status(row), row.mutantId, row.file, row.original, tests, capabilities, unsavedBuffer, flaky, exists)
 
     /**
      * The tests "Re-run this mutant" runs: [named], the ones the report links to the mutant, or, when the report links

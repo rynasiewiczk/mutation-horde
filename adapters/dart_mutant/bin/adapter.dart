@@ -5,8 +5,8 @@
 //     [--events FILE] [--history HISTORY.md] [--exclude GLOB]... [--no-recursive]
 //     [-- dart_mutant args]
 //
-// With --mutant ID --original TEXT (and --tests the mutant's coveredBy set)
-// it instead tests that one mutant in place in the real tree: backs the file
+// With MUTATION_RERUN naming a JSON file {id, original, flaky} (and --tests the
+// mutant's coveredBy set) it instead tests that one mutant in place in the real tree: backs the file
 // up, applies it, runs only those tests, restores the file, and reports the
 // one `mutantTested` event. The controller's in-place guard covers a cancel
 // or crash; the backup covers the adapter's own next start.
@@ -21,8 +21,7 @@ import 'dart:io';
 import '../lib/src/dart_mutant_worker.dart';
 import '../lib/src/event_merge.dart' show warningEvent;
 import '../lib/src/failed_run.dart';
-import '../lib/src/flaky.dart'
-    show FlakyRegistry, TestRegistry, flakyEnv, readFlakySet;
+import '../lib/src/flaky.dart' show FlakyRegistry, TestRegistry;
 import '../lib/src/history_row.dart';
 import '../lib/src/ignore_rules.dart';
 import '../lib/src/ignore_warnings.dart';
@@ -40,6 +39,7 @@ import '../lib/src/shard_session.dart';
 import '../lib/src/shards.dart';
 import '../lib/src/shim_args.dart';
 import '../lib/src/shim_ignore.dart';
+import '../lib/src/rerun_signal.dart';
 import '../lib/src/single_mutant.dart';
 import '../lib/src/diff.dart' show Edit;
 import '../lib/src/timed_run.dart';
@@ -47,8 +47,13 @@ import '../lib/src/timed_run.dart';
 Future<void> main(List<String> args) async {
   final Options options;
   final Scope scope;
+  final RerunSignal? rerun;
   try {
     options = Options.parse(args);
+    rerun = RerunSignal.fromEnv(
+      Platform.environment,
+      read: (p) => File(p).existsSync() ? File(p).readAsStringSync() : null,
+    );
     final pubspec = File('pubspec.yaml');
     if (!pubspec.existsSync() ||
         !pubspec.readAsStringSync().contains('name: ${options.package}')) {
@@ -74,8 +79,8 @@ Future<void> main(List<String> args) async {
     stderr.writeln(e.message);
     exit(64);
   }
-  if (options.mutantId != null) {
-    await _runMutant(options);
+  if (rerun != null) {
+    await _runMutant(options, rerun);
     return;
   }
   final packageRoot = Directory.current.absolute.path.replaceAll(r'\', '/');
@@ -389,15 +394,15 @@ Future<String> _compileShim() async {
   return dir;
 }
 
-/// Tests the one mutant named by `--mutant` in place; see the file header.
-Future<void> _runMutant(Options options) async {
-  final id = options.mutantId!;
+/// Tests the one mutant named by [rerunEnv] in place; see the file header.
+Future<void> _runMutant(Options options, RerunSignal rerun) async {
+  final id = rerun.id;
   final parsed = Edit.fromId(id)!;
   final edit = Edit(
     parsed.file,
     parsed.start,
     parsed.end,
-    options.mutantOriginal!,
+    rerun.original,
     parsed.replacement,
   );
   final filePath = File(edit.file).absolute.path;
@@ -468,7 +473,7 @@ Future<void> _runMutant(Options options) async {
       emit: emit,
       timeout: timeout,
       root: Directory.current.path,
-      flaky: readFlakySet(options.flakyFile ?? Platform.environment[flakyEnv]),
+      flaky: rerun.flaky,
     );
     final report = File(options.report).absolute;
     report.parent.createSync(recursive: true);

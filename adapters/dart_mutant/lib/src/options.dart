@@ -1,5 +1,3 @@
-import 'diff.dart';
-
 /// The adapter's argv. The layout (lib dir, test dir, package name, excludes)
 /// comes from the caller's config, never from literals here.
 class Options {
@@ -50,18 +48,6 @@ class Options {
   /// shards, at least 1.
   int testConcurrency(int cores) => cores ~/ jobs < 1 ? 1 : cores ~/ jobs;
 
-  /// The id of the one mutant to test (`--mutant`), or null for a whole run.
-  /// With it set the run mutates the real tree in place.
-  String? get mutantId => _values['--mutant'];
-
-  /// The text the mutant's span must still hold (`--original`); required
-  /// with `--mutant` so a file edited since the run is refused.
-  String? get mutantOriginal => _values['--original'];
-
-  /// The JSON file of flaky test ids the run before this one found
-  /// (`--flaky`), for a single-mutant run whose baseline must tolerate them.
-  String? get flakyFile => _values['--flaky'];
-
   /// Comma-separated files or folders, workspace-relative.
   List<String> get targets => _split(_values['--target']!, ',');
 
@@ -80,9 +66,6 @@ class Options {
     '--events',
     '--report',
     '--history',
-    '--mutant',
-    '--original',
-    '--flaky',
   };
   static const _required = [
     '--lib',
@@ -124,30 +107,9 @@ class Options {
         throw FormatException('$name is required.');
     }
     if (_split(values['--tests'] ?? '', ';').isEmpty) {
-      throw FormatException(
-        values.containsKey('--mutant')
-            ? '--tests: the mutant has no coveredBy tests, nothing to run (never falls back to the whole suite).'
-            : '--tests: no related tests, nothing to run (never falls back to the whole suite).',
+      throw const FormatException(
+        '--tests: no related tests, nothing to run (never falls back to the whole suite).',
       );
-    }
-    if (values.containsKey('--mutant')) {
-      if (!values.containsKey('--original')) {
-        throw const FormatException(
-          '--original is required with --mutant (the text the span must hold).',
-        );
-      }
-      final file = Edit.fromId(values['--mutant']!)?.file;
-      if (file == null) {
-        throw const FormatException('--mutant: not a mutant id.');
-      }
-      if (file.startsWith('/') ||
-          file.contains(r'\') ||
-          file.contains(':') ||
-          file.split('/').contains('..')) {
-        throw const FormatException(
-          '--mutant: the file must be a relative path inside the package.',
-        );
-      }
     }
     final timeout = values['--timeout'];
     if (timeout != null && int.tryParse(timeout) == null) {

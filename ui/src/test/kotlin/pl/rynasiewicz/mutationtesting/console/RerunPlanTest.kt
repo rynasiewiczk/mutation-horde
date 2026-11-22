@@ -122,6 +122,12 @@ class RerunPlanTest {
         assertEquals(setOf(Capability.STABLE_IDS), RerunPlan.capabilities(Adapter(run = listOf("a", "\$\${mutants}"), capabilities = caps)))
     }
 
+    @Test
+    fun `a mutantTarget adapter whose argv has no mutants variable still gets the one-mutant plan`() {
+        val adapter = Adapter(run = listOf("a", "\${target}"), capabilities = listOf(Capability.MUTANT_TARGET))
+        assertTrue(single(capabilities = adapter.capabilities.orEmpty().toSet()) is RerunPlan.Mutant)
+    }
+
     private fun single(
         status: pl.rynasiewicz.mutationtesting.controller.MutantStatus = pl.rynasiewicz.mutationtesting.controller.MutantStatus.Survived,
         capabilities: Set<Capability> = setOf(Capability.MUTANT_TARGET),
@@ -131,7 +137,7 @@ class RerunPlanTest {
     ) = RerunPlan.ofMutant(status, "m1", "lib/a.dart", "a + b", tests, capabilities, unsaved, exists = exists)
 
     @Test
-    fun `mutantTarget alone selects the one-mutant plan, with its covering tests and per-run argv`() {
+    fun `mutantTarget alone selects the one-mutant plan, with its covering tests and re-run text`() {
         val plan = single(capabilities = setOf(Capability.MUTANT_TARGET)) as RerunPlan.Mutant
         val settings = plan.settings(RunSettings(workspace = "ws", sample = 5))
         assertEquals("lib/a.dart", settings.target)
@@ -139,7 +145,8 @@ class RerunPlanTest {
         assertEquals("m1", settings.mutants)
         assertEquals(true, settings.subset)
         assertEquals(null, settings.sample)
-        assertEquals(listOf("--mutant", "m1", "--original", "a + b"), settings.extraArgv)
+        assertEquals("a + b", settings.rerunOriginal)
+        assertEquals(emptyList<String>(), settings.rerunFlaky)
     }
 
     @Test

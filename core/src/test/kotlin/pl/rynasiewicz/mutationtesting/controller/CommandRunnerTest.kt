@@ -212,11 +212,63 @@ class CommandRunnerTest {
         assertTrue(result.outcome is RunOutcome.Finished)
     }
 
+    private val rerunTarget = RerunTarget("7", "a \"q\" \\ \u017c ", listOf("t/a_test.dart: x"))
+
+    private fun rerunWorkspace(capabilities: List<Capability> = listOf(Capability.MUTANT_TARGET)) = workspace(capabilities = capabilities)
+
+    /** Runs [context] and returns the env's `MUTATION_RERUN` path and the file's text as the adapter would read them. */
+    private fun rerunSeen(workspace: Workspace, context: RunContext): Pair<String?, String?> {
+        var seen: Pair<String?, String?> = null to null
+        lateinit var launcher: FakeLauncher
+        launcher = FakeLauncher(
+            mapOf(
+                "run" to Script(stdout = "$prefix$finished\n", onStart = {
+                    val path = launcher.launches.last().env[CommandRunner.RERUN_ENV]
+                    seen = path to path?.let { Path.of(it).readText() }
+                }),
+                "cleanup" to Script(),
+            ),
+        )
+        runner(launcher).run(workspace, context, RecordingObserver())
+        return seen
+    }
+
     @Test
-    fun `per-run extra argv is appended to the run command literally`() {
+    fun `a run carrying a re-run target gives a mutantTarget adapter an absolute MUTATION_RERUN file holding it`() {
+        val (path, text) = rerunSeen(rerunWorkspace(), context().copy(rerun = rerunTarget))
+        assertTrue(Path.of(path!!).isAbsolute)
+        val json = com.fasterxml.jackson.databind.ObjectMapper().readTree(text)
+        assertEquals("7", json["id"].asText())
+        assertEquals(rerunTarget.original, json["original"].asText())
+        assertEquals(listOf("t/a_test.dart: x"), json["flaky"].map { it.asText() })
+        assertFalse(Files.exists(Path.of(path)), "the file is removed once the run ends")
+    }
+
+    @Test
+    fun `an empty flaky list is written as an empty array, not absent`() {
+        val (_, text) = rerunSeen(rerunWorkspace(), context().copy(rerun = RerunTarget("7", "+")))
+        assertEquals("[]", com.fasterxml.jackson.databind.ObjectMapper().readTree(text)["flaky"].toString())
+    }
+
+    @Test
+    fun `no re-run file without a target, without mutantTarget, or for a multi-id run that only sets mutants`() {
+        assertEquals(null to null, rerunSeen(rerunWorkspace(), context()))
+        assertEquals(null to null, rerunSeen(rerunWorkspace(emptyList()), context().copy(rerun = rerunTarget)))
+        assertEquals(null to null, rerunSeen(rerunWorkspace(), context().let { it.copy(variables = it.variables + ("mutants" to "1,2")) }))
+    }
+
+    @Test
+    fun `a stale MUTATION_RERUN in the parent environment is stripped from every command`() {
         val launcher = FakeLauncher(mapOf("run" to ok(), "cleanup" to Script()))
-        runner(launcher).run(workspace(), context().copy(extraRunArgv = listOf("--original", "a \${'$'}{b}")), RecordingObserver())
-        assertEquals(listOf("run", "lib/a.dart", "--original", "a \${'$'}{b}"), launcher.launches.first().argv)
+        runner(launcher).run(rerunWorkspace(), context(), RecordingObserver())
+        launcher.launches.forEach { assertFalse(CommandRunner.RERUN_ENV in it.childEnv(mapOf(CommandRunner.RERUN_ENV to "/stale.json"))) }
+    }
+
+    @Test
+    fun `a re-run adds nothing to the run argv`() {
+        val launcher = FakeLauncher(mapOf("run" to ok(), "cleanup" to Script()))
+        runner(launcher).run(rerunWorkspace(), context().copy(rerun = rerunTarget), RecordingObserver())
+        assertEquals(listOf("run", "lib/a.dart"), launcher.launches.first().argv)
     }
 
     @Test
@@ -485,7 +537,7 @@ class CommandRunnerTest {
 
     private fun mutantRun() = workspace(run = listOf("run", "\${mutants}"), capabilities = listOf(Capability.MUTANT_TARGET), inPlace = false)
 
-    private fun mutantContext() = context().let { it.copy(variables = it.variables + ("mutants" to "7")) }
+    private fun mutantContext() = context().let { it.copy(variables = it.variables + ("mutants" to "7"), rerun = RerunTarget("7", "+")) }
 
     @Test
     fun `a mutant run of an adapter that declares mutantTarget is snapshotted, locked and restored on cancel`() {

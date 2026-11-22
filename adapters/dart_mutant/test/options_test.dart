@@ -1,6 +1,5 @@
 import 'package:test/test.dart';
 
-import '../lib/src/diff.dart';
 import '../lib/src/options.dart';
 
 const _layout = ['--lib', 'src', '--test-dir', 'spec', '--package', 'pkg'];
@@ -179,60 +178,6 @@ void main() {
 
     test('the --sample=N form is read too', () {
       expect(Options.parse([...base, '--', '--sample=7']).sampleSetting, 7);
-    });
-  });
-
-  group('--mutant', () {
-    final id = Edit('lib/a.dart', 3, 4, '', '-').id;
-    List<String> args({
-      String? mutant,
-      String tests = 't',
-      bool original = true,
-    }) => [
-      ..._layout,
-      '--target',
-      'src',
-      '--tests',
-      tests,
-      '--report',
-      'r.json',
-      if (mutant != null) ...['--mutant', mutant],
-      if (original) ...['--original', '+'],
-    ];
-
-    test('carries the id and original', () {
-      final o = Options.parse(args(mutant: id));
-      expect(o.mutantId, id);
-      expect(o.mutantOriginal, '+');
-      expect(Options.parse(args()).mutantId, isNull);
-    });
-
-    test('empty coveredBy is rejected', () {
-      expect(
-        () => Options.parse(args(mutant: id, tests: ' ')),
-        throwsFormatException,
-      );
-    });
-
-    test('--original is required', () {
-      expect(
-        () => Options.parse(args(mutant: id, original: false)),
-        throwsFormatException,
-      );
-    });
-
-    test('a malformed id or an escaping path is rejected', () {
-      for (final bad in [
-        'nonsense',
-        Edit('../x.dart', 1, 2, '', '-').id,
-        Edit('/abs.dart', 1, 2, '', '-').id,
-      ]) {
-        expect(
-          () => Options.parse(args(mutant: bad)),
-          throwsFormatException,
-          reason: bad,
-        );
-      }
     });
   });
 }

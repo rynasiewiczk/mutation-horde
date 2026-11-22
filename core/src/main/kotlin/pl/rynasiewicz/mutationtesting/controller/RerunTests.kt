@@ -1,5 +1,7 @@
 package pl.rynasiewicz.mutationtesting.controller
 
+import com.fasterxml.jackson.databind.ObjectMapper
+import com.fasterxml.jackson.databind.node.JsonNodeFactory
 import pl.rynasiewicz.mutationtesting.discovery.Discovery
 
 /** What a one-mutant re-run needs beyond its mutant: which tests to run and the flaky tests to tolerate. Pure. */
@@ -16,9 +18,14 @@ object RerunTests {
         return own.ifEmpty { tests.keys }.sorted()
     }
 
-    /** The JSON list of test ids the adapter's `--flaky` file holds. */
-    fun flakyJson(ids: Collection<String>): String =
-        ids.joinToString(",", "[", "]") { "\"" + it.replace("\\", "\\\\").replace("\"", "\\\"") + "\"" }
+    /** The body of the `MUTATION_RERUN` file: `{"id", "original", "flaky": [...]}`; `flaky` is `[]` when empty, never absent. */
+    fun signalJson(target: RerunTarget): String {
+        val factory = JsonNodeFactory.instance
+        val node = factory.objectNode().put("id", target.id).put("original", target.original)
+        val flaky = node.putArray("flaky")
+        target.flaky.forEach(flaky::add)
+        return ObjectMapper().writeValueAsString(node)
+    }
 
     /** The baseline's killers among [killers] that are not in [run]: the mutant was detected before by a test this re-run does not run. */
     fun missingKillers(killers: List<String>, run: List<String>): List<String> = killers.filter { it !in run }.distinct()

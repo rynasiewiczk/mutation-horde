@@ -74,7 +74,9 @@ class SurvivorActionsTest {
         val caps = setOf(pl.rynasiewicz.mutationtesting.config.Capability.MUTANT_TARGET)
         val plan = SurvivorActions.rerunPlan(row, listOf("test/a_test.dart"), caps, unsavedBuffer = false) { true }
             as pl.rynasiewicz.mutationtesting.console.RerunPlan.Mutant
-        assertEquals(listOf("--mutant", "2", "--original", "3"), plan.settings(pl.rynasiewicz.mutationtesting.runconfig.RunSettings()).extraArgv)
+        val settings = plan.settings(pl.rynasiewicz.mutationtesting.runconfig.RunSettings())
+        assertEquals("2", settings.mutants)
+        assertEquals("3", settings.rerunOriginal)
         assertTrue(SurvivorActions.rerunPlan(row, listOf("t"), caps, unsavedBuffer = true) { true } is pl.rynasiewicz.mutationtesting.console.RerunPlan.Disabled)
         assertTrue(SurvivorActions.rerunPlan(row.copy(noCoverage = true), listOf("t"), caps, false) { true } is pl.rynasiewicz.mutationtesting.console.RerunPlan.Disabled)
     }
@@ -121,11 +123,11 @@ class SurvivorActionsTest {
     }
 
     @Test
-    fun `a rerun passes the run's flaky file to the adapter`() {
+    fun `a rerun passes the run's flaky tests to the adapter`() {
         val caps = setOf(pl.rynasiewicz.mutationtesting.config.Capability.MUTANT_TARGET)
-        val plan = SurvivorActions.rerunPlan(row, listOf("t"), caps, unsavedBuffer = false, flakyFile = "/tmp/flaky.json") { true }
+        val plan = SurvivorActions.rerunPlan(row, listOf("t"), caps, unsavedBuffer = false, flaky = listOf("t/a_test.dart: x")) { true }
             as pl.rynasiewicz.mutationtesting.console.RerunPlan.Mutant
-        assertEquals(listOf("--flaky", "/tmp/flaky.json", "--mutant", "2", "--original", "3"), plan.settings(pl.rynasiewicz.mutationtesting.runconfig.RunSettings()).extraArgv)
+        assertEquals(listOf("t/a_test.dart: x"), plan.settings(pl.rynasiewicz.mutationtesting.runconfig.RunSettings()).rerunFlaky)
     }
 
     private val span = pl.rynasiewicz.mutationtesting.controller.Location(

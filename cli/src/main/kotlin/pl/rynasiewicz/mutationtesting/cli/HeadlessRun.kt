@@ -29,6 +29,7 @@ import pl.rynasiewicz.mutationtesting.controller.RunContext
 import pl.rynasiewicz.mutationtesting.controller.RunObserver
 import pl.rynasiewicz.mutationtesting.controller.RunOutcome
 import pl.rynasiewicz.mutationtesting.controller.RelatedSources
+import pl.rynasiewicz.mutationtesting.controller.RerunTarget
 import pl.rynasiewicz.mutationtesting.controller.RerunTests
 import pl.rynasiewicz.mutationtesting.controller.ReuseRequest
 import pl.rynasiewicz.mutationtesting.controller.ReuseWiring
@@ -379,10 +380,6 @@ class HeadlessRun(
         val original = source.substring(DocumentRanges.range(source, mutant.mutant.location))
         val events = Files.createTempFile("mutation-events", ".jsonl")
         val reportFile = Files.createTempFile("mutation-report", ".json").also(Files::delete)
-        // The adapter reads the run's flaky tests from this file, so the re-run's baseline tolerates them as the run's did.
-        val flakyFile = if (flaky.isEmpty()) null else Files.createTempFile("mutation-flaky", ".json").also {
-            Files.writeString(it, RerunTests.flakyJson(flaky))
-        }
         try {
             val rerunContext = context.copy(
                 variables = context.variables - "sample" + mapOf(
@@ -390,7 +387,7 @@ class HeadlessRun(
                     "eventsFile" to events.toString(), "reportPath" to reportFile.toString(),
                 ),
                 targetFiles = listOf(context.workspaceRoot.resolve(file)),
-                extraRunArgv = flakyFile?.let { listOf("--flaky", it.toString().replace('\\', '/')) }.orEmpty() + listOf("--mutant", id, "--original", original),
+                rerun = RerunTarget(id, original, flaky.toList()),
             )
             val result = commands.run(workspace, rerunContext, printer, cancel)
             if (result.outcome !is RunOutcome.Finished) return Rerun.Unable(unfinished(result.outcome))
@@ -410,7 +407,6 @@ class HeadlessRun(
         } finally {
             Files.deleteIfExists(events)
             Files.deleteIfExists(reportFile)
-            flakyFile?.let(Files::deleteIfExists)
         }
     }
 

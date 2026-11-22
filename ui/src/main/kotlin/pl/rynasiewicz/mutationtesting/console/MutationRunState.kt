@@ -118,7 +118,7 @@ class MutationRunState(
                 targetFiles = targetFiles,
                 journal = reports.resolve(workspace.name + JOURNAL_SUFFIX),
                 audit = request.audit,
-                extraRunArgv = request.extraArgv,
+                rerun = request.rerun,
             )
             val history = HistoryStore(reports, workspace.name!!, workspace.storage!!)
             val describeCache = project.service<ProjectDescribeCache>().cache
@@ -159,7 +159,7 @@ class MutationRunState(
                 AttemptStore(reports, workspace.name!!).record(request.target.orEmpty(), it)
                 project.messageBus.syncPublisher(RunStoredListener.TOPIC).runStored(workspace.name!!)
             }
-            request.variables[RunSettings.MUTANTS]?.takeIf { request.extraArgv.isNotEmpty() }?.let { id ->
+            request.variables[RunSettings.MUTANTS]?.takeIf { request.rerun != null }?.let { id ->
                 val found = result.reconciled?.mutants?.firstOrNull { it.mutant.mutant.id == id }?.mutant?.mutant
                 val unfinished = result.run.outcome !is RunOutcome.Finished || result.reconciled?.partial == true
                 val warn = { text: String ->

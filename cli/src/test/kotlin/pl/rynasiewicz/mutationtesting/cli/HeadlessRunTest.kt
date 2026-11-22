@@ -39,6 +39,7 @@ class HeadlessRunTest {
     private val steps = mutableListOf<String>()
     private val argvs = mutableListOf<List<String>>()
     private val changedLinesBodies = mutableListOf<String>()
+    private val rerunBodies = mutableListOf<com.fasterxml.jackson.databind.JsonNode>()
 
     private class Node : ProcNode {
         @Volatile var alive = true
@@ -65,6 +66,7 @@ class HeadlessRunTest {
             steps += argv.first()
             argvs += argv
             env[CommandRunner.CHANGED_LINES_ENV]?.let { changedLinesBodies += Files.readString(Path.of(it)) }
+            env[CommandRunner.RERUN_ENV]?.let { rerunBodies.add(com.fasterxml.jackson.databind.ObjectMapper().readTree(Files.readString(Path.of(it)))) }
             script.onStart()
             return object : AdapterProcess {
                 override val stdout: InputStream = ByteArrayInputStream(script.stdout.toByteArray())
@@ -694,8 +696,9 @@ class HeadlessRunTest {
         writeConfig(capabilities = rerunnable)
         assertEquals(5, ratchetAgainstKilledBaseline(rerunOf("Survived")), err.toString())
         assertEquals(2, steps.count { it == "run" }, "the full run, then one re-run")
-        val rerun = argvs.last()
-        assertEquals(listOf("--mutant", "2", "--original", "int"), rerun.takeLast(4))
+        assertEquals("2", rerunBodies.single()["id"].asText())
+        assertEquals("int", rerunBodies.single()["original"].asText())
+        assertEquals(emptyList<String>(), argvs.flatten().filter { it in listOf("--mutant", "--original", "--flaky") })
         assertTrue(err.toString().contains("newly survived:"), err.toString())
     }
 
@@ -855,12 +858,8 @@ class HeadlessRunTest {
         argvs.clear()
         val flakyWarning = """$prefix{"type":"warning","message":"flaky test: t/a_test.dart: adds"}""" + "\n"
         val full = finishedWith(finishPlain, report = ratchetReport("Survived"), extraEvents = flakyWarning)
-        var flakyContent: String? = null
-        val rerun = Script(stdout = rerunOf("Killed").stdout, onStart = {
-            val path = argvs.last().let { it[it.indexOf("--flaky") + 1] }
-            flakyContent = Files.readString(Path.of(path))
-        })
+        val rerun = Script(stdout = rerunOf("Killed").stdout)
         run("--workspace", "app", "--target", "lib", "--ratchet", baseline, scripts = mapOf("run" to full), again = mapOf("run" to listOf(rerun)))
-        assertEquals("""["t/a_test.dart: adds"]""", flakyContent)
+        assertEquals(listOf("t/a_test.dart: adds"), rerunBodies.single()["flaky"].map { it.asText() })
     }
 }

@@ -578,6 +578,17 @@ class ExplorerModelTest {
         ExplorerModel.filter(ExplorerModel.roots(listOf(view)), query)
 
     @Test
+    fun `a folder listed as a target is only the folder node, not also a file row`() {
+        val withFolderTargets = discovery(
+            DiscoveredTarget("lib", emptyList()),
+            DiscoveredTarget("lib/a", emptyList()),
+            DiscoveredTarget("lib/a/x.dart", emptyList()),
+            DiscoveredTarget("lib/b.dart", emptyList()),
+        )
+        assertEquals(listOf("lib", "  a", "    x.dart", "  b.dart"), outline(nodes(view(discovery = withFolderTargets))))
+    }
+
+    @Test
     fun `a search keeps matching files with their ancestor folders, ignoring case`() {
         assertEquals(listOf("lib", "  a", "    y.dart"), outline(filtered("A/Y").single().nodes))
     }

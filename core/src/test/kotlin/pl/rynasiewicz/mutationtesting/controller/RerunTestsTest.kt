@@ -1,5 +1,6 @@
 package pl.rynasiewicz.mutationtesting.controller
 
+import com.fasterxml.jackson.databind.ObjectMapper
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Test
 
@@ -30,10 +31,17 @@ class RerunTestsTest {
     }
 
     @Test
-    fun `flaky ids are written as a JSON list with quotes and backslashes escaped`() {
-        assertEquals("[]", RerunTests.flakyJson(emptyList()))
-        assertEquals("[\"t/a_test.dart: adds\",\"say \\\"x\\\"\"]", RerunTests.flakyJson(listOf("t/a_test.dart: adds", "say \"x\"")))
-        assertEquals("[\"c:\\\\d\"]", RerunTests.flakyJson(listOf("c:\\d")))
+    fun `the re-run file holds id, original and flaky, round-tripping awkward original text`() {
+        val original = "a \"b\" \\ c \u017c\u00f3\u0142w  "
+        val json = ObjectMapper().readTree(RerunTests.signalJson(RerunTarget("m1", original, listOf("c:\\d", "say \"x\""))))
+        assertEquals("m1", json["id"].asText())
+        assertEquals(original, json["original"].asText())
+        assertEquals(listOf("c:\\d", "say \"x\""), json["flaky"].map { it.asText() })
+    }
+
+    @Test
+    fun `no flaky tests is an empty array`() {
+        assertEquals("[]", ObjectMapper().readTree(RerunTests.signalJson(RerunTarget("m1", "+")))["flaky"].toString())
     }
 
     @Test
