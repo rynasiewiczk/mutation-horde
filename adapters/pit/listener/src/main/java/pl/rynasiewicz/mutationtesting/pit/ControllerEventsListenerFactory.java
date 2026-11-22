@@ -69,6 +69,9 @@ public final class ControllerEventsListenerFactory implements MutationResultList
       throw new UncheckedIOException(e);
     }
     System.out.println(Statuses.pitScoreLine(statuses));
+    for (String stale : run.staleWarnings()) {
+      run.emit("{\"type\":\"warning\",\"protocolVersion\":1,\"message\":" + Json.str(stale) + "}");
+    }
     if (!Statuses.allFinished(statuses)) return;
     if (Statuses.anyStarted(statuses)) {
       long started = statuses.stream().filter(s -> s == DetectionStatus.STARTED).count();

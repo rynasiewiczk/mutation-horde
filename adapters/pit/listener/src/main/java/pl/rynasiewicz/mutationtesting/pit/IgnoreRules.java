@@ -66,6 +66,16 @@ final class IgnoreRules {
       return call != null;
     }
 
+    /** Whether a `path` rule's glob covers [file], whatever the mutator. */
+    boolean coversFile(String file) {
+      return pathPattern != null && pathPattern.matcher(file).matches();
+    }
+
+    /** The simple class names of the mutators the rule's filter names; none without a filter. */
+    Set<String> namedMutators() {
+      return mutatorsGiven ? mutatorClasses : Set.of();
+    }
+
     boolean hasCallTarget() {
       return callTarget != null;
     }

@@ -47,6 +47,11 @@ final class InlineMarkers {
     boolean mutatorOk(String mutator) {
       return !mutatorsGiven || mutatorClasses.contains(mutator);
     }
+
+    /** The simple class names of the mutators the marker's filter names; none without a filter. */
+    Set<String> namedMutators() {
+      return mutatorsGiven ? mutatorClasses : Set.of();
+    }
   }
 
   static final InlineMarkers NONE = new InlineMarkers(List.of(), List.of());

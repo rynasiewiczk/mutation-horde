@@ -17,6 +17,7 @@ import java.util.Optional;
 import java.util.Properties;
 import java.util.Set;
 import java.util.TreeMap;
+import java.util.TreeSet;
 import java.util.stream.Collectors;
 import org.pitest.classpath.ClassPath;
 import org.pitest.coverage.TestInfo;
@@ -48,8 +49,15 @@ final class ControllerRun {
   private final ClassBytes classBytes;
   private final Map<String, List<String>> sources = new HashMap<>();
   private final Map<String, Smap> smaps = new HashMap<>();
+  static final String RERUN_ENV = "MUTATION_RERUN";
+
   private final CallSlices calls;
-  private final Map<String, InlineMarkers> markers = new HashMap<>();
+  private final boolean mutantRun;
+  private Set<String> activeClasses;
+  private final Set<Integer> matchedRules = new HashSet<>();
+  private final Set<String> matchedMarkers = new HashSet<>();
+  private final Set<String> coveredFiles = new TreeSet<>();
+  private final Map<String, InlineMarkers> markers = new TreeMap<>();
   private final Set<String> unreadableClasses = new HashSet<>();
   private final List<String> markerWarnings = new ArrayList<>();
   private final Set<String> reportedCallFailures = new HashSet<>();
@@ -88,6 +96,8 @@ final class ControllerRun {
     this.sourceDirs = sourceDirs;
     this.classBytes = classBytes == null ? name -> null : classBytes;
     this.calls = new CallSlices(this.classBytes);
+    String rerun = env.get(RERUN_ENV);
+    this.mutantRun = rerun != null && !rerun.isBlank();
   }
 
   /** Warnings about `mutation-ignore.json`: a malformed file, a rejected rule, an unknown mutator. */
@@ -100,12 +110,30 @@ final class ControllerRun {
     return ignores.partialReason();
   }
 
-  /** The `path` rule or inline marker that ignores the mutant, or null; a rule wins. */
+  /**
+   * The `path` or `call` rule or inline marker that ignores the mutant, or null; a rule wins, in
+   * file order. Every rule and marker that covers the mutant counts as used, so a second one that
+   * overlaps the first is not reported stale, and the mutant's file counts as covered by the run.
+   */
   synchronized Ignore ignoredBy(MutationDetails d) {
     String path = path(d);
-    IgnoreRules.Rule rule = ignores.firstMatch(path, simpleMutator(d), r -> calls.matches(r, d));
-    if (rule != null) return rule;
-    return markersOf(path, d.getClassName().asJavaName()).find(reportLine(d), simpleMutator(d));
+    String mutator = simpleMutator(d);
+    coveredFiles.add(path);
+    InlineMarkers fileMarkers = markersOf(path, d.getClassName().asJavaName());
+    Ignore first = null;
+    for (IgnoreRules.Rule rule : ignores.rules) {
+      boolean hit = rule.isCall() ? calls.matches(rule, d) : rule.matchesPath(path, mutator);
+      if (!hit) continue;
+      matchedRules.add(rule.index);
+      if (first == null) first = rule;
+    }
+    int line = reportLine(d);
+    for (InlineMarkers.Marker marker : fileMarkers.markers) {
+      if (marker.targetLine != line || !marker.mutatorOk(mutator)) continue;
+      matchedMarkers.add(marker.source());
+      if (first == null) first = marker;
+    }
+    return first;
   }
 
   /**
@@ -121,11 +149,88 @@ final class ControllerRun {
       }
       return InlineMarkers.NONE;
     }
+    return parsedMarkers(path, source);
+  }
+
+  private InlineMarkers parsedMarkers(String path, List<String> source) {
     return markers.computeIfAbsent(path, p -> {
       InlineMarkers parsed = InlineMarkers.parse(p, source, p.endsWith(".kt"));
       markerWarnings.addAll(parsed.warnings);
       return parsed;
     });
+  }
+
+  /**
+   * Warnings for the rules and markers that matched no mutant in the files this run covers: the
+   * mutants of every file in the target, before changed lines, mutator selection and re-run
+   * filters narrow them. A `path` rule is judged only when its glob covers a covered file; a
+   * `call` rule only on a run without a target, which sees every class; a marker only in a covered
+   * file. A single-mutant re-run covers nothing, so it warns about nothing.
+   */
+  synchronized List<String> staleWarnings() {
+    List<String> out = new ArrayList<>();
+    if (mutantRun || coveredFiles.isEmpty()) return out;
+    for (IgnoreRules.Rule rule : ignores.rules) {
+      if (matchedRules.contains(rule.index)) continue;
+      String what;
+      if (rule.isCall()) {
+        if (!targets.isEmpty()) continue;
+        what = "call \"" + rule.call + "\"";
+      } else {
+        if (coveredFiles.stream().noneMatch(rule::coversFile)) continue;
+        what = "path \"" + rule.path + "\"";
+      }
+      out.add("pit: " + rule.source() + " (" + what + ") matched no mutant in the files this run covers;"
+          + " it may be stale");
+    }
+    for (Map.Entry<String, InlineMarkers> file : markers.entrySet()) {
+      if (!coveredFiles.contains(file.getKey())) continue;
+      for (InlineMarkers.Marker marker : file.getValue().markers) {
+        if (matchedMarkers.contains(marker.source())) continue;
+        out.add("pit: " + marker.source() + " (inline marker) matched no mutant in the files this run"
+            + " covers; it may be stale");
+      }
+    }
+    return out;
+  }
+
+  /**
+   * The mutator ids to add to PIT's `mutators` list [engineMutators] so that every mutator an
+   * ignore rule or inline marker names is generated in this process, even one the selection
+   * excludes or the defaults lack. Empty when nothing is missing. When not empty, mutants of
+   * mutators outside [engineMutators] are dropped by [selected] before testing: they exist only so
+   * a rule naming them can be judged.
+   */
+  synchronized List<String> unionExtras(Collection<String> engineMutators) {
+    Set<String> active = MutatorSelection.activeClasses(engineMutators);
+    Set<String> named = new java.util.LinkedHashSet<>();
+    for (IgnoreRules.Rule rule : ignores.rules) named.addAll(rule.namedMutators());
+    for (String path : sourceFiles()) {
+      List<String> source = lines(path);
+      if (source.stream().noneMatch(l -> l.contains("mutation-ignore"))) continue;
+      for (InlineMarkers.Marker marker : parsedMarkers(path, source).markers) named.addAll(marker.namedMutators());
+    }
+    named.removeAll(active);
+    if (named.isEmpty()) return List.of();
+    activeClasses = active;
+    return MutatorSelection.idsForClasses(named);
+  }
+
+  /** The workspace-relative Java and Kotlin sources under PIT's source directories that the target keeps. */
+  private List<String> sourceFiles() {
+    List<String> out = new ArrayList<>();
+    for (Path dir : sourceDirs) {
+      if (!Files.isDirectory(dir)) continue;
+      try (java.util.stream.Stream<Path> walk = Files.walk(dir)) {
+        walk.filter(Files::isRegularFile)
+            .map(f -> workspaceRoot.relativize(f.toAbsolutePath().normalize()).toString().replace('\\', '/'))
+            .filter(f -> f.endsWith(".java") || f.endsWith(".kt"))
+            .filter(this::inTarget).forEach(out::add);
+      } catch (IOException | RuntimeException e) {
+        markerWarnings.add("pit: could not scan " + dir + " for inline markers: " + e.getMessage());
+      }
+    }
+    return out;
   }
 
   /**
@@ -173,6 +278,16 @@ final class ControllerRun {
   private static List<String> list(String value) {
     return Arrays.stream(value.split(",")).map(String::trim).filter(t -> !t.isEmpty())
         .collect(Collectors.toList());
+  }
+
+  /** Makes [run] the run of this process, as [open] does; for tests. */
+  static synchronized void install(ControllerRun run) {
+    current = run;
+  }
+
+  /** Forgets the run of this process, so the process reads as a minion; for tests. */
+  static synchronized void uninstall() {
+    current = null;
   }
 
   /** The run opened in this process, or null before the plan interceptor opens it. */
@@ -228,14 +343,31 @@ final class ControllerRun {
 
   /**
    * Whether the mutant is in the run: inside a target, not excluded by description and, in a diff
-   * run (`MUTATION_CHANGED_LINES` set), on a changed line.
+   * run (`MUTATION_CHANGED_LINES` set), on a changed line, and not generated only to judge an
+   * ignore rule (a mutator outside the active selection).
    */
   synchronized boolean keeps(MutationDetails d) {
+    return inScope(d) && selected(d);
+  }
+
+  /** Whether the mutant is in the files and descriptions the run covers, before the narrowing filters. */
+  synchronized boolean inScope(MutationDetails d) {
     if (excludeDescriptions != null && d.getDescription().matches(excludeDescriptions)) return false;
-    String path = path(d);
-    if (changedLines != null && !onChangedLine(d, path)) return false;
+    return inTarget(path(d));
+  }
+
+  private boolean inTarget(String path) {
     if (targets.isEmpty()) return true;
     return targets.stream().anyMatch(t -> path.equals(t) || path.startsWith(t + "/"));
+  }
+
+  /**
+   * Whether an in-scope mutant is tested: on a changed line in a diff run, and of a mutator the
+   * selection leaves active when extra mutators were generated for ignore rules.
+   */
+  synchronized boolean selected(MutationDetails d) {
+    if (changedLines != null && !onChangedLine(d, path(d))) return false;
+    return activeClasses == null || activeClasses.contains(simpleMutator(d));
   }
 
   /**

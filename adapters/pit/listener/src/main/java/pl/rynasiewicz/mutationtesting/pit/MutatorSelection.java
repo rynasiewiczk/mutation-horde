@@ -165,6 +165,37 @@ final class MutatorSelection {
     return names;
   }
 
+  /**
+   * The simple class names of the mutators PIT's `mutators` list [names] leaves active: its
+   * positive entries (`DEFAULTS` when there are none) minus its `-ID` entries, each an id or group.
+   */
+  static Set<String> activeClasses(Collection<String> names) {
+    List<String> positive = new ArrayList<>();
+    List<String> negative = new ArrayList<>();
+    for (String raw : names) {
+      String name = raw.trim();
+      if (name.isEmpty()) continue;
+      if (name.startsWith("-")) negative.add(name.substring(1));
+      else positive.add(name);
+    }
+    if (positive.isEmpty()) positive.add("DEFAULTS");
+    List<String> ignored = new ArrayList<>();
+    Set<String> ids = resolve(positive, "mutators", ignored);
+    ids.removeAll(resolve(negative, "mutators", ignored));
+    Set<String> classes = new LinkedHashSet<>();
+    for (String id : ids) classes.add(CLASS_NAMES.get(id));
+    return classes;
+  }
+
+  /** The mutator ids whose simple class names are [classes]; a name that is no known mutator is skipped. */
+  static List<String> idsForClasses(Collection<String> classes) {
+    List<String> ids = new ArrayList<>();
+    for (Map.Entry<String, String> e : CLASS_NAMES.entrySet()) {
+      if (classes.contains(e.getValue())) ids.add(e.getKey());
+    }
+    return ids;
+  }
+
   private static Pattern glob(String pattern) {
     StringBuilder b = new StringBuilder();
     for (char c : pattern.toCharArray()) {

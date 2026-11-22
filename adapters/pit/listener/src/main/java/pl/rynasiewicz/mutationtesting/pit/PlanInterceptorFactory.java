@@ -2,7 +2,9 @@ package pl.rynasiewicz.mutationtesting.pit;
 
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.IdentityHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.stream.Collectors;
 import org.pitest.mutationtest.build.InterceptorParameters;
@@ -44,7 +46,12 @@ public final class PlanInterceptorFactory implements ProjectMutationInterceptorF
       String mutationEngine) {
     for (String warning : run.selectionWarnings(mutationEngine)) warn(run, warning);
     for (String warning : run.ignoreWarnings()) warn(run, warning);
-    Collection<MutationDetails> kept = all.stream().filter(run::keeps).collect(Collectors.toList());
+    // Every in-scope mutant is matched against the ignores, so a rule is judged on the full list;
+    // changed lines and mutator selection then narrow what is planned and tested.
+    List<MutationDetails> inScope = all.stream().filter(run::inScope).collect(Collectors.toList());
+    Map<MutationDetails, Ignore> verdicts = new IdentityHashMap<>();
+    for (MutationDetails d : inScope) verdicts.put(d, run.ignoredBy(d));
+    Collection<MutationDetails> kept = inScope.stream().filter(run::selected).collect(Collectors.toList());
     String note = run.takeUnmappedNote();
     if (note != null) System.err.println(note);
     String planned = kept.stream()
@@ -54,7 +61,7 @@ public final class PlanInterceptorFactory implements ProjectMutationInterceptorF
     run.emit("{\"type\":\"planReady\",\"protocolVersion\":1,\"mutants\":[" + planned + "]}");
     List<MutationDetails> toTest = new ArrayList<>();
     for (MutationDetails d : kept) {
-      Ignore ignore = run.ignoredBy(d);
+      Ignore ignore = verdicts.get(d);
       if (ignore == null) {
         toTest.add(d);
         continue;
