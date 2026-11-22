@@ -49,7 +49,7 @@ class AuditRunTest {
         )
 
     private val base = RunSettings(workspace = "app", target = file)
-    private val withAudit = setOf(Capability.FILE_TARGET, Capability.AUDIT)
+    private val withAudit = setOf(Capability.FILE_TARGET, Capability.AUDIT, Capability.IGNORES)
 
     @Test
     fun `the button starts an audit run of the selected target`() {
@@ -122,6 +122,34 @@ class AuditRunTest {
         val line = AuditRun.text(auditWith(2, survived))!![0]
         assertTrue("every ignore is still needed" !in line, line)
         assertTrue(line.endsWith("every audited ignore is still needed · 2 not audited"), line)
+    }
+
+    @Test
+    fun `audit without ignores is neither offered nor planned`() {
+        val auditOnly = setOf(Capability.FILE_TARGET, Capability.AUDIT)
+        assertFalse(AuditRun.offered(auditOnly))
+        assertTrue(AuditRun.plan(base, null, auditOnly).settings == null)
+    }
+
+    @Test
+    fun `a partial audit says it is incomplete and never that every ignore is needed`() {
+        val survived = mutant("1", 1, "Survived", "ignore $file:1 still needed")
+        val partial = HistoryEntry(runId = "r8", target = file, finishedAtMillis = 8, audit = true, partialRun = true)
+        val line = AuditRun.text(AuditRun.Results(partial, emptyList()))!![0]
+        assertTrue("incomplete" in line && "every" !in line, line)
+    }
+
+    @Test
+    fun `ignored mutants whose test said nothing count as not audited`() {
+        val entry = HistoryEntry(runId = "r7", target = file, finishedAtMillis = 7, audit = true)
+        val report = report(
+            mutant("1", 1, "Survived", "ignore $file:1 still needed"),
+            mutant("2", 2, "RuntimeError", "ignore $file:2 not audited (RuntimeError)"),
+        )
+        val results = AuditRun.results(FakeHistory(listOf(entry to report)), file, reportRoot = null)
+        assertEquals(1, results.notAudited)
+        val line = AuditRun.text(results)!![0]
+        assertTrue("every ignore" !in line && line.endsWith("· 1 not audited"), line)
     }
 
     @Test

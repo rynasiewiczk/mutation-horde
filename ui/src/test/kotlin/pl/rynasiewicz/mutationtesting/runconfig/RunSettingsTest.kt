@@ -332,4 +332,12 @@ class TargetChoicesErrorTest {
         assertEquals(emptyList<String>(), RunSettings.fromMap(RunSettings(workspace = "ws", rerunFlaky = emptyList()).toMap()).rerunFlaky)
         assertEquals(null, RunSettings.fromMap(RunSettings(workspace = "ws").toMap()).rerunOriginal)
     }
+
+    @Test
+    fun `a run configuration saved with extraArgv and no re-run text is flagged legacy`() {
+        val legacy = RunSettings.fromMap(mapOf("workspace" to "ws", "mutants" to "m1", "extraArgv" to "--mutant"))
+        assertTrue(legacy.legacyRerun)
+        assertFalse(RunSettings.fromMap(RunSettings(workspace = "ws", mutants = "m1", rerunOriginal = "+").toMap()).legacyRerun)
+        assertFalse(RunSettings.fromMap(mapOf("workspace" to "ws")).legacyRerun)
+    }
 }

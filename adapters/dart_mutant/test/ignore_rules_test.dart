@@ -105,6 +105,20 @@ void main() {
     },
   );
 
+  test(
+    'a malformed file makes the run partial with that reason, a bad rule does not',
+    () {
+      expect(ignorePartialReasons(parseIgnoreRules('{nope')), [
+        'mutation-ignore.json is malformed; no ignore rule was applied',
+      ]);
+      expect(ignorePartialReasons(parseIgnoreRules(null)), isEmpty);
+      expect(
+        ignorePartialReasons(parseIgnoreRules('{"rules": [{"path": "a"}]}')),
+        isEmpty,
+      );
+    },
+  );
+
   test('a top level other than an object with a rules list is a problem', () {
     for (final json in [
       [1],

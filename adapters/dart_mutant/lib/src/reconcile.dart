@@ -71,7 +71,7 @@ class Reconciled {
 /// every mutant, so there is no guard: a covered mutant keeps its status and
 /// its statusReason says whether the ignore is still needed (Killed: no longer
 /// needed; Timeout: the same, marked timed out; Survived or NoCoverage: still
-/// needed; CompileError and RuntimeError: no label, since nothing was detected
+/// needed; CompileError and RuntimeError: "not audited", since nothing was detected
 /// or missed).
 ///
 /// An [outOfScope] edit is a mutant a diff run's shim skipped without a word
@@ -261,6 +261,10 @@ Reconciled reconcile({
                 'ignore ${match.source} (timed out) no longer needed';
           } else if (status == 'Survived' || status == 'NoCoverage') {
             mutant['statusReason'] = 'ignore ${match.source} still needed';
+          } else if (status == 'CompileError' || status == 'RuntimeError') {
+            // The test said nothing about the ignore: neither needed nor not.
+            mutant['statusReason'] =
+                'ignore ${match.source} not audited ($status)';
           }
         } else if (match != null) {
           guarded++;

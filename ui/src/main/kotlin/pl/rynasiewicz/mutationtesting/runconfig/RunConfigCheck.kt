@@ -38,6 +38,7 @@ class RunConfigCheck(private val isTrusted: () -> Boolean, private val isRunning
         if (!isTrusted()) return listOf(UNTRUSTED)
         val base = ConfigLoader.load(projectRoot, emptyList())
         if (base.errors.isNotEmpty()) return errors(base)
+        if (settings.legacyRerun) return listOf("This run configuration is a re-run saved by an older version; run Re-run this mutant again from the Explorer")
         val name = settings.workspace ?: return listOf("Choose a workspace")
         if (name !in workspaceNames(base)) return listOf("Workspace '$name' is not in the config")
         val load = ConfigLoader.load(projectRoot, listOfNotNull(settings.layer()))

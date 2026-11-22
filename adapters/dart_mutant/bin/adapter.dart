@@ -236,12 +236,8 @@ Future<void> main(List<String> args) async {
         failedFiles: (run.report['failedFiles'] as Map).length,
         failedShards: [...q.redBaselines, ...q.retired],
         baselineErrors: q.baselineErrors,
-        // A rules file that cannot be read applies no rule, so the score is
-        // not the one the user's ignores would give: fail closed.
-        extraPartialReasons: [
-          if (rules.malformed)
-            '$ignoreRulesFileName is malformed; no ignore rule was applied',
-        ],
+        // A rules file that cannot be read fails the run closed.
+        extraPartialReasons: ignorePartialReasons(rules),
       ),
     ),
     // Warnings never change the outcome: an invalid or stale ignore is

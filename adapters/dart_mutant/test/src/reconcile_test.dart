@@ -557,7 +557,7 @@ void main() {
     });
 
     test(
-      'audit: a matched CompileError or RuntimeError mutant gets no label',
+      'audit: a matched CompileError or RuntimeError mutant is not audited',
       () {
         for (final status in ['CompileError', 'RuntimeError']) {
           final r = _run(
@@ -571,7 +571,7 @@ void main() {
           expect(m['status'], status, reason: status);
           expect(
             '${m['statusReason'] ?? ''}',
-            isNot(contains('needed')),
+            allOf(contains('not audited'), isNot(contains('still needed'))),
             reason: status,
           );
           expect(r.ignoreGuardTripped, 0, reason: status);

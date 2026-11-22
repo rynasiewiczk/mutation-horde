@@ -211,10 +211,16 @@ class CommandRunner(
         cancel: CancelToken = CancelToken(),
         beforeCleanup: (RunResult) -> Unit = {},
     ): RunResult {
-        val target = context.rerun?.takeIf { Capability.MUTANT_TARGET in configured.adapter?.capabilities.orEmpty() }
-            ?: return runWith(configured, context.copy(rerun = null, rerunFile = null), observer, cancel, beforeCleanup)
+        val target = context.rerun
+            ?: return runWith(configured, context.copy(rerunFile = null), observer, cancel, beforeCleanup)
+        if (Capability.MUTANT_TARGET !in configured.adapter?.capabilities.orEmpty()) {
+            return RunResult(RunOutcome.ConfigProblem("the adapter does not declare mutantTarget, so it cannot run a single mutant"), emptyList(), invalid = false)
+        }
         val file = try {
-            Files.createTempFile("mutation-rerun", ".json").also { Files.writeString(it, RerunTests.signalJson(target)) }
+            // Beside the run's journal (the reports folder) rather than the system temp folder: it holds source text.
+            val dir = context.journal?.parent?.also(Files::createDirectories)
+            (if (dir != null) Files.createTempFile(dir, "mutation-rerun", ".json") else Files.createTempFile("mutation-rerun", ".json"))
+                .also { Files.writeString(it, RerunTests.signalJson(target)) }
         } catch (e: IOException) {
             return RunResult(RunOutcome.ConfigProblem("cannot write the re-run file: ${e.message}"), emptyList(), invalid = false)
         }
@@ -234,9 +240,9 @@ class CommandRunner(
     ): RunResult {
         val workspace = configured.onOs()
         val adapter = workspace.adapter!!
-        // Whether a single-mutant run rewrites the real source is the descriptor's mutantRunMutatesInPlace.
+        // Whether a single-mutant run rewrites the real source is mutantRunMutatesInPlace; absent, a mutantTarget adapter is assumed to (the fail-closed default: guarding costs only a lock).
         val mutantRun = context.rerunFile != null
-        val inPlace = if (mutantRun) adapter.mutantRunMutatesInPlace ?: (adapter.mutatesInPlace == true) else adapter.mutatesInPlace == true
+        val inPlace = if (mutantRun) adapter.mutantRunMutatesInPlace ?: (adapter.mutatesInPlace == true || Capability.MUTANT_TARGET in adapter.capabilities.orEmpty()) else adapter.mutatesInPlace == true
         val exclusive = inPlace || mutantRun || adapter.exclusiveRun == true
         val events = mutableListOf<AdapterEvent>()
         val recording = object : RunObserver {

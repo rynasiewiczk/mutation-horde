@@ -113,3 +113,10 @@ IgnoreRules parseIgnoreRules(String? text) {
   }
   return IgnoreRules(rules, problems);
 }
+
+/// Why a run with these [rules] is partial: a file that cannot be read applies no
+/// rule, so the score is not the one the user's ignores would give.
+List<String> ignorePartialReasons(IgnoreRules rules) => [
+  if (rules.malformed)
+    '$ignoreRulesFileName is malformed; no ignore rule was applied',
+];

@@ -43,6 +43,8 @@ data class RunSettings(
     val rerunOriginal: String? = null,
     /** The test ids the earlier run found flaky, which a single-mutant run's baseline tolerates. */
     val rerunFlaky: List<String>? = null,
+    /** Read from a run configuration saved before the re-run text moved out of `extraArgv`; such a run is refused. */
+    val legacyRerun: Boolean = false,
 ) {
     fun toMap(): Map<String, String> = listOfNotNull(
         workspace?.let { WORKSPACE to it },
@@ -112,6 +114,7 @@ data class RunSettings(
             since = map[SINCE],
             rerunOriginal = map[RERUN_ORIGINAL],
             rerunFlaky = map[RERUN_FLAKY]?.split(LIST_SEPARATOR)?.filter { it.isNotEmpty() },
+            legacyRerun = "extraArgv" in map && RERUN_ORIGINAL !in map,
         )
     }
 }

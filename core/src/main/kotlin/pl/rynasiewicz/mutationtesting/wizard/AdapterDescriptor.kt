@@ -281,7 +281,8 @@ object AdapterDescriptors {
     private fun capabilityErrors(tree: JsonNode): List<ConfigError> {
         val declared = tree["workspace"]["adapter"]["capabilities"].map { it.asText() }
         if ("audit" !in declared || "ignores" in declared) return emptyList()
-        return listOf(ConfigError("/workspace/adapter/capabilities", "descriptor ${tree["id"].asText()} declares audit without ignores; an audit run has no ignores to test"))
+        val id = tree["id"].asText()
+        return listOf(ConfigError("/workspace/adapter/capabilities", "descriptor $id declares audit without ignores"))
     }
 
     fun parse(tree: JsonNode): DescriptorLoad {

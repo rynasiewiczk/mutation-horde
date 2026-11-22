@@ -279,7 +279,6 @@ class CommandRunnerTest {
     @Test
     fun `no re-run file without a target, without mutantTarget, or for a multi-id run that only sets mutants`() {
         assertEquals(null to null, rerunSeen(rerunWorkspace(), context()))
-        assertEquals(null to null, rerunSeen(rerunWorkspace(emptyList()), context().copy(rerun = rerunTarget)))
         assertEquals(null to null, rerunSeen(rerunWorkspace(), context().let { it.copy(variables = it.variables + ("mutants" to "1,2")) }))
     }
 
@@ -598,11 +597,24 @@ class CommandRunnerTest {
     }
 
     @Test
-    fun `an absent mutantRunMutatesInPlace takes the value of mutatesInPlace, and absent both means not in place`() {
+    fun `an absent mutantRunMutatesInPlace is in place for a mutantTarget adapter, the fail-closed default for configs written before the key`() {
         val capabilities = listOf(Capability.MUTANT_TARGET)
         assertTrue(mutantRunIsInPlace(workspace(capabilities = capabilities, inPlace = true)))
-        assertFalse(mutantRunIsInPlace(workspace(capabilities = capabilities, inPlace = false)))
-        assertFalse(mutantRunIsInPlace(Workspace(name = "app", adapter = Adapter(run = listOf("run"), events = EventChannel.STDOUT, eventPrefix = prefix, capabilities = capabilities))))
+        assertTrue(mutantRunIsInPlace(workspace(capabilities = capabilities, inPlace = false)))
+    }
+
+    @Test
+    fun `a re-run on an adapter without mutantTarget is a config problem and launches nothing`() {
+        val launcher = FakeLauncher(mapOf("run" to ok(), "cleanup" to Script()))
+        val result = runner(launcher).run(workspace(), context().copy(rerun = rerunTarget), RecordingObserver())
+        assertTrue((result.outcome as RunOutcome.ConfigProblem).message.contains("mutantTarget"))
+        assertEquals(emptyList<Launch>(), launcher.launches)
+    }
+
+    @Test
+    fun `the re-run file sits beside the run journal, not in the system temp folder`() {
+        val (path, _) = rerunSeen(rerunWorkspace(), context().copy(rerun = rerunTarget))
+        assertEquals(context().journal!!.parent.toAbsolutePath(), Path.of(path!!).parent.toAbsolutePath())
     }
 
     @Test
