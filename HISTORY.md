@@ -9,6 +9,8 @@ Untrusted runs: rows recorded by commits from 238ea06 through e71f08ba (before t
 
 Semantics change: from commit 997847bb, a Dart mutant that dart_mutant reports Killed but no shim event matched is RuntimeError ("no live result") instead of Killed, so Killed can drop and Errors rise against earlier rows. Dart Killed mutants now carry `killedBy` (the failing tests) and no `coveredBy`.
 
+Semantics change (capability parity, 2026-11-22): `baselineRuns` is read only by an adapter declaring the `baselineRuns` capability, so only PIT and Stryker.NET workspaces that set it explicitly read Outdated once after the upgrade (its fingerprint key is gone); there is no migration, unlike Mutant key `v1`. dart_mutant fingerprints are unchanged. In an Audit run a Timeout now counts as detected ("(timed out) no longer needed"). A malformed `mutation-ignore.json` now makes a dart_mutant run Partial instead of scoring it without the ignores. Stryker.NET: once its phases land, the user's `mutate` `!` patterns and merged keys (`coverage-analysis`, `mutation-level`, ...) are honoured and change existing scores and denominators.
+
 | Date (UTC) | Folder | Nested | Commit | Tests | Mutants | Killed | Survived | Timeout | Ignored | Errors | Score | Extra args | Outcome | Shards | Wall (s) | Timeout (s) | Sample | NoCoverage |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
 | 2026-10-26 15:35 | `lib/account` | yes | 613a6a4 | 4 | 0 | 0 | 0 | 0 | 0 | - | - | failed:  |

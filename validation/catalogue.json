@@ -38,7 +38,7 @@
         }
       ],
       "deliberateGaps": [],
-      "requires": [],
+      "requires": ["capability:ignores"],
       "notApplicable": {
         "pit-gradle": "Ignore rules and Inline markers are implemented only in the dart_mutant adapter (ignore_warnings.dart)",
         "pit-maven": "Ignore rules and Inline markers are implemented only in the dart_mutant adapter (ignore_warnings.dart)",
@@ -76,7 +76,7 @@
         }
       ],
       "deliberateGaps": [],
-      "requires": [],
+      "requires": ["capability:ignores"],
       "notApplicable": {
         "pit-gradle": "the call Ignore rule is implemented only in the dart_mutant adapter (ignore_warnings.dart)",
         "pit-maven": "the call Ignore rule is implemented only in the dart_mutant adapter (ignore_warnings.dart)",
@@ -93,7 +93,7 @@
         }
       ],
       "deliberateGaps": [],
-      "requires": [],
+      "requires": ["capability:ignores"],
       "notApplicable": {
         "pit-gradle": "stale-ignore warnings come from the dart_mutant ignore machinery; PIT and Stryker.NET have none",
         "pit-maven": "stale-ignore warnings come from the dart_mutant ignore machinery; PIT and Stryker.NET have none",
@@ -138,7 +138,7 @@
         }
       ],
       "deliberateGaps": [],
-      "requires": [],
+      "requires": ["capability:baselineRuns"],
       "notApplicable": {
         "pit-gradle": "baselineRuns, which flags a flaky test, is honoured only by dart_mutant",
         "pit-maven": "baselineRuns, which flags a flaky test, is honoured only by dart_mutant",
@@ -150,7 +150,7 @@
       "intent": "A failing test makes the Unmutated test run red and the run exit 4.",
       "units": [],
       "deliberateGaps": [],
-      "requires": [],
+      "requires": ["capability:baselineRuns"],
       "notApplicable": {
         "pit-gradle": "the Unmutated test run (exit 4) is performed only by dart_mutant",
         "pit-maven": "the Unmutated test run (exit 4) is performed only by dart_mutant",

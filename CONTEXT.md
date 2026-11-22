@@ -72,13 +72,18 @@ _Avoid_: Ignore, Acknowledge, Mark fresh, Snooze
 
 **Ignore rule**:
 An entry of `mutation-ignore.json` that marks mutants as not worth killing, by `path` glob or
-`call` pattern, optionally only for some diff texts, always with a reason. A covered mutant is not
-tested and reports as Ignored, outside the score.
+`call` pattern, optionally only for some mutators, always with a reason. A covered mutant reports as
+Ignored, outside the score. Which mutator names a filter takes (a diff text on Dart, a mutator id on PIT, a
+Stryker type), what `call` reaches (a Dart statement, a PIT call and its operands, a Stryker.NET method) and
+whether the mutant is tested first are per adapter: "not tested" holds only for filters applied before testing.
+Only an adapter declaring `ignores` reads rules.
 _Avoid_: Exclusion, suppression, skip list
 
 **Inline marker**:
-A `// mutation-ignore next-line [<diff globs>] : <reason>` comment that ignores the mutants whose
-edit starts on the next code line.
+A comment that ignores the mutants whose edit starts on the next code line: `// mutation-ignore next-line
+[<filter>] : <reason>`, or on Stryker.NET its own `// Stryker disable once <Type> : reason`. The adapter's
+marker dialect (descriptor key `ignoreMarkerDialect`) says which: `mutation-ignore` with a diff filter,
+`pit` with a mutator id, `stryker`.
 _Avoid_: Pragma, annotation, ignore comment
 
 **Stale ignore**:
@@ -88,7 +93,9 @@ _Avoid_: Unused ignore, dead rule, Outdated (that word is for targets)
 
 **Audit run**:
 A run with every ignored mutant tested, to find the ignores that are no longer needed (the mutant
-is now killed). It never becomes the shown score, a staleness baseline or a run-to-run change.
+is now killed or timed out: a Timeout counts as detected). It never becomes the shown score, a staleness baseline
+or a run-to-run change. An ignore the adapter cannot test, such as a Stryker.NET comment ignore, is counted as
+not audited (`runFinished.unaudited`) and never reported as still needed.
 _Avoid_: Verify run, check ignores, dry run
 
 **Mutant key**:
@@ -118,8 +125,10 @@ Whether a run's target includes its subfolders (config `nested`; the adapter's r
 _Avoid_: Higher-order mutation, mutants inside mutants, recursive
 
 **Re-run this mutant**:
-The Mutation Explorer action on one Survived or Timeout mutant. It applies only that mutant to its
-target file, runs the tests selected for it, and reports the mutant's new status. The result is a
+The Mutation Explorer action on one Survived or Timeout mutant. It runs only that mutant, against the
+tests selected for it, and reports the mutant's new status. How the adapter does it is its own (dart_mutant
+applies the mutant to the target file in place; the descriptor key `mutantRunMutatesInPlace` says whether the
+editor is locked). The controller names the mutant to the adapter in the `MUTATION_RERUN` file. The result is a
 subset result: until the next full run, the score still counts the mutant as it was. Refused while
 the target file has an unsaved editor buffer. Not offered for NoCoverage mutants (never applied) or
 CompileError mutants (cannot be tested).
@@ -201,7 +210,7 @@ The status-preserving case is a Flaky-only kill.
 **Unmutated test run**:
 One execution of a shard's tests before any mutant is applied, so a failure or a differing outcome cannot come from
 a mutant. The workspace `baselineRuns` setting (default 2, minimum 1) sets how many a shard performs; only
-dart_mutant honours it. Comparing the runs is how a Flaky test is found. Not the Baseline run, which is the
+an adapter declaring the `baselineRuns` capability (dart_mutant) honours it, and the setting is hidden for any other. Comparing the runs is how a Flaky test is found. Not the Baseline run, which is the
 stored earlier run a Ratchet compares against.
 _Avoid_: Baseline run (that term is the Ratchet's), warm-up run. The adapter's own log lines still say "baseline" for it (for example "baseline is red"): a leftover, not a second term.
 
