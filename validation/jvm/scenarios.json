@@ -1,38 +1,121 @@
 {
   "adapter": "pit-maven",
   "scenarios": [
-    {"id": "fully-killed", "workspace": "shop", "target": "src/main/java/shop/Pricing.java"},
-    {"id": "known-survivor", "workspace": "shop", "target": "src/main/java/shop/Discount.java"},
-    {"id": "not-reached", "workspace": "shop", "target": "src/main/java/shop/Pricing.java"},
-    {"id": "timeout", "workspace": "shop", "target": "src/main/java/shop/Loops.java"},
-    {"id": "deep-path", "workspace": "shop", "target": "src/main/java/shop/nested/deep/Tax.java"},
+    {
+      "id": "fully-killed",
+      "workspace": "shop",
+      "target": "src/main/java/shop/Pricing.java"
+    },
+    {
+      "id": "known-survivor",
+      "workspace": "shop",
+      "target": "src/main/java/shop/Discount.java"
+    },
+    {
+      "id": "not-reached",
+      "workspace": "shop",
+      "target": "src/main/java/shop/Pricing.java"
+    },
+    {
+      "id": "timeout",
+      "workspace": "shop",
+      "target": "src/main/java/shop/Loops.java"
+    },
+    {
+      "id": "deep-path",
+      "workspace": "shop",
+      "target": "src/main/java/shop/nested/deep/Tax.java"
+    },
     {
       "id": "per-test-view",
       "workspace": "shop",
-      "target": "src/main/java/shop",
-      "overlay": {"workspaces": [{"name": "shop", "sources": {"include": ["src/main/java/shop/Pricing.java", "src/main/java/shop/Discount.java"]}}]}
+      "target": "src/main/java/shop/Discount.java"
     },
     {
       "id": "mutator-selection",
       "workspace": "shop",
       "target": "src/main/java/shop/Discount.java",
-      "overlay": {"workspaces": [{"name": "shop", "mutators": {"include": ["CONDITIONALS_BOUNDARY", "PRIMITIVE_RETURNS"], "exclude": ["CONDITIONALS_BOUNDARY"]}}]}
+      "overlay": {
+        "workspaces": [
+          {
+            "name": "shop",
+            "mutators": {
+              "include": [
+                "CONDITIONALS_BOUNDARY",
+                "PRIMITIVE_RETURNS"
+              ],
+              "exclude": [
+                "CONDITIONALS_BOUNDARY"
+              ]
+            }
+          }
+        ]
+      }
     },
     {
       "id": "unknown-mutator-glob",
       "workspace": "shop",
       "target": "src/main/java/shop/Discount.java",
-      "overlay": {"workspaces": [{"name": "shop", "mutators": {"include": ["no-such-mutator-*"]}}]}
+      "overlay": {
+        "workspaces": [
+          {
+            "name": "shop",
+            "mutators": {
+              "include": [
+                "no-such-mutator-*"
+              ]
+            }
+          }
+        ]
+      }
     },
     {
       "id": "timeouts-run",
       "workspace": "shop",
       "target": "src/main/java/shop/Loops.java",
-      "overlay": {"workspaces": [{"name": "shop", "timeouts": {"run": 5}}]}
+      "overlay": {
+        "workspaces": [
+          {
+            "name": "shop",
+            "timeouts": {
+              "run": 5
+            }
+          }
+        ]
+      }
     },
-    {"id": "exit3-no-score", "workspace": "shop", "target": "src/main/java/shop/Constants.java"},
-    {"id": "break-threshold-pass", "workspace": "shop", "target": "src/main/java/shop/Pricing.java", "flags": ["--break", "10"]},
-    {"id": "break-threshold-fail", "workspace": "shop", "target": "src/main/java/shop/Discount.java", "flags": ["--break", "100"]},
-    {"id": "covered-score", "workspace": "shop", "target": "src/main/java/shop/Pricing.java", "flags": ["--covered-score", "--break", "100"]}
+    {
+      "id": "exit3-no-score",
+      "workspace": "shop",
+      "target": "src/main/java/shop/Constants.java"
+    },
+    {
+      "id": "break-threshold-pass",
+      "workspace": "shop",
+      "target": "src/main/java/shop/Pricing.java",
+      "flags": [
+        "--break",
+        "10"
+      ]
+    },
+    {
+      "id": "break-threshold-fail",
+      "workspace": "shop",
+      "target": "src/main/java/shop/Discount.java",
+      "flags": [
+        "--break",
+        "100"
+      ]
+    },
+    {
+      "id": "covered-score",
+      "workspace": "shop",
+      "target": "src/main/java/shop/Pricing.java",
+      "flags": [
+        "--covered-score",
+        "--break",
+        "100"
+      ]
+    }
   ]
 }

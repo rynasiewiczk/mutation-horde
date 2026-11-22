@@ -1,0 +1,15 @@
+{
+  "exit": 0,
+  "report": "present",
+  "files": {
+    "src/main/java/shop/Loops.java": {
+      "detected": 5
+    }
+  },
+  "intents": [
+    {
+      "file": "src/main/java/shop/Loops.java",
+      "status": "Timeout"
+    }
+  ]
+}

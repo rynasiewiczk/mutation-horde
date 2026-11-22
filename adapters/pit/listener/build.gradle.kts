@@ -36,7 +36,12 @@ tasks.test {
 
 // Describe reports this as the adapter version.
 tasks.jar {
-    manifest.attributes("Implementation-Version" to project.version)
+    // PIT refuses an engine plugin whose jar manifest lacks Implementation-Title, -Vendor or -Version.
+    manifest.attributes(
+        "Implementation-Title" to project.name,
+        "Implementation-Vendor" to "pl.rynasiewicz.mutationtesting",
+        "Implementation-Version" to project.version,
+    )
 }
 
 // The Maven preset's `prepare` installs the jar into the local Maven repository.

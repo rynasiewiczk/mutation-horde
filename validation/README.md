@@ -79,3 +79,9 @@ Known gaps: the CLI prints no "newly killed" line, so the oracle has `newlySurvi
   of comparing; review each file by hand before commit. dart_mutant shards live under `C:/mshards/<first 16 chars of the scratch
   dir>`; the scratch dir name starts with a per-run tag so stale shards of deleted scratch repos never collide. Delete old
   `C:/mshards/*` dirs occasionally. On Windows, `dart_mutant.bat` must be on PATH (a pub-global install provides it).
+- JVM fixture (Phase 3, Maven/PIT): only units whose scenarios apply to PIT exist (Pricing, Discount, Loops, Constants,
+  `nested/deep/Tax`), because `parity` flags a source file no applicable scenario maps. PIT has no `listTargets`, so a
+  directory target has no related tests; `per-test-view` targets `Discount.java` and asserts `killedBy` is `DiscountTest` only.
+  Finding: `unknown-mutator-glob` on PIT ends exit 4 ("the adapter exited without finishing the run") with no report and no
+  `warning:` line, because PIT with zero mutants never finishes the listener run; the golden pins that behaviour.
+  The listener jar now carries `Implementation-Title`/`-Vendor`, which PIT 1.30.1 requires of an engine plugin.

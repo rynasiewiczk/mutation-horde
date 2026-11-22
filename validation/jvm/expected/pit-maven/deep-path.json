@@ -1,0 +1,9 @@
+{
+  "exit": 0,
+  "report": "present",
+  "files": {
+    "src/main/java/shop/nested/deep/Tax.java": {
+      "detected": 3
+    }
+  }
+}
