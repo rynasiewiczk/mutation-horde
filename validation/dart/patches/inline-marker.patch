@@ -1,0 +1,8 @@
+--- a/lib/math_util.dart
++++ b/lib/math_util.dart
+@@ -1,4 +1,5 @@
+ /// `>=`→`>` is an equivalent mutant: both branches return 0 at x == 0.
+ int abs(int x) {
++  // mutation-ignore next-line >=→> : equivalent at x == 0
+   return x >= 0 ? x : -x;
+ }

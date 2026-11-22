@@ -3,7 +3,7 @@
 #
 #   validation/validate.sh [--adapter <id>] [--scenario <id>] [--keep]
 #                          [--fixtures <dir>] [--catalogue <file>] [--descriptors <dir>]
-#                          [--adapters-src <dir>] [--launcher <file>] [--build] [--timeout <seconds>]
+#                          [--record | --record-killed-by] [--adapters-src <dir>] [--launcher <file>] [--build] [--timeout <seconds>]
 #
 # Prints one line per scenario: PASS <id>, FAIL <id> <reason> or SKIP <id> <reason>.
 # Exit 0: every enabled scenario passed. 1: a scenario failed (or parity failed). 2: setup or driver error.
@@ -18,6 +18,8 @@ adapter_filter=""
 scenario_filter=""
 keep=0
 build=0
+record=0
+record_kb=""
 timeout_secs=3600
 fixtures="$here"
 catalogue="$here/catalogue.json"
@@ -33,6 +35,8 @@ while [ $# -gt 0 ]; do
     --scenario) scenario_filter="${2:?--scenario needs a value}"; shift 2 ;;
     --keep) keep=1; shift ;;
     --build) build=1; shift ;;
+    --record) record=1; shift ;;
+    --record-killed-by) record=1; record_kb="--killed-by"; shift ;;
     --timeout) timeout_secs="${2:?--timeout needs seconds}"; shift 2 ;;
     --fixtures) fixtures="${2:?}"; shift 2 ;;
     --catalogue) catalogue="${2:?}"; shift 2 ;;
@@ -73,11 +77,16 @@ timeout_cmd=""
 command -v timeout >/dev/null 2>&1 && timeout_cmd="timeout $timeout_secs"
 overall=0
 ran=0
+scenario_no=0
 checked_tools=" "
 
 run_scenario() {
   local fixture="$1" id="$2" adapter="$3"
-  local scratch="$work/$(basename "$fixture")-$id" step_no=0 expected_dir="$fixture/expected/$adapter"
+  # dart_mutant names its shard dir after the first 16 characters of the repo dir, so the name starts with a per-run tag:
+  # a stale shard of an earlier, deleted scratch repo must never collide with this one.
+  scenario_no=$((scenario_no + 1))
+  local tag; tag="$(printf '%02d' "$scenario_no")$(basename "$work" | tr -cd 'A-Za-z0-9' | tail -c 4)"
+  local scratch="$work/$tag-$(basename "$fixture")-$id" step_no=0 expected_dir="$fixture/expected/$adapter"
   mkdir -p "$scratch" || die "cannot create $scratch"
 
   eval "$(check vars "$fixture" "$id")" || die "cannot read scenario $id"
@@ -123,11 +132,17 @@ run_scenario() {
             --report-out "$out.report" "${flags[@]}" </dev/null >"$out.stdout" 2>"$out.stderr")
         local rc=$?
         if [ "$a" = "-" ]; then
-          if [ "$rc" -ne "${c:-0}" ] && [ "$verdict" = PASS ]; then
+          if [ "$rc" -ne "${c:-0}" ] && [ "$verdict" = PASS ] && [ "$record" -eq 0 ]; then
             verdict="FAIL"; reason="run step $step_no exited $rc, expected ${c:-0}"
           fi
         else
           local oracle="$expected_dir/$a.json" report="-"
+          if [ "$record" -eq 1 ]; then
+            [ -f "$out.report" ] && report="$out.report"
+            check record "$report" --exit "$rc" --stderr "$out.stderr" --stdout "$out.stdout" $record_kb --out "$oracle" || die "$id: recording failed"
+            echo "RECORDED $id -> $oracle (exit $rc)" >&2
+            continue
+          fi
           [ -f "$oracle" ] || die "$id: no oracle $oracle"
           [ -f "$out.report" ] && report="$out.report"
           local result
@@ -141,7 +156,7 @@ run_scenario() {
     esac
   done < <(check steps "$fixture" "$id")
 
-  if [ "$verdict" = PASS ]; then echo "PASS $id"; else echo "FAIL $id $reason"; overall=1; fi
+  if [ "$record" -eq 1 ]; then echo "RECORDED $id"; elif [ "$verdict" = PASS ]; then echo "PASS $id"; else echo "FAIL $id $reason"; overall=1; fi
 }
 
 for fixture in "$fixtures"/*/; do

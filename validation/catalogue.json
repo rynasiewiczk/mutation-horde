@@ -220,14 +220,14 @@
       "deliberateGaps": [],
       "requires": [],
       "notApplicable": {
-        "dart_mutant": "no deterministic CompileError trigger known; decided by the Phase 2 spike",
+        "dart_mutant": "spike 2026-11-22: dart_mutant 0.5.1 emits no mutant that fails to compile on Shop's integer code (the `~/` in nested/deep/Tax gets no `~/`→`/` mutant), so no deterministic trigger",
         "pit-gradle": "no CompileError trigger on PIT",
         "pit-maven": "no CompileError trigger on PIT"
       }
     },
     {
       "id": "exit3-no-score",
-      "intent": "A covered file with no mutants gives exit 3 (no score); the report holds no files.",
+      "intent": "A covered file with no mutants gives exit 3 (no score); the report holds `files: {}` for it.",
       "units": [
         {
           "unit": "Constants",
@@ -249,6 +249,124 @@
         {
           "unit": "Discount",
           "method": "rate"
+        }
+      ],
+      "deliberateGaps": [],
+      "requires": [],
+      "notApplicable": {}
+    },
+    {
+      "id": "parallel-jobs",
+      "intent": "A run with defaults.jobs above 1 gives the same per-file histogram as a serial run.",
+      "units": [
+        {
+          "unit": "Pricing",
+          "method": "total"
+        }
+      ],
+      "deliberateGaps": [],
+      "requires": [
+        "capability:parallelJobs"
+      ],
+      "notApplicable": {}
+    },
+    {
+      "id": "inline-marker",
+      "intent": "A mutation-ignore marker comment on MathUtil.abs makes its equivalent mutant Ignored.",
+      "units": [
+        {
+          "unit": "MathUtil",
+          "method": "abs"
+        }
+      ],
+      "deliberateGaps": [],
+      "requires": [],
+      "notApplicable": {
+        "pit-gradle": "Inline markers are implemented only in the dart_mutant adapter (ignore_markers.dart)",
+        "pit-maven": "Inline markers are implemented only in the dart_mutant adapter (ignore_markers.dart)",
+        "stryker-net": "Inline markers are implemented only in the dart_mutant adapter (ignore_markers.dart)"
+      }
+    },
+    {
+      "id": "mutator-selection",
+      "intent": "mutators.include/exclude restrict the mutants generated for Discount.rate.",
+      "units": [
+        {
+          "unit": "Discount",
+          "method": "rate"
+        }
+      ],
+      "deliberateGaps": [],
+      "requires": [
+        "capability:mutatorSelection"
+      ],
+      "notApplicable": {}
+    },
+    {
+      "id": "unknown-mutator-glob",
+      "intent": "A mutators glob that matches no mutator is reported as a warning.",
+      "units": [
+        {
+          "unit": "Discount",
+          "method": "rate"
+        }
+      ],
+      "deliberateGaps": [],
+      "requires": [
+        "capability:mutatorSelection"
+      ],
+      "notApplicable": {}
+    },
+    {
+      "id": "timeouts-run",
+      "intent": "timeouts.run shorter than the run ends it with exit 4 and no report.",
+      "units": [
+        {
+          "unit": "Loops",
+          "method": "spin"
+        }
+      ],
+      "deliberateGaps": [],
+      "requires": [],
+      "notApplicable": {}
+    },
+    {
+      "id": "break-threshold-pass",
+      "intent": "A break threshold the score meets exits 0.",
+      "units": [
+        {
+          "unit": "Pricing",
+          "method": "total"
+        }
+      ],
+      "deliberateGaps": [],
+      "requires": [],
+      "notApplicable": {}
+    },
+    {
+      "id": "break-threshold-fail",
+      "intent": "A break threshold above the score exits 2.",
+      "units": [
+        {
+          "unit": "Discount",
+          "method": "rate"
+        }
+      ],
+      "deliberateGaps": [],
+      "requires": [],
+      "notApplicable": {}
+    },
+    {
+      "id": "covered-score",
+      "intent": "--covered-score scores on covered mutants only, so NoCoverage does not lower it.",
+      "units": [
+        {
+          "unit": "Pricing",
+          "method": "total"
+        },
+        {
+          "unit": "Pricing",
+          "method": "legacyFormat"
         }
       ],
       "deliberateGaps": [],

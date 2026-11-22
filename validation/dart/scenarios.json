@@ -1,0 +1,228 @@
+{
+  "adapter": "dart_mutant",
+  "scenarios": [
+    {
+      "id": "fully-killed",
+      "workspace": "shop",
+      "target": "lib/pricing.dart"
+    },
+    {
+      "id": "known-survivor",
+      "workspace": "shop",
+      "target": "lib/discount.dart"
+    },
+    {
+      "id": "not-reached",
+      "workspace": "shop",
+      "target": "lib/pricing.dart"
+    },
+    {
+      "id": "timeout",
+      "workspace": "shop",
+      "target": "lib/loops.dart",
+      "overlay": {
+        "workspaces": [
+          {
+            "name": "shop",
+            "defaults": {
+              "timeout": 10,
+              "jobs": 1
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "deep-path",
+      "workspace": "shop",
+      "target": "lib/nested/deep/tax.dart"
+    },
+    {
+      "id": "per-test-view",
+      "workspace": "shop",
+      "target": "lib",
+      "overlay": {
+        "workspaces": [
+          {
+            "name": "shop",
+            "defaults": {
+              "timeout": 10,
+              "jobs": 1
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "parallel-jobs",
+      "workspace": "shop",
+      "target": "lib/pricing.dart",
+      "overlay": {
+        "workspaces": [
+          {
+            "name": "shop",
+            "defaults": {
+              "jobs": 3
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "ignore-rule-equivalent",
+      "workspace": "shop",
+      "target": "lib/math_util.dart",
+      "ignore": "equivalent-abs"
+    },
+    {
+      "id": "inline-marker",
+      "workspace": "shop",
+      "target": "lib/math_util.dart",
+      "steps": [
+        {
+          "patch": "patches/inline-marker.patch"
+        },
+        {
+          "commit": true
+        },
+        {
+          "run": true
+        }
+      ]
+    },
+    {
+      "id": "call-ignore-rule",
+      "workspace": "shop",
+      "target": "lib/checkout.dart",
+      "ignore": "call-audit-log"
+    },
+    {
+      "id": "stale-ignore",
+      "workspace": "shop",
+      "target": "lib/constants.dart",
+      "ignore": "stale-constants"
+    },
+    {
+      "id": "mutator-selection",
+      "workspace": "shop",
+      "target": "lib/discount.dart",
+      "overlay": {
+        "workspaces": [
+          {
+            "name": "shop",
+            "mutators": {
+              "include": [
+                ">=→*"
+              ],
+              "exclude": [
+                ">=→>"
+              ]
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "unknown-mutator-glob",
+      "workspace": "shop",
+      "target": "lib/discount.dart",
+      "overlay": {
+        "workspaces": [
+          {
+            "name": "shop",
+            "mutators": {
+              "include": [
+                "no-such-mutator-*"
+              ]
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "flaky-test",
+      "workspace": "shop",
+      "target": "lib/flaky.dart",
+      "toggles": [
+        "flaky"
+      ],
+      "overlay": {
+        "workspaces": [
+          {
+            "name": "shop",
+            "baselineRuns": 2
+          }
+        ]
+      }
+    },
+    {
+      "id": "red-unmutated-run",
+      "workspace": "shop",
+      "target": "lib/discount.dart",
+      "toggles": [
+        "broken"
+      ]
+    },
+    {
+      "id": "timeouts-run",
+      "workspace": "shop",
+      "target": "lib/loops.dart",
+      "overlay": {
+        "workspaces": [
+          {
+            "name": "shop",
+            "timeouts": {
+              "run": 5
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "exit3-no-score",
+      "workspace": "shop",
+      "target": "lib/constants.dart"
+    },
+    {
+      "id": "break-threshold-pass",
+      "workspace": "shop",
+      "target": "lib/pricing.dart",
+      "flags": [
+        "--break",
+        "10"
+      ]
+    },
+    {
+      "id": "break-threshold-fail",
+      "workspace": "shop",
+      "target": "lib/discount.dart",
+      "flags": [
+        "--break",
+        "100"
+      ]
+    },
+    {
+      "id": "covered-score",
+      "workspace": "shop",
+      "target": "lib/pricing.dart",
+      "flags": [
+        "--covered-score",
+        "--break",
+        "100"
+      ]
+    },
+    {
+      "id": "cross-file-outdated",
+      "workspace": "shop",
+      "target": "lib/shipping.dart"
+    },
+    {
+      "id": "reused-result",
+      "workspace": "shop",
+      "target": "lib/shipping.dart",
+      "flags": [
+        "--reuse"
+      ]
+    }
+  ]
+}

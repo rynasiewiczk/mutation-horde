@@ -1,0 +1,64 @@
+{
+  "exit": 0,
+  "report": "present",
+  "files": {
+    "lib/audit.dart": {
+      "detected": 1
+    },
+    "lib/checkout.dart": {
+      "detected": 3
+    },
+    "lib/constants.dart": {},
+    "lib/discount.dart": {
+      "Survived": 1,
+      "detected": 3
+    },
+    "lib/flaky.dart": {
+      "Survived": 2
+    },
+    "lib/limits.dart": {},
+    "lib/loops.dart": {
+      "detected": 4
+    },
+    "lib/math_util.dart": {
+      "Survived": 1,
+      "detected": 1
+    },
+    "lib/nested/deep/tax.dart": {
+      "detected": 1
+    },
+    "lib/pricing.dart": {
+      "NoCoverage": 2,
+      "detected": 1
+    },
+    "lib/shipping.dart": {
+      "detected": 2
+    }
+  },
+  "killedBy": {
+    "lib/audit.dart": [
+      "test/checkout_test.dart"
+    ],
+    "lib/checkout.dart": [
+      "test/checkout_test.dart"
+    ],
+    "lib/discount.dart": [
+      "test/discount_test.dart"
+    ],
+    "lib/loops.dart": [
+      "test/loops_test.dart"
+    ],
+    "lib/math_util.dart": [
+      "test/math_util_test.dart"
+    ],
+    "lib/nested/deep/tax.dart": [
+      "test/nested/deep/tax_test.dart"
+    ],
+    "lib/pricing.dart": [
+      "test/pricing_test.dart"
+    ],
+    "lib/shipping.dart": [
+      "test/shipping_test.dart"
+    ]
+  }
+}

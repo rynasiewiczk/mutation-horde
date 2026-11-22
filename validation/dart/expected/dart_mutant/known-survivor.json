@@ -1,0 +1,10 @@
+{
+  "exit": 0,
+  "report": "present",
+  "files": {
+    "lib/discount.dart": {
+      "Survived": 1,
+      "detected": 3
+    }
+  }
+}

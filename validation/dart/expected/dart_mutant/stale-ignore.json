@@ -1,0 +1,10 @@
+{
+  "exit": 3,
+  "report": "present",
+  "files": {
+    "lib/constants.dart": {}
+  },
+  "warnings": [
+    "rule matches no mutant"
+  ]
+}

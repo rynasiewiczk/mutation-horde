@@ -72,3 +72,10 @@ Known gaps: the CLI prints no "newly killed" line, so the oracle has `newlySurvi
   Reused-result scenarios must not depend on it.
 - Dart fixtures (Phase 2): commit `pubspec.lock`; gitignore `.flutter-plugins*` and `.dart_tool/`, since `pub get` writes them
   and a Diff run counts untracked files.
+- Dart CompileError spike (Phase 2, 2026-11-22): `nested/deep/Tax` uses `~/`, but dart_mutant 0.5.1 produced a single mutant for it
+  (no `~/`→`/` type change), and no other Shop construct yields a mutant that fails to compile. The Dart `compile-error`
+  scenario is `notApplicable` with that reason in `catalogue.json`.
+- Recording goldens: `validate.sh --record` (or `--record-killed-by`) writes `expected/<adapter>/<expect>.json` from the run instead
+  of comparing; review each file by hand before commit. dart_mutant shards live under `C:/mshards/<first 16 chars of the scratch
+  dir>`; the scratch dir name starts with a per-run tag so stale shards of deleted scratch repos never collide. Delete old
+  `C:/mshards/*` dirs occasionally. On Windows, `dart_mutant.bat` must be on PATH (a pub-global install provides it).
