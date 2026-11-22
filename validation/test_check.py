@@ -195,6 +195,11 @@ class CompareTest(unittest.TestCase):
         e = {"exit": 3, "report": "absent"}
         self.assertEqual(self.run_compare(None, e, code=64).code, 1)
 
+    def test_wrong_exit_with_missing_report_is_fail_not_setup_error(self):
+        # a crashed run (exit 64) writes no report; that is the run failing, not the driver
+        self.assertEqual(self.run_compare(None, exp(), code=64).code, 1)
+        self.assertEqual(self.run_compare(rep({}), {"exit": 3, "report": "absent"}, code=0).code, 1)
+
     def test_killed_by_matching_passes(self):
         r = rep({"a.dart": [("Killed", ["t1"])]}, {"test/a_test.dart": ["t1", "t2"]})
         e = exp({"a.dart": {"detected": 1}}, killedBy={"a.dart": ["test/a_test.dart"]})

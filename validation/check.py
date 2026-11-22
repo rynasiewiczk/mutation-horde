@@ -136,17 +136,25 @@ def _count(prefix, text):
     return sum(1 for line in text.splitlines() if line.startswith(prefix))
 
 
+def _contradiction(exit_ok, exit_code, expected, message):
+    """A report that contradicts the oracle is a driver error, unless the exit code is already wrong (a FAIL)."""
+    if exit_ok:
+        return Result(2, [message])
+    return Result(1, [f"exit code {exit_code}, expected {expected.get('exit')}", message])
+
+
 def compare(report_path, expected_path, exit_code, stderr_path=None, stdout_path=None):
     """Judge one run against its oracle. Result.code: 0 pass, 1 fail, 2 driver error."""
     expected = _read_json(expected_path, "expected file")
     present = expected.get("report") == "present"
     have_report = bool(report_path) and report_path != "-" and os.path.exists(report_path)
+    exit_ok = exit_code == expected.get("exit")
     if not present and have_report:
-        return Result(2, ["oracle says report: absent but a report was written"])
+        return _contradiction(exit_ok, exit_code, expected, "oracle says report: absent but a report was written")
     report = None
     if present:
         if not have_report:
-            return Result(2, ["oracle says report: present but the report is missing"])
+            return _contradiction(exit_ok, exit_code, expected, "oracle says report: present but the report is missing")
         try:
             report = _read_json(report_path, "report")
         except ManifestError as e:
@@ -419,12 +427,320 @@ def _cmd_parity(argv):
     return res.code
 
 
+# ---- driver helpers (used by validate.sh) -------------------------------------------------
+
+import shlex  # noqa: E402
+import shutil  # noqa: E402
+
+TOGGLE_SUFFIX = ".toggle-"
+
+
+def _descriptor(descriptor_dir, adapter):
+    return _read_json(os.path.join(descriptor_dir, adapter + ".json"), "descriptor")
+
+
+def _is_windows():
+    return os.name == "nt"
+
+
+def deep_merge(base, overlay):
+    """Overlay onto base. Objects merge key by key; `workspaces` lists merge by name; other lists replace."""
+    for key, value in overlay.items():
+        if isinstance(value, dict) and isinstance(base.get(key), dict):
+            deep_merge(base[key], value)
+        elif key == "workspaces" and isinstance(value, list) and isinstance(base.get(key), list):
+            by_name = {w.get("name"): w for w in base[key]}
+            for w in value:
+                if w.get("name") in by_name:
+                    deep_merge(by_name[w["name"]], w)
+                else:
+                    base[key].append(w)
+        else:
+            base[key] = value
+    return base
+
+
+def plan(catalogue_path, fixture_dir, descriptor_dir, scenario_id=None):
+    """Lines `RUN <id>` or `SKIP <id> <reason>` for one fixture, in manifest then catalogue order."""
+    catalogue = {c["id"]: c for c in _load_catalogue(catalogue_path)}
+    manifest = load_manifest(os.path.join(fixture_dir, "scenarios.json"))
+    facts = _descriptor_facts(descriptor_dir, manifest.adapter)
+    chosen = manifest.select(scenario_id)
+    lines = []
+    for s in chosen:
+        c = catalogue.get(s["id"])
+        if c is not None and not applicable(c, manifest.adapter, facts):
+            lines.append(("SKIP", s["id"], _skip_reason(c, manifest.adapter, facts)))
+        else:
+            lines.append(("RUN", s["id"], ""))
+    listed = {s["id"] for s in manifest.scenarios}
+    for cid, c in catalogue.items():
+        if cid in listed or (scenario_id and cid != scenario_id):
+            continue
+        if not applicable(c, manifest.adapter, facts):
+            lines.append(("SKIP", cid, _skip_reason(c, manifest.adapter, facts)))
+    if scenario_id and not lines:
+        raise ManifestError(f"unknown scenario: {scenario_id}")
+    return manifest.adapter, lines
+
+
+def _skip_reason(entry, adapter, facts):
+    na = entry.get("notApplicable", {})
+    if adapter in na:
+        return na[adapter]
+    missing = [r for r in entry.get("requires", []) if not _holds([r], facts)]
+    return "requires " + ", ".join(missing)
+
+
+def scenario_vars(fixture_dir, scenario_id):
+    """Shell assignments describing one scenario, for `eval` in validate.sh."""
+    manifest = load_manifest(os.path.join(fixture_dir, "scenarios.json"))
+    s = manifest.select(scenario_id)[0]
+    flags = " ".join(shlex.quote(f) for f in s.get("flags", []))
+    return "\n".join([
+        f"ADAPTER_ID={shlex.quote(manifest.adapter)}",
+        f"WORKSPACE={shlex.quote(s['workspace'])}",
+        f"TARGET={shlex.quote(s['target'])}",
+        f"EXPECT={shlex.quote(s.get('expect', s['id']))}",
+        f"FLAGS=({flags})",
+    ])
+
+
+def scenario_steps(fixture_dir, scenario_id):
+    """Tab separated steps: `patch <file>`, `commit`, `run <expect|->`. No steps means one run."""
+    manifest = load_manifest(os.path.join(fixture_dir, "scenarios.json"))
+    s = manifest.select(scenario_id)[0]
+    steps = s.get("steps") or [{"run": True}]
+    out = []
+    for i, step in enumerate(steps):
+        last = i == len(steps) - 1
+        if "patch" in step:
+            out.append(f"patch\t{step['patch']}")
+        elif step.get("commit"):
+            out.append("commit")
+        elif "run" in step:
+            expect = step.get("expect") or (s.get("expect", s["id"]) if last else "-")
+            extra = " ".join(shlex.quote(f) for f in step.get("flags", [])) or "-"
+            out.append(f"run\t{expect}\t{extra}")
+        else:
+            raise ManifestError(f"{s['id']}: step {i} is none of patch, commit, run")
+    return out
+
+
+def _tracked_and_new(root):
+    try:
+        out = subprocess.run(["git", "ls-files", "-z", "--cached", "--others", "--exclude-standard"],
+                             cwd=root, check=True, capture_output=True).stdout.decode("utf-8")
+    except (OSError, subprocess.CalledProcessError) as e:
+        raise ManifestError(f"fixture {root} must be inside a git repository: {e}")
+    return [f for f in out.split("\0") if f]
+
+
+def prepare_scratch(fixture_dir, scenario_id, scratch, descriptor_dir, adapters_src):
+    """Copy the fixture, apply toggles, ignore variant and overlay, then extract the adapter."""
+    manifest = load_manifest(os.path.join(fixture_dir, "scenarios.json"))
+    s = manifest.select(scenario_id)[0]
+    for rel in _tracked_and_new(fixture_dir):
+        src = os.path.join(fixture_dir, rel)
+        if os.path.isfile(src):
+            dst = os.path.join(scratch, rel)
+            os.makedirs(os.path.dirname(dst), exist_ok=True)
+            shutil.copy2(src, dst)
+    for toggle in s.get("toggles", []):
+        suffix = TOGGLE_SUFFIX + toggle
+        found = 0
+        for base, _dirs, files in os.walk(scratch):
+            for f in files:
+                if f.endswith(suffix):
+                    os.replace(os.path.join(base, f), os.path.join(base, f[:-len(suffix)]))
+                    found += 1
+        if not found:
+            raise ManifestError(f"{s['id']}: toggle {toggle} matches no *{suffix} file")
+    if s.get("ignore"):
+        variant = os.path.join(scratch, "ignore-variants", s["ignore"] + ".json")
+        if not os.path.isfile(variant):
+            raise ManifestError(f"{s['id']}: ignore variant {s['ignore']} not found")
+        shutil.copyfile(variant, os.path.join(scratch, "mutation-ignore.json"))
+    if s.get("overlay"):
+        local = os.path.join(scratch, ".mutation-controller.local.json")
+        base = _read_json(local, "local config") if os.path.exists(local) else {}
+        with open(local, "w", encoding="utf-8", newline="") as f:
+            json.dump(deep_merge(base, s["overlay"]), f, indent=2)
+    extract_adapter(manifest.adapter, scratch, descriptor_dir, adapters_src)
+
+
+def extract_adapter(adapter_id, scratch, descriptor_dir, adapters_src):
+    """Copy the bundled adapter files to .mutation/adapters/<adapter>/ (what the plugin extracts)."""
+    d = _descriptor(descriptor_dir, adapter_id)
+    name = d["adapter"]
+    src = os.path.join(adapters_src, name)
+    dest = os.path.join(scratch, ".mutation", "adapters", name)
+    if not os.path.isdir(src):
+        raise ManifestError(f"adapter {name} is not extracted: no source folder {src}")
+    include = d.get("extract", {}).get("include", [])
+    build_output = d.get("extract", {}).get("buildOutput", [])
+    copied = 0
+    for base, _dirs, files in os.walk(src):
+        for f in files:
+            rel = os.path.relpath(os.path.join(base, f), src).replace(os.sep, "/")
+            if _matches(rel, include) and not _matches(rel, build_output):
+                target = os.path.join(dest, rel)
+                os.makedirs(os.path.dirname(target), exist_ok=True)
+                shutil.copy2(os.path.join(base, f), target)
+                copied += 1
+    if not copied:
+        raise ManifestError(f"adapter {name} is not extracted: nothing matched extract.include")
+
+
+def _answers(d, scratch):
+    answers = {}
+    for q in d.get("questions", []):
+        value = q.get("default")
+        src = q.get("defaultFrom")
+        if src:
+            rx = re.compile(src["pattern"])
+            gx = _glob_regex(src["file"])
+            for base, dirs, files in os.walk(scratch):
+                dirs[:] = [x for x in dirs if not x.startswith(".")]
+                for f in sorted(files):
+                    rel = os.path.relpath(os.path.join(base, f), scratch).replace(os.sep, "/")
+                    if gx.match(rel):
+                        try:
+                            m = rx.search(open(os.path.join(base, f), encoding="utf-8").read())
+                        except OSError:
+                            continue
+                        if m and m.group(1):
+                            value = m.group(1)
+                            break
+                if value and src:
+                    break
+        if value is not None:
+            answers[q["id"]] = value
+    return answers
+
+
+def setup_commands(adapter_id, scratch, descriptor_dir):
+    """The descriptor's setup steps as argv lists: wizard-run installs, then the adapter's `prepare`."""
+    d = _descriptor(descriptor_dir, adapter_id)
+    answers = _answers(d, scratch)
+    adapter_dir = os.path.join(scratch, ".mutation", "adapters", d["adapter"])
+    win = _is_windows()
+    raw = []
+    for p in d.get("prerequisites", []):
+        inst = p.get("install")
+        if inst and inst.get("runBy") == "wizard":
+            argv = list(inst["command"])
+            if win and inst.get("windows", {}).get("executable"):
+                argv[0] = inst["windows"]["executable"]
+            raw.append(argv)
+    block = d.get("workspace", {}).get("adapter", {})
+    prepare = (block.get("windows", {}).get("prepare") if win else None) or block.get("prepare")
+    if prepare:
+        raw.append(list(prepare))
+
+    def expand(arg):
+        arg = arg.replace("${adapterDir}", adapter_dir).replace("${workspaceRoot}", scratch)
+        return re.sub(r"\$\{answer:([^}]+)\}", lambda m: answers.get(m.group(1), ""), arg)
+
+    return [[expand(a) for a in argv] for argv in raw]
+
+
+def required_tools(adapter_id, descriptor_dir):
+    """Executables the descriptor's tool prerequisites need on PATH."""
+    d = _descriptor(descriptor_dir, adapter_id)
+    tools = []
+    for p in d.get("prerequisites", []):
+        if p.get("kind") == "tool" and p.get("command"):
+            exe = p["command"][0]
+            if _is_windows() and p.get("windows", {}).get("executable"):
+                exe = p["windows"]["executable"]
+            tools.append(exe)
+    return tools
+
+
+def _cmd_plan(argv):
+    ap = argparse.ArgumentParser(prog="check.py plan")
+    ap.add_argument("fixture")
+    ap.add_argument("--catalogue", required=True)
+    ap.add_argument("--descriptors", required=True)
+    ap.add_argument("--scenario")
+    a = ap.parse_args(argv)
+    adapter, lines = plan(a.catalogue, a.fixture, a.descriptors, a.scenario)
+    print(f"ADAPTER\t{adapter}")
+    for kind, sid, reason in lines:
+        print(f"{kind}\t{sid}\t{reason}")
+    return 0
+
+
+def _cmd_vars(argv):
+    print(scenario_vars(argv[0], argv[1]))
+    return 0
+
+
+def _cmd_steps(argv):
+    for line in scenario_steps(argv[0], argv[1]):
+        print(line)
+    return 0
+
+
+def _cmd_prepare(argv):
+    ap = argparse.ArgumentParser(prog="check.py prepare")
+    ap.add_argument("fixture")
+    ap.add_argument("scenario")
+    ap.add_argument("scratch")
+    ap.add_argument("--descriptors", required=True)
+    ap.add_argument("--adapters-src", required=True)
+    a = ap.parse_args(argv)
+    prepare_scratch(a.fixture, a.scenario, a.scratch, a.descriptors, a.adapters_src)
+    return 0
+
+
+def _cmd_tools(argv):
+    missing = [t for t in required_tools(argv[1], argv[0]) if shutil.which(t) is None]
+    for t in missing:
+        print(f"missing tool on PATH: {t}", file=sys.stderr)
+    return 2 if missing else 0
+
+
+def _cmd_setup(argv):
+    ap = argparse.ArgumentParser(prog="check.py setup")
+    ap.add_argument("adapter")
+    ap.add_argument("scratch")
+    ap.add_argument("--descriptors", required=True)
+    a = ap.parse_args(argv)
+    for cmd in setup_commands(a.adapter, a.scratch, a.descriptors):
+        try:
+            done = subprocess.run(cmd, cwd=a.scratch)
+        except OSError as e:
+            raise ManifestError(f"missing tool {cmd[0]}: {e}")
+        if done.returncode != 0:
+            raise ManifestError(f"setup step failed ({done.returncode}): {' '.join(cmd)}")
+    return 0
+
+
+def _cmd_merge_overlay(argv):
+    local, overlay = argv
+    base = _read_json(local, "local config") if os.path.exists(local) else {}
+    merged = deep_merge(base, _read_json(overlay, "overlay"))
+    with open(local, "w", encoding="utf-8", newline="") as f:
+        json.dump(merged, f, indent=2)
+    return 0
+
+
 def main(argv):
-    cmds = {"compare": _cmd_compare, "record": _cmd_record, "parity": _cmd_parity}
+    sys.stdout.reconfigure(newline=chr(10))  # validate.sh reads this output; no CR on Windows
+    cmds = {"compare": _cmd_compare, "record": _cmd_record, "parity": _cmd_parity,
+            "plan": _cmd_plan, "vars": _cmd_vars, "steps": _cmd_steps,
+            "prepare": _cmd_prepare, "tools": _cmd_tools, "setup": _cmd_setup,
+            "merge-overlay": _cmd_merge_overlay}
     if not argv or argv[0] not in cmds:
-        print("usage: check.py <compare|record|parity> ...", file=sys.stderr)
+        print("usage: check.py <" + "|".join(cmds) + "> ...", file=sys.stderr)
         return 2
-    return cmds[argv[0]](argv[1:])
+    try:
+        return cmds[argv[0]](argv[1:])
+    except ManifestError as e:
+        print(f"error: {e}", file=sys.stderr)
+        return 2
 
 
 if __name__ == "__main__":

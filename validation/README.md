@@ -20,3 +20,33 @@ A catalogue unit is a PascalCase name, optionally under directories (`nested/dee
 
 `parity` reads capabilities, commands and source globs from `core/src/main/resources/adapters/<adapter>.json`.
 Source files are the fixture's git-tracked files, so stage new files before running it.
+
+## Driver: `validate.sh`
+
+    bash tool/mutation/validation/validate.sh [--adapter <id>] [--scenario <id>] [--keep]
+
+Needs the launcher (`./gradlew :cli:installDist` in `tool/mutation`, or `$MUTATION_CONTROLLER`).
+Prints `PASS|FAIL|SKIP <id> <reason>`; exit 0 all passed, 1 a scenario failed or parity failed, 2 setup or driver error.
+`check.py parity` runs first and a failure stops the run. Tests: `python -m unittest tool/mutation/validation/test_validate.py`
+(a fake launcher stands in for `mutation-controller`; on Windows set `VALIDATE_BASH` if Git Bash is not found).
+
+Per scenario the driver copies the fixture (tracked and untracked-not-ignored files) into a scratch dir, applies the
+scenario's toggles, ignore variant and overlay, commits that as the base, then runs the descriptor's setup steps
+and the manifest `steps`. Conventions a fixture follows:
+
+- Toggle `<t>`: a file named `<path>.toggle-<t>` is renamed to `<path>` when the scenario lists the toggle.
+- Ignore variant `<v>`: `ignore-variants/<v>.json` is copied over `mutation-ignore.json`.
+- Overlay: deep-merged into `.mutation-controller.local.json` (created if absent); `workspaces` merge by `name`.
+- Steps: `{"patch": "<file>"}` (`git apply`), `{"commit": true}`, `{"run": true, "flags": [...], "expect": "<name>"}`.
+  A run step without `expect` is not judged unless it is the last one, which uses the scenario's `expect` (default: its id).
+  Before a run with `--since` the scratch tree may show only the paths the patches touched; anything else is exit 2.
+- Oracle: `expected/<adapter>/<expect>.json`.
+
+### Adapter extraction
+
+The plugin's extraction (`wizard/AdapterExtraction.kt`) works from resources bundled into the plugin jar and is not
+callable headlessly. The driver therefore copies the adapter source tree (`adapters/<descriptor.adapter>/`), filtered by the
+descriptor's `extract.include` and `extract.buildOutput`, into `.mutation/adapters/<adapter>/`. It writes no
+`.adapter-version` stamp. Setup steps are the descriptor's wizard-run installs (`pub get`) and `adapter.prepare`.
+
+Known gaps: the CLI prints no "newly killed" line, so the oracle has `newlySurvived` and `newSurvivors` only.
