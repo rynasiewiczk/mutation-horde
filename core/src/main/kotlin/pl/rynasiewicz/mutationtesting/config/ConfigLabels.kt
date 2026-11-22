@@ -88,6 +88,7 @@ object ConfigLabels {
         add("adapter/mutantRunMutatesInPlace", "Edits source files for one mutant", "Whether re-running a single mutant rewrites your files; unset, it follows 'Edits source files in place'.", ConfigGroup.MUTATION_TOOL)
         add("adapter/exclusiveRun", "One run at a time", "The tool shares build output between runs, so one run of the workspace goes at a time.", ConfigGroup.MUTATION_TOOL)
         add("adapter/ignoreMarkerDialect", "Inline ignore comment style", "Which comment the Ignore... action writes: mutation-ignore, PIT's, or Stryker's.", ConfigGroup.MUTATION_TOOL)
+        add("adapter/minAdapterVersion", "Oldest adapter version", "A run refuses to start when the adapter reports an older version, or none.", ConfigGroup.MUTATION_TOOL)
         add("adapter/capabilities", "Tool capabilities", "What the tool supports; this decides which options are shown.", ConfigGroup.MUTATION_TOOL)
         add("adapter/env/*", "Environment variable", "Set for every tool command.", ConfigGroup.MUTATION_TOOL)
         add("adapter/*/executable", "Program replacement", OS_ONLY, ConfigGroup.MUTATION_TOOL)

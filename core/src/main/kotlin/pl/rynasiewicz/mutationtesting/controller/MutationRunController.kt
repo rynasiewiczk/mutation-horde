@@ -103,7 +103,14 @@ class MutationRunController(private val runner: CommandRunner, private val clock
         closures: Map<String, Map<String, String>>? = reuse?.let { ReuseWiring.closures(it.files) },
         changed: ChangedLines? = null,
         related: RelatedSources? = null,
+        /** The version `describe` reported; defaults to the fingerprint's. A diff run that skipped `describe` passes it explicitly. */
+        adapterVersion: String? = fingerprint?.keys?.get(AdapterDescription.ADAPTER_VERSION),
     ): ControllerRun {
+        workspace.adapter?.minAdapterVersion?.let { required ->
+            AdapterVersions.problem(required, adapterVersion)?.let { reason ->
+                return ControllerRun(RunResult(RunOutcome.ConfigProblem(reason), emptyList(), invalid = false), null, RecordResult.Skipped(reason))
+            }
+        }
         if (changed != null) return runDiff(workspace, target, context, observer, history, cancel, testsRestricted, fingerprint, usedTests, changed, related)
         return execute(workspace, target, context, observer, history, cancel, sampleSize, subset, testsRestricted, fingerprint, usedTests, narrowed, reuse, closures, scope = null)
     }

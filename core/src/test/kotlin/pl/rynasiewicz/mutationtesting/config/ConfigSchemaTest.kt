@@ -31,6 +31,17 @@ class ConfigSchemaTest {
     }
 
     @Test
+    fun `minAdapterVersion takes a dotted numeric version only`() {
+        listOf("1", "1.1", "1.10.0").forEach {
+            assertEquals(emptyList<String>(), pointers(example().apply { adapter().put("minAdapterVersion", it) }), it)
+        }
+        listOf("v1.1", "1.1.0-rc1", "", "latest").forEach {
+            assertEquals(listOf("/workspaces/0/adapter/minAdapterVersion"), pointers(example().apply { adapter().put("minAdapterVersion", it) }), it)
+        }
+        assertEquals(listOf("/workspaces/0/adapter/minAdapterVersion"), pointers(example().apply { adapter().put("minAdapterVersion", 1) }))
+    }
+
+    @Test
     fun `the baselineRuns and ignores capabilities are accepted`() {
         val tree = example().also { (it.adapter().putArray("capabilities")).add("baselineRuns").add("ignores") }
         assertEquals(emptyList<String>(), pointers(tree))
@@ -80,7 +91,7 @@ class ConfigSchemaTest {
             "/\$defs/workspace/properties/adapter/properties/events", "/\$defs/workspace/properties/adapter/properties/eventPrefix",
             "/\$defs/workspace/properties/adapter/properties/reportRoot",
             "/\$defs/workspace/properties/adapter/properties/mutatesInPlace", "/\$defs/workspace/properties/adapter/properties/mutantRunMutatesInPlace",
-            "/\$defs/workspace/properties/adapter/properties/exclusiveRun", "/\$defs/workspace/properties/adapter/properties/ignoreMarkerDialect",
+            "/\$defs/workspace/properties/adapter/properties/exclusiveRun", "/\$defs/workspace/properties/adapter/properties/ignoreMarkerDialect", "/\$defs/workspace/properties/adapter/properties/minAdapterVersion",
             "/\$defs/workspace/properties/adapter/properties/capabilities",
             "/\$defs/workspace/properties/results/properties/statusMap", "/\$defs/workspace/properties/results/properties/thresholds",
             "/\$defs/workspace/properties/storage/properties/keepRuns", "/\$defs/workspace/properties/storage/properties/keepDays",

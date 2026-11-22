@@ -159,6 +159,50 @@ class MutationRunControllerTest {
         return envs.getValue("run")[CommandRunner.BASELINE_RUNS_ENV]
     }
 
+    private fun versionRun(minimum: String?, reported: String?): Pair<RunResult, List<String>> {
+        val base = workspace()
+        val ws = base.copy(adapter = base.adapter!!.copy(minAdapterVersion = minimum))
+        steps.clear()
+        val keys = reported?.let { mapOf(AdapterDescription.ADAPTER_VERSION to it) }.orEmpty()
+        val run = controller(mapOf("prepare" to Script(), "run" to runScript(), "cleanup" to Script()))
+            .run(ws, "lib", context, RecordingObserver(), history, fingerprint = RunFingerprint(keys))
+        return run.run to steps.toList()
+    }
+
+    @Test
+    fun `no minAdapterVersion means no check, whatever describe reported`() {
+        val (result, launched) = versionRun(null, null)
+        assertTrue(result.outcome is RunOutcome.Finished, result.outcome.toString())
+        assertEquals(listOf("prepare", "run", "cleanup"), launched)
+    }
+
+    @Test
+    fun `an equal or newer adapter version lets the run proceed`() {
+        listOf("1.1.0", "1.2.0", "1.10.0").forEach {
+            assertTrue(versionRun("1.1.0", it).first.outcome is RunOutcome.Finished, it)
+        }
+    }
+
+    @Test
+    fun `an older or unreported adapter version is a config problem naming both versions, and nothing is launched`() {
+        val (older, launchedOlder) = versionRun("1.1.0", "1.0.0")
+        val problem = older.outcome as RunOutcome.ConfigProblem
+        assertTrue("1.0.0" in problem.message && "1.1.0" in problem.message, problem.message)
+        assertEquals(emptyList<String>(), launchedOlder)
+        val (absent, launchedAbsent) = versionRun("1.1.0", null)
+        assertTrue((absent.outcome as RunOutcome.ConfigProblem).message.contains("1.1.0"))
+        assertEquals(emptyList<String>(), launchedAbsent)
+    }
+
+    @Test
+    fun `an adapter version passed explicitly is checked instead of the fingerprint's`() {
+        val base = workspace()
+        val ws = base.copy(adapter = base.adapter!!.copy(minAdapterVersion = "2.0.0"))
+        val result = controller(mapOf("prepare" to Script(), "run" to runScript(), "cleanup" to Script()))
+            .run(ws, "lib", context, RecordingObserver(), history, adapterVersion = "1.0.0")
+        assertTrue(result.run.outcome is RunOutcome.ConfigProblem)
+    }
+
     @Test
     fun `an absent baselineRuns sets no variable so the adapter default applies`() {
         assertNull(baselineEnv(null))

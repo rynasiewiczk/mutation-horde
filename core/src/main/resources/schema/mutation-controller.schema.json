@@ -117,6 +117,7 @@
             "mutatesInPlace": { "type": "boolean", "description": "The tool rewrites source files; the controller snapshots and restores them and allows one run at a time." },
             "mutantRunMutatesInPlace": { "type": "boolean", "description": "A single-mutant run (Re-run this mutant, Confirm re-run) rewrites source files; the controller then snapshots, locks and restores them. Absent, it takes the value of mutatesInPlace." },
             "exclusiveRun": { "type": "boolean", "description": "Allow one run of the workspace at a time although the tool edits no file, because runs share build output. Overrides concurrency.parallelRuns." },
+            "minAdapterVersion": { "type": "string", "pattern": "^[0-9]+(\\.[0-9]+)*$", "description": "The oldest adapter version, as describe reports it (adapter.version), this workspace needs. A run does not start when the adapter reports an older one or none. Compared segment by segment as numbers." },
             "ignoreMarkerDialect": { "enum": ["mutation-ignore", "pit", "stryker"], "description": "The comment the Ignore... action writes and the adapter reads: a mutation-ignore marker with a diff filter (default), one with a PIT mutator id, or Stryker's own disable-once comment." },
             "capabilities": {
               "type": "array",

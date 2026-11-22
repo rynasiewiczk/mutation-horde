@@ -6,6 +6,7 @@ import pl.rynasiewicz.mutationtesting.config.ConfigSchema
 import pl.rynasiewicz.mutationtesting.config.Os
 import pl.rynasiewicz.mutationtesting.config.Thresholds
 import pl.rynasiewicz.mutationtesting.config.Workspace
+import pl.rynasiewicz.mutationtesting.controller.AdapterDescription
 import pl.rynasiewicz.mutationtesting.controller.AdapterEvent
 import pl.rynasiewicz.mutationtesting.controller.CancelToken
 import pl.rynasiewicz.mutationtesting.controller.CaptureOutcome
@@ -239,11 +240,16 @@ class HeadlessRun(
                 val allTests = DefaultDiscovery.testSet(workspace, root).second
                 Prepared(fingerprint, UsedTests.select(selection.restricted, selection.provenance, if (selection.restricted) emptyList() else allTests), ReuseWiring.request(reuse && ReuseWiring.known(files), ReuseWiring.current(workspace, root, fingerprint.keys, allTests), files), ReuseWiring.closures(files))
             } else null
+            // A diff run skips describe, which is also where the adapter's version is read; a descriptor that needs one still gets it.
+            val diffVersion = if (changed != null && adapter.minAdapterVersion != null) {
+                ReuseWiring.described(DescribeCache(), workspace, root, fresh = false) { commands.describe(it, context, printer) }.keys[AdapterDescription.ADAPTER_VERSION]
+            } else null
             val result = MutationRunController(commands).run(
                 workspace, options.target, context, printer, history, cancel,
                 sampleSize = sample, testsRestricted = selection.restricted, fingerprint = prepared?.fingerprint, usedTests = prepared?.usedTests,
                 narrowed = false, reuse = prepared?.reuse, closures = prepared?.closures, changed = changed,
                 related = if (changed != null) relatedSources(workspace, root) else null,
+                adapterVersion = if (changed != null) diffVersion else prepared?.fingerprint?.keys?.get(AdapterDescription.ADAPTER_VERSION),
             )
             val flaky = result.run.events.filterIsInstance<AdapterEvent.Warning>().map { it.message }.filter { it.startsWith(FLAKY_PREFIX) }.map { it.removePrefix(FLAKY_PREFIX) }.toSortedSet()
             val confirm = { entry: HistoryEntry, keys: List<String> -> confirmSurvivors(workspace, history, entry, baseline, keys, context, commands, printer, cancel, flaky) }

@@ -611,6 +611,37 @@ class HeadlessRunTest {
         assertTrue(USAGE.contains("--reuse"))
     }
 
+    private fun versionConfig(minimum: String) = writeConfig(capabilities = ""","minAdapterVersion":"$minimum","describe":["describe"]""")
+
+    private fun versionScripts(reported: String) = mapOf(
+        "run" to finishingRun(),
+        "describe" to Script(stdout = """{"adapter":{"id":"fake","version":"$reported"},"tool":{"name":"fake","version":"1"},"mutators":["a"],"inputs":[]}"""),
+    )
+
+    @Test
+    fun `an adapter older than minAdapterVersion starts no run and says both versions`() {
+        versionConfig("2.0.0")
+        val code = run("--workspace", "app", "--target", "lib", scripts = versionScripts("1.5.0"))
+        assertEquals(1, code, err.toString())
+        assertFalse("run" in steps, steps.toString())
+        assertTrue(err.toString().contains("1.5.0") && err.toString().contains("2.0.0"), err.toString())
+    }
+
+    @Test
+    fun `an adapter at or above minAdapterVersion runs`() {
+        versionConfig("1.5.0")
+        assertEquals(0, run("--workspace", "app", "--target", "lib", scripts = versionScripts("1.10.0")), err.toString())
+        assertTrue("run" in steps)
+    }
+
+    @Test
+    fun `a diff run, which skips describe otherwise, still checks minAdapterVersion`() {
+        versionConfig("2.0.0")
+        val code = runSince(*sinceArgs, git = FakeGit(root, diff = changeToA), scripts = versionScripts("1.5.0"))
+        assertEquals(1, code, err.toString())
+        assertTrue("describe" in steps && "run" !in steps, steps.toString())
+    }
+
     private fun reuseConfig() = writeConfig(capabilities = ""","capabilities":["fileTarget"],"describe":["describe"],"listImports":["imports"]""")
 
     private fun reuseScripts() = mapOf(

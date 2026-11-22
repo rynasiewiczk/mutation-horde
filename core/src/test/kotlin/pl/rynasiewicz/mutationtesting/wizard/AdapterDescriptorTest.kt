@@ -130,6 +130,14 @@ class AdapterDescriptorTest {
     }
 
     @Test
+    fun `the descriptor accepts minAdapterVersion as a dotted version and rejects other text`() {
+        val ok = valid().also { (it["workspace"]["adapter"] as ObjectNode).put("minAdapterVersion", "1.1.0") }
+        assertTrue(AdapterDescriptors.parse(ok) is DescriptorLoad.Ok)
+        val bad = valid().also { (it["workspace"]["adapter"] as ObjectNode).put("minAdapterVersion", "newest") }
+        assertTrue(errors(bad).isNotEmpty())
+    }
+
+    @Test
     fun `no shipped descriptor sets a dialect until the PIT and Stryker readers exist`() {
         AdapterDescriptors.bundled().forEach { assertTrue(it.workspace["adapter"].path("ignoreMarkerDialect").isMissingNode, it.id) }
     }

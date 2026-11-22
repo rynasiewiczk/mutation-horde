@@ -79,6 +79,8 @@ data class Adapter(
     val exclusiveRun: Boolean? = null,
     /** The comment syntax the adapter reads for an inline ignore marker; absent, [IgnoreMarkerDialect.MUTATION_IGNORE]. */
     val ignoreMarkerDialect: IgnoreMarkerDialect? = null,
+    /** The oldest adapter version (as `describe` reports it) this workspace works with; absent, no check. */
+    val minAdapterVersion: String? = null,
     val capabilities: List<Capability>? = null,
     val env: Map<String, String>? = null,
     val windows: OsOverride? = null,
