@@ -86,7 +86,7 @@ class PitDescriptorTest {
     @ParameterizedTest
     @CsvSource(
         "../adapters/pit/presets/gradle/build.gradle.kts,failWhenNoMutations = false",
-        "../adapters/pit/presets/maven/pom.xml,<failWhenNoMutations>false</failWhenNoMutations>",
+        "../validation/jvm/pom.xml,<failWhenNoMutations>false</failWhenNoMutations>",
     )
     fun `the presets set failWhenNoMutations to false`(preset: String, line: String) {
         assertTrue(line in java.nio.file.Path.of(preset).toFile().readText())

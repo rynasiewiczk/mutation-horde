@@ -10,10 +10,10 @@ import pl.rynasiewicz.mutationtesting.config.ConfigLoader
 import pl.rynasiewicz.mutationtesting.config.LocatedError
 import java.nio.file.Path
 
-/** The PIT presets' committed configs: valid, and declaring what spec.md decision 12 says. */
+/** The PIT presets' and the JVM validation fixture's committed configs: valid, and declaring what spec.md decision 12 says. */
 class PitPresetConfigTest {
     @ParameterizedTest
-    @ValueSource(strings = [".", "../adapters/pit/presets/maven"])
+    @ValueSource(strings = [".", "../validation/jvm"])
     fun `a PIT preset validates and declares liveEvents, not stableIds, mutantTimeout or mutantTarget`(root: String) {
         val result = ConfigLoader.load(Path.of(root).toAbsolutePath().normalize(), emptyList())
         assertEquals(emptyList<LocatedError>(), result.errors)

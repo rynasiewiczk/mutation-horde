@@ -18,6 +18,18 @@ class PitAdapterContractTest {
 
     private val pit: Path = Path.of("../adapters/pit").toAbsolutePath().normalize()
 
+    private fun copyTree(from: Path, to: Path, keep: (String) -> Boolean) {
+        Files.walk(from).use { paths ->
+            paths.forEach { source ->
+                val relative = from.relativize(source)
+                if (relative.toString().isEmpty() || !relative.all { keep(it.toString()) }) return@forEach
+                val target = to.resolve(relative.toString())
+                if (Files.isDirectory(source)) Files.createDirectories(target)
+                else Files.copy(source, target.also { Files.createDirectories(it.parent) })
+            }
+        }
+    }
+
     private fun report(): JsonNode = ConfigJson.read(Files.readString(scratch.resolve("report.json")))
 
     private fun mutants(report: JsonNode) = report["files"].properties().flatMap { it.value["mutants"].toList() }
@@ -37,8 +49,12 @@ class PitAdapterContractTest {
 
     @Test
     @Tag("adapter")
-    fun `the Maven preset passes the contract suite on its Java sample`() {
-        val driver = ConfigDriver(pit.resolve("presets/maven"), "", scratch)
+    fun `the Maven validation fixture passes the contract suite on its Java sample`() {
+        val project = scratch.resolve("jvm")
+        copyTree(Path.of("../validation/jvm").toAbsolutePath().normalize(), project) { it != "target" && it != ".mutation" }
+        // What the wizard's extraction puts under .mutation/adapters/pit: the listener, which `prepare` installs.
+        copyTree(pit.resolve("listener"), project.resolve(".mutation/adapters/pit/listener")) { it != "build" && it != ".gradle" }
+        val driver = ConfigDriver(project, "", scratch, mapOf("tests" to ""))
         val result = ContractSuite().check(driver)
         assertTrue(result.passed, result.findings.toString())
         val statuses = mutants(report()).map { it["status"].asText() }.toSet()

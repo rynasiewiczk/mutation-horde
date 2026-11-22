@@ -79,7 +79,7 @@ class BundledAdaptersTest {
     @Test
     fun `bundle json lists the wrapper scripts as executable`() {
         val pit = BundledAdapters.bundle("pit")
-        assertTrue(pit.executables.containsAll(listOf("listener/gradlew", "presets/gradle/gradlew", "presets/maven/mvnw")), pit.executables.toString())
+        assertTrue(pit.executables.containsAll(listOf("listener/gradlew", "presets/gradle/gradlew")), pit.executables.toString())
         assertTrue(pit.executables.none { it.endsWith(".bat") || it.endsWith(".cmd") }, pit.executables.toString())
         assertTrue(pit.files.containsAll(pit.executables))
     }

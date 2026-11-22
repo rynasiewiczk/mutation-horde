@@ -1,12 +1,12 @@
 {
   "copy": {
-    "pom.xml": "../adapters/pit/presets/maven/pom.xml",
-    "src": "../adapters/pit/presets/maven/src",
-    "mvnw": "../adapters/pit/presets/maven/mvnw",
-    "mvnw.cmd": "../adapters/pit/presets/maven/mvnw.cmd",
-    ".mvn": "../adapters/pit/presets/maven/.mvn"
+    "pom.xml": "../validation/jvm/pom.xml",
+    "src": "../validation/jvm/src",
+    "mvnw": "../validation/jvm/mvnw",
+    "mvnw.cmd": "../validation/jvm/mvnw.cmd",
+    ".mvn": "../validation/jvm/.mvn"
   },
-  "targets": 1,
+  "targets": 5,
   "committed": {
     "configVersion": 1,
     "protocolVersion": 1,

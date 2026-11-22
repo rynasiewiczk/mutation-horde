@@ -1,10 +1,10 @@
 {
   "missingInBuild": ["listener", "controllerEngine"],
   "copy": {
-    "src": "../adapters/pit/presets/maven/src",
-    "mvnw": "../adapters/pit/presets/maven/mvnw",
-    "mvnw.cmd": "../adapters/pit/presets/maven/mvnw.cmd",
-    ".mvn": "../adapters/pit/presets/maven/.mvn"
+    "src": "../validation/jvm/src",
+    "mvnw": "../validation/jvm/mvnw",
+    "mvnw.cmd": "../validation/jvm/mvnw.cmd",
+    ".mvn": "../validation/jvm/.mvn"
   },
   "committed": {
     "configVersion": 1,
