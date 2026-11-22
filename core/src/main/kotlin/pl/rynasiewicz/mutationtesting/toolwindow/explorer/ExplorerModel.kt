@@ -168,11 +168,8 @@ object ExplorerModel {
     private fun nest(view: WorkspaceView, prefix: String, targets: List<ExplorerTarget>): List<ExplorerNode> {
         val start = if (prefix.isEmpty()) "" else "$prefix/"
         val below = targets.filter { it.path.startsWith(start) }
-        val (leaves, nested) = below.partition { '/' !in it.path.removePrefix(start) }
-        val folderPaths = nested.map { start + it.path.removePrefix(start).substringBefore('/') }.distinct().sorted()
-        // A folder listed as a target of its own is already the folder node, not a second, file-like row.
-        val files = leaves.filter { it.path !in folderPaths }
-        val folders = folderPaths.map { path ->
+        val (files, nested) = below.partition { '/' !in it.path.removePrefix(start) }
+        val folders = nested.map { start + it.path.removePrefix(start).substringBefore('/') }.distinct().sorted().map { path ->
             val children = nest(view, path, nested)
             val all = nested.filter { it.path.startsWith("$path/") }
             val newest = view.history.entries.filter { it.scored }.firstOrNull { it.target == path || ReportKeys.encloses(it.target.orEmpty(), path) }
