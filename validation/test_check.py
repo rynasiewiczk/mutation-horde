@@ -237,5 +237,59 @@ class CompareTest(unittest.TestCase):
         self.assertEqual(self.run_compare(rep({}), e, stderr=err, stdout="").code, 1)
 
 
+class RecordTest(unittest.TestCase):
+    def record(self, report, code=0, stderr="", stdout="", killed_by=False):
+        with tempfile.TemporaryDirectory() as d:
+            rp = None
+            if report is not None:
+                rp = os.path.join(d, "r.json")
+                with open(rp, "w") as f:
+                    json.dump(report, f)
+            ep, op = os.path.join(d, "e.txt"), os.path.join(d, "o.txt")
+            open(ep, "w").write(stderr)
+            open(op, "w").write(stdout)
+            doc = check.record(rp, code, ep, op, killed_by)
+            out = os.path.join(d, "expected.json")
+            with open(out, "w") as f:
+                json.dump(doc, f)
+            round_trip = check.compare(rp, out, code, ep, op)
+            return doc, round_trip
+
+    def test_round_trips_with_report(self):
+        r = rep({"a.dart": ["Killed", "Survived"]})
+        doc, rt = self.record(r, stderr="warning: stale ignore\n")
+        self.assertEqual(doc["report"], "present")
+        self.assertEqual(doc["files"], {"a.dart": {"detected": 1, "Survived": 1}})
+        self.assertEqual(rt.code, 0, rt.failures)
+
+    def test_round_trips_with_report_absent(self):
+        doc, rt = self.record(None, code=3)
+        self.assertEqual(doc, {"exit": 3, "report": "absent"})
+        self.assertEqual(rt.code, 0, rt.failures)
+
+    def test_no_absolute_path_or_user_name(self):
+        err = ("warning: stale ignore in C:/Users/bob/proj/a.dart\n"
+               "warning: unknown glob in /home/bob/proj/a.dart\n")
+        doc, rt = self.record(rep({}), stderr=err)
+        text = json.dumps(doc)
+        self.assertNotIn("bob", text)
+        self.assertNotIn("Users", text)
+        self.assertNotIn("/home", text)
+        self.assertEqual(rt.code, 0, rt.failures)
+
+    def test_killed_by_recorded_on_request(self):
+        r = rep({"a.dart": [("Killed", ["t1"])]}, {"test/a_test.dart": ["t1"]})
+        doc, rt = self.record(r, killed_by=True)
+        self.assertEqual(doc["killedBy"], {"a.dart": ["test/a_test.dart"]})
+        self.assertEqual(rt.code, 0, rt.failures)
+        self.assertNotIn("killedBy", self.record(r)[0])
+
+    def test_ratchet_counts_recorded(self):
+        doc, rt = self.record(rep({}), code=5, stderr="newly survived: k1\n",
+                              stdout="1 new mutants survived (not in baseline)\n")
+        self.assertEqual((doc["newlySurvived"], doc["newSurvivors"]), (1, 1))
+        self.assertEqual(rt.code, 0, rt.failures)
+
+
 if __name__ == "__main__":
     unittest.main()

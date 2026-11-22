@@ -209,8 +209,61 @@ def _cmd_compare(argv):
     return res.code
 
 
+_ABS_PATH = re.compile(r"(?:[A-Za-z]:[/\\]|/(?:Users|home|tmp|var|private)/)")
+
+
+def _portable(line):
+    """The part of a warning before any absolute path, so no machine or user name is recorded."""
+    m = _ABS_PATH.search(line)
+    return (line[:m.start()] if m else line).strip()
+
+
+def record(report_path, exit_code, stderr_path=None, stdout_path=None, killed_by=False):
+    """Build an oracle from a golden run. Review the result by hand before committing it."""
+    have = bool(report_path) and report_path != "-" and os.path.exists(report_path)
+    doc = {"exit": exit_code, "report": "present" if have else "absent"}
+    if have:
+        hist, killers = _histogram(_read_json(report_path, "report"))
+        doc["files"] = {f: dict(sorted(c.items())) for f, c in sorted(hist.items())}
+        if killed_by:
+            doc["killedBy"] = {f: sorted(k) for f, k in sorted(killers.items()) if k}
+    stderr, stdout = _read_text(stderr_path), _read_text(stdout_path)
+    warns = sorted({_portable(l[len("warning: "):]) for l in stderr.splitlines()
+                    if l.startswith("warning: ")} - {""})
+    if warns:
+        doc["warnings"] = warns
+    n = _count("newly survived:", stderr)
+    if n:
+        doc["newlySurvived"] = n
+    m = re.search(r"(\d+) new mutants survived", stdout)
+    if m:
+        doc["newSurvivors"] = int(m.group(1))
+    return doc
+
+
+def _cmd_record(argv):
+    ap = argparse.ArgumentParser(prog="check.py record")
+    ap.add_argument("report")
+    ap.add_argument("--exit", type=int, required=True, dest="exit_code")
+    ap.add_argument("--stderr")
+    ap.add_argument("--stdout")
+    ap.add_argument("--killed-by", action="store_true")
+    ap.add_argument("--out", required=True)
+    a = ap.parse_args(argv)
+    try:
+        doc = record(a.report, a.exit_code, a.stderr, a.stdout, a.killed_by)
+    except ManifestError as e:
+        print(f"error: {e}", file=sys.stderr)
+        return 2
+    os.makedirs(os.path.dirname(os.path.abspath(a.out)), exist_ok=True)
+    with open(a.out, "w", encoding="utf-8", newline="") as f:
+        json.dump(doc, f, indent=2)
+        f.write(chr(10))
+    return 0
+
+
 def main(argv):
-    cmds = {"compare": _cmd_compare}
+    cmds = {"compare": _cmd_compare, "record": _cmd_record}
     if not argv or argv[0] not in cmds:
         print("usage: check.py <compare|record|parity> ...", file=sys.stderr)
         return 2
