@@ -2,8 +2,13 @@
   "exit": 0,
   "report": "present",
   "files": {
+    "lib/limits.dart": {},
     "lib/shipping.dart": {
       "detected": 2
     }
-  }
+  },
+  "stdoutContains": [
+    "Reused 0 of 2 files",
+    "adapter: 2 files over"
+  ]
 }

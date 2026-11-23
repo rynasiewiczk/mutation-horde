@@ -220,14 +220,45 @@
     {
       "id": "cross-file-outdated",
       "workspace": "shop",
-      "target": "lib/shipping.dart"
+      "target": "lib/shipping.dart,lib/limits.dart",
+      "steps": [
+        {
+          "run": true,
+          "flags": [
+            "--reuse"
+          ]
+        },
+        {
+          "patch": "patches/limits-comment.patch"
+        },
+        {
+          "commit": true
+        },
+        {
+          "run": true,
+          "flags": [
+            "--reuse"
+          ]
+        }
+      ]
     },
     {
       "id": "reused-result",
       "workspace": "shop",
-      "target": "lib/shipping.dart",
-      "flags": [
-        "--reuse"
+      "target": "lib/shipping.dart,lib/limits.dart",
+      "steps": [
+        {
+          "run": true,
+          "flags": [
+            "--reuse"
+          ]
+        },
+        {
+          "run": true,
+          "flags": [
+            "--reuse"
+          ]
+        }
       ]
     },
     {

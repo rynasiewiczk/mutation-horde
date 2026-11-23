@@ -1,0 +1,7 @@
+diff --git a/lib/limits.dart b/lib/limits.dart
+index 781060d6..db75938d 100644
+--- a/lib/limits.dart
++++ b/lib/limits.dart
+@@ -1 +1,2 @@
++// Reviewed: the threshold is a flat amount.
+ const int threshold = 500;
