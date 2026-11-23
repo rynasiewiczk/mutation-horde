@@ -430,6 +430,45 @@
       "deliberateGaps": [],
       "requires": [],
       "notApplicable": {}
+    },
+    {
+      "id": "ratchet-newly-survived",
+      "intent": "After a full run, deleting assertions makes mutants Newly survive; --ratchet latest-full exits 5 and reports them.",
+      "units": [
+        {
+          "unit": "Pricing",
+          "method": "total"
+        }
+      ],
+      "deliberateGaps": [],
+      "requires": [],
+      "notApplicable": {}
+    },
+    {
+      "id": "ratchet-restored",
+      "intent": "A weakened baseline followed by restored assertions has no Newly survived mutants; the ratchet exits 0.",
+      "units": [
+        {
+          "unit": "Pricing",
+          "method": "total"
+        }
+      ],
+      "deliberateGaps": [],
+      "requires": [],
+      "notApplicable": {}
+    },
+    {
+      "id": "ratchet-min-overlap",
+      "intent": "--min-overlap above the actual overlap with the baseline cannot compare: exit 6.",
+      "units": [
+        {
+          "unit": "Pricing",
+          "method": "total"
+        }
+      ],
+      "deliberateGaps": [],
+      "requires": [],
+      "notApplicable": {}
     }
   ]
 }

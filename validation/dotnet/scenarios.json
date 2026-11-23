@@ -217,6 +217,83 @@
           ]
         }
       ]
+    },
+    {
+      "id": "ratchet-newly-survived",
+      "workspace": "shop",
+      "target": "src/Shop/Pricing.cs",
+      "steps": [
+        {
+          "run": true
+        },
+        {
+          "patch": "patches/ratchet-weaken.patch"
+        },
+        {
+          "commit": true
+        },
+        {
+          "run": true,
+          "flags": [
+            "--ratchet",
+            "latest-full"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ratchet-restored",
+      "workspace": "shop",
+      "target": "src/Shop/Pricing.cs",
+      "steps": [
+        {
+          "patch": "patches/ratchet-weaken.patch"
+        },
+        {
+          "commit": true
+        },
+        {
+          "run": true
+        },
+        {
+          "patch": "patches/ratchet-restore.patch"
+        },
+        {
+          "commit": true
+        },
+        {
+          "run": true,
+          "flags": [
+            "--ratchet",
+            "latest-full"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ratchet-min-overlap",
+      "workspace": "shop",
+      "target": "src/Shop/Pricing.cs",
+      "steps": [
+        {
+          "run": true
+        },
+        {
+          "patch": "patches/diff-source.patch"
+        },
+        {
+          "commit": true
+        },
+        {
+          "run": true,
+          "flags": [
+            "--ratchet",
+            "latest-full",
+            "--min-overlap",
+            "1"
+          ]
+        }
+      ]
     }
   ]
 }
