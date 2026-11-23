@@ -75,3 +75,6 @@ Tracked work from the same review is ordered in [ROADMAP.md](ROADMAP.md).
   on SDK 10.0.102 building net8.0.
 - Nothing asserts that no testhost/MSBuild/VBCSCompiler process survives a timed-out or cancelled Stryker.NET run (Phase 6 IDE checklist).
 - The per-test-view catalogue intent ("different mutants killed by different tests") is unproven on PIT and .NET, which target Discount only.
+
+## Automated dynamic-unload smoke (from "CI release gates", 2026-11-23)
+- Replace the manual install → run → unload → reinstall release-checklist step with a Starter/Driver job (`testIdeUi`, `xvfb-run`) on IU newest: `ide.plugins.snapshot.on.unload.fail=true`, DEBUG on `#com.intellij.ide.plugins.DynamicPlugins`, assert no "unload failed". Weekly and non-gating first; gate once stable.
