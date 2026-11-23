@@ -38,7 +38,9 @@
         }
       ],
       "deliberateGaps": [],
-      "requires": ["capability:ignores"],
+      "requires": [
+        "capability:ignores"
+      ],
       "notApplicable": {
         "stryker-net": "Ignore rules and Inline markers are implemented only in the dart_mutant and PIT adapters (Stryker.NET follows in mobile_mutationparity_20261122 Phase 4)"
       }
@@ -74,7 +76,9 @@
         }
       ],
       "deliberateGaps": [],
-      "requires": ["capability:ignores"],
+      "requires": [
+        "capability:ignores"
+      ],
       "notApplicable": {
         "stryker-net": "the call Ignore rule is implemented only in the dart_mutant and PIT adapters (Stryker.NET follows in mobile_mutationparity_20261122 Phase 4)"
       }
@@ -89,7 +93,9 @@
         }
       ],
       "deliberateGaps": [],
-      "requires": ["capability:ignores"],
+      "requires": [
+        "capability:ignores"
+      ],
       "notApplicable": {
         "stryker-net": "stale-ignore warnings come from the dart_mutant and PIT ignore machinery; Stryker.NET has none yet (mobile_mutationparity_20261122 Phase 4)"
       }
@@ -132,7 +138,9 @@
         }
       ],
       "deliberateGaps": [],
-      "requires": ["capability:baselineRuns"],
+      "requires": [
+        "capability:baselineRuns"
+      ],
       "notApplicable": {
         "pit-gradle": "baselineRuns, which flags a flaky test, is honoured only by dart_mutant",
         "pit-maven": "baselineRuns, which flags a flaky test, is honoured only by dart_mutant",
@@ -144,7 +152,9 @@
       "intent": "A failing test makes the Unmutated test run red and the run exit 4.",
       "units": [],
       "deliberateGaps": [],
-      "requires": ["capability:baselineRuns"],
+      "requires": [
+        "capability:baselineRuns"
+      ],
       "notApplicable": {
         "pit-gradle": "the Unmutated test run (exit 4) is performed only by dart_mutant",
         "pit-maven": "the Unmutated test run (exit 4) is performed only by dart_mutant",
@@ -214,7 +224,7 @@
       "deliberateGaps": [],
       "requires": [],
       "notApplicable": {
-        "dart_mutant": "spike 2026-11-22: dart_mutant 0.5.1 emits no mutant that fails to compile on Shop's integer code (the `~/` in nested/deep/Tax gets no `~/`→`/` mutant), so no deterministic trigger",
+        "dart_mutant": "spike 2026-11-22: dart_mutant 0.5.1 emits no mutant that fails to compile on Shop's integer code (the `~/` in nested/deep/Tax gets no `~/`\u2192`/` mutant), so no deterministic trigger",
         "pit-gradle": "no CompileError trigger on PIT",
         "pit-maven": "no CompileError trigger on PIT"
       }
@@ -274,7 +284,9 @@
         }
       ],
       "deliberateGaps": [],
-      "requires": ["capability:ignores"],
+      "requires": [
+        "capability:ignores"
+      ],
       "notApplicable": {
         "stryker-net": "Inline markers are implemented only in the dart_mutant and PIT adapters (Stryker.NET reads its own // Stryker disable comments, mobile_mutationparity_20261122 Phase 4)"
       }
@@ -359,6 +371,60 @@
         {
           "unit": "Pricing",
           "method": "legacyFormat"
+        }
+      ],
+      "deliberateGaps": [],
+      "requires": [],
+      "notApplicable": {}
+    },
+    {
+      "id": "diff-source-line",
+      "intent": "A one-line source change run with --since only mutates the changed lines and, with --max-survivors 0, passes.",
+      "units": [
+        {
+          "unit": "Pricing",
+          "method": "total"
+        }
+      ],
+      "deliberateGaps": [],
+      "requires": [],
+      "notApplicable": {}
+    },
+    {
+      "id": "diff-tests-only",
+      "intent": "A change in a test file only: PIT cannot map it (exit 3); Dart and Stryker.NET run the mapped source file in full.",
+      "units": [
+        {
+          "unit": "Pricing",
+          "method": "total"
+        }
+      ],
+      "deliberateGaps": [],
+      "requires": [],
+      "notApplicable": {}
+    },
+    {
+      "id": "diff-tests-only-unmapped",
+      "intent": "A new test related to no source file gives exit 3 \"only tests changed, no source file found\".",
+      "units": [
+        {
+          "unit": "Pricing",
+          "method": "total"
+        }
+      ],
+      "deliberateGaps": [],
+      "requires": [
+        "command:listTargets"
+      ],
+      "notApplicable": {}
+    },
+    {
+      "id": "diff-nothing",
+      "intent": "A --since run with no change reports nothing to mutate.",
+      "units": [
+        {
+          "unit": "Pricing",
+          "method": "total"
         }
       ],
       "deliberateGaps": [],

@@ -1,0 +1,14 @@
+{
+  "exit": 0,
+  "report": "present",
+  "files": {
+    "src/Shop/Pricing.cs": {
+      "Ignored": 2,
+      "detected": 1
+    }
+  },
+  "warnings": [
+    "2 mutant(s) outside the changed lines were dropped from the report",
+    "The adapter does not declare changedLines, so every mutant in the changed files is tested, not only those on changed lines"
+  ]
+}

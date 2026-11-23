@@ -1,0 +1,13 @@
+diff --git a/test/orphan_test.dart b/test/orphan_test.dart
+new file mode 100644
+index 00000000..cdba3fbd
+--- /dev/null
++++ b/test/orphan_test.dart
+@@ -0,0 +1,7 @@
++import 'package:flutter_test/flutter_test.dart';
++
++void main() {
++  test('unrelated to any source file', () {
++    expect(1 + 1, 2);
++  });
++}

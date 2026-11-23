@@ -141,6 +141,82 @@
         "--break",
         "100"
       ]
+    },
+    {
+      "id": "diff-source-line",
+      "workspace": "shop",
+      "target": "src/Shop/Pricing.cs",
+      "steps": [
+        {
+          "patch": "patches/diff-source.patch"
+        },
+        {
+          "commit": true
+        },
+        {
+          "run": true,
+          "flags": [
+            "--since",
+            "HEAD~1",
+            "--max-survivors",
+            "0"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "diff-tests-only",
+      "workspace": "shop",
+      "target": "src/Shop/Pricing.cs",
+      "steps": [
+        {
+          "patch": "patches/diff-tests-only.patch"
+        },
+        {
+          "commit": true
+        },
+        {
+          "run": true,
+          "flags": [
+            "--since",
+            "HEAD~1"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "diff-tests-only-unmapped",
+      "workspace": "shop",
+      "target": "src/Shop/Pricing.cs",
+      "steps": [
+        {
+          "patch": "patches/diff-orphan-test.patch"
+        },
+        {
+          "commit": true
+        },
+        {
+          "run": true,
+          "flags": [
+            "--since",
+            "HEAD~1"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "diff-nothing",
+      "workspace": "shop",
+      "target": "src/Shop/Pricing.cs",
+      "steps": [
+        {
+          "run": true,
+          "flags": [
+            "--since",
+            "HEAD"
+          ]
+        }
+      ]
     }
   ]
 }

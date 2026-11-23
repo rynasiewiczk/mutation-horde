@@ -1,0 +1,9 @@
+{
+  "exit": 0,
+  "report": "present",
+  "files": {
+    "lib/pricing.dart": {
+      "detected": 1
+    }
+  }
+}

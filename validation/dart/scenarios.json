@@ -118,10 +118,10 @@
             "name": "shop",
             "mutators": {
               "include": [
-                ">=→*"
+                ">=\u2192*"
               ],
               "exclude": [
-                ">=→>"
+                ">=\u2192>"
               ]
             }
           }
@@ -228,6 +228,82 @@
       "target": "lib/shipping.dart",
       "flags": [
         "--reuse"
+      ]
+    },
+    {
+      "id": "diff-source-line",
+      "workspace": "shop",
+      "target": "lib/pricing.dart",
+      "steps": [
+        {
+          "patch": "patches/diff-source.patch"
+        },
+        {
+          "commit": true
+        },
+        {
+          "run": true,
+          "flags": [
+            "--since",
+            "HEAD~1",
+            "--max-survivors",
+            "0"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "diff-tests-only",
+      "workspace": "shop",
+      "target": "lib/pricing.dart",
+      "steps": [
+        {
+          "patch": "patches/diff-tests-only.patch"
+        },
+        {
+          "commit": true
+        },
+        {
+          "run": true,
+          "flags": [
+            "--since",
+            "HEAD~1"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "diff-tests-only-unmapped",
+      "workspace": "shop",
+      "target": "lib/pricing.dart",
+      "steps": [
+        {
+          "patch": "patches/diff-orphan-test.patch"
+        },
+        {
+          "commit": true
+        },
+        {
+          "run": true,
+          "flags": [
+            "--since",
+            "HEAD~1"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "diff-nothing",
+      "workspace": "shop",
+      "target": "lib/pricing.dart",
+      "steps": [
+        {
+          "run": true,
+          "flags": [
+            "--since",
+            "HEAD"
+          ]
+        }
       ]
     }
   ]

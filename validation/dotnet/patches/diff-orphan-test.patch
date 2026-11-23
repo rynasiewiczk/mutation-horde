@@ -1,0 +1,18 @@
+diff --git a/tests/Shop.Tests/OrphanTests.cs b/tests/Shop.Tests/OrphanTests.cs
+new file mode 100644
+index 00000000..5568ea1a
+--- /dev/null
++++ b/tests/Shop.Tests/OrphanTests.cs
+@@ -0,0 +1,12 @@
++using Xunit;
++
++namespace Shop.Tests;
++
++public class OrphanTests
++{
++    [Fact]
++    public void UnrelatedToAnySource()
++    {
++        Assert.Equal(2, 1 + 1);
++    }
++}
