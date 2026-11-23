@@ -1,0 +1,9 @@
+{
+  "rules": [
+    {
+      "path": "src/main/java/shop/MathUtil.java",
+      "mutators": ["CONDITIONALS_BOUNDARY"],
+      "reason": "equivalent: x == 0 returns 0 either way"
+    }
+  ]
+}

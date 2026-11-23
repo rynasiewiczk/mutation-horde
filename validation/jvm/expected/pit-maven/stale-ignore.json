@@ -1,0 +1,8 @@
+{
+  "exit": 3,
+  "report": "present",
+  "files": {},
+  "warnings": [
+    "mutation-ignore.json#0 (path \"src/main/java/shop/Constants.java\") matched no mutant"
+  ]
+}

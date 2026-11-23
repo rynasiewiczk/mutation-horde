@@ -127,7 +127,9 @@
         "liveEvents",
         "fileTarget",
         "changedLines",
-        "mutatorSelection"
+        "mutatorSelection",
+        "ignores",
+        "audit"
       ],
       "windows": {
         "prepare": [

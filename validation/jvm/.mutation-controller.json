@@ -17,6 +17,8 @@
         "preset": "java"
       },
       "adapter": {
+        "minAdapterVersion": "1.1.0",
+        "ignoreMarkerDialect": "pit",
         "prepare": [
           "${workspaceRoot}/.mutation/adapters/pit/listener/gradlew",
           "-q",
@@ -48,7 +50,9 @@
           "liveEvents",
           "fileTarget",
           "changedLines",
-          "mutatorSelection"
+          "mutatorSelection",
+          "ignores",
+          "audit"
         ],
         "windows": {
           "prepare": [

@@ -6,7 +6,7 @@
     "mvnw.cmd": "../validation/jvm/mvnw.cmd",
     ".mvn": "../validation/jvm/.mvn"
   },
-  "targets": 5,
+  "targets": 8,
   "committed": {
     "configVersion": 1,
     "protocolVersion": 1,
@@ -24,7 +24,7 @@
         "mutatesInPlace": false,
         "exclusiveRun": true,
         "ignoreMarkerDialect": "pit",
-        "capabilities": ["testSelection", "liveEvents", "fileTarget", "changedLines", "mutatorSelection"],
+        "capabilities": ["testSelection", "liveEvents", "fileTarget", "changedLines", "mutatorSelection", "ignores", "audit"],
         "windows": {
           "prepare": ["${workspaceRoot}/.mutation/adapters/pit/listener/gradlew.bat", "-q", "-p", "${workspaceRoot}/.mutation/adapters/pit/listener", "publishToMavenLocal"],
           "describe": ["${workspaceRoot}/mvnw.cmd", "-q", "exec:java@describe"],

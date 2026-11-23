@@ -57,7 +57,7 @@
           <dependency>
             <groupId>pl.rynasiewicz.mutationtesting</groupId>
             <artifactId>pit-listener</artifactId>
-            <version>1.0.0</version>
+            <version>1.1.0</version>
           </dependency>
         </dependencies>
         <configuration>
@@ -113,7 +113,7 @@
           <dependency>
             <groupId>pl.rynasiewicz.mutationtesting</groupId>
             <artifactId>pit-listener</artifactId>
-            <version>1.0.0</version>
+            <version>1.1.0</version>
           </dependency>
         </dependencies>
       </plugin>

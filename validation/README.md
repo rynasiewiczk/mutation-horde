@@ -91,6 +91,11 @@ Known gaps: the CLI prints no "newly killed" line, so the oracle has `newlySurvi
   by a filter). The goldens pin today's behaviour; the fixes will turn them into FAILs.
   The listener jar carries `Implementation-Title`/`-Vendor`, which PIT 1.30.1 requires of an engine plugin.
   `wizard-fixtures/pit-maven/configured/expected.json` counts this fixture's sources (`targets`): adding a unit changes it.
+  Parity Phase 2 (mobile_mutationparity_20261122): MathUtil, Audit and Checkout were added for the ignore, inline-marker, `call`-rule and
+  stale-ignore scenarios (the ignore machinery is PIT-side now, so those catalogue entries are applicable to `pit-maven`); the audit run has no
+  scenario (the CLI cannot start one). The fixture pom and `.mutation-controller.json` carry listener 1.1.0, `minAdapterVersion` and
+  `ignoreMarkerDialect: pit`: a fixture still on listener 1.0.0 runs without the ignore machinery and silently passes nothing.
+  Full `validate.sh --adapter pit-maven` run: 17 PASS in about 7 minutes (2026-11-23).
 - .NET fixture (Phase 4, Stryker.NET 5.0.0): units Pricing, Discount, MathUtil, Loops, `Nested/Deep/Tax`, Constants, Codes (only those a
   Stryker.NET-applicable scenario maps). `Codes` switches on literal case labels: Stryker.NET does not mutate const fields, and a mutated
   label is not a constant expression or duplicates another, so it is CompileError 2, RuntimeError 0. Only the TFM is pinned; the host SDK

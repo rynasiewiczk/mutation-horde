@@ -40,9 +40,7 @@
       "deliberateGaps": [],
       "requires": ["capability:ignores"],
       "notApplicable": {
-        "pit-gradle": "Ignore rules and Inline markers are implemented only in the dart_mutant adapter (ignore_warnings.dart)",
-        "pit-maven": "Ignore rules and Inline markers are implemented only in the dart_mutant adapter (ignore_warnings.dart)",
-        "stryker-net": "Ignore rules and Inline markers are implemented only in the dart_mutant adapter (ignore_warnings.dart)"
+        "stryker-net": "Ignore rules and Inline markers are implemented only in the dart_mutant and PIT adapters (Stryker.NET follows in mobile_mutationparity_20261122 Phase 4)"
       }
     },
     {
@@ -78,9 +76,7 @@
       "deliberateGaps": [],
       "requires": ["capability:ignores"],
       "notApplicable": {
-        "pit-gradle": "the call Ignore rule is implemented only in the dart_mutant adapter (ignore_warnings.dart)",
-        "pit-maven": "the call Ignore rule is implemented only in the dart_mutant adapter (ignore_warnings.dart)",
-        "stryker-net": "the call Ignore rule is implemented only in the dart_mutant adapter (ignore_warnings.dart)"
+        "stryker-net": "the call Ignore rule is implemented only in the dart_mutant and PIT adapters (Stryker.NET follows in mobile_mutationparity_20261122 Phase 4)"
       }
     },
     {
@@ -95,9 +91,7 @@
       "deliberateGaps": [],
       "requires": ["capability:ignores"],
       "notApplicable": {
-        "pit-gradle": "stale-ignore warnings come from the dart_mutant ignore machinery; PIT and Stryker.NET have none",
-        "pit-maven": "stale-ignore warnings come from the dart_mutant ignore machinery; PIT and Stryker.NET have none",
-        "stryker-net": "stale-ignore warnings come from the dart_mutant ignore machinery; PIT and Stryker.NET have none"
+        "stryker-net": "stale-ignore warnings come from the dart_mutant and PIT ignore machinery; Stryker.NET has none yet (mobile_mutationparity_20261122 Phase 4)"
       }
     },
     {
@@ -280,11 +274,9 @@
         }
       ],
       "deliberateGaps": [],
-      "requires": [],
+      "requires": ["capability:ignores"],
       "notApplicable": {
-        "pit-gradle": "Inline markers are implemented only in the dart_mutant adapter (ignore_markers.dart)",
-        "pit-maven": "Inline markers are implemented only in the dart_mutant adapter (ignore_markers.dart)",
-        "stryker-net": "Inline markers are implemented only in the dart_mutant adapter (ignore_markers.dart)"
+        "stryker-net": "Inline markers are implemented only in the dart_mutant and PIT adapters (Stryker.NET reads its own // Stryker disable comments, mobile_mutationparity_20261122 Phase 4)"
       }
     },
     {

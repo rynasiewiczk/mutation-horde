@@ -116,6 +116,40 @@
         "--break",
         "100"
       ]
+    },
+    {
+      "id": "ignore-rule-equivalent",
+      "workspace": "shop",
+      "target": "src/main/java/shop/MathUtil.java",
+      "ignore": "equivalent-abs"
+    },
+    {
+      "id": "inline-marker",
+      "workspace": "shop",
+      "target": "src/main/java/shop/MathUtil.java",
+      "steps": [
+        {
+          "patch": "patches/inline-marker.patch"
+        },
+        {
+          "commit": true
+        },
+        {
+          "run": true
+        }
+      ]
+    },
+    {
+      "id": "call-ignore-rule",
+      "workspace": "shop",
+      "target": "src/main/java/shop/Checkout.java",
+      "ignore": "call-audit-log"
+    },
+    {
+      "id": "stale-ignore",
+      "workspace": "shop",
+      "target": "src/main/java/shop/Constants.java",
+      "ignore": "stale-constants"
     }
   ]
 }
