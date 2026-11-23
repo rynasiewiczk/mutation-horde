@@ -24,6 +24,9 @@ Entry format: `- **Name** (source, date): what and why.`
   extracting bundled files. This is the target state recorded in ADR 0027.
 - **Extension point for third-party adapter descriptors** (wizard spec, decision 7, 2026-11-07): an
   IntelliJ extension point so other plugins can contribute descriptors. Deferred past v1.
+- **Report vs live-event mutant count check** (release wayfinder, "Adapter distribution", 2026-11-23): fail a
+  run whose final report's mutant count differs from the live `mutantTested` events, so listener/PIT version
+  skew that silently drops events cannot inflate a score.
 
 ## Considered and rejected
 
