@@ -55,7 +55,10 @@ final class ControllerRun {
   private final CallSlices calls;
   private final boolean mutantRun;
   private final boolean audit;
-  private Set<String> activeClasses;
+  private Set<String> extraClasses = Set.of();
+  private boolean unionDecided;
+  private boolean namesMutators;
+  private final Set<String> unresolvedNames = new HashSet<>();
   private final Set<Integer> matchedRules = new HashSet<>();
   private final Set<String> matchedMarkers = new HashSet<>();
   private final Set<String> coveredFiles = new TreeSet<>();
@@ -146,6 +149,7 @@ final class ControllerRun {
   private InlineMarkers markersOf(String path, String className) {
     List<String> source = lines(path);
     if (source.isEmpty()) {
+      unresolvedNames.add(path.substring(path.lastIndexOf('/') + 1));
       if (unreadableClasses.add(className)) {
         markerWarnings.add("pit: source " + path + " of " + className + " was not found under the"
             + " source directories; inline markers in it were not read");
@@ -179,6 +183,8 @@ final class ControllerRun {
       List<String> source = lines(path);
       if (!source.isEmpty()) parsedMarkers(path, source);
     }
+    // A file some class could not be matched to is judged by nobody: its rules and markers may be live.
+    coveredFiles.removeIf(f -> unresolvedNames.contains(f.substring(f.lastIndexOf('/') + 1)));
     if (coveredFiles.isEmpty()) return out;
     for (IgnoreRules.Rule rule : ignores.rules) {
       if (matchedRules.contains(rule.index)) continue;
@@ -214,15 +220,26 @@ final class ControllerRun {
   synchronized List<String> unionExtras(Collection<String> engineMutators) {
     Set<String> active = MutatorSelection.activeClasses(engineMutators);
     Set<String> named = new java.util.LinkedHashSet<>();
-    for (IgnoreRules.Rule rule : ignores.rules) named.addAll(rule.namedMutators());
+    boolean unfiltered = false;
+    for (IgnoreRules.Rule rule : ignores.rules) {
+      named.addAll(rule.namedMutators());
+      unfiltered |= !rule.hasMutatorFilter();
+    }
     for (String path : sourceFiles()) {
       List<String> source = lines(path);
       if (source.stream().noneMatch(l -> l.contains("mutation-ignore"))) continue;
-      for (InlineMarkers.Marker marker : parsedMarkers(path, source).markers) named.addAll(marker.namedMutators());
+      for (InlineMarkers.Marker marker : parsedMarkers(path, source).markers) {
+        named.addAll(marker.namedMutators());
+        unfiltered |= !marker.hasMutatorFilter();
+      }
     }
+    // A rule or marker without a mutator filter covers every mutator PIT would generate by default.
+    if (unfiltered) named.addAll(MutatorSelection.activeClasses(List.of()));
+    unionDecided = true;
+    namesMutators = !named.isEmpty();
     named.removeAll(active);
     if (named.isEmpty()) return List.of();
-    activeClasses = active;
+    extraClasses = named;
     return MutatorSelection.idsForClasses(named);
   }
 
@@ -377,7 +394,9 @@ final class ControllerRun {
    */
   synchronized boolean selected(MutationDetails d) {
     if (changedLines != null && !onChangedLine(d, path(d))) return false;
-    return activeClasses == null || activeClasses.contains(simpleMutator(d));
+    // Only the mutators generated for the ignore rules are dropped, so a mutator this class does not
+    // know (a third-party one, or `RemoveSwitchMutator_3`) is never lost.
+    return extraClasses.isEmpty() || !extraClasses.contains(simpleMutator(d));
   }
 
   /**
@@ -460,6 +479,15 @@ final class ControllerRun {
       if (ignore != null) auditSource = ignore.source();
     }
     return Mutants.json(d, result, lines(path(d)), () -> smap(d.getClassName().asJavaName()), auditSource);
+  }
+
+  /**
+   * Whether the main process should have widened the mutator list for ignore rules but did not:
+   * the engine is built by something other than the controller engine, or PIT asked for mutators
+   * before the plan interceptor opened the run.
+   */
+  synchronized boolean unionMissing() {
+    return !unionDecided && mutators != null && !ignores.rules.isEmpty();
   }
 
   /** Whether this is an audit run (`MUTATION_AUDIT=1`): ignored mutants are tested, not withheld. */

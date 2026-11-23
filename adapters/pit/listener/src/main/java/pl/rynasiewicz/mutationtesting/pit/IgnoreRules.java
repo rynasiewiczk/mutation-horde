@@ -59,7 +59,7 @@ final class IgnoreRules {
 
     /** Whether the mutator filter accepts [mutator], a mutator's simple class name. */
     boolean mutatorOk(String mutator) {
-      return !mutatorsGiven || mutatorClasses.contains(mutator);
+      return !mutatorsGiven || mutatorClasses.contains(mutator.replaceAll("_\\d+$", ""));
     }
 
     boolean isCall() {
@@ -72,6 +72,10 @@ final class IgnoreRules {
     }
 
     /** The simple class names of the mutators the rule's filter names; none without a filter. */
+    boolean hasMutatorFilter() {
+      return mutatorsGiven;
+    }
+
     Set<String> namedMutators() {
       return mutatorsGiven ? mutatorClasses : Set.of();
     }
@@ -82,7 +86,9 @@ final class IgnoreRules {
 
     /** Whether [name], a call's method name, matches the rule's method part. */
     boolean callMethodMatches(String name) {
-      return callMethod != null && callMethod.matcher(name).matches();
+      // Kotlin compiles a call with default arguments to `<name>$default`.
+      return callMethod != null && (callMethod.matcher(name).matches()
+          || name.endsWith("$default") && callMethod.matcher(name.substring(0, name.length() - 8)).matches());
     }
 
     /**
@@ -91,6 +97,8 @@ final class IgnoreRules {
      */
     boolean callTargetMatches(String owner) {
       if (callTarget == null) return true;
+      // A Kotlin companion's calls have owner `Outer$Companion`; the rule names `Outer`.
+      if (owner.endsWith("$Companion") && callTargetMatches(owner.substring(0, owner.length() - 10))) return true;
       String simple = owner.substring(owner.lastIndexOf('.') + 1);
       String innermost = simple.substring(simple.lastIndexOf('$') + 1);
       return callTarget.matcher(owner).matches() || callTarget.matcher(simple).matches()

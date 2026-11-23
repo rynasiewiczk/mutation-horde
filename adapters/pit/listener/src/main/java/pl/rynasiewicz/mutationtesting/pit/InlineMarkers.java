@@ -45,10 +45,14 @@ final class InlineMarkers {
 
     /** Whether the mutator filter accepts [mutator], a mutator's simple class name. */
     boolean mutatorOk(String mutator) {
-      return !mutatorsGiven || mutatorClasses.contains(mutator);
+      return !mutatorsGiven || mutatorClasses.contains(mutator.replaceAll("_\\d+$", ""));
     }
 
     /** The simple class names of the mutators the marker's filter names; none without a filter. */
+    boolean hasMutatorFilter() {
+      return mutatorsGiven;
+    }
+
     Set<String> namedMutators() {
       return mutatorsGiven ? mutatorClasses : Set.of();
     }

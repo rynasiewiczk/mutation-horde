@@ -168,4 +168,29 @@ class MutatorUnionTest {
     }
     assertFalse(mutators(new ArrayList<>(generate(env))).contains("MathMutator"));
   }
+
+  @Test
+  void aFilterlessRuleUnderAnIncludeSelectionStillGetsTheDefaultMutatorsGenerated() throws Exception {
+    Map<String, String> env = Map.of("MUTATION_MUTATORS", "{\"include\":[\"MATH\"]}");
+    install("{\"rules\":[{\"path\":\"src/test/java/**\",\"reason\":\"r\"}]}", env);
+    assertTrue(mutators(generate(env)).contains("ConditionalsBoundaryMutator"));
+  }
+
+  @Test
+  void aNumberedMutatorIdIsNotDroppedAndItsFilterMatches() throws Exception {
+    ControllerRun run = install(rules("REMOVE_SWITCH"), Map.of());
+    List<MutationDetails> all = generate(Map.of());
+    Collection<MutationDetails> kept = PlanInterceptorFactory.plan(run, all, "controller");
+    assertTrue(mutators(all).stream().anyMatch(m -> m.startsWith("RemoveSwitchMutator_")), mutators(all).toString());
+    assertTrue(IgnoreRules.parse(rules("REMOVE_SWITCH")).rules.get(0).mutatorOk("RemoveSwitchMutator_3"));
+    assertFalse(kept.isEmpty());
+  }
+
+  @Test
+  void aMissingUnionWarnsWhenASelectionAndRulesExist() throws Exception {
+    ControllerRun run = install(rules("MATH"), Map.of("MUTATION_MUTATORS", EXCLUDE_MATH));
+    assertTrue(run.unionMissing());
+    generate(Map.of("MUTATION_MUTATORS", EXCLUDE_MATH));
+    assertFalse(run.unionMissing());
+  }
 }

@@ -76,4 +76,30 @@ public class CallFixtures {
     if (x > 0) { total = x + 1; }
     audit.log(a);
   }
+
+  void narrow(Sink audit, int a) { audit.log((int) (a + 1L)); }
+
+  void widen(Sink audit, double d) { audit.log((int) (d * 2.0)); }
+
+  void fieldInc(Sink audit) { audit.log(this.total++); }
+
+  void arrInc(Sink audit, int[] arr, int i) { audit.log(arr[i]++); }
+
+  void tryCatch(Sink audit, int a) {
+    try {
+      audit.log(a + 1);
+    } catch (RuntimeException e) {
+      total = a * 2;
+    }
+  }
+
+  void switched(Sink audit, int a) {
+    switch (a) {
+      case 1:
+        audit.log(a + 1);
+        break;
+      default:
+        total = a * 2;
+    }
+  }
 }

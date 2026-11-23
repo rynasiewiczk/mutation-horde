@@ -46,6 +46,10 @@ public final class PlanInterceptorFactory implements ProjectMutationInterceptorF
       String mutationEngine) {
     for (String warning : run.selectionWarnings(mutationEngine)) warn(run, warning);
     for (String warning : run.ignoreWarnings()) warn(run, warning);
+    if (run.unionMissing() && ControllerEngineFactory.NAME.equals(mutationEngine)) {
+      warn(run, "pit: the mutator list was not widened for ignore rules; a rule naming a mutator the"
+          + " selection excludes may be reported stale");
+    }
     // Every in-scope mutant is matched against the ignores, so a rule is judged on the full list;
     // changed lines and mutator selection then narrow what is planned and tested.
     List<MutationDetails> inScope = all.stream().filter(run::inScope).collect(Collectors.toList());

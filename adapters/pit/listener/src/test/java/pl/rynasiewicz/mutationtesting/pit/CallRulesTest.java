@@ -265,4 +265,43 @@ class CallRulesTest {
     String build = Files.readString(Path.of("build.gradle.kts"));
     assertFalse(build.matches("(?s).*\\n\\s*(api|implementation|runtimeOnly)\\(.*"), build);
   }
+
+  @Test
+  void numericConversionsFieldAndArrayIncrementsStayOnTheCall() {
+    IgnoreRules.Rule rule = rule("Sink.log");
+    for (String m : List.of("narrow", "widen")) {
+      assertFalse(in(m).isEmpty(), m);
+      assertTrue(count(matched(rule, m), "VoidMethodCallMutator") == 1, m + " the invoke itself");
+      assertTrue(unmatched(rule, m).stream().noneMatch(d -> simple(d).equals("MathMutator")
+          || simple(d).equals("VoidMethodCallMutator")), m + " " + unmatched(rule, m));
+    }
+  }
+
+  @Test
+  void anIncrementOfAFieldOrArrayElementMatchesTheCallButKeepsTheStoreSide() {
+    IgnoreRules.Rule rule = rule("Sink.log");
+    for (String m : List.of("fieldInc", "arrInc")) {
+      assertEquals(1, count(matched(rule, m), "VoidMethodCallMutator"), m + " the invoke itself");
+      assertEquals(1, count(unmatched(rule, m), "MathMutator"), m + " the increment feeds the store, not the call");
+    }
+  }
+
+  @Test
+  void aTryCatchOrSwitchMethodMatchesTheCallButNotItsNeighbours() {
+    IgnoreRules.Rule rule = rule("Sink.log");
+    for (String m : List.of("tryCatch", "switched")) {
+      assertEquals(1, count(matched(rule, m), "MathMutator"), m + " a + 1 inside the call");
+      assertEquals(1, count(unmatched(rule, m), "MathMutator"), m + " total = a * 2 is not on the call");
+    }
+  }
+
+  @Test
+  void aKotlinDefaultsBridgeAndCompanionOwnerMatchTheNamedCall() {
+    IgnoreRules.Rule rule = rule("Sink.log");
+    assertTrue(rule.callMethodMatches("log$default"));
+    assertFalse(rule.callMethodMatches("logs$default"));
+    IgnoreRules.Rule owned = rule("Outer.log");
+    assertTrue(owned.callTargetMatches("pkg.Outer$Companion"));
+    assertFalse(owned.callTargetMatches("pkg.Other$Companion"));
+  }
 }
