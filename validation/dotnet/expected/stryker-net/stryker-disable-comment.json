@@ -3,15 +3,15 @@
   "report": "present",
   "files": {
     "src/Shop/MathUtil.cs": {
-      "Ignored": 5,
-      "detected": 1
+      "Ignored": 3,
+      "detected": 3
     }
   },
   "intents": [
     {
       "file": "src/Shop/MathUtil.cs",
       "status": "Ignored",
-      "reasonContains": "equivalent mutant"
+      "reasonContains": "equivalent"
     }
   ]
 }

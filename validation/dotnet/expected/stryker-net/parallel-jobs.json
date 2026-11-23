@@ -2,10 +2,9 @@
   "exit": 0,
   "report": "present",
   "files": {
-    "src/Shop/Pricing.cs": {
-      "Ignored": 3,
-      "NoCoverage": 1,
-      "detected": 1
+    "src/Shop/Loops.cs": {
+      "Ignored": 2,
+      "detected": 5
     }
   }
 }

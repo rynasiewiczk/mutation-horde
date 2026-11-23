@@ -91,3 +91,8 @@ Known gaps: the CLI prints no "newly killed" line, so the oracle has `newlySurvi
   by a filter). The goldens pin today's behaviour; the fixes will turn them into FAILs.
   The listener jar carries `Implementation-Title`/`-Vendor`, which PIT 1.30.1 requires of an engine plugin.
   `wizard-fixtures/pit-maven/configured/expected.json` counts this fixture's sources (`targets`): adding a unit changes it.
+- .NET fixture (Phase 4, Stryker.NET 5.0.0): units Pricing, Discount, MathUtil, Loops, `Nested/Deep/Tax`, Constants, Codes (only those a
+  Stryker.NET-applicable scenario maps). `Codes` switches on literal case labels: Stryker.NET does not mutate const fields, and a mutated
+  label is not a constant expression or duplicates another, so it is CompileError 2, RuntimeError 0. Only the TFM is pinned; the host SDK
+  is whatever is installed (recorded on 10.0.102). Thresholds are bracketed around Pricing 50% (`--break 50` passes) and Discount 75%
+  (`--break 76` fails). Pricing shows 3 Ignored from Stryker's block-already-covered filter. `unknown-mutator-glob` asserts stdout (IDEAS.md).

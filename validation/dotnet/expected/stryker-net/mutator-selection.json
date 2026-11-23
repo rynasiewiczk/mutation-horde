@@ -3,7 +3,7 @@
   "report": "present",
   "files": {
     "src/Shop/Discount.cs": {
-      "Survived": 1,
+      "Ignored": 1,
       "detected": 1
     }
   }

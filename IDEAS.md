@@ -61,3 +61,14 @@ Tracked work from the same review is ordered in [ROADMAP.md](ROADMAP.md).
 - A directory target (`src/main/java/shop`) selects no related tests on PIT ("No related tests ... nothing to run"), unlike Dart's `lib`;
   check whether discovery without `listTargets` should collect tests below a folder.
 - PIT's default `fullMutationMatrix=false` records only the first killing test per mutant.
+
+## Stryker.NET findings from the .NET validation fixture (2026-11-23)
+- The adapter's `unknown mutator` warning (`MutatorSelection.cs`) reaches the CLI on stdout as `stryker-net adapter: warning: ...`, not as a
+  stderr `warning: ` line as on Dart. `validation/dotnet/expected/stryker-net/unknown-mutator-glob.json` asserts `stdoutContains` for now;
+  switch it to `warnings` once the adapter routes it through the warning channel.
+- `// Stryker disable once all` ignores every mutant of the line, not only the equivalent one; the fixture uses `Equality`, which still
+  hides the killable `<` mutant. A narrower per-mutator comment is not available.
+- Only the TFM (net8.0) is pinned: a `global.json` for SDK 8 breaks hosts that have only a newer SDK. The CompileError result was recorded
+  on SDK 10.0.102 building net8.0.
+- Nothing asserts that no testhost/MSBuild/VBCSCompiler process survives a timed-out or cancelled Stryker.NET run (Phase 6 IDE checklist).
+- The per-test-view catalogue intent ("different mutants killed by different tests") is unproven on PIT and .NET, which target Discount only.

@@ -49,7 +49,7 @@
     {
       "id": "parallel-jobs",
       "workspace": "shop",
-      "target": "src/Shop/Pricing.cs",
+      "target": "src/Shop/Loops.cs",
       "overlay": {
         "workspaces": [
           {
@@ -72,10 +72,10 @@
             "mutators": {
               "include": [
                 "Equality",
-                "Statement"
+                "Block"
               ],
               "exclude": [
-                "Statement"
+                "Equality"
               ]
             }
           }
