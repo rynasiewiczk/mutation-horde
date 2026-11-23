@@ -20,6 +20,7 @@ import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.InputStream
 import java.io.PrintStream
+import pl.rynasiewicz.mutationtesting.controller.CommandRunner
 import java.nio.file.Files
 import java.nio.file.Path
 import java.time.Duration
@@ -36,6 +37,9 @@ class HeadlessRunTest {
     private val out = ByteArrayOutputStream()
     private val err = ByteArrayOutputStream()
     private val steps = mutableListOf<String>()
+    private val argvs = mutableListOf<List<String>>()
+    private val changedLinesBodies = mutableListOf<String>()
+    private val rerunBodies = mutableListOf<com.fasterxml.jackson.databind.JsonNode>()
 
     private class Node : ProcNode {
         @Volatile var alive = true
@@ -51,10 +55,18 @@ class HeadlessRunTest {
 
     private class Script(val stdout: String = "", val exit: Int? = 0, val node: Node = Node(), val onStart: () -> Unit = {})
 
-    private inner class FakeLauncher(val scripts: Map<String, Script>) : ProcessLauncher {
+    /** [again] holds, per command, the scripts for its second and later starts; the last one repeats. */
+    private inner class FakeLauncher(val scripts: Map<String, Script>, val again: Map<String, List<Script>> = emptyMap()) : ProcessLauncher {
+        private val starts = mutableMapOf<String, Int>()
+
         override fun start(argv: List<String>, env: Map<String, String>, workingDir: Path): AdapterProcess {
-            val script = scripts.getValue(argv.first())
+            val n = starts.merge(argv.first(), 1, Int::plus)!!
+            val later = again[argv.first()]?.takeIf { n > 1 }
+            val script = later?.let { it[minOf(n - 2, it.size - 1)] } ?: scripts.getValue(argv.first())
             steps += argv.first()
+            argvs += argv
+            env[CommandRunner.CHANGED_LINES_ENV]?.let { changedLinesBodies += Files.readString(Path.of(it)) }
+            env[CommandRunner.RERUN_ENV]?.let { rerunBodies.add(com.fasterxml.jackson.databind.ObjectMapper().readTree(Files.readString(Path.of(it)))) }
             script.onStart()
             return object : AdapterProcess {
                 override val stdout: InputStream = ByteArrayInputStream(script.stdout.toByteArray())
@@ -83,10 +95,10 @@ class HeadlessRunTest {
         onStart = { root.resolve("out").also(Files::createDirectories).resolve("report.json").writeText(report) },
     )
 
-    private fun writeConfig(name: String = "app", extra: String = "", capabilities: String = "") {
+    private fun writeConfig(name: String = "app", extra: String = "", capabilities: String = "", always: String = "") {
         root.resolve(".mutation-controller.json").writeText(
             """{"configVersion":1,"protocolVersion":1,"workspaces":[{"name":"$name","root":".",
-                "sources":{"include":["lib/**/*.dart"]},"tests":{"include":["test/**/*_test.dart"],"preset":"dart"},
+                "sources":{"include":["lib/**/*.dart"]},"tests":{"include":["test/**/*_test.dart"],"preset":"dart"$always},
                 "adapter":{"run":["run"],"events":"stdout","eventPrefix":"$prefix"$capabilities},
                 "storage":{"reports":"runs","reportName":"{runId}.json"}$extra}]}""",
         )
@@ -96,8 +108,8 @@ class HeadlessRunTest {
         root.resolve("test/a_test.dart").writeText("void main() {}\n")
     }
 
-    private fun run(vararg args: String, scripts: Map<String, Script> = mapOf("run" to finishingRun()), cancel: CancelToken = CancelToken()): Int =
-        HeadlessRun(root, PrintStream(out), PrintStream(err), FakeLauncher(scripts), { null }).run(HeadlessOptions.parse(args.toList()), cancel)
+    private fun run(vararg args: String, scripts: Map<String, Script> = mapOf("run" to finishingRun()), cancel: CancelToken = CancelToken(), again: Map<String, List<Script>> = emptyMap()): Int =
+        HeadlessRun(root, PrintStream(out), PrintStream(err), FakeLauncher(scripts, again), { null }).run(HeadlessOptions.parse(args.toList()), cancel)
 
     private fun history() = HistoryStore(root.resolve("runs"), "app", Storage(reportName = "{runId}.json"))
 
@@ -270,6 +282,64 @@ class HeadlessRunTest {
         assertFalse(history().load().entries.isNotEmpty())
     }
 
+    private fun finishedWith(finish: String, exit: Int = 0, report: String = this.report, extraEvents: String = "") = Script(
+        stdout = extraEvents + "$prefix$finish\n",
+        exit = exit,
+        onStart = { root.resolve("out").also(Files::createDirectories).resolve("report.json").writeText(report) },
+    )
+
+    private val finishPlain = """{"type":"runFinished","report":"out/report.json"}"""
+    private val finishPartial = """{"type":"runFinished","report":"out/report.json","partial":true,"partialReason":"one file failed"}"""
+
+    @Test
+    fun `runFinished with a non-zero exit is incomplete and exits 4`() {
+        writeConfig()
+        assertEquals(4, run("--workspace", "app", "--target", "lib", scripts = mapOf("run" to finishedWith(finishPlain, exit = 1))), err.toString())
+    }
+
+    @Test
+    fun `a partial runFinished with exit 0 exits 4 and names the reason`() {
+        writeConfig()
+        assertEquals(4, run("--workspace", "app", "--target", "lib", scripts = mapOf("run" to finishedWith(finishPartial))), err.toString())
+        assertTrue(err.toString().contains("one file failed"), err.toString())
+    }
+
+    @Test
+    fun `a partial diff run with an empty files report exits 4, not 0`() {
+        writeConfig()
+        val empty = mapOf("run" to finishedWith(finishPartial, report = """{"schemaVersion":"2","thresholds":{"high":80,"low":60},"files":{}}"""))
+        assertEquals(4, runSince(*sinceArgs, "--max-survivors", "0", git = FakeGit(root, diff = changeToA), scripts = empty), err.toString())
+    }
+
+    @Test
+    fun `a full run with one failed file is not a gate pass`() {
+        writeConfig()
+        assertEquals(4, run("--workspace", "app", "--target", "lib", scripts = mapOf("run" to finishedWith(finishPartial))), err.toString())
+    }
+
+    @Test
+    fun `partial wins over a score below break`() {
+        writeConfig()
+        assertEquals(4, run("--workspace", "app", "--target", "lib", "--break", "99", scripts = mapOf("run" to finishedWith(finishPartial))), err.toString())
+    }
+
+    @Test
+    fun `adapter warnings appear on stderr in order`() {
+        writeConfig()
+        val warnings = """$prefix{"type":"warning","message":"first problem"}""" + "\n" + """$prefix{"type":"warning","message":"second problem"}""" + "\n"
+        assertEquals(0, run("--workspace", "app", "--target", "lib", scripts = mapOf("run" to finishedWith(finishPlain, extraEvents = warnings))), err.toString())
+        val text = err.toString()
+        assertEquals(listOf("warning: first problem", "warning: second problem"), text.lines().filter { it.startsWith("warning: ") }.map { it.trimEnd() }, text)
+    }
+
+    @Test
+    fun `a clean run keeps exit 0 and 2`() {
+        writeConfig()
+        val scripts = mapOf("run" to finishedWith(finishPlain))
+        assertEquals(0, run("--workspace", "app", "--target", "lib", "--break", "50", scripts = scripts), err.toString())
+        assertEquals(2, run("--workspace", "app", "--target", "lib", "--break", "51", scripts = scripts), err.toString())
+    }
+
     companion object {
         private const val POLL_MILLIS = 20L
     }
@@ -292,8 +362,8 @@ class HeadlessRunTest {
 
     private val changeToA = "diff --git lib/a.dart lib/a.dart\n--- lib/a.dart\n+++ lib/a.dart\n@@ -1,2 +1,2 @@\n-x\n+int a() => 1 + 2;\n"
 
-    private fun runSince(vararg args: String, git: GitRunner, scripts: Map<String, Script> = mapOf("run" to finishingRun())): Int =
-        HeadlessRun(root, PrintStream(out), PrintStream(err), FakeLauncher(scripts), { null }, git).run(HeadlessOptions.parse(args.toList()))
+    private fun runSince(vararg args: String, git: GitRunner, scripts: Map<String, Script> = mapOf("run" to finishingRun()), again: Map<String, List<Script>> = emptyMap()): Int =
+        HeadlessRun(root, PrintStream(out), PrintStream(err), FakeLauncher(scripts, again), { null }, git).run(HeadlessOptions.parse(args.toList()))
 
     private val sinceArgs = arrayOf("--workspace", "app", "--target", "lib", "--since", "origin/main")
 
@@ -330,13 +400,90 @@ class HeadlessRunTest {
         assertTrue(steps.isEmpty())
     }
 
+    private val changeToTest = "diff --git test/a_test.dart test/a_test.dart\n--- test/a_test.dart\n+++ test/a_test.dart\n@@ -1 +1 @@\n+void main() {}\n"
+    private val listing = Script(stdout = """[{"target":"lib/a.dart","tests":["test/a_test.dart"]}]""")
+    private val withListing = ""","listTargets":["lt"]"""
+
     @Test
-    fun `since with only a test file changed exits 0 and claims no coverage`() {
+    fun `since with only a test file changed and no way to map it exits 3`() {
         writeConfig()
-        val diff = "diff --git test/a_test.dart test/a_test.dart\n--- test/a_test.dart\n+++ test/a_test.dart\n@@ -1 +1 @@\n+void main() {}\n"
-        assertEquals(0, runSince(*sinceArgs, "--max-survivors", "0", git = FakeGit(root, diff = diff)), err.toString())
-        assertTrue(out.toString().contains("Only tests changed since origin/main; no mutants on changed lines."), out.toString())
-        assertTrue(steps.isEmpty())
+        assertEquals(3, runSince(*sinceArgs, "--max-survivors", "0", git = FakeGit(root, diff = changeToTest)), err.toString())
+        assertTrue(out.toString().contains("cannot map tests to sources"), out.toString())
+        assertFalse("run" in steps)
+    }
+
+    private val withLines = ""","capabilities":["changedLines"],"listTargets":["lt"]"""
+
+    @Test
+    fun `since with a test that imports a source runs that source in full`() {
+        writeConfig(capabilities = withLines)
+        val scripts = mapOf("run" to finishingRun(), "lt" to listing)
+        assertEquals(0, runSince(*sinceArgs, "--max-survivors", "1", git = FakeGit(root, diff = changeToTest), scripts = scripts), err.toString())
+        assertTrue(argvs.any { it.first() == "run" }, argvs.toString())
+        assertEquals(listOf("""{"lib/a.dart":[[1,1]]}"""), changedLinesBodies)
+    }
+
+    @Test
+    fun `since with a test related to a source only through always exits 3`() {
+        writeConfig(capabilities = withLines, always = ""","always":["test/always_test.dart"]""")
+        root.resolve("test/always_test.dart").writeText("void main() {}\n")
+        val diff = changeToTest.replace("a_test", "always_test")
+        assertEquals(3, runSince(*sinceArgs, git = FakeGit(root, diff = diff), scripts = mapOf("run" to finishingRun(), "lt" to listing)), err.toString())
+        assertTrue(out.toString().contains("only tests changed, no source file found"), out.toString())
+        assertFalse("run" in steps)
+    }
+
+    @Test
+    fun `since with a listTargets that fails when asked to map the tests cannot map them and exits 3`() {
+        writeConfig(capabilities = withLines)
+        val scripts = mapOf("run" to finishingRun(), "lt" to listing)
+        assertEquals(3, runSince(*sinceArgs, git = FakeGit(root, diff = changeToTest), scripts = scripts, again = mapOf("lt" to listOf(Script(exit = 1)))), err.toString())
+        assertTrue(out.toString().contains("cannot map tests to sources"), out.toString())
+        assertFalse("run" in steps)
+    }
+
+    @Test
+    fun `since with a rejected listTargets output cannot map the tests and exits 3`() {
+        writeConfig(capabilities = withLines)
+        val scripts = mapOf("run" to finishingRun(), "lt" to Script(stdout = "not json"))
+        assertEquals(3, runSince(*sinceArgs, git = FakeGit(root, diff = changeToTest), scripts = scripts), err.toString())
+        assertTrue(out.toString().contains("cannot map tests to sources"), out.toString())
+    }
+
+    @Test
+    fun `since with a test edit that only deletes lines runs the imported source in full`() {
+        writeConfig(capabilities = withLines)
+        val diff = "diff --git test/a_test.dart test/a_test.dart\n--- test/a_test.dart\n+++ test/a_test.dart\n@@ -1 +0,0 @@\n-void main() {}\n"
+        val scripts = mapOf("run" to finishingRun(), "lt" to listing)
+        assertEquals(0, runSince(*sinceArgs, "--max-survivors", "1", git = FakeGit(root, diff = diff), scripts = scripts), err.toString())
+        assertEquals(listOf("""{"lib/a.dart":[[1,1]]}"""), changedLinesBodies)
+    }
+
+    @Test
+    fun `since with a deleted test file exits 3, never a pass`() {
+        writeConfig(capabilities = withLines)
+        val diff = "diff --git test/a_test.dart test/a_test.dart\n--- test/a_test.dart\n+++ /dev/null\n@@ -1 +0,0 @@\n-void main() {}\n"
+        val scripts = mapOf("run" to finishingRun(), "lt" to listing)
+        assertEquals(3, runSince(*sinceArgs, git = FakeGit(root, diff = diff), scripts = scripts), err.toString())
+        assertFalse("run" in steps)
+    }
+
+    @Test
+    fun `since with a changed shared test helper exits 3, never a pass`() {
+        writeConfig(capabilities = withLines)
+        val diff = "diff --git test/helpers/fake.dart test/helpers/fake.dart\n--- test/helpers/fake.dart\n+++ test/helpers/fake.dart\n@@ -1 +1 @@\n+x\n"
+        assertEquals(3, runSince(*sinceArgs, git = FakeGit(root, diff = diff), scripts = mapOf("run" to finishingRun(), "lt" to listing)), err.toString())
+        assertFalse("run" in steps)
+    }
+
+    @Test
+    fun `since with a test that imports nothing in scope exits 3 with no source found`() {
+        writeConfig(capabilities = withListing)
+        root.resolve("test/other_test.dart").writeText("void main() {}\n")
+        val diff = changeToTest.replace("a_test", "other_test")
+        assertEquals(3, runSince(*sinceArgs, git = FakeGit(root, diff = diff), scripts = mapOf("run" to finishingRun(), "lt" to listing)), err.toString())
+        assertTrue(out.toString().contains("only tests changed, no source file found"), out.toString())
+        assertFalse("run" in steps)
     }
 
     @Test
@@ -464,6 +611,37 @@ class HeadlessRunTest {
         assertTrue(USAGE.contains("--reuse"))
     }
 
+    private fun versionConfig(minimum: String) = writeConfig(capabilities = ""","minAdapterVersion":"$minimum","describe":["describe"]""")
+
+    private fun versionScripts(reported: String) = mapOf(
+        "run" to finishingRun(),
+        "describe" to Script(stdout = """{"adapter":{"id":"fake","version":"$reported"},"tool":{"name":"fake","version":"1"},"mutators":["a"],"inputs":[]}"""),
+    )
+
+    @Test
+    fun `an adapter older than minAdapterVersion starts no run and says both versions`() {
+        versionConfig("2.0.0")
+        val code = run("--workspace", "app", "--target", "lib", scripts = versionScripts("1.5.0"))
+        assertEquals(1, code, err.toString())
+        assertFalse("run" in steps, steps.toString())
+        assertTrue(err.toString().contains("1.5.0") && err.toString().contains("2.0.0"), err.toString())
+    }
+
+    @Test
+    fun `an adapter at or above minAdapterVersion runs`() {
+        versionConfig("1.5.0")
+        assertEquals(0, run("--workspace", "app", "--target", "lib", scripts = versionScripts("1.10.0")), err.toString())
+        assertTrue("run" in steps)
+    }
+
+    @Test
+    fun `a diff run, which skips describe otherwise, still checks minAdapterVersion`() {
+        versionConfig("2.0.0")
+        val code = runSince(*sinceArgs, git = FakeGit(root, diff = changeToA), scripts = versionScripts("1.5.0"))
+        assertEquals(1, code, err.toString())
+        assertTrue("describe" in steps && "run" !in steps, steps.toString())
+    }
+
     private fun reuseConfig() = writeConfig(capabilities = ""","capabilities":["fileTarget"],"describe":["describe"],"listImports":["imports"]""")
 
     private fun reuseScripts() = mapOf(
@@ -517,5 +695,202 @@ class HeadlessRunTest {
         assertEquals(0, run(*args, "--reuse", scripts = empty), err.toString())
         val note = "Reuse is off: List imports ran but printed no import graph, so every file is tested again"
         assertEquals(1, out.toString().lines().count { it.contains(note) }, out.toString())
+    }
+
+    private fun covered(id: String, line: Int, status: String) = mutant(id, line, status).removeSuffix("}") + ""","coveredBy":["t1"]}"""
+
+    private fun withTests(report: String) = report.removeSuffix("}") + ""","testFiles":{"test/a_test.dart":{"tests":[{"id":"t1","name":"a"}]}}}"""
+
+    private fun ratchetReport(second: String) = withTests(reportOf(covered("1", 1, "Killed"), covered("2", 2, second)))
+
+    private fun ratchetRun(second: String): Script = finishedWith(finishPlain, report = ratchetReport(second))
+
+    private fun rerunOf(status: String) = Script(
+        stdout = """$prefix{"type":"mutantTested","file":"lib/a.dart","mutant":${covered("2", 2, status)}}""" + "\n$prefix$finishPlain\n",
+    )
+
+    /** Stores a baseline with every mutant Killed, then runs the ratchet against it; the re-run scripts are [again]. */
+    private fun ratchetAgainstKilledBaseline(vararg again: Script, extra: Array<String> = emptyArray()): Int {
+        assertEquals(0, run("--workspace", "app", "--target", "lib", scripts = mapOf("run" to ratchetRun("Killed"))), err.toString())
+        val baseline = history().load().entries.single().runId
+        steps.clear()
+        argvs.clear()
+        out.reset()
+        err.reset()
+        return run("--workspace", "app", "--target", "lib", "--ratchet", baseline, *extra, scripts = mapOf("run" to ratchetRun("Survived")), again = mapOf("run" to again.toList()))
+    }
+
+    private val rerunnable = ""","capabilities":["mutantTarget"]"""
+
+    @Test
+    fun `a newly survived mutant that survives again on the re-run exits 5`() {
+        writeConfig(capabilities = rerunnable)
+        assertEquals(5, ratchetAgainstKilledBaseline(rerunOf("Survived")), err.toString())
+        assertEquals(2, steps.count { it == "run" }, "the full run, then one re-run")
+        assertEquals("2", rerunBodies.single()["id"].asText())
+        assertEquals("int", rerunBodies.single()["original"].asText())
+        assertEquals(emptyList<String>(), argvs.flatten().filter { it in listOf("--mutant", "--original", "--flaky") })
+        assertTrue(err.toString().contains("newly survived:"), err.toString())
+    }
+
+    @Test
+    fun `a newly survived mutant killed on the re-run exits 0 with a did not reproduce warning`() {
+        writeConfig(capabilities = rerunnable)
+        assertEquals(0, ratchetAgainstKilledBaseline(rerunOf("Killed")), err.toString())
+        assertTrue(err.toString().contains("did not reproduce"), err.toString())
+        assertFalse(err.toString().contains("newly survived:"), err.toString())
+    }
+
+    @Test
+    fun `an adapter without mutantTarget is not re-run, exits 5 and says why`() {
+        writeConfig()
+        assertEquals(5, ratchetAgainstKilledBaseline(), err.toString())
+        assertEquals(1, steps.count { it == "run" })
+        assertTrue(err.toString().contains("mutantTarget"), err.toString())
+    }
+
+    @Test
+    fun `a re-run that times out stays a regression and warns`() {
+        writeConfig(extra = ""","timeouts":{"run":1}""", capabilities = rerunnable)
+        assertEquals(5, ratchetAgainstKilledBaseline(Script(exit = null)), err.toString())
+        assertTrue(err.toString().contains("timed out"), err.toString())
+        assertTrue(err.toString().contains("newly survived:"), err.toString())
+    }
+
+    @Test
+    fun `a re-run that crashes stays a regression and warns`() {
+        writeConfig(capabilities = rerunnable)
+        assertEquals(5, ratchetAgainstKilledBaseline(Script(stdout = "", exit = 3)), err.toString())
+        assertTrue(err.toString().contains("crashed"), err.toString())
+    }
+
+    @Test
+    fun `a re-run that produced no result for the mutant stays a regression`() {
+        writeConfig(capabilities = rerunnable)
+        assertEquals(5, ratchetAgainstKilledBaseline(Script(stdout = "$prefix$finishPlain\n")), err.toString())
+        assertTrue(err.toString().contains("no result"), err.toString())
+    }
+
+    @Test
+    fun `a re-run that ends without a verdict stays a regression`() {
+        for (status in listOf("NoCoverage", "RuntimeError", "CompileError", "Ignored")) {
+            writeConfig(capabilities = rerunnable)
+            root.resolve("runs").toFile().deleteRecursively()
+            assertEquals(5, ratchetAgainstKilledBaseline(rerunOf(status)), "$status: $err")
+            assertTrue(err.toString().contains("ended $status"), err.toString())
+        }
+    }
+
+    @Test
+    fun `a re-run where the mutant times out counts as detected`() {
+        writeConfig(capabilities = rerunnable)
+        assertEquals(0, ratchetAgainstKilledBaseline(rerunOf("Timeout")), err.toString())
+        assertTrue(err.toString().contains("counts as detected"), err.toString())
+    }
+
+    private fun killedBy(id: String, line: Int, vararg tests: String) =
+        mutant(id, line, "Killed").removeSuffix("}") + ""","killedBy":[${tests.joinToString(",") { "\"$it\"" }}]}"""
+
+    @Test
+    fun `a re-run kill by a flaky test alone stays a regression and a kill by a stable test clears it`() {
+        writeConfig(capabilities = rerunnable)
+        assertEquals(0, run("--workspace", "app", "--target", "lib", scripts = mapOf("run" to ratchetRun("Killed"))), err.toString())
+        val baseline = history().load().entries.single().runId
+        val flakyWarning = """$prefix{"type":"warning","message":"flaky test: test/a_test.dart: a"}""" + "\n"
+        val full = finishedWith(finishPlain, report = ratchetReport("Survived"), extraEvents = flakyWarning)
+        fun killer(vararg ids: String) = Script(stdout = """$prefix{"type":"mutantTested","file":"lib/a.dart","mutant":${killedBy("2", 2, *ids)}}""" + "\n$prefix$finishPlain\n")
+        assertEquals(5, run("--workspace", "app", "--target", "lib", "--ratchet", baseline, scripts = mapOf("run" to full), again = mapOf("run" to listOf(killer("t1")))), err.toString())
+        assertTrue(err.toString().contains("killed only by flaky"), err.toString())
+        err.reset()
+        assertEquals(0, run("--workspace", "app", "--target", "lib", "--ratchet", baseline, scripts = mapOf("run" to full), again = mapOf("run" to listOf(killer("t1", "t2")))), err.toString())
+    }
+
+    private fun dartReport(second: String) = reportOf(mutant("1", 1, "Killed"), mutant("2", 2, second))
+        .removeSuffix("}") + ""","testFiles":{"test/a_test.dart":{"tests":[{"id":"t1","name":"a"}]}}}"""
+
+    @Test
+    fun `a survivor with no coveredBy is re-run against the tests the run used`() {
+        writeConfig(capabilities = rerunnable)
+        val config = root.resolve(".mutation-controller.json")
+        config.writeText(Files.readString(config).replace(""""run":["run"]""", """"run":["run","--tests","${'$'}{tests}"]"""))
+        val dartRun = { second: String -> finishedWith(finishPlain, report = dartReport(second)) }
+        assertEquals(0, run("--workspace", "app", "--target", "lib", scripts = mapOf("run" to dartRun("Killed"))), err.toString())
+        val baseline = history().load().entries.single().runId
+        argvs.clear()
+        val rerun = Script(stdout = """$prefix{"type":"mutantTested","file":"lib/a.dart","mutant":${mutant("2", 2, "Survived")}}""" + "\n$prefix$finishPlain\n")
+        assertEquals(5, run("--workspace", "app", "--target", "lib", "--ratchet", baseline, scripts = mapOf("run" to dartRun("Survived")), again = mapOf("run" to listOf(rerun))), err.toString())
+        val argv = argvs.last()
+        assertEquals("test/a_test.dart", argv[argv.indexOf("--tests") + 1])
+        assertFalse(err.toString().contains("not re-run"), err.toString())
+    }
+
+    @Test
+    fun `a baseline killer the re-run does not run is warned about`() {
+        writeConfig(capabilities = rerunnable)
+        val killedBaseline = reportOf(mutant("1", 1, "Killed"), killedBy("2", 2, "t9")).removeSuffix("}") +
+            ""","testFiles":{"test/b_test.dart":{"tests":[{"id":"t9","name":"b"}]},"test/a_test.dart":{"tests":[{"id":"t1","name":"a"}]}}}"""
+        assertEquals(0, run("--workspace", "app", "--target", "lib", scripts = mapOf("run" to finishedWith(finishPlain, report = killedBaseline))), err.toString())
+        val baseline = history().load().entries.single().runId
+        val rerun = Script(stdout = """$prefix{"type":"mutantTested","file":"lib/a.dart","mutant":${mutant("2", 2, "Survived")}}""" + "\n$prefix$finishPlain\n")
+        assertEquals(5, run("--workspace", "app", "--target", "lib", "--ratchet", baseline, scripts = mapOf("run" to finishedWith(finishPlain, report = dartReport("Survived"))), again = mapOf("run" to listOf(rerun))), err.toString())
+        assertTrue(err.toString().contains("baseline killer test/b_test.dart was not run"), err.toString())
+    }
+
+    @Test
+    fun `a gate that already failed re-runs nothing`() {
+        writeConfig(capabilities = rerunnable)
+        assertEquals(2, ratchetAgainstKilledBaseline(rerunOf("Killed"), extra = arrayOf("--break", "100")), err.toString())
+        assertEquals(1, steps.count { it == "run" })
+    }
+
+    @Test
+    fun `a ratchet that cannot compare does not claim zero new survivors`() {
+        writeConfig(capabilities = rerunnable)
+        assertEquals(0, run("--workspace", "app", "--target", "lib", scripts = mapOf("run" to ratchetRun("Killed"))), err.toString())
+        val baseline = history().load().entries.single().runId
+        out.reset()
+        err.reset()
+        val more = withTests(reportOf(covered("1", 1, "Killed"), covered("2", 2, "Killed"), covered("3", 1, "Killed").replace("ArithmeticOperator", "Other"), covered("4", 2, "Killed").replace("ArithmeticOperator", "Other")))
+        assertEquals(6, run("--workspace", "app", "--target", "lib", "--ratchet", baseline, "--min-overlap", "0.9", scripts = mapOf("run" to finishedWith(finishPlain, report = more))), err.toString())
+        assertFalse(out.toString().contains("new mutants survived"), out.toString())
+    }
+
+    @Test
+    fun `max-drop with since is a usage error`() {
+        val e = org.junit.jupiter.api.Assertions.assertThrows(IllegalArgumentException::class.java) {
+            HeadlessOptions.parse(listOf("--workspace", "app", "--target", "lib", "--since", "main", "--ratchet", "latest-full", "--max-drop", "1"))
+        }
+        assertTrue(e.message!!.contains("--max-drop") && e.message!!.contains("--since"), e.message)
+    }
+
+    @Test
+    fun `no mutant is re-run when none newly survived`() {
+        writeConfig(capabilities = rerunnable)
+        assertEquals(0, run("--workspace", "app", "--target", "lib", scripts = mapOf("run" to ratchetRun("Killed"))), err.toString())
+        val baseline = history().load().entries.single().runId
+        steps.clear()
+        assertEquals(0, run("--workspace", "app", "--target", "lib", "--ratchet", baseline, scripts = mapOf("run" to ratchetRun("Killed"))), err.toString())
+        assertEquals(1, steps.count { it == "run" })
+    }
+
+    @Test
+    fun `a ratchet without min-overlap defaults to 0_5 and parses as such`() {
+        val options = HeadlessOptions.parse(listOf("--workspace", "app", "--target", "lib", "--ratchet", "latest-full"))
+        assertEquals(0.5, options.minOverlap)
+        assertEquals(0.2, HeadlessOptions.parse(listOf("--workspace", "app", "--target", "lib", "--ratchet", "x", "--min-overlap", "0.2")).minOverlap)
+        assertEquals(null, HeadlessOptions.parse(listOf("--workspace", "app", "--target", "lib")).minOverlap)
+    }
+
+    @Test
+    fun `the re-run is given the flaky tests the full run reported`() {
+        writeConfig(capabilities = rerunnable)
+        assertEquals(0, run("--workspace", "app", "--target", "lib", scripts = mapOf("run" to ratchetRun("Killed"))), err.toString())
+        val baseline = history().load().entries.single().runId
+        argvs.clear()
+        val flakyWarning = """$prefix{"type":"warning","message":"flaky test: t/a_test.dart: adds"}""" + "\n"
+        val full = finishedWith(finishPlain, report = ratchetReport("Survived"), extraEvents = flakyWarning)
+        val rerun = Script(stdout = rerunOf("Killed").stdout)
+        run("--workspace", "app", "--target", "lib", "--ratchet", baseline, scripts = mapOf("run" to full), again = mapOf("run" to listOf(rerun)))
+        assertEquals(listOf("t/a_test.dart: adds"), rerunBodies.single()["flaky"].map { it.asText() })
     }
 }

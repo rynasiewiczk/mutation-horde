@@ -11,6 +11,8 @@ import java.security.NoSuchAlgorithmException;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Map;
+import java.util.TreeMap;
 import java.util.stream.Collectors;
 import org.pitest.mutationtest.engine.gregor.MethodMutatorFactory;
 import org.pitest.mutationtest.engine.gregor.config.Mutator;
@@ -30,8 +32,11 @@ public final class Describe {
     Path self = selfJar();
     List<String> inputs = new ArrayList<>(args.inputs);
     if (self != null) inputs.add(self.toString());
+    // Run from the workspace root, where the ignore file lives. A glob, unlike `inputs`, also sees
+    // the file appear or disappear, so the controller re-describes then.
     System.out.println(document(adapterVersion(self), pitestVersion(), System.getProperty("java.version"),
-        mutators(args.mutators), inputs));
+        mutators(args.mutators), inputs, List.of(IgnoreRules.FILE),
+        Map.of("ignoreFile", ignoreFingerprint(Paths.get("")))));
   }
 
   /** The effective mutator set for [configured] names or groups; none configured is PIT's defaults. */
@@ -44,6 +49,15 @@ public final class Describe {
   /** The `describe` document; the tool is left out when the pitest version is unknown. */
   static String document(String adapterVersion, String pitestVersion, String javaVersion, List<String> mutators,
       List<String> inputs) {
+    return document(adapterVersion, pitestVersion, javaVersion, mutators, inputs, List.of(), Map.of());
+  }
+
+  /**
+   * The same with [inputGlobs] and a [fingerprint] map, each left out when empty. The controller
+   * records a fingerprint entry as `describe.<key>`, so a changed value reads as a changed config.
+   */
+  static String document(String adapterVersion, String pitestVersion, String javaVersion, List<String> mutators,
+      List<String> inputs, List<String> inputGlobs, Map<String, String> fingerprint) {
     StringBuilder b = new StringBuilder("{\"adapter\":{\"id\":\"pit\",\"version\":").append(Json.str(adapterVersion)).append('}');
     if (pitestVersion != null) {
       b.append(",\"tool\":{\"name\":\"pitest\",\"version\":").append(Json.str(pitestVersion)).append('}');
@@ -51,7 +65,24 @@ public final class Describe {
     b.append(",\"sdk\":{\"name\":\"java\",\"version\":").append(Json.str(javaVersion)).append('}');
     b.append(",\"mutators\":").append(Json.strs(mutators));
     b.append(",\"inputs\":").append(Json.strs(inputs));
+    if (!inputGlobs.isEmpty()) b.append(",\"inputGlobs\":").append(Json.strs(inputGlobs));
+    if (!fingerprint.isEmpty()) {
+      b.append(",\"fingerprint\":{");
+      boolean first = true;
+      for (Map.Entry<String, String> e : new TreeMap<>(fingerprint).entrySet()) {
+        if (!first) b.append(',');
+        first = false;
+        b.append(Json.str(e.getKey())).append(':').append(Json.str(e.getValue()));
+      }
+      b.append('}');
+    }
     return b.append('}').toString();
+  }
+
+  /** The fingerprint of `mutation-ignore.json` under [workspaceRoot]: its SHA-256, or `none` when it does not exist. */
+  static String ignoreFingerprint(Path workspaceRoot) throws IOException {
+    Path file = workspaceRoot.resolve(IgnoreRules.FILE);
+    return Files.isRegularFile(file) ? sha256(file) : "none";
   }
 
   private static String pitestVersion() {

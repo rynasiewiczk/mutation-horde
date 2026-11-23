@@ -1,0 +1,15 @@
+{
+  "exit": 0,
+  "report": "present",
+  "files": {
+    "src/main/java/shop/Discount.java": {
+      "Survived": 1,
+      "detected": 2
+    }
+  },
+  "killedBy": {
+    "src/main/java/shop/Discount.java": [
+      "shop.DiscountTest.[engine:junit-jupiter]/[class:shop.DiscountTest]/[method:rateIs10WellAbove100And0WellBelow()]"
+    ]
+  }
+}

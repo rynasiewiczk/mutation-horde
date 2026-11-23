@@ -1,0 +1,12 @@
+name: shop
+description: Validation fixture for the mutation controller (see ../README.md).
+publish_to: none
+environment:
+  sdk: ^3.9.0
+  flutter: ">=3.0.0"
+dependencies:
+  flutter:
+    sdk: flutter
+dev_dependencies:
+  flutter_test:
+    sdk: flutter

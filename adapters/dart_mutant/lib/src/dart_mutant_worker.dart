@@ -33,10 +33,12 @@ class DartMutantWorker implements ShardWorker {
     this.audit = false,
     SharedBaseline? baselines,
     FlakyRegistry? flakyTests,
+    TestRegistry? testIds,
     this.baselineRuns = 2,
   }) : assert(baselineRuns >= 1, 'baselineRuns must be at least 1'),
        baselines = baselines ?? SharedBaseline(),
-       flakyTests = flakyTests ?? FlakyRegistry();
+       flakyTests = flakyTests ?? FlakyRegistry(),
+       testIds = testIds ?? TestRegistry();
 
   final int index;
 
@@ -73,6 +75,9 @@ class DartMutantWorker implements ShardWorker {
   /// Shared by every shard of a run so a flaky test is warned about once.
   final FlakyRegistry flakyTests;
 
+  /// Shared by every shard of a run: the tests its baselines saw.
+  final TestRegistry testIds;
+
   /// The slowest green baseline recorded across the shards; null until one
   /// is measured. Setting it records this shard's baseline.
   Duration? get measuredBaseline => baselines.value;
@@ -97,6 +102,8 @@ class DartMutantWorker implements ShardWorker {
     _coverageUnavailable = false;
     // A leftover report from an earlier run must never pass for this one's.
     deleteStaleLcov(packageRoot);
+    // Every file the baseline writes under the scratch directory needs it to exist.
+    Directory(scratch).createSync(recursive: true);
     final runs = <BaselineRun>[];
     // Each run's lcov, copied before the next run overwrites it; null when
     // the run wrote none.
@@ -125,8 +132,15 @@ class DartMutantWorker implements ShardWorker {
           f.deleteSync();
         }
       }
+      if (outcomes == null) {
+        testIds.markIncomplete();
+      } else {
+        testIds.record(outcomes.keys);
+      }
       runs.add(BaselineRun(exitCode: r.exitCode, outcomes: outcomes));
-      lcovCopies.add(_stashLcov('$scratch/baseline_$index.$run.lcov'));
+      lcovCopies.add(
+        stashLcov(packageRoot, '$scratch/baseline_$index.$run.lcov'),
+      );
       if (r.exitCode != 0) {
         stderr.writeln(
           'shard $index baseline run ${run + 1} failed:'
@@ -173,18 +187,6 @@ class DartMutantWorker implements ShardWorker {
     File(
       eventsPath,
     ).writeAsStringSync('${warningEvent(message)}\n', mode: FileMode.append);
-  }
-
-  /// Moves the lcov a baseline run just wrote to [to] and returns its text,
-  /// or null when the run wrote none. Moving it keeps a later run that dies
-  /// before writing one from passing for this run's.
-  String? _stashLcov(String to) {
-    final file = File('$packageRoot/coverage/lcov.info');
-    if (!file.existsSync()) return null;
-    final text = file.readAsStringSync();
-    File(to).writeAsStringSync(text);
-    file.deleteSync();
-    return text;
   }
 
   /// Reads the coverage the baseline's `--coverage` runs wrote: [lcovs] is

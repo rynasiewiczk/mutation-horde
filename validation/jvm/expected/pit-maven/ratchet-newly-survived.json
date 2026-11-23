@@ -1,0 +1,15 @@
+{
+  "exit": 5,
+  "report": "present",
+  "files": {
+    "src/main/java/shop/Pricing.java": {
+      "NoCoverage": 1,
+      "Survived": 2
+    }
+  },
+  "warnings": [
+    "newly survived mutants were not re-run: the adapter does not declare mutantTarget"
+  ],
+  "newSurvivors": 0,
+  "newlySurvived": 2
+}

@@ -1,0 +1,10 @@
+{
+  "exit": 0,
+  "report": "present",
+  "files": {
+    "src/Shop/Nested/Deep/Tax.cs": {
+      "Ignored": 1,
+      "detected": 2
+    }
+  }
+}

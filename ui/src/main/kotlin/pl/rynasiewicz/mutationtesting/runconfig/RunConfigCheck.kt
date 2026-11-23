@@ -38,6 +38,7 @@ class RunConfigCheck(private val isTrusted: () -> Boolean, private val isRunning
         if (!isTrusted()) return listOf(UNTRUSTED)
         val base = ConfigLoader.load(projectRoot, emptyList())
         if (base.errors.isNotEmpty()) return errors(base)
+        if (settings.legacyRerun) return listOf("This run configuration is a re-run saved by an older version; run Re-run this mutant again from the Explorer")
         val name = settings.workspace ?: return listOf("Choose a workspace")
         if (name !in workspaceNames(base)) return listOf("Workspace '$name' is not in the config")
         val load = ConfigLoader.load(projectRoot, listOfNotNull(settings.layer()))
@@ -78,9 +79,9 @@ class RunConfigCheck(private val isTrusted: () -> Boolean, private val isRunning
         val version = load.errors.firstOrNull { it.pointer == pointer }?.location?.file
             ?.let { runCatching { ConfigJson.read(Files.readString(it)).get(PROTOCOL_VERSION)?.asInt() }.getOrNull() }
         val supported = ProtocolSchema.protocolVersion
-        val mismatch = version != null && version != supported
+        val mismatch = version != null && version !in 1..supported
         return listOfNotNull(
-            "The config speaks protocolVersion $version; this controller supports $supported".takeIf { mismatch },
+            "The config speaks protocolVersion $version; this controller supports 1 to $supported".takeIf { mismatch },
         ) + load.errors.filterNot { mismatch && it.pointer == pointer }.map { "${it.pointer}: ${it.message}" }
     }
 

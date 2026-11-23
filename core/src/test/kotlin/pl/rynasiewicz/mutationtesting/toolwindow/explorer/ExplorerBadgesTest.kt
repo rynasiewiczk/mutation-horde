@@ -208,13 +208,13 @@ class ExplorerBadgesTest {
         assertEquals("2 flaky tests", note.label)
         assertEquals(listOf("a_test", "b_test"), note.names)
         assertEquals(listOf("other"), note.rest)
-        assertEquals("2 flaky tests: survivors may be unreliable", note.line)
+        assertEquals("2 flaky tests: kills may be unreliable", note.line)
         assertEquals(listOf("a_test", "b_test"), note.listed)
     }
 
     @Test
     fun `the singular line says flaky test`() {
-        assertEquals("1 flaky test: survivors may be unreliable", ExplorerBadges.flaky(listOf("flaky test: a"))!!.line)
+        assertEquals("1 flaky test: kills may be unreliable", ExplorerBadges.flaky(listOf("flaky test: a"))!!.line)
     }
 
     @Test

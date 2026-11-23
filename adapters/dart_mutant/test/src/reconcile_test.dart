@@ -86,6 +86,47 @@ void main() {
     expect(r.unmatchedEvents, isEmpty);
   });
 
+  test('a Killed event carries its killedBy into the report mutant', () {
+    final edit = _edit(_mutated(lt, lt + 1, '<='));
+    final event = _tested(edit, 'Killed');
+    (event['mutant'] as Map)['killedBy'] = ['test/a_test.dart: adds'];
+    final m = _only(_run([_reportMutant(lt, lt + 1, '<=')], [event]));
+    expect(m['killedBy'], ['test/a_test.dart: adds']);
+  });
+
+  test('report mutants sharing an edit each take their own killedBy', () {
+    final edit = _edit(_mutated(lt, lt + 1, '<='));
+    Map<String, dynamic> killed(String test) => {
+      'type': 'mutantTested',
+      'file': edit.file,
+      'mutant': {
+        ...edit.mutant(_source, 'Killed'),
+        'killedBy': [test],
+      },
+    };
+    final r = _run(
+      [_reportMutant(lt, lt + 1, '<='), _reportMutant(lt, lt + 1, '<=')],
+      [killed('test/a_test.dart: one'), killed('test/a_test.dart: two')],
+    );
+    final mutants = [
+      for (final m
+          in ((r.report['files'] as Map)[_file] as Map)['mutants'] as List)
+        m as Map<String, dynamic>,
+    ];
+    expect(mutants.map((m) => m['killedBy']), [
+      ['test/a_test.dart: one'],
+      ['test/a_test.dart: two'],
+    ]);
+  });
+
+  test('a Killed event without killedBy leaves the report mutant without', () {
+    final edit = _edit(_mutated(lt, lt + 1, '<='));
+    final m = _only(
+      _run([_reportMutant(lt, lt + 1, '<=')], [_tested(edit, 'Killed')]),
+    );
+    expect(m.containsKey('killedBy'), isFalse);
+  });
+
   test('a range that includes kept text matches in minimal-diff form', () {
     final open = _source.indexOf('(x');
     final close = _source.indexOf(')', open) + 1;
@@ -163,7 +204,7 @@ void main() {
     final ids = mutants.map((m) => (m as Map)['id']).toSet();
     expect(ids, hasLength(2));
     expect(ids, isNot(contains('same')));
-    expect((mutants.first as Map)['mutatorName'], 'Comparison: < → <=');
+    expect((mutants.first as Map)['mutatorName'], ' → =');
   });
 
   test('an event matching no report mutant is reported, not dropped', () {
@@ -220,12 +261,33 @@ void main() {
     expect(r.unmatchedMutants, [out['id']]);
   });
 
-  test('an unmatched Killed mutant is listed and flagged as unverified', () {
-    final r = _run([_reportMutant(lt, lt + 1, '<=')], []);
-    final out = _only(r);
-    expect(out['status'], 'Killed');
-    expect(out['statusReason'], contains('compile error is not ruled out'));
-    expect(r.unmatchedMutants, [out['id']]);
+  test(
+    'an unmatched Killed mutant becomes RuntimeError with no live result',
+    () {
+      final r = _run([_reportMutant(lt, lt + 1, '<=')], []);
+      final out = _only(r);
+      expect(out['status'], 'RuntimeError');
+      expect(out['statusReason'], noLiveResultReason);
+      expect(noLiveResultReason, 'no live result');
+      expect(r.unmatchedMutants, [out['id']]);
+    },
+  );
+
+  test('an unmatched Survived mutant stays Survived', () {
+    final out = _only(
+      _run([_reportMutant(lt, lt + 1, '<=', status: 'Survived')], []),
+    );
+    expect(out['status'], 'Survived');
+  });
+
+  test('a mutant gets the same mutatorName matched or unmatched', () {
+    final edit = _edit(_mutated(lt, lt + 1, '<='));
+    final matched = _only(
+      _run([_reportMutant(lt, lt + 1, '<=')], [_tested(edit, 'Killed')]),
+    );
+    final unmatched = _only(_run([_reportMutant(lt, lt + 1, '<=')], []));
+    expect(unmatched['mutatorName'], matched['mutatorName']);
+    expect(unmatched['description'], matched['description']);
   });
 
   test('an unmatched Survived mutant is listed without a reason', () {
@@ -458,6 +520,62 @@ void main() {
         expect(m['status'], 'Killed');
         expect(m['statusReason'], 'ignore $_file:2 no longer needed');
         expect(r.ignoreGuardTripped, 0);
+      },
+    );
+
+    test(
+      'audit: a matched Timeout mutant keeps Timeout and is no longer needed',
+      () {
+        final r = _run(
+          [reportMutant()],
+          [tested(edit(), 'Timeout')],
+          ignores: ignores,
+          source: marked,
+          audit: true,
+        );
+        final m = all(r).single;
+        expect(m['status'], 'Timeout');
+        expect(
+          m['statusReason'],
+          'ignore $_file:2 (timed out) no longer needed',
+        );
+        expect(r.ignoreGuardTripped, 0);
+      },
+    );
+
+    test('audit: a matched NoCoverage mutant is still needed', () {
+      final r = _run(
+        [reportMutant(status: 'Survived')],
+        [tested(edit(), 'NoCoverage')],
+        ignores: ignores,
+        source: marked,
+        audit: true,
+      );
+      final m = all(r).single;
+      expect(m['status'], 'NoCoverage');
+      expect(m['statusReason'], contains('still needed'));
+    });
+
+    test(
+      'audit: a matched CompileError or RuntimeError mutant is not audited',
+      () {
+        for (final status in ['CompileError', 'RuntimeError']) {
+          final r = _run(
+            [reportMutant()],
+            [tested(edit(), status)],
+            ignores: ignores,
+            source: marked,
+            audit: true,
+          );
+          final m = all(r).single;
+          expect(m['status'], status, reason: status);
+          expect(
+            '${m['statusReason'] ?? ''}',
+            allOf(contains('not audited'), isNot(contains('still needed'))),
+            reason: status,
+          );
+          expect(r.ignoreGuardTripped, 0, reason: status);
+        }
       },
     );
 

@@ -1,0 +1,10 @@
+{
+  "exit": 2,
+  "report": "present",
+  "files": {
+    "src/main/java/shop/Discount.java": {
+      "Survived": 1,
+      "detected": 2
+    }
+  }
+}

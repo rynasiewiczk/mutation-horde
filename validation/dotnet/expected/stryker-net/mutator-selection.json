@@ -1,0 +1,10 @@
+{
+  "exit": 0,
+  "report": "present",
+  "files": {
+    "src/Shop/Discount.cs": {
+      "Ignored": 1,
+      "detected": 1
+    }
+  }
+}

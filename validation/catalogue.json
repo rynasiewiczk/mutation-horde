@@ -1,0 +1,474 @@
+{
+  "scenarios": [
+    {
+      "id": "fully-killed",
+      "intent": "Every mutant of Pricing.total is detected.",
+      "units": [
+        {
+          "unit": "Pricing",
+          "method": "total"
+        }
+      ],
+      "deliberateGaps": [],
+      "requires": [],
+      "notApplicable": {}
+    },
+    {
+      "id": "known-survivor",
+      "intent": "A mutant survives because the >= 100 boundary of Discount.rate is untested.",
+      "units": [
+        {
+          "unit": "Discount",
+          "method": "rate"
+        }
+      ],
+      "deliberateGaps": [
+        "the >= 100 boundary of Discount.rate"
+      ],
+      "requires": [],
+      "notApplicable": {}
+    },
+    {
+      "id": "ignore-rule-equivalent",
+      "intent": "An equivalent mutant of MathUtil.abs (>= to >) is reported Ignored through an Ignore rule or an Inline marker.",
+      "units": [
+        {
+          "unit": "MathUtil",
+          "method": "abs"
+        }
+      ],
+      "deliberateGaps": [],
+      "requires": [
+        "capability:ignores"
+      ],
+      "notApplicable": {
+        "stryker-net": "Ignore rules and Inline markers are implemented only in the dart_mutant and PIT adapters (Stryker.NET follows in mobile_mutationparity_20261122 Phase 4)"
+      }
+    },
+    {
+      "id": "stryker-disable-comment",
+      "intent": "Stryker's own disable-once comment on MathUtil.abs makes its equivalent mutant Ignored.",
+      "units": [
+        {
+          "unit": "MathUtil",
+          "method": "abs"
+        }
+      ],
+      "deliberateGaps": [],
+      "requires": [],
+      "notApplicable": {
+        "dart_mutant": "the comment is Stryker.NET syntax",
+        "pit-gradle": "the comment is Stryker.NET syntax",
+        "pit-maven": "the comment is Stryker.NET syntax"
+      }
+    },
+    {
+      "id": "call-ignore-rule",
+      "intent": "A call Ignore rule on Audit.log, called from Checkout, ignores the mutants of that call.",
+      "units": [
+        {
+          "unit": "Audit",
+          "method": "log"
+        },
+        {
+          "unit": "Checkout",
+          "method": "run"
+        }
+      ],
+      "deliberateGaps": [],
+      "requires": [
+        "capability:ignores"
+      ],
+      "notApplicable": {
+        "stryker-net": "the call Ignore rule is implemented only in the dart_mutant and PIT adapters (Stryker.NET follows in mobile_mutationparity_20261122 Phase 4)"
+      }
+    },
+    {
+      "id": "stale-ignore",
+      "intent": "A path rule on a covered file with no mutants is reported as a stale ignore.",
+      "units": [
+        {
+          "unit": "Constants",
+          "method": "value"
+        }
+      ],
+      "deliberateGaps": [],
+      "requires": [
+        "capability:ignores"
+      ],
+      "notApplicable": {
+        "stryker-net": "stale-ignore warnings come from the dart_mutant and PIT ignore machinery; Stryker.NET has none yet (mobile_mutationparity_20261122 Phase 4)"
+      }
+    },
+    {
+      "id": "not-reached",
+      "intent": "Pricing.legacyFormat is called by no test and is reported NoCoverage.",
+      "units": [
+        {
+          "unit": "Pricing",
+          "method": "legacyFormat"
+        }
+      ],
+      "deliberateGaps": [
+        "Pricing.legacyFormat is never called by a test"
+      ],
+      "requires": [],
+      "notApplicable": {}
+    },
+    {
+      "id": "timeout",
+      "intent": "The +/- mutant of Loops.spin never ends and is reported Timeout.",
+      "units": [
+        {
+          "unit": "Loops",
+          "method": "spin"
+        }
+      ],
+      "deliberateGaps": [],
+      "requires": [],
+      "notApplicable": {}
+    },
+    {
+      "id": "flaky-test",
+      "intent": "A test that alternates deterministically is flagged as flaky.",
+      "units": [
+        {
+          "unit": "Flaky",
+          "method": "tick"
+        }
+      ],
+      "deliberateGaps": [],
+      "requires": [
+        "capability:baselineRuns"
+      ],
+      "notApplicable": {
+        "pit-gradle": "baselineRuns, which flags a flaky test, is honoured only by dart_mutant",
+        "pit-maven": "baselineRuns, which flags a flaky test, is honoured only by dart_mutant",
+        "stryker-net": "baselineRuns, which flags a flaky test, is honoured only by dart_mutant"
+      }
+    },
+    {
+      "id": "red-unmutated-run",
+      "intent": "A failing test makes the Unmutated test run red and the run exit 4.",
+      "units": [],
+      "deliberateGaps": [],
+      "requires": [
+        "capability:baselineRuns"
+      ],
+      "notApplicable": {
+        "pit-gradle": "the Unmutated test run (exit 4) is performed only by dart_mutant",
+        "pit-maven": "the Unmutated test run (exit 4) is performed only by dart_mutant",
+        "stryker-net": "the Unmutated test run (exit 4) is performed only by dart_mutant"
+      }
+    },
+    {
+      "id": "deep-path",
+      "intent": "File paths and Mutant keys are correct for a file three levels down.",
+      "units": [
+        {
+          "unit": "nested/deep/Tax",
+          "method": "rate"
+        }
+      ],
+      "deliberateGaps": [],
+      "requires": [],
+      "notApplicable": {}
+    },
+    {
+      "id": "cross-file-outdated",
+      "intent": "Editing Limits.threshold makes the result of Shipping Outdated through its import.",
+      "units": [
+        {
+          "unit": "Shipping",
+          "method": "fee"
+        },
+        {
+          "unit": "Limits",
+          "method": "threshold"
+        }
+      ],
+      "deliberateGaps": [],
+      "requires": [
+        "command:listImports"
+      ],
+      "notApplicable": {}
+    },
+    {
+      "id": "reused-result",
+      "intent": "A second run with --reuse reuses the results of unchanged targets.",
+      "units": [
+        {
+          "unit": "Shipping",
+          "method": "fee"
+        },
+        {
+          "unit": "Limits",
+          "method": "threshold"
+        }
+      ],
+      "deliberateGaps": [],
+      "requires": [
+        "command:listImports"
+      ],
+      "notApplicable": {}
+    },
+    {
+      "id": "compile-error",
+      "intent": "A mutant that cannot compile is reported CompileError, never RuntimeError.",
+      "units": [
+        {
+          "unit": "Codes",
+          "method": "label"
+        }
+      ],
+      "deliberateGaps": [],
+      "requires": [],
+      "notApplicable": {
+        "dart_mutant": "spike 2026-11-22: dart_mutant 0.5.1 emits no mutant that fails to compile on Shop's integer code (the `~/` in nested/deep/Tax gets no `~/`\u2192`/` mutant), so no deterministic trigger",
+        "pit-gradle": "no CompileError trigger on PIT",
+        "pit-maven": "no CompileError trigger on PIT"
+      }
+    },
+    {
+      "id": "exit3-no-score",
+      "intent": "A covered file with no mutants gives exit 3 (no score); the report holds `files: {}` for it.",
+      "units": [
+        {
+          "unit": "Constants",
+          "method": "value"
+        }
+      ],
+      "deliberateGaps": [],
+      "requires": [],
+      "notApplicable": {}
+    },
+    {
+      "id": "per-test-view",
+      "intent": "PricingTest and DiscountTest kill different mutants, visible per test.",
+      "units": [
+        {
+          "unit": "Pricing",
+          "method": "total"
+        },
+        {
+          "unit": "Discount",
+          "method": "rate"
+        }
+      ],
+      "deliberateGaps": [],
+      "requires": [],
+      "notApplicable": {}
+    },
+    {
+      "id": "parallel-jobs",
+      "intent": "A run with defaults.jobs above 1 gives the same per-file histogram as a serial run.",
+      "units": [
+        {
+          "unit": "Pricing",
+          "method": "total"
+        }
+      ],
+      "deliberateGaps": [],
+      "requires": [
+        "capability:parallelJobs"
+      ],
+      "notApplicable": {}
+    },
+    {
+      "id": "inline-marker",
+      "intent": "A mutation-ignore marker comment on MathUtil.abs makes its equivalent mutant Ignored.",
+      "units": [
+        {
+          "unit": "MathUtil",
+          "method": "abs"
+        }
+      ],
+      "deliberateGaps": [],
+      "requires": [
+        "capability:ignores"
+      ],
+      "notApplicable": {
+        "stryker-net": "Inline markers are implemented only in the dart_mutant and PIT adapters (Stryker.NET reads its own // Stryker disable comments, mobile_mutationparity_20261122 Phase 4)"
+      }
+    },
+    {
+      "id": "mutator-selection",
+      "intent": "mutators.include/exclude restrict the mutants generated for Discount.rate.",
+      "units": [
+        {
+          "unit": "Discount",
+          "method": "rate"
+        }
+      ],
+      "deliberateGaps": [],
+      "requires": [
+        "capability:mutatorSelection"
+      ],
+      "notApplicable": {}
+    },
+    {
+      "id": "unknown-mutator-glob",
+      "intent": "A mutators glob that matches no mutator is reported as a warning.",
+      "units": [
+        {
+          "unit": "Discount",
+          "method": "rate"
+        }
+      ],
+      "deliberateGaps": [],
+      "requires": [
+        "capability:mutatorSelection"
+      ],
+      "notApplicable": {}
+    },
+    {
+      "id": "timeouts-run",
+      "intent": "timeouts.run shorter than the run ends it with exit 4 and no report.",
+      "units": [
+        {
+          "unit": "Loops",
+          "method": "spin"
+        }
+      ],
+      "deliberateGaps": [],
+      "requires": [],
+      "notApplicable": {}
+    },
+    {
+      "id": "break-threshold-pass",
+      "intent": "A break threshold the score meets exits 0.",
+      "units": [
+        {
+          "unit": "Pricing",
+          "method": "total"
+        }
+      ],
+      "deliberateGaps": [],
+      "requires": [],
+      "notApplicable": {}
+    },
+    {
+      "id": "break-threshold-fail",
+      "intent": "A break threshold above the score exits 2.",
+      "units": [
+        {
+          "unit": "Discount",
+          "method": "rate"
+        }
+      ],
+      "deliberateGaps": [],
+      "requires": [],
+      "notApplicable": {}
+    },
+    {
+      "id": "covered-score",
+      "intent": "--covered-score scores on covered mutants only, so NoCoverage does not lower it.",
+      "units": [
+        {
+          "unit": "Pricing",
+          "method": "total"
+        },
+        {
+          "unit": "Pricing",
+          "method": "legacyFormat"
+        }
+      ],
+      "deliberateGaps": [],
+      "requires": [],
+      "notApplicable": {}
+    },
+    {
+      "id": "diff-source-line",
+      "intent": "A one-line source change run with --since only mutates the changed lines and, with --max-survivors 0, passes.",
+      "units": [
+        {
+          "unit": "Pricing",
+          "method": "total"
+        }
+      ],
+      "deliberateGaps": [],
+      "requires": [],
+      "notApplicable": {}
+    },
+    {
+      "id": "diff-tests-only",
+      "intent": "A change in a test file only: PIT cannot map it (exit 3); Dart and Stryker.NET run the mapped source file in full.",
+      "units": [
+        {
+          "unit": "Pricing",
+          "method": "total"
+        }
+      ],
+      "deliberateGaps": [],
+      "requires": [],
+      "notApplicable": {}
+    },
+    {
+      "id": "diff-tests-only-unmapped",
+      "intent": "A new test related to no source file gives exit 3 \"only tests changed, no source file found\".",
+      "units": [
+        {
+          "unit": "Pricing",
+          "method": "total"
+        }
+      ],
+      "deliberateGaps": [],
+      "requires": [
+        "command:listTargets"
+      ],
+      "notApplicable": {}
+    },
+    {
+      "id": "diff-nothing",
+      "intent": "A --since run with no change reports nothing to mutate.",
+      "units": [
+        {
+          "unit": "Pricing",
+          "method": "total"
+        }
+      ],
+      "deliberateGaps": [],
+      "requires": [],
+      "notApplicable": {}
+    },
+    {
+      "id": "ratchet-newly-survived",
+      "intent": "After a full run, deleting assertions makes mutants Newly survive; --ratchet latest-full exits 5 and reports them.",
+      "units": [
+        {
+          "unit": "Pricing",
+          "method": "total"
+        }
+      ],
+      "deliberateGaps": [],
+      "requires": [],
+      "notApplicable": {}
+    },
+    {
+      "id": "ratchet-restored",
+      "intent": "A weakened baseline followed by restored assertions has no Newly survived mutants; the ratchet exits 0.",
+      "units": [
+        {
+          "unit": "Pricing",
+          "method": "total"
+        }
+      ],
+      "deliberateGaps": [],
+      "requires": [],
+      "notApplicable": {}
+    },
+    {
+      "id": "ratchet-min-overlap",
+      "intent": "--min-overlap above the actual overlap with the baseline cannot compare: exit 6.",
+      "units": [
+        {
+          "unit": "Pricing",
+          "method": "total"
+        }
+      ],
+      "deliberateGaps": [],
+      "requires": [],
+      "notApplicable": {}
+    }
+  ]
+}

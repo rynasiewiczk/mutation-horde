@@ -117,8 +117,8 @@ final class MutatorSelection {
       return new MutatorSelection(Set.of(), false, Set.of(), warnings);
     }
     boolean includeGiven = include.stream().anyMatch(p -> !p.trim().isEmpty());
-    Set<String> includeIds = resolve(include, "include", warnings);
-    Set<String> excludeIds = resolve(exclude, "exclude", warnings);
+    Set<String> includeIds = resolve(include, "mutators.include", warnings);
+    Set<String> excludeIds = resolve(exclude, "mutators.exclude", warnings);
     // An include naming nothing known selects nothing, as it does in the other adapters.
     if (includeGiven && includeIds.isEmpty()) {
       warnings.add("pit: no name in mutators.include is a known mutator; no mutants will run");
@@ -127,7 +127,7 @@ final class MutatorSelection {
   }
 
   /** The ids the glob patterns select; each pattern may name a group or an id. */
-  private static Set<String> resolve(List<String> patterns, String key, List<String> warnings) {
+  private static Set<String> resolve(List<String> patterns, String where, List<String> warnings) {
     Set<String> ids = new LinkedHashSet<>();
     for (String raw : patterns) {
       String pattern = raw.trim();
@@ -147,10 +147,51 @@ final class MutatorSelection {
         }
       }
       if (!matched) {
-        warnings.add("pit: unknown mutator '" + pattern + "' in mutators." + key + " (ids: "
+        warnings.add("pit: unknown mutator '" + pattern + "' in " + where + " (ids: "
             + String.join(", ", CLASS_NAMES.keySet()) + "; groups: "
             + String.join(", ", GROUPS.keySet()) + "); ignored");
       }
+    }
+    return ids;
+  }
+
+  /**
+   * The simple class names PIT reports for the mutators [patterns] name (ids or groups, as in the
+   * selection); an unknown pattern adds a warning naming [where] and selects nothing.
+   */
+  static Set<String> classNames(List<String> patterns, String where, List<String> warnings) {
+    Set<String> names = new LinkedHashSet<>();
+    for (String id : resolve(patterns, where, warnings)) names.add(CLASS_NAMES.get(id));
+    return names;
+  }
+
+  /**
+   * The simple class names of the mutators PIT's `mutators` list [names] leaves active: its
+   * positive entries (`DEFAULTS` when there are none) minus its `-ID` entries, each an id or group.
+   */
+  static Set<String> activeClasses(Collection<String> names) {
+    List<String> positive = new ArrayList<>();
+    List<String> negative = new ArrayList<>();
+    for (String raw : names) {
+      String name = raw.trim();
+      if (name.isEmpty()) continue;
+      if (name.startsWith("-")) negative.add(name.substring(1));
+      else positive.add(name);
+    }
+    if (positive.isEmpty()) positive.add("DEFAULTS");
+    List<String> ignored = new ArrayList<>();
+    Set<String> ids = resolve(positive, "mutators", ignored);
+    ids.removeAll(resolve(negative, "mutators", ignored));
+    Set<String> classes = new LinkedHashSet<>();
+    for (String id : ids) classes.add(CLASS_NAMES.get(id));
+    return classes;
+  }
+
+  /** The mutator ids whose simple class names are [classes]; a name that is no known mutator is skipped. */
+  static List<String> idsForClasses(Collection<String> classes) {
+    List<String> ids = new ArrayList<>();
+    for (Map.Entry<String, String> e : CLASS_NAMES.entrySet()) {
+      if (classes.contains(e.getValue())) ids.add(e.getKey());
     }
     return ids;
   }

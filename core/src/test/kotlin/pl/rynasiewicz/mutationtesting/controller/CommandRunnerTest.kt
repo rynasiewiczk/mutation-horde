@@ -103,15 +103,18 @@ class CommandRunnerTest {
         events: EventChannel = EventChannel.STDOUT,
         env: Map<String, String>? = null,
         timeouts: Timeouts? = null,
+        mutantRunInPlace: Boolean? = null,
+        exclusiveRun: Boolean? = null,
+        parallelRuns: Int = 1,
     ) = Workspace(
         name = "app",
         adapter = Adapter(
             prepare = prepare, listTargets = listTargets, describe = describe, run = run, cleanup = cleanup, events = events, eventPrefix = prefix,
-            mutatesInPlace = inPlace, capabilities = capabilities, env = env,
+            mutatesInPlace = inPlace, mutantRunMutatesInPlace = mutantRunInPlace, exclusiveRun = exclusiveRun, capabilities = capabilities, env = env,
         ),
         defaults = RunDefaults(timeout = 120),
         timeouts = timeouts,
-        concurrency = Concurrency(parallelRuns = 1),
+        concurrency = Concurrency(parallelRuns = parallelRuns),
     )
 
     private fun target() = root.resolve("lib/a.dart").also { Files.createDirectories(it.parent); if (!Files.exists(it)) it.writeText("original") }
@@ -130,6 +133,9 @@ class CommandRunnerTest {
         CommandRunner.CHANGED_LINES_ENV to "/stale/lines.json",
         CommandRunner.AUDIT_ENV to "1",
         CommandRunner.NESTED_ROOTS_ENV to "stale",
+        CommandRunner.RERUN_ENV to "/stale/rerun.json",
+        CommandRunner.BASELINE_RUNS_ENV to "9",
+        MutatorEnv.NAME to "{}",
         "PATH" to "/bin",
     )
 
@@ -155,8 +161,28 @@ class CommandRunnerTest {
             assertFalse(CommandRunner.CHANGED_LINES_ENV in child, "${launch.argv.first()} kept ${CommandRunner.CHANGED_LINES_ENV}")
             assertFalse(CommandRunner.AUDIT_ENV in child, "${launch.argv.first()} kept ${CommandRunner.AUDIT_ENV}")
             assertFalse(CommandRunner.NESTED_ROOTS_ENV in child, "${launch.argv.first()} kept ${CommandRunner.NESTED_ROOTS_ENV}")
+            CommandRunner.CONTROLLER_ENV.forEach { assertFalse(it in child, "${launch.argv.first()} kept $it") }
             assertEquals("/bin", child["PATH"])
         }
+    }
+
+    @Test
+    fun `every const val ending in _ENV in CommandRunner, and MutatorEnv's name, is a stripped controller variable`() {
+        val declared = CommandRunner.Companion::class.java.declaringClass.declaredFields
+            .filter { it.name.endsWith("_ENV") && java.lang.reflect.Modifier.isStatic(it.modifiers) && it.type == String::class.java }
+            .map { f -> f.isAccessible = true; f.get(null) as String }
+        assertTrue(declared.size >= 5, declared.toString())
+        val missing = (declared + MutatorEnv.NAME).filterNot { it in CommandRunner.CONTROLLER_ENV }
+        assertEquals(emptyList<String>(), missing, "missing from CONTROLLER_ENV")
+    }
+
+    @Test
+    fun `an adapter env entry still passes through and wins over a stripped name`() {
+        val launcher = FakeLauncher(mapOf("run" to ok(), "cleanup" to Script()))
+        runner(launcher).run(workspace(env = mapOf("MY_TOOL" to "x", MutatorEnv.NAME to "adapter-set")), context(), RecordingObserver())
+        val child = launcher.launches.first().childEnv(inherited)
+        assertEquals("x", child["MY_TOOL"])
+        assertEquals("adapter-set", child[MutatorEnv.NAME])
     }
 
     @Test
@@ -212,11 +238,62 @@ class CommandRunnerTest {
         assertTrue(result.outcome is RunOutcome.Finished)
     }
 
+    private val rerunTarget = RerunTarget("7", "a \"q\" \\ \u017c ", listOf("t/a_test.dart: x"))
+
+    private fun rerunWorkspace(capabilities: List<Capability> = listOf(Capability.MUTANT_TARGET)) = workspace(capabilities = capabilities)
+
+    /** Runs [context] and returns the env's `MUTATION_RERUN` path and the file's text as the adapter would read them. */
+    private fun rerunSeen(workspace: Workspace, context: RunContext): Pair<String?, String?> {
+        var seen: Pair<String?, String?> = null to null
+        lateinit var launcher: FakeLauncher
+        launcher = FakeLauncher(
+            mapOf(
+                "run" to Script(stdout = "$prefix$finished\n", onStart = {
+                    val path = launcher.launches.last().env[CommandRunner.RERUN_ENV]
+                    seen = path to path?.let { Path.of(it).readText() }
+                }),
+                "cleanup" to Script(),
+            ),
+        )
+        runner(launcher).run(workspace, context, RecordingObserver())
+        return seen
+    }
+
     @Test
-    fun `per-run extra argv is appended to the run command literally`() {
+    fun `a run carrying a re-run target gives a mutantTarget adapter an absolute MUTATION_RERUN file holding it`() {
+        val (path, text) = rerunSeen(rerunWorkspace(), context().copy(rerun = rerunTarget))
+        assertTrue(Path.of(path!!).isAbsolute)
+        val json = com.fasterxml.jackson.databind.ObjectMapper().readTree(text)
+        assertEquals("7", json["id"].asText())
+        assertEquals(rerunTarget.original, json["original"].asText())
+        assertEquals(listOf("t/a_test.dart: x"), json["flaky"].map { it.asText() })
+        assertFalse(Files.exists(Path.of(path)), "the file is removed once the run ends")
+    }
+
+    @Test
+    fun `an empty flaky list is written as an empty array, not absent`() {
+        val (_, text) = rerunSeen(rerunWorkspace(), context().copy(rerun = RerunTarget("7", "+")))
+        assertEquals("[]", com.fasterxml.jackson.databind.ObjectMapper().readTree(text)["flaky"].toString())
+    }
+
+    @Test
+    fun `no re-run file without a target, without mutantTarget, or for a multi-id run that only sets mutants`() {
+        assertEquals(null to null, rerunSeen(rerunWorkspace(), context()))
+        assertEquals(null to null, rerunSeen(rerunWorkspace(), context().let { it.copy(variables = it.variables + ("mutants" to "1,2")) }))
+    }
+
+    @Test
+    fun `a stale MUTATION_RERUN in the parent environment is stripped from every command`() {
         val launcher = FakeLauncher(mapOf("run" to ok(), "cleanup" to Script()))
-        runner(launcher).run(workspace(), context().copy(extraRunArgv = listOf("--original", "a \${'$'}{b}")), RecordingObserver())
-        assertEquals(listOf("run", "lib/a.dart", "--original", "a \${'$'}{b}"), launcher.launches.first().argv)
+        runner(launcher).run(rerunWorkspace(), context(), RecordingObserver())
+        launcher.launches.forEach { assertFalse(CommandRunner.RERUN_ENV in it.childEnv(mapOf(CommandRunner.RERUN_ENV to "/stale.json"))) }
+    }
+
+    @Test
+    fun `a re-run adds nothing to the run argv`() {
+        val launcher = FakeLauncher(mapOf("run" to ok(), "cleanup" to Script()))
+        runner(launcher).run(rerunWorkspace(), context().copy(rerun = rerunTarget), RecordingObserver())
+        assertEquals(listOf("run", "lib/a.dart"), launcher.launches.first().argv)
     }
 
     @Test
@@ -263,6 +340,23 @@ class CommandRunnerTest {
         val result = runner(launcher).run(workspace(), context(), observer)
         assertEquals(RunOutcome.Finished("report.json", 3), result.outcome)
         assertTrue(observer.warnings.any { "3" in it })
+    }
+
+    private fun partialFinished(value: Boolean) = ProtocolFixtures.partialRunFinished("report.json", value, "red baseline").toString()
+
+    @Test
+    fun `runFinished with partial true is Partial AdapterReported and keeps the report path`() {
+        val launcher = FakeLauncher(mapOf("run" to Script(stdout = "$prefix${partialFinished(true)}\n"), "cleanup" to Script()))
+        val result = runner(launcher).run(workspace(), context(), RecordingObserver())
+        assertEquals(RunOutcome.Partial(PartialReason.ADAPTER_REPORTED, 0, report = "report.json", detail = "red baseline"), result.outcome)
+    }
+
+    @Test
+    fun `runFinished with partial false or absent is Finished`() {
+        listOf(partialFinished(false), finished).forEach { line ->
+            val launcher = FakeLauncher(mapOf("run" to Script(stdout = "$prefix$line\n"), "cleanup" to Script()))
+            assertEquals(RunOutcome.Finished("report.json", 0), runner(launcher).run(workspace(), context(), RecordingObserver()).outcome)
+        }
     }
 
     @Test
@@ -466,9 +560,9 @@ class CommandRunnerTest {
         assertEquals(emptyList<Launch>(), inner.launches)
     }
 
-    private fun mutantRun() = workspace(run = listOf("run", "\${mutants}"), capabilities = listOf(Capability.MUTANT_TARGET), inPlace = false)
+    private fun mutantRun() = workspace(run = listOf("run", "\${mutants}"), capabilities = listOf(Capability.MUTANT_TARGET), inPlace = false, mutantRunInPlace = true)
 
-    private fun mutantContext() = context().let { it.copy(variables = it.variables + ("mutants" to "7")) }
+    private fun mutantContext() = context().let { it.copy(variables = it.variables + ("mutants" to "7"), rerun = RerunTarget("7", "+")) }
 
     @Test
     fun `a mutant run of an adapter that declares mutantTarget is snapshotted, locked and restored on cancel`() {
@@ -490,6 +584,82 @@ class CommandRunnerTest {
         assertEquals("original", file.readText())
         assertFalse(Files.exists(journal))
         assertTrue(editor.locked.isEmpty())
+    }
+
+    /** Whether a mutant run of [workspace] was journalled and locked while its command ran. */
+    private fun mutantRunIsInPlace(workspace: Workspace): Boolean {
+        val journal = context().journal!!
+        var inPlace = false
+        val file = target()
+        val launcher = FakeLauncher(mapOf("run" to Script(stdout = "$prefix$finished\n") { inPlace = Files.exists(journal) && file in editor.locked }, "cleanup" to Script()))
+        runner(launcher).run(workspace, mutantContext(), RecordingObserver())
+        return inPlace
+    }
+
+    @Test
+    fun `an absent mutantRunMutatesInPlace is in place for a mutantTarget adapter, the fail-closed default for configs written before the key`() {
+        val capabilities = listOf(Capability.MUTANT_TARGET)
+        assertTrue(mutantRunIsInPlace(workspace(capabilities = capabilities, inPlace = true)))
+        assertTrue(mutantRunIsInPlace(workspace(capabilities = capabilities, inPlace = false)))
+    }
+
+    @Test
+    fun `a re-run on an adapter without mutantTarget is a config problem and launches nothing`() {
+        val launcher = FakeLauncher(mapOf("run" to ok(), "cleanup" to Script()))
+        val result = runner(launcher).run(workspace(), context().copy(rerun = rerunTarget), RecordingObserver())
+        assertTrue((result.outcome as RunOutcome.ConfigProblem).message.contains("mutantTarget"))
+        assertEquals(emptyList<Launch>(), launcher.launches)
+    }
+
+    @Test
+    fun `the re-run file sits beside the run journal, not in the system temp folder`() {
+        val (path, _) = rerunSeen(rerunWorkspace(), context().copy(rerun = rerunTarget))
+        assertEquals(context().journal!!.parent.toAbsolutePath(), Path.of(path!!).parent.toAbsolutePath())
+    }
+
+    @Test
+    fun `an explicit mutantRunMutatesInPlace wins over mutatesInPlace for a mutant run only`() {
+        val capabilities = listOf(Capability.MUTANT_TARGET)
+        assertTrue(mutantRunIsInPlace(workspace(capabilities = capabilities, inPlace = false, mutantRunInPlace = true)))
+        assertFalse(mutantRunIsInPlace(workspace(capabilities = capabilities, inPlace = true, mutantRunInPlace = false)))
+        val journal = context().journal!!
+        var journalAtStart = false
+        val launcher = FakeLauncher(mapOf("run" to Script(stdout = "$prefix$finished\n") { journalAtStart = Files.exists(journal) }, "cleanup" to Script()))
+        runner(launcher).run(workspace(capabilities = capabilities, inPlace = true, mutantRunInPlace = false), context(), RecordingObserver())
+        assertTrue(journalAtStart, "a whole run of an in-place adapter is still in place")
+    }
+
+    private fun fullRun() = workspace(capabilities = listOf(Capability.MUTANT_TARGET), mutantRunInPlace = false, parallelRuns = 3)
+
+    private fun notInPlaceMutantRun() = workspace(run = listOf("run", "\${mutants}"), capabilities = listOf(Capability.MUTANT_TARGET), mutantRunInPlace = false, parallelRuns = 3)
+
+    @Test
+    fun `a mutant run that is not in place is refused as Busy while a full run goes, and a full run is refused while it goes`() {
+        val slots = RunSlots()
+        lateinit var second: RunResult
+        val inner = FakeLauncher(mapOf("run" to ok(), "cleanup" to Script()))
+        val outer = FakeLauncher(mapOf("run" to Script(stdout = "$prefix$finished\n") { second = runner(inner, slots).run(notInPlaceMutantRun(), mutantContext(), RecordingObserver()) }, "cleanup" to Script()))
+        runner(outer, slots).run(fullRun(), context(), RecordingObserver())
+        assertEquals(RunOutcome.Busy, second.outcome)
+        assertEquals(emptyList<Launch>(), inner.launches)
+
+        lateinit var third: RunResult
+        val inner2 = FakeLauncher(mapOf("run" to ok(), "cleanup" to Script()))
+        val outer2 = FakeLauncher(mapOf("run" to Script(stdout = "$prefix$finished\n") { third = runner(inner2, slots).run(fullRun(), context(), RecordingObserver()) }, "cleanup" to Script()))
+        runner(outer2, slots).run(notInPlaceMutantRun(), mutantContext(), RecordingObserver())
+        assertEquals(RunOutcome.Busy, third.outcome, "a full run never starts alongside a mutant run")
+    }
+
+    @Test
+    fun `an exclusiveRun adapter refuses a second run of the workspace although parallelRuns allows it`() {
+        val slots = RunSlots()
+        val workspace = workspace(exclusiveRun = true, parallelRuns = 4)
+        lateinit var second: RunResult
+        val inner = FakeLauncher(mapOf("run" to ok(), "cleanup" to Script()))
+        val outer = FakeLauncher(mapOf("run" to Script(stdout = "$prefix$finished\n") { second = runner(inner, slots).run(workspace, context(), RecordingObserver()) }, "cleanup" to Script()))
+        runner(outer, slots).run(workspace, context(), RecordingObserver())
+        assertEquals(RunOutcome.Busy, second.outcome)
+        assertFalse(mutantRunIsInPlace(workspace), "exclusiveRun alone does not lock the editor")
     }
 
     @Test

@@ -12,6 +12,10 @@ const ignoreGuardReason = 'tested despite matching ignore';
 /// it, so Killed would be false. The run outcome is then not `ok`.
 const unappliedReason = 'not reached, but the shim event matched no mutant';
 
+/// The statusReason of a Killed report mutant no shim event matched: dart_mutant
+/// counts a compile error as Killed, so without a live result it is unverified.
+const noLiveResultReason = 'no live result';
+
 class Reconciled {
   Reconciled(
     this.report,
@@ -50,7 +54,11 @@ class Reconciled {
 /// per-mutant timeout, as Killed; the shim's CompileError or Timeout
 /// overrides that. Report mutants sharing one edit take that id's attempts in
 /// report order; the second and later get `#2`, `#3`, ... ids. Unmatched
-/// mutants keep their values and get unique ids.
+/// mutants keep their values, get unique ids and the same diff `mutatorName`;
+/// a Killed one becomes RuntimeError (see [noLiveResultReason]).
+///
+/// A Killed event's `killedBy` (the failing test ids) is carried into the
+/// matched report mutant; a mutant with no such event has no `killedBy`.
 ///
 /// A NoCoverage event (the shim found no line of the edit reached by the
 /// baseline's coverage and exited without running tests) wins over the report
@@ -61,7 +69,10 @@ class Reconciled {
 /// a mutant an ignore covers that ends up anything but Ignored becomes
 /// RuntimeError (see [ignoreGuardReason]). In an [audit] run the shim tested
 /// every mutant, so there is no guard: a covered mutant keeps its status and
-/// its statusReason says whether the ignore is still needed.
+/// its statusReason says whether the ignore is still needed (Killed: no longer
+/// needed; Timeout: the same, marked timed out; Survived or NoCoverage: still
+/// needed; CompileError and RuntimeError: "not audited", since nothing was detected
+/// or missed).
 ///
 /// An [outOfScope] edit is a mutant a diff run's shim skipped without a word
 /// (outside the changed lines): the report mutant with the same file, start
@@ -82,6 +93,7 @@ Reconciled reconcile({
   final started = <String, int>{};
   final tested = <String, List<String?>>{};
   final reasons = <String, List<String?>>{};
+  final killers = <String, List<List<String>>>{};
   for (final e in events) {
     switch (e['type']) {
       case 'mutantTested':
@@ -92,6 +104,9 @@ Reconciled reconcile({
         edits[id] = edit;
         (tested[id] ??= []).add(mutant['status'] as String?);
         (reasons[id] ??= []).add(mutant['statusReason'] as String?);
+        (killers[id] ??= []).add([
+          for (final t in mutant['killedBy'] as List? ?? const []) t as String,
+        ]);
       case 'mutantStarted':
         final id = e['id'] as String;
         final edit = Edit.fromId(id);
@@ -195,6 +210,10 @@ Reconciled reconcile({
           ..['description'] ??= mutant['mutatorName']
           ..addAll(edit.mutant(source, override ?? status))
           ..['id'] = n == 0 ? hit.key : '${hit.key}#${n + 1}';
+        if (override == null && status == 'Killed' && attempt == 'Killed') {
+          final ks = killers[hit.key]!;
+          if (n < ks.length && ks[n].isNotEmpty) mutant['killedBy'] = ks[n];
+        }
         if (ignored || unreached) {
           final rs = reasons[hit.key]!;
           mutant['statusReason'] = n < rs.length ? rs[n] : null;
@@ -214,13 +233,12 @@ Reconciled reconcile({
           id =
               '$path:${start['line']}:${start['column']}:${mutant['replacement']}#$n';
         }
-        mutant['id'] = id;
+        mutant
+          ..['description'] ??= mutant['mutatorName']
+          ..['mutatorName'] = want.mutatorName
+          ..['id'] = id;
         unmatchedMutants.add(id);
-        if (mutant['status'] == 'Killed') {
-          unmatchedKilled.add(mutant);
-          mutant['statusReason'] ??=
-              'no live event; a compile error is not ruled out';
-        }
+        if (mutant['status'] == 'Killed') unmatchedKilled.add(mutant);
         if (endMissing) {
           mutant['statusReason'] ??=
               'no end location in the dart_mutant report';
@@ -237,8 +255,16 @@ Reconciled reconcile({
           final status = mutant['status'];
           if (status == 'Killed') {
             mutant['statusReason'] = 'ignore ${match.source} no longer needed';
+          } else if (status == 'Timeout') {
+            // A timeout is a detection: the mutant is not a survivor.
+            mutant['statusReason'] =
+                'ignore ${match.source} (timed out) no longer needed';
           } else if (status == 'Survived' || status == 'NoCoverage') {
             mutant['statusReason'] = 'ignore ${match.source} still needed';
+          } else if (status == 'CompileError' || status == 'RuntimeError') {
+            // The test said nothing about the ignore: neither needed nor not.
+            mutant['statusReason'] =
+                'ignore ${match.source} not audited ($status)';
           }
         } else if (match != null) {
           guarded++;
@@ -259,10 +285,12 @@ Reconciled reconcile({
             if (a == 'NoCoverage') a,
     ].length;
     for (final m in unmatchedKilled) {
-      if (unapplied-- <= 0) break;
+      if (m['status'] != 'Killed') continue;
       m
         ..['status'] = 'RuntimeError'
-        ..['statusReason'] = unappliedReason;
+        ..['statusReason'] = unapplied-- > 0
+            ? unappliedReason
+            : noLiveResultReason;
     }
     files[path] = {...file, 'source': source, 'mutants': mutants};
   }

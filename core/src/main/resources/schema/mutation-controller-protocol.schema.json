@@ -3,11 +3,11 @@
   "$id": "https://rynasiewicz.pl/mutation-controller/protocol.schema.json",
   "title": "Mutation controller adapter protocol",
   "description": "What an adapter emits: newline-delimited events from `run`, the final report `runFinished` names, the `listTargets` output and the `describe` output. Mutants reuse the Stryker mutation-testing-report-schema shapes; the report schema is pinned at mutation-testing-report-schema 3.9.0.",
-  "protocolVersion": 1,
+  "protocolVersion": 2,
   "reportSchemaVersion": "3.9.0",
   "$defs": {
     "protocolVersion": {
-      "description": "The protocol version an event was written for. Optional; when present it must be the version this controller speaks.",
+      "description": "The protocol version an event was written for. Optional; when present it must be a version this controller speaks: 1, or 2 (which adds `runFinished.partial`).",
       "type": "integer"
     },
     "mutant": {
@@ -77,7 +77,10 @@
       "properties": {
         "type": { "const": "runFinished" },
         "protocolVersion": { "$ref": "#/$defs/protocolVersion" },
-        "report": { "type": "string", "minLength": 1 }
+        "report": { "type": "string", "minLength": 1 },
+        "partial": { "description": "Protocol 2. True when the run did not test everything it claims (a failed or red-baseline run, a retired shard, pending mutants): the controller stores it as a partial run, never as a full one. Absent means false.", "type": "boolean", "default": false },
+        "partialReason": { "description": "Protocol 2. Why the run is partial, shown to the user.", "type": "string" },
+        "unaudited": { "description": "Optional, additive. In an audit run, how many ignores the adapter could not test (for example Stryker comment ignores). The Explorer shows it beside the audit result; absent means none.", "type": "integer", "minimum": 0 }
       }
     },
     "event": {

@@ -1,0 +1,17 @@
+{
+  "exit": 0,
+  "report": "present",
+  "files": {
+    "src/main/java/shop/Checkout.java": {
+      "Ignored": 1,
+      "detected": 2
+    }
+  },
+  "intents": [
+    {
+      "file": "src/main/java/shop/Checkout.java",
+      "status": "Ignored",
+      "reasonContains": "(ignored by mutation-ignore.json#0)"
+    }
+  ]
+}

@@ -5,6 +5,12 @@ Appended by `tool/mutation/run.sh`, one row per folder run. Score = (killed + ti
 Semantics change: from the run that adds the NoCoverage column, a mutant on a line no selected test executes is reported NoCoverage (never applied) instead of Survived. Survived now excludes NoCoverage, and the score still counts it, so a run's Survived is not comparable with earlier rows'.
 
 
+Untrusted runs: rows recorded by commits from 238ea06 through e71f08ba (before the fix that keeps the json reporter) split Killed and RuntimeError wrongly for Dart folders, because dart_mutant's `--reporter=compact` overrode the shim's json reporter. Do not compare their Killed, Errors or Score with later rows.
+
+Semantics change: from commit 997847bb, a Dart mutant that dart_mutant reports Killed but no shim event matched is RuntimeError ("no live result") instead of Killed, so Killed can drop and Errors rise against earlier rows. Dart Killed mutants now carry `killedBy` (the failing tests) and no `coveredBy`.
+
+Semantics change (capability parity, 2026-11-22): `baselineRuns` is read only by an adapter declaring the `baselineRuns` capability, so only PIT and Stryker.NET workspaces that set it explicitly read Outdated once after the upgrade (its fingerprint key is gone); there is no migration, unlike Mutant key `v1`. dart_mutant fingerprints are unchanged. In an Audit run a Timeout now counts as detected ("(timed out) no longer needed"). A malformed `mutation-ignore.json` now makes a dart_mutant run Partial instead of scoring it without the ignores. Stryker.NET: once its phases land, the user's `mutate` `!` patterns and merged keys (`coverage-analysis`, `mutation-level`, ...) are honoured and change existing scores and denominators.
+
 | Date (UTC) | Folder | Nested | Commit | Tests | Mutants | Killed | Survived | Timeout | Ignored | Errors | Score | Extra args | Outcome | Shards | Wall (s) | Timeout (s) | Sample | NoCoverage |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
 | 2026-10-26 15:35 | `lib/account` | yes | 613a6a4 | 4 | 0 | 0 | 0 | 0 | 0 | - | - | failed:  |

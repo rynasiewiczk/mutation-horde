@@ -32,6 +32,30 @@ class PitDescriptorTest {
 
     @ParameterizedTest
     @ValueSource(strings = ["pit-gradle", "pit-maven"])
+    fun `it needs listener 1_1_0, and the hint installs that version`(id: String) {
+        val adapter = descriptor(id).workspace["adapter"]
+        assertEquals("1.1.0", adapter["minAdapterVersion"].asText())
+        val hint = descriptor(id).prerequisites.filterIsInstance<Prerequisite.BuildFileContains>().single { it.id == "listener" }.hint
+        assertTrue("pit-listener:1.1.0" in hint || "<version>1.1.0</version>" in hint, hint)
+        assertTrue("1.0.0</version>" !in hint.replace("<version>1.30.1</version>", "") && "pit-listener:1.0.0" !in hint, hint)
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = ["pit-gradle", "pit-maven"])
+    fun `the Ignore action writes PIT's marker dialect`(id: String) {
+        assertEquals("pit", descriptor(id).workspace["adapter"]["ignoreMarkerDialect"].asText())
+    }
+
+    @ParameterizedTest
+    @CsvSource("1.0.0,false", "1.0.0+abc123,false", "1.1.0,true", "1.1.0+abc123,true", "1.10.0,true")
+    fun `a listener older than 1_1_0 is refused and a newer one runs`(reported: String, runs: Boolean) {
+        val problem = pl.rynasiewicz.mutationtesting.controller.AdapterVersions.problem("1.1.0", reported)
+        assertEquals(runs, problem == null, problem)
+        if (!runs) assertTrue("1.0.0" in problem!! && "1.1.0" in problem, problem)
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = ["pit-gradle", "pit-maven"])
     fun `the run argv passes target and tests as variables, no literal class names`(id: String) {
         val adapter = descriptor(id).workspace["adapter"]
         for (run in listOf(adapter["run"], adapter["windows"]["run"])) {
@@ -86,7 +110,7 @@ class PitDescriptorTest {
     @ParameterizedTest
     @CsvSource(
         "../adapters/pit/presets/gradle/build.gradle.kts,failWhenNoMutations = false",
-        "../adapters/pit/presets/maven/pom.xml,<failWhenNoMutations>false</failWhenNoMutations>",
+        "../validation/jvm/pom.xml,<failWhenNoMutations>false</failWhenNoMutations>",
     )
     fun `the presets set failWhenNoMutations to false`(preset: String, line: String) {
         assertTrue(line in java.nio.file.Path.of(preset).toFile().readText())
@@ -99,6 +123,12 @@ class PitDescriptorTest {
         assertEquals(false, descriptor.workspace["adapter"]["mutatesInPlace"].asBoolean())
         assertEquals(listOf("listener/**"), descriptor.extractInclude)
         assertTrue(strings(descriptor.workspace).none { it.contains("pl.rynasiewicz") || it.contains("sample.") })
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = ["pit-gradle", "pit-maven"])
+    fun `it allows one run per workspace, since runs share build output`(id: String) {
+        assertEquals(true, descriptor(id).workspace["adapter"]["exclusiveRun"].asBoolean())
     }
 
     @ParameterizedTest

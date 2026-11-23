@@ -1,0 +1,299 @@
+{
+  "adapter": "stryker-net",
+  "scenarios": [
+    {
+      "id": "fully-killed",
+      "workspace": "shop",
+      "target": "src/Shop/Pricing.cs"
+    },
+    {
+      "id": "known-survivor",
+      "workspace": "shop",
+      "target": "src/Shop/Discount.cs"
+    },
+    {
+      "id": "stryker-disable-comment",
+      "workspace": "shop",
+      "target": "src/Shop/MathUtil.cs"
+    },
+    {
+      "id": "not-reached",
+      "workspace": "shop",
+      "target": "src/Shop/Pricing.cs"
+    },
+    {
+      "id": "timeout",
+      "workspace": "shop",
+      "target": "src/Shop/Loops.cs"
+    },
+    {
+      "id": "deep-path",
+      "workspace": "shop",
+      "target": "src/Shop/Nested/Deep/Tax.cs"
+    },
+    {
+      "id": "compile-error",
+      "workspace": "shop",
+      "target": "src/Shop/Codes.cs"
+    },
+    {
+      "id": "exit3-no-score",
+      "workspace": "shop",
+      "target": "src/Shop/Constants.cs"
+    },
+    {
+      "id": "per-test-view",
+      "workspace": "shop",
+      "target": "src/Shop/Discount.cs"
+    },
+    {
+      "id": "parallel-jobs",
+      "workspace": "shop",
+      "target": "src/Shop/Loops.cs",
+      "overlay": {
+        "workspaces": [
+          {
+            "name": "shop",
+            "defaults": {
+              "jobs": 3
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "mutator-selection",
+      "workspace": "shop",
+      "target": "src/Shop/Discount.cs",
+      "overlay": {
+        "workspaces": [
+          {
+            "name": "shop",
+            "mutators": {
+              "include": [
+                "Equality",
+                "Block"
+              ],
+              "exclude": [
+                "Equality"
+              ]
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "unknown-mutator-glob",
+      "workspace": "shop",
+      "target": "src/Shop/Discount.cs",
+      "overlay": {
+        "workspaces": [
+          {
+            "name": "shop",
+            "mutators": {
+              "include": [
+                "no-such-mutator-*"
+              ]
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "timeouts-run",
+      "workspace": "shop",
+      "target": "src/Shop/Loops.cs",
+      "overlay": {
+        "workspaces": [
+          {
+            "name": "shop",
+            "timeouts": {
+              "run": 5
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "break-threshold-pass",
+      "workspace": "shop",
+      "target": "src/Shop/Pricing.cs",
+      "flags": [
+        "--break",
+        "50"
+      ]
+    },
+    {
+      "id": "break-threshold-fail",
+      "workspace": "shop",
+      "target": "src/Shop/Discount.cs",
+      "flags": [
+        "--break",
+        "76"
+      ]
+    },
+    {
+      "id": "covered-score",
+      "workspace": "shop",
+      "target": "src/Shop/Pricing.cs",
+      "flags": [
+        "--covered-score",
+        "--break",
+        "100"
+      ]
+    },
+    {
+      "id": "diff-source-line",
+      "workspace": "shop",
+      "target": "src/Shop/Pricing.cs",
+      "steps": [
+        {
+          "patch": "patches/diff-source.patch"
+        },
+        {
+          "commit": true
+        },
+        {
+          "run": true,
+          "flags": [
+            "--since",
+            "HEAD~1",
+            "--max-survivors",
+            "0"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "diff-tests-only",
+      "workspace": "shop",
+      "target": "src/Shop/Pricing.cs",
+      "steps": [
+        {
+          "patch": "patches/diff-tests-only.patch"
+        },
+        {
+          "commit": true
+        },
+        {
+          "run": true,
+          "flags": [
+            "--since",
+            "HEAD~1"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "diff-tests-only-unmapped",
+      "workspace": "shop",
+      "target": "src/Shop/Pricing.cs",
+      "steps": [
+        {
+          "patch": "patches/diff-orphan-test.patch"
+        },
+        {
+          "commit": true
+        },
+        {
+          "run": true,
+          "flags": [
+            "--since",
+            "HEAD~1"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "diff-nothing",
+      "workspace": "shop",
+      "target": "src/Shop/Pricing.cs",
+      "steps": [
+        {
+          "run": true,
+          "flags": [
+            "--since",
+            "HEAD"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ratchet-newly-survived",
+      "workspace": "shop",
+      "target": "src/Shop/Pricing.cs",
+      "steps": [
+        {
+          "run": true
+        },
+        {
+          "patch": "patches/ratchet-weaken.patch"
+        },
+        {
+          "commit": true
+        },
+        {
+          "run": true,
+          "flags": [
+            "--ratchet",
+            "latest-full"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ratchet-restored",
+      "workspace": "shop",
+      "target": "src/Shop/Pricing.cs",
+      "steps": [
+        {
+          "patch": "patches/ratchet-weaken.patch"
+        },
+        {
+          "commit": true
+        },
+        {
+          "run": true
+        },
+        {
+          "patch": "patches/ratchet-restore.patch"
+        },
+        {
+          "commit": true
+        },
+        {
+          "run": true,
+          "flags": [
+            "--ratchet",
+            "latest-full"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ratchet-min-overlap",
+      "workspace": "shop",
+      "target": "src/Shop/Pricing.cs",
+      "steps": [
+        {
+          "run": true
+        },
+        {
+          "patch": "patches/diff-source.patch"
+        },
+        {
+          "commit": true
+        },
+        {
+          "run": true,
+          "flags": [
+            "--ratchet",
+            "latest-full",
+            "--min-overlap",
+            "1"
+          ]
+        }
+      ]
+    }
+  ]
+}

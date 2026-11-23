@@ -110,6 +110,60 @@ class AdapterDescriptorTest {
     }
 
     @Test
+    fun `the single-mutant and exclusive-run template keys are accepted as booleans and rejected otherwise`() {
+        for (key in listOf("mutantRunMutatesInPlace", "exclusiveRun")) {
+            val ok = valid().also { (it["workspace"]["adapter"] as ObjectNode).put(key, true) }
+            assertTrue(AdapterDescriptors.parse(ok) is DescriptorLoad.Ok, key)
+            val bad = valid().also { (it["workspace"]["adapter"] as ObjectNode).put(key, "yes") }
+            assertTrue(errors(bad).any { key in it.message || "boolean" in it.message }, errors(bad).toString())
+        }
+    }
+
+    @Test
+    fun `the descriptor accepts the three marker dialects and rejects any other`() {
+        for (dialect in listOf("mutation-ignore", "pit", "stryker")) {
+            val ok = valid().also { (it["workspace"]["adapter"] as ObjectNode).put("ignoreMarkerDialect", dialect) }
+            assertTrue(AdapterDescriptors.parse(ok) is DescriptorLoad.Ok, dialect)
+        }
+        val bad = valid().also { (it["workspace"]["adapter"] as ObjectNode).put("ignoreMarkerDialect", "jacoco") }
+        assertTrue(errors(bad).isNotEmpty())
+    }
+
+    @Test
+    fun `the descriptor accepts minAdapterVersion as a dotted version and rejects other text`() {
+        val ok = valid().also { (it["workspace"]["adapter"] as ObjectNode).put("minAdapterVersion", "1.1.0") }
+        assertTrue(AdapterDescriptors.parse(ok) is DescriptorLoad.Ok)
+        val bad = valid().also { (it["workspace"]["adapter"] as ObjectNode).put("minAdapterVersion", "newest") }
+        assertTrue(errors(bad).isNotEmpty())
+    }
+
+    @Test
+    fun `only a descriptor whose adapter reads that comment sets a dialect`() {
+        // pit: the listener reads inline markers. stryker-net: the Stryker reader arrives with its adapter work.
+        val readers = mapOf("pit-gradle" to "pit", "pit-maven" to "pit")
+        AdapterDescriptors.bundled().forEach {
+            assertEquals(readers[it.id], it.workspace["adapter"].path("ignoreMarkerDialect").takeUnless { n -> n.isMissingNode }?.asText(), it.id)
+        }
+    }
+
+    @Test
+    fun `audit without ignores is an error naming the descriptor`() {
+        val tree = valid().also { (it["workspace"]["adapter"] as ObjectNode).putArray("capabilities").add("audit") }
+        val message = errors(tree).single().message
+        assertTrue(tree["id"].asText() in message && "audit" in message && "ignores" in message, message)
+        val both = valid().also { (it["workspace"]["adapter"] as ObjectNode).putArray("capabilities").add("audit").add("ignores") }
+        assertTrue(AdapterDescriptors.parse(both) is DescriptorLoad.Ok)
+    }
+
+    @Test
+    fun `every shipped descriptor loads and none claims audit without ignores`() {
+        AdapterDescriptors.bundled().forEach {
+            val caps = it.workspace["adapter"]["capabilities"].map { c -> c.asText() }
+            assertTrue("audit" !in caps || "ignores" in caps, it.id)
+        }
+    }
+
+    @Test
     fun `a default timeout without a mutantTimeout claim is rejected, since no adapter would enforce it`() {
         val tree = valid().apply { (this["workspace"] as ObjectNode).putObject("defaults").put("timeout", 60) }
         assertTrue(errors(tree).any { "timeout" in it.message }, errors(tree).toString())

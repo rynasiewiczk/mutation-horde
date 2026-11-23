@@ -1,0 +1,10 @@
+{
+  "exit": 0,
+  "report": "present",
+  "files": {
+    "src/Shop/Loops.cs": {
+      "Ignored": 2,
+      "detected": 5
+    }
+  }
+}

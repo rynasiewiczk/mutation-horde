@@ -45,4 +45,30 @@ Entry format: `- **Name** (source, date): what and why.`
 - **Infection and cargo-mutants adapters** (gap review 3.7, 2026-11-15): candidates after
   StrykerJS and mutmut; cargo-mutants has no schema report and needs conversion.
 
+- **Flaky-kill re-run during a normal run** (review follow-ups m7, 2026-11-21): re-run a Killed mutant whose only failing tests are flaky and report it as a RuntimeError instead of Killed. The robustness track chose flag-only (2026-11-19); the status stays Killed with the reason "killed only by flaky test(s)". Needs the failing-test ids in `killedBy` and costs one extra mutant run per flaky kill.
+- **Align IDE and CLI learned discovery** (review follow-ups m5, 2026-11-21): the CLI turns learned test discovery off while the IDE uses it, so the same target can select different tests in the two. Decide one behaviour, or make the difference visible in the run summary.
+- **Dart per-test coverage for `coveredBy`** (review follow-ups, 2026-11-21): Dart has no per-test coverage, so the adapter omits `coveredBy` rather than list tests that may not cover the mutant. Per-test lcov (one coverage run per test file) would let the per-test view show covering tests on Dart.
+
+- **Gate a test-only PR on a narrower set than the mapped sources' survivors** (review follow-ups J1, 2026-11-21): a test-only diff run mutates every source the changed tests reach, transitively, so it can fail on survivors that predate the PR. Alternatives: map direct imports only; fail only on a regression against the last full run; select mutants by `killedBy` (those the changed tests kill or could kill).
+
 Tracked work from the same review is ordered in [ROADMAP.md](ROADMAP.md).
+
+## PIT findings from the JVM validation fixture (2026-11-22)
+- PIT stops at the engine stage when a mutator include matches nothing ("No mutations found"): the listener is never built, so no
+  `warning` event and no finish event; the run ends exit 4 "adapter exited without finishing the run". Dart gives exit 3 plus a warning.
+  Golden: `validation/jvm/expected/pit-maven/unknown-mutator-glob.json` pins the current behaviour.
+- The listener writes no `testFiles` and `killedBy` holds raw pitest-junit5 ids, so the Per-test view has no rows for PIT.
+- A directory target (`src/main/java/shop`) selects no related tests on PIT ("No related tests ... nothing to run"), unlike Dart's `lib`;
+  check whether discovery without `listTargets` should collect tests below a folder.
+- PIT's default `fullMutationMatrix=false` records only the first killing test per mutant.
+
+## Stryker.NET findings from the .NET validation fixture (2026-11-23)
+- The adapter's `unknown mutator` warning (`MutatorSelection.cs`) reaches the CLI on stdout as `stryker-net adapter: warning: ...`, not as a
+  stderr `warning: ` line as on Dart. `validation/dotnet/expected/stryker-net/unknown-mutator-glob.json` asserts `stdoutContains` for now;
+  switch it to `warnings` once the adapter routes it through the warning channel.
+- `// Stryker disable once all` ignores every mutant of the line, not only the equivalent one; the fixture uses `Equality`, which still
+  hides the killable `<` mutant. A narrower per-mutator comment is not available.
+- Only the TFM (net8.0) is pinned: a `global.json` for SDK 8 breaks hosts that have only a newer SDK. The CompileError result was recorded
+  on SDK 10.0.102 building net8.0.
+- Nothing asserts that no testhost/MSBuild/VBCSCompiler process survives a timed-out or cancelled Stryker.NET run (Phase 6 IDE checklist).
+- The per-test-view catalogue intent ("different mutants killed by different tests") is unproven on PIT and .NET, which target Discount only.

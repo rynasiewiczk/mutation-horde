@@ -1,0 +1,15 @@
+{
+  "exit": 0,
+  "report": "present",
+  "files": {
+    "lib/loops.dart": {
+      "detected": 4
+    }
+  },
+  "intents": [
+    {
+      "file": "lib/loops.dart",
+      "status": "Timeout"
+    }
+  ]
+}

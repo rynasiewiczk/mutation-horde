@@ -124,7 +124,9 @@ data class OverviewModel(
                     ?.let { ConfigJson.read(it.value).asText() }
                 val capabilities = workspaceRows.firstOrNull { it.pointer == "/workspaces/$index/adapter/capabilities" }
                     ?.let { ConfigJson.read(it.value).map(JsonNode::asText) }.orEmpty()
-                WorkspaceSection(title(text("name") ?: "Workspace ${index + 1}", text("root"), projectRoot), groups(workspaceRows), text("name"), capabilities.toSet())
+                // A setting the adapter does not honour is not shown as if it did something.
+                val shown = workspaceRows.filterNot { it.pointer == "/workspaces/$index/baselineRuns" && "baselineRuns" !in capabilities }
+                WorkspaceSection(title(text("name") ?: "Workspace ${index + 1}", text("root"), projectRoot), groups(shown), text("name"), capabilities.toSet())
             }
             return OverviewModel(workspaces, groups(rows.filterNot { workspacePointer.matches(it.pointer) }), rows)
         }

@@ -1,0 +1,10 @@
+--- a/src/main/java/shop/MathUtil.java
++++ b/src/main/java/shop/MathUtil.java
+@@ -5,6 +5,7 @@
+ 
+   /** {@code >=} to {@code >} is an equivalent mutant: both branches return 0 at x == 0. */
+   public static int abs(int x) {
++    // mutation-ignore next-line CONDITIONALS_BOUNDARY : equivalent at x == 0
+     return x >= 0 ? x : -x;
+   }
+ }

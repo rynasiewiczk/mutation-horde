@@ -1,0 +1,11 @@
+{
+  "rules": [
+    {
+      "path": "lib/math_util.dart",
+      "mutators": [
+        ">=→>"
+      ],
+      "reason": "equivalent: x == 0 returns 0 either way"
+    }
+  ]
+}

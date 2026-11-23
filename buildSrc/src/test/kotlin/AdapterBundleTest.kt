@@ -29,7 +29,7 @@ class AdapterBundleTest {
         write("listener/src/test/java/ATest.java")
         write("listener/build/libs/a.jar")
         write("listener/.gradle/cache")
-        write("presets/maven/target/classes/A.class")
+        write("presets/gradle/target/classes/A.class")
     }
 
     @Test
@@ -103,13 +103,13 @@ class AdapterBundleTest {
         write("listener/build.gradle.kts")
         write("listener/src/test/java/ATest.java")
         write("listener/src/main/java/a/test/Fixture.java")
-        write("presets/maven/pom.xml")
-        write("presets/maven/src/test/java/BTest.java")
+        write("presets/gradle/pom.xml")
+        write("presets/gradle/src/test/java/BTest.java")
         write("docs/test/notes.md")
         assertEquals(
             listOf(
                 "docs/test/notes.md", "lib/src/test/helper.dart", "listener/build.gradle.kts",
-                "listener/src/main/java/a/test/Fixture.java", "presets/maven/pom.xml", "pubspec.yaml",
+                "listener/src/main/java/a/test/Fixture.java", "presets/gradle/pom.xml", "pubspec.yaml",
             ),
             AdapterBundle.files(dir.toFile(), OUTPUT),
         )

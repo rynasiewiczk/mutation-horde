@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.node.ArrayNode
 import com.fasterxml.jackson.databind.node.ObjectNode
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNull
+import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
@@ -48,7 +49,7 @@ class AuditRunTest {
         )
 
     private val base = RunSettings(workspace = "app", target = file)
-    private val withAudit = setOf(Capability.FILE_TARGET, Capability.AUDIT)
+    private val withAudit = setOf(Capability.FILE_TARGET, Capability.AUDIT, Capability.IGNORES)
 
     @Test
     fun `the button starts an audit run of the selected target`() {
@@ -62,6 +63,13 @@ class AuditRunTest {
         assertTrue(AuditRun.plan(base, null, setOf(Capability.FILE_TARGET)).disabledReason!!.contains("audit"))
         assertEquals("Select a folder or file to run", AuditRun.plan(null, null, withAudit).disabledReason)
         assertEquals("no tests", AuditRun.plan(base, "no tests", withAudit).disabledReason)
+    }
+
+    @Test
+    fun `the button is shown only for an adapter declaring audit`() {
+        assertTrue(AuditRun.offered(withAudit))
+        assertFalse(AuditRun.offered(setOf(Capability.FILE_TARGET, Capability.IGNORES)))
+        assertFalse(AuditRun.offered(emptySet()))
     }
 
     @Test
@@ -79,6 +87,85 @@ class AuditRunTest {
         val results = AuditRun.results(FakeHistory(listOf(normal, audit)), file, reportRoot = null)
         assertEquals("r2", results.entry!!.runId)
         assertEquals(listOf("$file:1 ignore $file:1 no longer needed"), results.lines)
+    }
+
+    @Test
+    fun `a Timeout ignore is removable too and is counted, while other statuses are not listed`() {
+        val withTimeout = HistoryEntry(runId = "r3", target = file, finishedAtMillis = 3, audit = true) to report(
+            mutant("1", 1, "Killed", "ignore $file:1 no longer needed"),
+            mutant("2", 2, "Timeout", "ignore $file:2 (timed out) no longer needed"),
+            mutant("3", 3, "Survived", "ignore $file:3 still needed"),
+            mutant("4", 4, "CompileError"),
+            mutant("5", 5, "RuntimeError"),
+            mutant("6", 6, "Survived", "ignore $file:6 no longer needed"),
+        )
+        val results = AuditRun.results(FakeHistory(listOf(withTimeout)), file, reportRoot = null)
+        assertEquals(listOf("$file:1 ignore $file:1 no longer needed", "$file:2 ignore $file:2 (timed out) no longer needed"), results.lines)
+        assertTrue(AuditRun.text(results)!![0].endsWith("2 ignores are no longer needed"))
+    }
+
+    @Test
+    fun `a PIT ignore is removable for Killed or Timeout, whatever file or marker names it`() {
+        val pit = HistoryEntry(runId = "r4", target = file, finishedAtMillis = 4, audit = true) to report(
+            mutant("1", 1, "Killed", "ignore mutation-ignore.json#2 no longer needed"),
+            mutant("2", 2, "Timeout", "ignore $file:7 (timed out) no longer needed"),
+            mutant("3", 3, "Survived", "ignore mutation-ignore.json#0 still needed"),
+            mutant("4", 4, "NoCoverage", "ignore mutation-ignore.json#1 still needed"),
+            mutant("5", 5, "CompileError", "p.JTest.kills()"),
+        )
+        val results = AuditRun.results(FakeHistory(listOf(pit)), file, reportRoot = null)
+        assertEquals(
+            listOf("$file:1 ignore mutation-ignore.json#2 no longer needed", "$file:2 ignore $file:7 (timed out) no longer needed"),
+            results.lines,
+        )
+    }
+
+    private fun auditWith(unaudited: Int?, vararg mutants: ObjectNode) =
+        AuditRun.Results(HistoryEntry(runId = "r9", target = file, finishedAtMillis = 9, audit = true, unaudited = unaudited), AuditRun.results(FakeHistory(listOf(HistoryEntry(runId = "r9", target = file, finishedAtMillis = 9, audit = true) to report(*mutants))), file, null).lines)
+
+    @Test
+    fun `the audit line says how many ignores were not audited, only when the adapter said so`() {
+        val killed = mutant("1", 1, "Killed", "ignore $file:1 no longer needed")
+        assertTrue(AuditRun.text(auditWith(null, killed))!![0].endsWith("1 ignore is no longer needed"))
+        assertTrue(AuditRun.text(auditWith(0, killed))!![0].endsWith("1 ignore is no longer needed"))
+        assertTrue(AuditRun.text(auditWith(3, killed))!![0].endsWith("1 ignore is no longer needed · 3 not audited"))
+    }
+
+    @Test
+    fun `an audit with nothing removable and some ignores not audited never reads every ignore is still needed`() {
+        val survived = mutant("1", 1, "Survived", "ignore $file:1 still needed")
+        assertTrue(AuditRun.text(auditWith(null, survived))!![0].endsWith("every ignore is still needed"))
+        val line = AuditRun.text(auditWith(2, survived))!![0]
+        assertTrue("every ignore is still needed" !in line, line)
+        assertTrue(line.endsWith("every audited ignore is still needed · 2 not audited"), line)
+    }
+
+    @Test
+    fun `audit without ignores is neither offered nor planned`() {
+        val auditOnly = setOf(Capability.FILE_TARGET, Capability.AUDIT)
+        assertFalse(AuditRun.offered(auditOnly))
+        assertTrue(AuditRun.plan(base, null, auditOnly).settings == null)
+    }
+
+    @Test
+    fun `a partial audit says it is incomplete and never that every ignore is needed`() {
+        val survived = mutant("1", 1, "Survived", "ignore $file:1 still needed")
+        val partial = HistoryEntry(runId = "r8", target = file, finishedAtMillis = 8, audit = true, partialRun = true)
+        val line = AuditRun.text(AuditRun.Results(partial, emptyList()))!![0]
+        assertTrue("incomplete" in line && "every" !in line, line)
+    }
+
+    @Test
+    fun `ignored mutants whose test said nothing count as not audited`() {
+        val entry = HistoryEntry(runId = "r7", target = file, finishedAtMillis = 7, audit = true)
+        val report = report(
+            mutant("1", 1, "Survived", "ignore $file:1 still needed"),
+            mutant("2", 2, "RuntimeError", "ignore $file:2 not audited (RuntimeError)"),
+        )
+        val results = AuditRun.results(FakeHistory(listOf(entry to report)), file, reportRoot = null)
+        assertEquals(1, results.notAudited)
+        val line = AuditRun.text(results)!![0]
+        assertTrue("every ignore" !in line && line.endsWith("· 1 not audited"), line)
     }
 
     @Test

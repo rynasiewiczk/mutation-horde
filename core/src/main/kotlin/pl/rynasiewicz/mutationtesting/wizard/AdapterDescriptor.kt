@@ -150,6 +150,8 @@ data class AdapterDescriptor(
     val gitignore: List<String> = emptyList(),
     /** How the adapter honours a mutator selection; null when it lacks the `mutatorSelection` capability. */
     val mutatorSelection: MutatorSelectionMode? = null,
+    /** The adapter protocol version the adapter speaks. */
+    val protocolVersion: Int = 1,
 ) {
     /** Whether [dir] holds a [fallbackMarkers] file. */
     fun isFallbackCandidate(dir: Path): Boolean = fallbackMarkers.any { hasFile(dir, it) }
@@ -275,9 +277,19 @@ object AdapterDescriptors {
         DescriptorLoad.Invalid(listOf(ConfigError("", "Not valid JSON: ${e.originalMessage}")))
     }
 
+    /** An audit run tests ignored mutants, so an adapter claiming `audit` must claim `ignores` too. */
+    private fun capabilityErrors(tree: JsonNode): List<ConfigError> {
+        val declared = tree["workspace"]["adapter"]["capabilities"].map { it.asText() }
+        if ("audit" !in declared || "ignores" in declared) return emptyList()
+        val id = tree["id"].asText()
+        return listOf(ConfigError("/workspace/adapter/capabilities", "descriptor $id declares audit without ignores"))
+    }
+
     fun parse(tree: JsonNode): DescriptorLoad {
         val schemaErrors = schema.validate(tree).map { ConfigError(it.instanceLocation.toString(), it.message) }
         if (schemaErrors.isNotEmpty()) return DescriptorLoad.Invalid(schemaErrors)
+        val capabilityErrors = capabilityErrors(tree)
+        if (capabilityErrors.isNotEmpty()) return DescriptorLoad.Invalid(capabilityErrors)
         val questions = tree["questions"].map(::question)
         val variableErrors = unknownVariables(tree["workspace"], "/workspace", questions.map { it.id }.toSet()) +
             tree["prerequisites"].flatMapIndexed { i, p -> unknownVariables(p, "/prerequisites/$i", questions.map { it.id }.toSet()) } +
@@ -326,6 +338,7 @@ object AdapterDescriptors {
                 suppressedBy = tree.path("suppressedBy").map { it.asText() },
                 buildOutput = buildOutput,
                 gitignore = tree.path("gitignore").map { it.asText() },
+                protocolVersion = tree["protocolVersion"]?.asInt() ?: 1,
                 mutatorSelection = tree["mutatorSelection"]?.let { MutatorSelectionMode.of(it.asText()) },
             ),
         )

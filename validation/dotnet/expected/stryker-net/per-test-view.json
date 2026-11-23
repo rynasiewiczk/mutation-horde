@@ -1,0 +1,16 @@
+{
+  "exit": 0,
+  "report": "present",
+  "files": {
+    "src/Shop/Discount.cs": {
+      "Ignored": 1,
+      "Survived": 1,
+      "detected": 3
+    }
+  },
+  "killedBy": {
+    "src/Shop/Discount.cs": [
+      "tests/Shop.Tests/DiscountTests.cs"
+    ]
+  }
+}

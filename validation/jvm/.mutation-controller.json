@@ -1,0 +1,88 @@
+{
+  "configVersion": 1,
+  "protocolVersion": 1,
+  "workspaces": [
+    {
+      "name": "shop",
+      "root": ".",
+      "sources": {
+        "include": [
+          "src/main/java/**/*.java"
+        ]
+      },
+      "tests": {
+        "include": [
+          "src/test/java/**/*Test.java"
+        ],
+        "preset": "java"
+      },
+      "adapter": {
+        "minAdapterVersion": "1.1.0",
+        "ignoreMarkerDialect": "pit",
+        "prepare": [
+          "${workspaceRoot}/.mutation/adapters/pit/listener/gradlew",
+          "-q",
+          "-p",
+          "${workspaceRoot}/.mutation/adapters/pit/listener",
+          "publishToMavenLocal"
+        ],
+        "describe": [
+          "${workspaceRoot}/mvnw",
+          "-q",
+          "exec:java@describe"
+        ],
+        "run": [
+          "${workspaceRoot}/mvnw",
+          "-q",
+          "test-compile",
+          "org.pitest:pitest-maven:mutationCoverage",
+          "-DeventsFile=${eventsFile}",
+          "-DreportPath=${reportPath}",
+          "-DworkspaceRoot=${workspaceRoot}",
+          "-Dtarget=${target}",
+          "-Dtests=${tests}"
+        ],
+        "events": "file",
+        "mutatesInPlace": false,
+        "exclusiveRun": true,
+        "capabilities": [
+          "testSelection",
+          "liveEvents",
+          "fileTarget",
+          "changedLines",
+          "mutatorSelection",
+          "ignores",
+          "audit"
+        ],
+        "windows": {
+          "prepare": [
+            "${workspaceRoot}/.mutation/adapters/pit/listener/gradlew.bat",
+            "-q",
+            "-p",
+            "${workspaceRoot}/.mutation/adapters/pit/listener",
+            "publishToMavenLocal"
+          ],
+          "describe": [
+            "${workspaceRoot}/mvnw.cmd",
+            "-q",
+            "exec:java@describe"
+          ],
+          "run": [
+            "${workspaceRoot}/mvnw.cmd",
+            "-q",
+            "test-compile",
+            "org.pitest:pitest-maven:mutationCoverage",
+            "-DeventsFile=${eventsFile}",
+            "-DreportPath=${reportPath}",
+            "-DworkspaceRoot=${workspaceRoot}",
+            "-Dtarget=${target}",
+            "-Dtests=${tests}"
+          ]
+        }
+      },
+      "storage": {
+        "reports": "target/mutation-reports"
+      }
+    }
+  ]
+}

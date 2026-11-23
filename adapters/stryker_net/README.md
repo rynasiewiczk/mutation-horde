@@ -12,8 +12,8 @@ the mutation controller. Commands: `describe`, `listTargets`, `run`, `cleanup` (
   referencing test project's `bin/`. `cleanup` (and the end of every `run`) rebuilds the solution
   with node reuse off. A failed rebuild is a warning that does not replace the run's result.
 - **Statuses.** CompileError is excluded from the score. In a run filtered to selected tests,
-  NoCoverage becomes Ignored ("not covered by the selected tests"). A leftover Pending becomes
-  RuntimeError. Ignored keeps Stryker's reason.
+  NoCoverage stays NoCoverage with the reason "not covered by the selected tests". A leftover
+  Pending stays in `planReady` only: it is left out of the written report (the schema allows none), sends no `mutantTested`, and makes the run partial (`partial: true`, counted in `partialReason`). Ignored keeps Stryker's reason.
 - **Microsoft.Testing.Platform test projects** (xUnit v3, TUnit) are not run. A target that only
   MTP projects reach fails the run.
 

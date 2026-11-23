@@ -237,6 +237,18 @@ object DefaultDiscovery : TargetDiscovery {
             workspace.tests?.exclude.orEmpty().none { Glob.matches(it, path) }
     }
 
+    /**
+     * Whether [path] is on the test side of a workspace that declares its tests: a candidate test, or a non-source file
+     * below the literal directory of a tests glob (a shared helper such as `test/helpers/fake.dart`). A glob with no
+     * literal directory contributes only the files it matches.
+     */
+    fun isTestSide(workspace: Workspace, path: String): Boolean {
+        val include = workspace.tests?.include ?: return false
+        if (isCandidateTest(workspace, path)) return true
+        if (isSource(workspace, path) || workspace.tests?.exclude.orEmpty().any { Glob.matches(it, path) }) return false
+        return include.map(Glob::fixedPrefix).any { it.isNotEmpty() && path.startsWith("$it/") }
+    }
+
     private const val NAMING_PREFIX = Discovery.NAMING
 
     private class Pairing(val entry: NamingEntry) {

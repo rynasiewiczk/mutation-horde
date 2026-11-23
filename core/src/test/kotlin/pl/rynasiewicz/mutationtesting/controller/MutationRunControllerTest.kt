@@ -95,6 +95,48 @@ class MutationRunControllerTest {
         assertEquals(2, result.reconciled!!.mutants.size)
     }
 
+    private fun runWith(finished: Any, exit: Int = 0): Pair<ControllerRun, HistoryStore> {
+        Files.createDirectories(root.resolve("lib"))
+        root.resolve("lib/a.dart").writeText("a")
+        val script = Script(
+            stdout = "$prefix${ProtocolFixtures.mutantTested(ProtocolFixtures.mutant("1", 1, "Killed"))}\n$prefix$finished\n",
+            exit = exit,
+            onStart = { root.resolve("out").also(Files::createDirectories).resolve("report.json").writeText(ProtocolFixtures.report().toString()) },
+        )
+        val result = controller(mapOf("prepare" to Script(), "run" to script, "cleanup" to Script())).run(workspace(), "lib", context, RecordingObserver(), history)
+        return result to history
+    }
+
+    @Test
+    fun `a partial runFinished is stored as partial, never latest-full, with the adapter's reason`() {
+        val (result, store) = runWith(ProtocolFixtures.partialRunFinished("out/report.json", true, "red baseline"))
+        assertTrue(result.run.outcome is RunOutcome.Partial)
+        val entry = (result.record as RecordResult.Stored).entry
+        assertTrue(entry.partial)
+        assertEquals("red baseline", entry.partialReason)
+        assertTrue(result.reconciled!!.partial)
+        assertNull(result.reconciled!!.metrics)
+        assertNull(store.lastFullFor("lib"))
+        assertNull(store.lastScore())
+    }
+
+    @Test
+    fun `a runFinished with a non-zero exit code and no partial field is never stored as a full run`() {
+        val (result, store) = runWith(ProtocolFixtures.runFinished("out/report.json"), exit = 3)
+        assertTrue(result.run.outcome is RunOutcome.Finished)
+        assertTrue((result.record as RecordResult.Stored).entry.partial)
+        assertTrue(result.reconciled!!.partial)
+        assertNull(store.lastFullFor("lib"))
+    }
+
+    @Test
+    fun `a clean runFinished is still stored as a full run`() {
+        val (result, store) = runWith(ProtocolFixtures.runFinished("out/report.json"))
+        assertFalse((result.record as RecordResult.Stored).entry.partial)
+        assertFalse(result.reconciled!!.partial)
+        assertEquals((result.record as RecordResult.Stored).entry.runId, store.lastFullFor("lib")!!.runId)
+    }
+
     @Test
     fun `an audit run asks the adapter with MUTATION_AUDIT and is stored flagged audit`() {
         val scripts = mapOf("prepare" to Script(), "run" to runScript(), "cleanup" to Script())
@@ -110,15 +152,96 @@ class MutationRunControllerTest {
         return envs.getValue("run")[MutatorEnv.NAME] to observer
     }
 
-    private fun baselineEnv(runs: Int?): String? {
-        val ws = workspace().copy(baselineRuns = runs)
+    private fun baselineEnv(runs: Int?, declared: Boolean = true): String? {
+        val base = workspace()
+        val ws = base.copy(baselineRuns = runs, adapter = base.adapter!!.copy(capabilities = base.adapter!!.capabilities.orEmpty() + listOfNotNull(Capability.BASELINE_RUNS.takeIf { declared })))
         controller(mapOf("prepare" to Script(), "run" to runScript(), "cleanup" to Script())).run(ws, "lib", context, RecordingObserver(), history)
         return envs.getValue("run")[CommandRunner.BASELINE_RUNS_ENV]
     }
 
     @Test
+    fun `an adapter that fails closed on a malformed ignore file is a partial run with that one warning and no stored score`() {
+        Files.createDirectories(root.resolve("lib"))
+        root.resolve("lib/a.dart").writeText("a")
+        val warning = ProtocolFixtures.warning("mutation-ignore.json: not valid JSON").toString()
+        val finished = ProtocolFixtures.partialRunFinished("out/report.json", true, "mutation-ignore.json is malformed; no ignore rule was applied").toString()
+        val script = Script(
+            stdout = "$prefix$warning\n$prefix$finished\n",
+            onStart = { root.resolve("out").also(Files::createDirectories).resolve("report.json").writeText(ProtocolFixtures.report().toString()) },
+        )
+        val observer = RecordingObserver()
+        val result = controller(mapOf("prepare" to Script(), "run" to script, "cleanup" to Script())).run(workspace(), "lib", context, observer, history)
+        val outcome = result.run.outcome as RunOutcome.Partial
+        assertEquals(PartialReason.ADAPTER_REPORTED, outcome.reason)
+        assertTrue("malformed" in outcome.detail.orEmpty(), outcome.detail.toString())
+        assertEquals(1, observer.events.count { it is AdapterEvent.Warning })
+        assertTrue(result.reconciled!!.partial)
+        assertTrue((result.record as RecordResult.Stored).entry.partialRun, "stored as partial, never the shown score")
+    }
+
+    @Test
+    fun `an adapter that errors on a malformed re-run file ends without a run and is never a stored full run`() {
+        Files.createDirectories(root.resolve("lib"))
+        root.resolve("lib/a.dart").writeText("a")
+        val result = controller(mapOf("prepare" to Script(), "run" to Script(exit = 64), "cleanup" to Script())).run(workspace(), "lib", context, RecordingObserver(), history)
+        assertTrue(result.run.outcome is RunOutcome.Partial, result.run.outcome.toString())
+        assertEquals(PartialReason.CRASHED, (result.run.outcome as RunOutcome.Partial).reason)
+        assertTrue(result.record == null || result.record is RecordResult.Skipped || (result.record as? RecordResult.Stored)?.entry?.partialRun == true)
+        assertTrue(history.load().entries.none { !it.partialRun }, "no full run stored")
+    }
+
+    private fun versionRun(minimum: String?, reported: String?): Pair<RunResult, List<String>> {
+        val base = workspace()
+        val ws = base.copy(adapter = base.adapter!!.copy(minAdapterVersion = minimum))
+        steps.clear()
+        val keys = reported?.let { mapOf(AdapterDescription.ADAPTER_VERSION to it) }.orEmpty()
+        val run = controller(mapOf("prepare" to Script(), "run" to runScript(), "cleanup" to Script()))
+            .run(ws, "lib", context, RecordingObserver(), history, fingerprint = RunFingerprint(keys))
+        return run.run to steps.toList()
+    }
+
+    @Test
+    fun `no minAdapterVersion means no check, whatever describe reported`() {
+        val (result, launched) = versionRun(null, null)
+        assertTrue(result.outcome is RunOutcome.Finished, result.outcome.toString())
+        assertEquals(listOf("prepare", "run", "cleanup"), launched)
+    }
+
+    @Test
+    fun `an equal or newer adapter version lets the run proceed`() {
+        listOf("1.1.0", "1.2.0", "1.10.0").forEach {
+            assertTrue(versionRun("1.1.0", it).first.outcome is RunOutcome.Finished, it)
+        }
+    }
+
+    @Test
+    fun `an older or unreported adapter version is a config problem naming both versions, and nothing is launched`() {
+        val (older, launchedOlder) = versionRun("1.1.0", "1.0.0")
+        val problem = older.outcome as RunOutcome.ConfigProblem
+        assertTrue("1.0.0" in problem.message && "1.1.0" in problem.message, problem.message)
+        assertEquals(emptyList<String>(), launchedOlder)
+        val (absent, launchedAbsent) = versionRun("1.1.0", null)
+        assertTrue((absent.outcome as RunOutcome.ConfigProblem).message.contains("1.1.0"))
+        assertEquals(emptyList<String>(), launchedAbsent)
+    }
+
+    @Test
+    fun `an adapter version passed explicitly is checked instead of the fingerprint's`() {
+        val base = workspace()
+        val ws = base.copy(adapter = base.adapter!!.copy(minAdapterVersion = "2.0.0"))
+        val result = controller(mapOf("prepare" to Script(), "run" to runScript(), "cleanup" to Script()))
+            .run(ws, "lib", context, RecordingObserver(), history, adapterVersion = "1.0.0")
+        assertTrue(result.run.outcome is RunOutcome.ConfigProblem)
+    }
+
+    @Test
     fun `an absent baselineRuns sets no variable so the adapter default applies`() {
         assertNull(baselineEnv(null))
+    }
+
+    @Test
+    fun `baselineRuns is not passed to an adapter that does not declare the capability`() {
+        assertNull(baselineEnv(3, declared = false))
     }
 
     @Test

@@ -1,0 +1,15 @@
+{
+  "exit": 5,
+  "report": "present",
+  "files": {
+    "lib/pricing.dart": {
+      "NoCoverage": 2,
+      "Survived": 1
+    }
+  },
+  "warnings": [
+    "was not re-run: the adapter reported a partial re-run"
+  ],
+  "newSurvivors": 0,
+  "newlySurvived": 1
+}

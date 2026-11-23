@@ -1,0 +1,10 @@
+{
+  "exit": 3,
+  "report": "present",
+  "files": {
+    "lib/discount.dart": {}
+  },
+  "warnings": [
+    "mutator 'no-such-mutator-*' in mutators.include: it matched no mutant in this run"
+  ]
+}

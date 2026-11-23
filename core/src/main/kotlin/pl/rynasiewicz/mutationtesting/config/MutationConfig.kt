@@ -73,6 +73,14 @@ data class Adapter(
     val eventPrefix: String? = null,
     val reportRoot: String? = null,
     val mutatesInPlace: Boolean? = null,
+    /** Whether a single-mutant run rewrites source files; absent, true for a `mutantTarget` adapter, else the value of [mutatesInPlace]. */
+    val mutantRunMutatesInPlace: Boolean? = null,
+    /** At most one run of the workspace at a time although the tool edits no file (it shares build output). */
+    val exclusiveRun: Boolean? = null,
+    /** The comment syntax the adapter reads for an inline ignore marker; absent, [IgnoreMarkerDialect.MUTATION_IGNORE]. */
+    val ignoreMarkerDialect: IgnoreMarkerDialect? = null,
+    /** The oldest adapter version (as `describe` reports it) this workspace works with; absent, no check. */
+    val minAdapterVersion: String? = null,
     val capabilities: List<Capability>? = null,
     val env: Map<String, String>? = null,
     val windows: OsOverride? = null,
@@ -138,6 +146,13 @@ enum class EventChannel {
     @JsonProperty("file") FILE,
 }
 
+/** How an inline ignore marker is written: dart_mutant's, PIT's mutator-id one, or Stryker.NET's own comment. */
+enum class IgnoreMarkerDialect {
+    @JsonProperty("mutation-ignore") MUTATION_IGNORE,
+    @JsonProperty("pit") PIT,
+    @JsonProperty("stryker") STRYKER,
+}
+
 enum class Capability {
     @JsonProperty("sample") SAMPLE,
     @JsonProperty("nested") NESTED,
@@ -149,6 +164,10 @@ enum class Capability {
     @JsonProperty("stableIds") STABLE_IDS,
     /** Honours `MUTATION_AUDIT=1`: tests ignored mutants and reports which ignores are no longer needed (ADR 0027). */
     @JsonProperty("audit") AUDIT,
+    /** Reads `mutation-ignore.json` rules and inline markers (ADR 0027): the Ignore... action, ignore warnings and Audit run need it. */
+    @JsonProperty("ignores") IGNORES,
+    /** Honours `MUTATION_BASELINE_RUNS`: runs its tests unmutated that many times first, to flag flaky ones. */
+    @JsonProperty("baselineRuns") BASELINE_RUNS,
     /** Runs `${jobs}` mutants at once without them disturbing each other, e.g. each job in its own worktree. */
     @JsonProperty("parallelJobs") PARALLEL_JOBS,
     /** Honours `MUTATION_CHANGED_LINES` (a JSON file of path to line ranges): drops mutants outside those lines before testing. */

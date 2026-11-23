@@ -4,7 +4,7 @@ The implementation order for the tracks that came out of the `mutation-expert` g
 2026-11-15. Item IDs (1.1, 2.4, …) refer to that review and are repeated in each track's
 `spec.md`. Ideas that have no track yet live in [IDEAS.md](IDEAS.md).
 
-When a track finishes, tick it here and move its directory to `docs/conductor_tracks_completed/`.
+When a track finishes, tick it in Status below. The track's close has already moved its directory to `docs/conductor_tracks_completed/`; if a link here still points at `docs/conductor_tracks/`, repoint it.
 
 ## Order
 
@@ -12,7 +12,8 @@ When a track finishes, tick it here and move its directory to `docs/conductor_tr
 1 dartfidelity ──► 2 runsemantics ──► 3 ci ──► 4 incremental
       │
       ├──────────► 5 mutantloop
-      └──────────► 6 robustness
+      ├──────────► 6 robustness
+      └──────────► 7 reviewfollowups (after 2, 3, 5, 6)
 ```
 
 | Step | Track | Items | Starts after | Why this position |
@@ -23,8 +24,9 @@ When a track finishes, tick it here and move its directory to `docs/conductor_tr
 | 4 | [`mobile_mutationincremental_20261115`](../../docs/conductor_tracks_completed/mobile_mutationincremental_20261115/spec.md) | 2.2, 2.3, 3.2 | 2, 3 | Reuse keys on the stable mutant key; diff/PR mode is run from the CI front-end |
 | 5 | [`mobile_mutationmutantloop_20261115`](../../docs/conductor_tracks_completed/mobile_mutationmutantloop_20261115/spec.md) | 2.1, 2.6, 2.7 | 1 | Re-running one Dart mutant is only meaningful once Dart classification and test selection are right |
 | 6 | [`mobile_mutationrobustness_20261115`](../../docs/conductor_tracks_completed/mobile_mutationrobustness_20261115/spec.md) | 2.4, 2.5 | 1 | Independent of 2–5; can run in parallel with any of them |
+| 7 | [`mobile_mutationreviewfollowups_20261121`](../../docs/conductor_tracks_completed/mobile_mutationreviewfollowups_20261121/spec.md) | review findings B1, M1–M7, m1–m10 | 2, 3, 5, 6 | Fixes what the 2026-11-21 roadmap review found in the code those tracks shipped: the partial-run contract, Dart per-test killedBy, ratchet comparability, diff mode for test-only changes |
 
-Default sequence for a single developer: **1 → 2 → 3 → 4 → 5 → 6**. Tracks 5 and 6 may be pulled
+Default sequence for a single developer: **1 → 2 → 3 → 4 → 5 → 6 → 7**. Tracks 5 and 6 may be pulled
 forward to run in parallel with 2–4 once track 1 is done; nothing in 2–4 depends on them.
 
 ## How each track runs (orchestrated flow)
@@ -56,6 +58,7 @@ Every track here declares `**Flow:** orchestrated` and runs from one prompt with
 | 4 incremental | 4 | 15 | reuse default on/off; IDE check diff run |
 | 5 mutantloop | 3 | 12 | UX review; IDE check single-mutant loop |
 | 6 robustness | 3 | 11 | flaky-kill handling; flaky fixture check |
+| 7 reviewfollowups | 5 | see its plan | Phase 0 defaults; baselineRuns measurement; manual IDE check |
 
 The spending cap is proposed at pre-begin from `conductor/estimates.md`; these are app/adapter
 tasks, so expect the by-trait override above the sandbox constants.
@@ -68,3 +71,4 @@ tasks, so expect the by-trait override above the sandbox constants.
 - [x] 4 `mobile_mutationincremental_20261115`
 - [x] 5 `mobile_mutationmutantloop_20261115`
 - [x] 6 `mobile_mutationrobustness_20261115`
+- [ ] 7 `mobile_mutationreviewfollowups_20261121`

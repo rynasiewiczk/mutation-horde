@@ -1,0 +1,14 @@
+{
+  "exit": 0,
+  "report": "present",
+  "files": {
+    "lib/limits.dart": {},
+    "lib/shipping.dart": {
+      "detected": 2
+    }
+  },
+  "stdoutContains": [
+    "Reused 1 of 2 files",
+    "adapter: 1 files over"
+  ]
+}

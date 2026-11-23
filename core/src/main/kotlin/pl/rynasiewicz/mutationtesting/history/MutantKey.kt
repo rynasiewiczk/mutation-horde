@@ -19,6 +19,12 @@ object MutantKeys {
     /** Bumped when the composite key changes, so stored keys can be migrated explicitly. */
     const val VERSION = "v2"
 
+    /** Prefix of a position-only key, the one [MutantKey.stable] marks false. */
+    private const val POSITION_PREFIX = "$VERSION:at:"
+
+    /** Whether a stored [key] is content-based; a position key moves with unrelated edits and is never joined across runs. */
+    fun isStable(key: String): Boolean = !key.startsWith(POSITION_PREFIX)
+
     /** Leading SHA-256 bytes kept in the line hash: 8 bytes is 16 hex characters. */
     private const val HASH_BYTES = Long.SIZE_BYTES
 

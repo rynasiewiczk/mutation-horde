@@ -1,0 +1,7 @@
+{
+  "exit": 4,
+  "report": "absent",
+  "stderrContains": [
+    "incomplete: the adapter exited without finishing the run"
+  ]
+}

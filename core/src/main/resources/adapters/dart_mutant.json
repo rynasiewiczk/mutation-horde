@@ -1,6 +1,7 @@
 {
   "$schema": "../schema/adapter-descriptor.schema.json",
   "descriptorVersion": 1,
+  "protocolVersion": 2,
   "id": "dart_mutant",
   "displayName": "Dart / Flutter (dart_mutant)",
   "adapter": "dart_mutant",
@@ -65,8 +66,9 @@
       ],
       "events": "file",
       "mutatesInPlace": false,
+      "mutantRunMutatesInPlace": true,
       "windows": { "executable": "dart.bat" },
-      "capabilities": ["testSelection", "liveEvents", "fileTarget", "mutantTarget", "mutantTimeout", "audit", "parallelJobs", "changedLines", "mutatorSelection"]
+      "capabilities": ["testSelection", "liveEvents", "fileTarget", "mutantTarget", "mutantTimeout", "audit", "ignores", "baselineRuns", "parallelJobs", "changedLines", "mutatorSelection"]
     },
     "storage": { "reports": "mutation-reports/runs" },
     "defaults": { "timeout": 160 }

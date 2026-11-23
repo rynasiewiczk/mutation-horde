@@ -1,3 +1,5 @@
+import 'dart:io';
+
 /// One shard as the queue sees it.
 abstract interface class ShardWorker {
   /// Runs the shard's green baseline; false when it is red.
@@ -23,6 +25,7 @@ class QueueResult {
     this.aborted, {
     this.reports = const {},
     this.retired = const [],
+    this.baselineErrors = const {},
   });
 
   /// File -> index of the worker that finished it.
@@ -43,6 +46,10 @@ class QueueResult {
 
   /// Indexes of workers retired because they could not recover.
   final List<int> retired;
+
+  /// Shard index -> the exception message of a baseline that threw (a baseline
+  /// that returned false has no entry).
+  final Map<int, String> baselineErrors;
 }
 
 /// Runs every worker's baseline, then lets each worker take the next file
@@ -56,21 +63,36 @@ Future<QueueResult> runFileQueue(
   List<String> files,
   List<ShardWorker> workers, {
   bool abortOnFailure = false,
+  StringSink? errSink,
 }) async {
-  Future<bool> safeBaseline(ShardWorker w) async {
+  final sink = errSink ?? stderr;
+  final baselineErrors = <int, String>{};
+  Future<bool> safeBaseline(int k) async {
     try {
-      return await w.baseline();
-    } catch (_) {
+      return await workers[k].baseline();
+    } catch (e, st) {
+      baselineErrors[k] = '$e';
+      sink.writeln('adapter: shard $k baseline threw: $e\n$st');
       return false;
     }
   }
 
-  final green = await Future.wait([for (final w in workers) safeBaseline(w)]);
+  final green = await Future.wait([
+    for (var k = 0; k < workers.length; k++) safeBaseline(k),
+  ]);
   final red = [
     for (var k = 0; k < workers.length; k++)
       if (!green[k]) k,
   ];
-  if (red.isNotEmpty) return QueueResult({}, {}, [...files], red, false);
+  if (red.isNotEmpty)
+    return QueueResult(
+      {},
+      {},
+      [...files],
+      red,
+      false,
+      baselineErrors: baselineErrors,
+    );
 
   var next = 0;
   var aborted = false;

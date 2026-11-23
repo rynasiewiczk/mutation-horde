@@ -69,6 +69,8 @@ void main() {
     late List<Map<String, Object?>> events;
     late List<List<String>> ran;
     late String seenDuringRun;
+    late List<Duration?> limits;
+    late DateTime clock;
 
     setUp(() {
       dir = Directory.systemTemp.createTempSync('single_mutant_test');
@@ -77,34 +79,24 @@ void main() {
       events = [];
       ran = [];
       seenDuringRun = '';
+      limits = [];
+      clock = DateTime(2026);
     });
     tearDown(() => dir.deleteSync(recursive: true));
 
     Edit edit() => Edit('lib/a.dart', 18, 19, '+', '-');
-
-    Future<Map<String, Object?>> go(
-      TestRun result, {
-      List<String> tests = const ['t/a_test.dart', 't/b_test.dart'],
-    }) => runSingleMutant(
-      edit: edit(),
-      filePath: path,
-      tests: tests,
-      emit: events.add,
-      timeout: const Duration(seconds: 60),
-      run: (t) async {
-        ran.add(t);
-        seenDuringRun = File(path).readAsStringSync();
-        return result;
-      },
-    );
 
     TestRun finished(int code, {String out = '', bool timedOut = false}) =>
         (exitCode: code, output: out, stdoutOnly: out, timedOut: timedOut);
 
     final failureJson = [
       jsonEncode({
+        'type': 'suite',
+        'suite': {'id': 0, 'path': '/ws/pkg/t/a_test.dart'},
+      }),
+      jsonEncode({
         'type': 'testStart',
-        'test': {'id': 1, 'name': 'adds'},
+        'test': {'id': 1, 'suiteID': 0, 'name': 'adds'},
       }),
       jsonEncode({
         'type': 'testDone',
@@ -113,6 +105,37 @@ void main() {
         'hidden': false,
       }),
     ].join('\n');
+
+    // The first run is the unmutated baseline; later ones carry the mutant.
+    Future<Map<String, Object?>> go(
+      TestRun result, {
+      List<String> tests = const ['t/a_test.dart', 't/b_test.dart'],
+      TestRun? baseline,
+      Duration baselineTime = Duration.zero,
+      Set<String> flaky = const {},
+    }) {
+      var calls = 0;
+      return runSingleMutant(
+        edit: edit(),
+        filePath: path,
+        tests: tests,
+        emit: events.add,
+        timeout: const Duration(seconds: 60),
+        root: '/ws/pkg',
+        flaky: flaky,
+        now: () => clock,
+        run: (t, limit) async {
+          limits.add(limit);
+          if (calls++ == 0) {
+            clock = clock.add(baselineTime);
+            return baseline ?? finished(0);
+          }
+          ran.add(t);
+          seenDuringRun = File(path).readAsStringSync();
+          return result;
+        },
+      );
+    }
 
     void expectRestored() {
       expect(File(path).readAsStringSync(), original);
@@ -125,6 +148,7 @@ void main() {
     test('Killed: mutated while the tests run, then restored', () async {
       final e = await go(finished(1, out: failureJson));
       expect(mutantOf(e)['status'], 'Killed');
+      expect(mutantOf(e)['killedBy'], ['t/a_test.dart: adds']);
       expect(seenDuringRun, original.replaceFirst('+', '-'));
       expectRestored();
     });
@@ -156,6 +180,79 @@ void main() {
       expectRestored();
     });
 
+    test('a green baseline derives the mutant timeout from its time', () async {
+      await go(finished(0), baselineTime: const Duration(seconds: 2));
+      expect(limits, [const Duration(seconds: 60), const Duration(seconds: 8)]);
+    });
+
+    test('a derived timeout above the ceiling is the ceiling', () async {
+      await go(finished(0), baselineTime: const Duration(seconds: 50));
+      expect(limits.last, const Duration(seconds: 60));
+    });
+
+    test(
+      'a red baseline is a RuntimeError and the mutant never runs',
+      () async {
+        final e = await go(
+          finished(0),
+          baseline: finished(1, out: failureJson),
+        );
+        expect(mutantOf(e)['status'], 'RuntimeError');
+        expect(mutantOf(e)['statusReason'], 'baseline red');
+        expect(ran, isEmpty);
+        expect(limits, hasLength(1));
+        expectRestored();
+      },
+    );
+
+    test('a timed-out baseline is red', () async {
+      final e = await go(finished(0), baseline: finished(1, timedOut: true));
+      expect(mutantOf(e)['statusReason'], 'baseline red');
+      expect(ran, isEmpty);
+    });
+
+    test('Killed only by a flaky test is Killed with the reason', () async {
+      final e = await go(
+        finished(1, out: failureJson),
+        flaky: {'t/a_test.dart: adds'},
+      );
+      expect(mutantOf(e)['status'], 'Killed');
+      expect(
+        mutantOf(e)['statusReason'],
+        'killed only by flaky test(s): t/a_test.dart: adds',
+      );
+      expectRestored();
+    });
+
+    test('Killed by a non-flaky test has no reason', () async {
+      final e = await go(
+        finished(1, out: failureJson),
+        flaky: {'t/other_test.dart: x'},
+      );
+      expect(mutantOf(e)['status'], 'Killed');
+      expect(mutantOf(e).containsKey('statusReason'), isFalse);
+    });
+
+    test('a baseline failing only a flaky test proceeds', () async {
+      final e = await go(
+        finished(0),
+        baseline: finished(1, out: failureJson),
+        flaky: {'t/a_test.dart: adds'},
+      );
+      expect(mutantOf(e)['status'], 'Survived');
+      expect(ran, hasLength(1));
+    });
+
+    test('a baseline failing a flaky and another test is red', () async {
+      final e = await go(
+        finished(0),
+        baseline: finished(1, out: failureJson),
+        flaky: {'t/other_test.dart: x'},
+      );
+      expect(mutantOf(e)['statusReason'], 'baseline red');
+      expect(ran, isEmpty);
+    });
+
     test('restores when the run throws', () async {
       await expectLater(
         runSingleMutant(
@@ -163,7 +260,13 @@ void main() {
           filePath: path,
           tests: ['t'],
           emit: events.add,
-          run: (_) async => throw StateError('cancelled'),
+          run: (_, _) async {
+            if (limits.isEmpty) {
+              limits.add(null);
+              return finished(0);
+            }
+            throw StateError('cancelled');
+          },
         ),
         throwsStateError,
       );
@@ -257,21 +360,25 @@ void main() {
   });
 
   group('reportMutant', () {
-    Map<String, Object?> event(String status) => {
+    Map<String, Object?> event(String status, [List<String>? killedBy]) => {
       'type': 'mutantTested',
-      'mutant': {'id': 'x', 'status': status},
+      'mutant': {
+        'id': 'x',
+        'status': status,
+        if (killedBy != null) 'killedBy': killedBy,
+      },
     };
 
-    test('a Killed mutant carries killedBy and coveredBy', () {
-      final m = reportMutant(event('Killed'), ['t/a_test.dart']);
-      expect(m['killedBy'], ['t/a_test.dart']);
-      expect(m['coveredBy'], ['t/a_test.dart']);
+    test('a Killed mutant carries the failing ids only', () {
+      final m = reportMutant(event('Killed', ['t/a_test.dart: adds']));
+      expect(m['killedBy'], ['t/a_test.dart: adds']);
+      expect(m.containsKey('coveredBy'), isFalse);
     });
 
-    test('a Survived mutant carries coveredBy only', () {
-      final m = reportMutant(event('Survived'), ['t/a_test.dart']);
+    test('a Survived mutant carries neither list', () {
+      final m = reportMutant(event('Survived'));
       expect(m.containsKey('killedBy'), isFalse);
-      expect(m['coveredBy'], ['t/a_test.dart']);
+      expect(m.containsKey('coveredBy'), isFalse);
     });
   });
 }

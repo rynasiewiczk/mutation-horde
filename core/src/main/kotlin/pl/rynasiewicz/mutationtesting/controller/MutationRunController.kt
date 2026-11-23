@@ -4,6 +4,7 @@ import pl.rynasiewicz.mutationtesting.decoration.ReportKeys
 import pl.rynasiewicz.mutationtesting.config.Capability
 import pl.rynasiewicz.mutationtesting.config.Workspace
 import pl.rynasiewicz.mutationtesting.discovery.DefaultDiscovery
+import pl.rynasiewicz.mutationtesting.discovery.Discovery
 import pl.rynasiewicz.mutationtesting.history.HistoryEntry
 import pl.rynasiewicz.mutationtesting.history.HistoryStore
 import pl.rynasiewicz.mutationtesting.history.RecordResult
@@ -29,6 +30,33 @@ data class ControllerRun(
     /** Files changed outside the workspace, for the skipped diff run's sentence; 0 when the diff run was not skipped for that. */
     val outside: Int = 0,
 )
+
+/**
+ * The adapter's related-tests capability, inverted: the source files the given changed tests exercise. [of] returns null
+ * when the adapter cannot say, which is not the same as an empty answer.
+ */
+fun interface RelatedSources {
+    fun of(tests: List<String>): List<String>?
+
+    companion object {
+        /**
+         * The mapper over a [discovery] of the workspace: a source maps when one of the changed tests is related to it by
+         * a real link (`listTargets`, naming, learned); a test related only by `tests.always` links to every target and so
+         * maps to nothing. Null (cannot map) when the adapter has no `listTargets`, or [discovery] is null, rejected
+         * (it carries problems) or listed no target at all (the command did not print).
+         */
+        fun fromDiscovery(workspace: Workspace, discovery: () -> Discovery?): RelatedSources {
+            if (workspace.adapter?.listTargets == null) return RelatedSources { null }
+            val found by lazy { discovery()?.takeIf { it.problems.isEmpty() && it.targets.isNotEmpty() } }
+            return RelatedSources { tests ->
+                found?.targets?.filter { target ->
+                    DefaultDiscovery.isSource(workspace, target.path) &&
+                        target.tests.any { it.path in tests && it.provenance.any { source -> source != Discovery.ALWAYS } }
+                }?.map { it.path }
+            }
+        }
+    }
+}
 
 /** The earlier run a reuse draws on, and what [plan] decided for each target file. */
 private class ReuseState(val plan: ReusePlan, val entry: HistoryEntry, val report: MutationReport, val reusedKeys: Set<String>, val priorFiles: Map<String, PriorFile>) {
@@ -74,8 +102,16 @@ class MutationRunController(private val runner: CommandRunner, private val clock
         reuse: ReuseRequest? = null,
         closures: Map<String, Map<String, String>>? = reuse?.let { ReuseWiring.closures(it.files) },
         changed: ChangedLines? = null,
+        related: RelatedSources? = null,
+        /** The version `describe` reported; defaults to the fingerprint's. A diff run that skipped `describe` passes it explicitly. */
+        adapterVersion: String? = fingerprint?.keys?.get(AdapterDescription.ADAPTER_VERSION),
     ): ControllerRun {
-        if (changed != null) return runDiff(workspace, target, context, observer, history, cancel, testsRestricted, fingerprint, usedTests, changed)
+        workspace.adapter?.minAdapterVersion?.let { required ->
+            AdapterVersions.problem(required, adapterVersion)?.let { reason ->
+                return ControllerRun(RunResult(RunOutcome.ConfigProblem(reason), emptyList(), invalid = false), null, RecordResult.Skipped(reason))
+            }
+        }
+        if (changed != null) return runDiff(workspace, target, context, observer, history, cancel, testsRestricted, fingerprint, usedTests, changed, related)
         return execute(workspace, target, context, observer, history, cancel, sampleSize, subset, testsRestricted, fingerprint, usedTests, narrowed, reuse, closures, scope = null)
     }
 
@@ -115,12 +151,17 @@ class MutationRunController(private val runner: CommandRunner, private val clock
         val summary = reuseState?.let { ReuseSummary(it.plan.reused.size, it.plan.decisions.size, it.noMutants) }
 
         fun store(run: ReconciledRun, report: MutationReport, result: RunResult): RecordResult {
+            // A run that did not test everything it claims is kept for the record but never as a full run; a non-zero
+            // exit after runFinished without `partial` is treated the same way, as a defensive rule.
+            val outcome = result.outcome
+            val partialRun = result.isIncomplete()
+            val partialReason = (outcome as? RunOutcome.Partial)?.detail
             val reported = report.files.keys.map { ReportKeys.toWorkspace(it, workspace.adapter.reportRoot) }.toSet()
             // Report files outside the target are hashed here, for highlights: in-place edits are already
             // restored before this callback, and walking the target ("" is the whole workspace) would
             // read build output.
             val sources = targetSources + Watch.hashFiles(context.workspaceRoot, reported - targetKeys)
-            return history.record(run, report, result.invalid, stable, sampleSize, target, watched, testsRestricted = testsRestricted, subset = subset, sources = sources, fingerprint = fingerprint, tests = tests, manifests = manifests, narrowed = narrowed, startedAtMillis = startedAt, warnings = result.events.filterIsInstance<AdapterEvent.Warning>().map { it.toRunWarning() }, audit = context.audit, closures = closures, reused = reuseState?.records)
+            return history.record(run, report, result.invalid, stable, sampleSize, target, watched, testsRestricted = testsRestricted, subset = subset, sources = sources, fingerprint = fingerprint, tests = tests, manifests = manifests, narrowed = narrowed, startedAtMillis = startedAt, warnings = result.events.filterIsInstance<AdapterEvent.Warning>().map { it.toRunWarning() }, audit = context.audit, closures = closures, reused = reuseState?.records, partialRun = partialRun, partialReason = partialReason, unaudited = if (context.audit) result.events.filterIsInstance<AdapterEvent.RunFinished>().lastOrNull()?.unaudited else null)
         }
 
         if (reuseState != null && reuseState.plan.retest.isEmpty()) {
@@ -140,14 +181,19 @@ class MutationRunController(private val runner: CommandRunner, private val clock
         var record: RecordResult? = null
         val result = runner.run(workspace, runContext, observer, cancel) { result ->
             val outcome = result.outcome
-            if (outcome !is RunOutcome.Finished) {
+            val reportPath = when (outcome) {
+                is RunOutcome.Finished -> outcome.report
+                is RunOutcome.Partial -> outcome.report
+                else -> null
+            }
+            if (reportPath == null) {
                 if (outcome is RunOutcome.Partial) reconciled = Reconciler.reconcile(result.events, null, sampleSize != null)
                 return@run
             }
             val read = try {
-                MutationReport.read(Files.readString(context.workspaceRoot.resolve(outcome.report)))
+                MutationReport.read(Files.readString(context.workspaceRoot.resolve(reportPath)))
             } catch (e: Exception) {
-                observer.warning("The final report ${outcome.report} was rejected: ${e.message}")
+                observer.warning("The final report $reportPath was rejected: ${e.message}")
                 record = RecordResult.Skipped("the report failed validation")
                 return@run
             }
@@ -157,8 +203,10 @@ class MutationRunController(private val runner: CommandRunner, private val clock
             cut?.dropped?.takeIf { it > 0 }?.let { observer.warning("$it mutant(s) outside the changed lines were dropped from the report") }
             val fresh = cut?.report ?: read
             val run = Reconciler.reconcile(cut?.events ?: result.events, fresh, sampleSize != null)
+            // Stored as given, shown as partial: an incomplete run carries no score in the console or the gate.
+            fun shown(r: ReconciledRun) = if (result.isIncomplete()) r.copy(partial = true) else r
             if (reuseState == null || reuseState.plan.reused.isEmpty()) {
-                reconciled = run
+                reconciled = shown(run)
                 record = store(run, fresh, result)
                 return@run
             }
@@ -167,12 +215,12 @@ class MutationRunController(private val runner: CommandRunner, private val clock
             } catch (e: Exception) {
                 observer.warning("The reused results could not be merged into the report: ${e.message}")
                 record = RecordResult.Skipped("the reused results could not be merged")
-                reconciled = run
+                reconciled = shown(run)
                 return@run
             }
             merged.warnings.forEach(observer::warning)
             val whole = run.copy(mutants = run.mutants + merged.reused.map { RunMutant(it, MutantState.REPORTED) }, testFiles = merged.report.testFiles)
-            reconciled = whole
+            reconciled = shown(whole)
             record = store(whole, merged.report, result)
         }
         if (summary != null && result.outcome is RunOutcome.Finished) observer.output(summary.text())
@@ -188,20 +236,37 @@ class MutationRunController(private val runner: CommandRunner, private val clock
      */
     private fun runDiff(
         workspace: Workspace, target: String, context: RunContext, observer: RunObserver, history: HistoryStore, cancel: CancelToken,
-        testsRestricted: Boolean, fingerprint: RunFingerprint?, usedTests: Map<String, List<String>>?, changed: ChangedLines,
+        testsRestricted: Boolean, fingerprint: RunFingerprint?, usedTests: Map<String, List<String>>?, changedAll: ChangedLines,
+        related: RelatedSources?,
     ): ControllerRun {
         val scope = context.targetFiles.map { context.workspaceRoot.relativize(it.toAbsolutePath()).joinToString("/") }.toSet()
         val prefix = target.trim('/').takeIf { it.isNotEmpty() && it != "." }
-        val files = changed.files.filterValues { it.isNotEmpty() }.keys.filter { file ->
-            if (scope.isNotEmpty()) file in scope else prefix == null || file == prefix || file.startsWith("$prefix/")
-        }.sorted()
+        fun inTarget(file: String) = if (scope.isNotEmpty()) file in scope else prefix == null || file == prefix || file.startsWith("$prefix/")
+        val touched = changedAll.touched
+        val testSide = touched.filter { DefaultDiscovery.isTestSide(workspace, it) }.sorted()
+        // With a related-tests mapping, a changed test is mapped to the sources it exercises instead of being a target itself.
+        // A deleted test and a shared helper that is no test itself cannot be mapped, so they never count as covered.
+        val unmappable = testSide.filter { it in changedAll.deleted || !DefaultDiscovery.isCandidateTest(workspace, it) }
+        val tests = if (related == null) emptyList() else testSide.filter { it !in unmappable }
+        val mapped = if (tests.isEmpty()) emptyList() else related?.of(tests)
+        val whole = mapped.orEmpty().filter(::inTarget).toSortedSet()
+        val changed = ChangedLines(changedAll.files.filterKeys { it !in tests }, changedAll.outside)
+        val files = (changed.files.filterValues { it.isNotEmpty() }.keys.filter(::inTarget) + whole).distinct().sorted()
         if (files.isEmpty()) {
-            val reason = if (onlyTestsChanged(workspace, changed)) ChangedLines.ONLY_TESTS_CHANGED else ChangedLines.NOTHING_CHANGED
-            return ControllerRun(RunResult(RunOutcome.ConfigProblem(reason), emptyList(), invalid = false), null, RecordResult.Skipped(reason), skipped = reason, outside = changed.outside)
+            val reason = when {
+                testSide.isEmpty() -> ChangedLines.NOTHING_CHANGED
+                related == null -> ChangedLines.ONLY_TESTS_CHANGED
+                mapped == null || unmappable.isNotEmpty() -> ChangedLines.CANNOT_MAP
+                else -> ChangedLines.NO_SOURCE_FOUND
+            }
+            return ControllerRun(RunResult(RunOutcome.ConfigProblem(reason), emptyList(), invalid = false), null, RecordResult.Skipped(reason), skipped = reason, outside = changedAll.outside)
         }
+        if (related != null && unmappable.isNotEmpty()) observer.warning("Not run, no source to map them to: ${unmappable.joinToString()}")
+        if (tests.isNotEmpty() && mapped == null) observer.warning("Changed tests were not run: the adapter cannot map tests to sources")
+        val effective = changed.withWhole(whole) { runCatching { ChangedLines.countLines(Files.readString(context.workspaceRoot.resolve(it))) }.getOrNull() }
         val capable = Capability.CHANGED_LINES in workspace.adapter!!.capabilities.orEmpty()
         val file = if (capable) Files.createTempFile("mutation-changed-lines", ".json") else null
-        if (file != null) ChangedLines(changed.files.filterKeys { it in files }).write(file)
+        if (file != null) ChangedLines(effective.files.filterKeys { it in files }).write(file)
         else observer.warning("The adapter does not declare changedLines, so every mutant in the changed files is tested, not only those on changed lines")
         try {
             val scoped = context.copy(
@@ -212,17 +277,11 @@ class MutationRunController(private val runner: CommandRunner, private val clock
             return execute(
                 workspace, target, scoped, observer, history, cancel, sampleSize = null, subset = true, testsRestricted = testsRestricted,
                 fingerprint = fingerprint, usedTests = usedTests, narrowed = testsRestricted, reuse = null, closures = null,
-                scope = ChangedLines(changed.files.filterKeys { it in files }),
+                scope = ChangedLines(effective.files.filterKeys { it in files }),
             )
         } finally {
             file?.let(Files::deleteIfExists)
         }
-    }
-
-    /** Whether something changed and every changed file is a test of the workspace, which must declare its tests. */
-    private fun onlyTestsChanged(workspace: Workspace, changed: ChangedLines): Boolean {
-        val paths = changed.files.filterValues { it.isNotEmpty() }.keys
-        return workspace.tests?.include != null && paths.isNotEmpty() && paths.all { DefaultDiscovery.isCandidateTest(workspace, it) }
     }
 
     private class Cut(val report: MutationReport, val events: List<AdapterEvent>, val dropped: Int)
@@ -273,3 +332,7 @@ class MutationRunController(private val runner: CommandRunner, private val clock
         return ReuseState(plan, entry, report, report.files.keys.filter { ReportKeys.toWorkspace(it, reportRoot) in plan.reused }.toSet(), priorFiles)
     }
 }
+
+/** The adapter reported a partial run, or exited non-zero after `runFinished`. */
+private fun RunResult.isIncomplete(): Boolean =
+    outcome is RunOutcome.Partial || (outcome is RunOutcome.Finished && outcome.exitCode != 0)

@@ -59,6 +59,7 @@ class HardCodedScanTest {
         ("toolwindow/explorer/ExplorerPanel.kt" to "11") to "PassedBadge icon size in px; drawing only, no effect on results",
         ("config/ConfigLabels.kt" to "\"Unmutated test runs\"") to "display label of the baselineRuns setting; wording, not configuration",
         ("toolwindow/explorer/ExplorerBadges.kt" to "\"\"\"flaky test: (.+)\$\"\"\"") to "reads the adapter's own `flaky test: <name>` warning line; protocol wording, not configuration",
+        ("toolwindow/explorer/SurvivorActions.kt" to "\"killed only by flaky test\"") to "reads the adapter's own statusReason wording for a flaky-only kill; protocol wording, \"test\" is prose, not a path",
         ("toolwindow/explorer/ExplorerBadges.kt" to "\"1 flaky test\"") to "singular wording of the flaky-test banner label; display text, not configuration",
         ("toolwindow/explorer/ExplorerBadges.kt" to "10") to "how many flaky test names the expanded banner lists before `...and N more`; UI list length, no effect on results",
         ("wizard/AdapterDescriptor.kt" to "\"pre-test-filter\"") to "the descriptor vocabulary token for a mutator-selection mode; schema value, not configuration",

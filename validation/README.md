@@ -1,0 +1,103 @@
+# Validation fixtures
+
+Real-tool validation of the mutation controller on a small "Shop" project (Dart, Java, C#).
+Spec and plan: `docs/conductor_tracks/mobile_mutationvalidation_20261122/`.
+
+- `catalogue.json`: the single, language-neutral list of scenarios. A new scenario is added here first.
+- `scenarios.schema.json`: shape of each fixture's `scenarios.json` manifest.
+- `check.py` (stdlib only; tests in `test_check.py`): `compare`, `record`, `parity`.
+  Run the tests from `mobile/app` with `python -m unittest tool/mutation/validation/test_check.py`.
+
+## Unit name mapping (`check.py parity`)
+
+A catalogue unit is a PascalCase name, optionally under directories (`nested/deep/Tax`).
+
+| Adapter | File |
+|---|---|
+| `dart_mutant` | `lib/<dirs>/snake_case.dart` |
+| `pit-maven`, `pit-gradle` | `src/main/java/shop/<dirs>/PascalCase.java` |
+| `stryker-net` | `src/Shop/<Dirs>/PascalCase.cs` (directories capitalised) |
+
+`parity` reads capabilities, commands and source globs from `core/src/main/resources/adapters/<adapter>.json`.
+Source files are the fixture's git-tracked files, so stage new files before running it.
+
+## Driver: `validate.sh`
+
+    bash tool/mutation/validation/validate.sh [--adapter <id>] [--scenario <id>] [--keep]
+
+Needs the launcher (`./gradlew :cli:installDist` in `tool/mutation`, or `$MUTATION_CONTROLLER`).
+Prints `PASS|FAIL|SKIP <id> <reason>`; exit 0 all passed, 1 a scenario failed or parity failed, 2 setup or driver error.
+`check.py parity` runs first and a failure stops the run. Tests: `python -m unittest tool/mutation/validation/test_validate.py`
+(a fake launcher stands in for `mutation-controller`; on Windows set `VALIDATE_BASH` if Git Bash is not found).
+
+Per scenario the driver copies the fixture (tracked and untracked-not-ignored files) into a scratch dir, applies the
+scenario's toggles, ignore variant and overlay, commits that as the base, then runs the descriptor's setup steps
+and the manifest `steps`. Conventions a fixture follows:
+
+- Toggle `<t>`: a file named `<path>.toggle-<t>` is renamed to `<path>` when the scenario lists the toggle.
+- Ignore variant `<v>`: `ignore-variants/<v>.json` is copied over `mutation-ignore.json`.
+- Overlay: deep-merged into `.mutation-controller.local.json` (created if absent); `workspaces` merge by `name`.
+- Steps: `{"patch": "<file>"}` (`git apply`), `{"commit": true}`, `{"run": true, "flags": [...], "expect": "<name>"}`.
+  A run step without `expect` is not judged unless it is the last one, which uses the scenario's `expect` (default: its id).
+  Before a run with `--since` the scratch tree may show only the paths the patches touched; anything else is exit 2.
+- Oracle: `expected/<adapter>/<expect>.json`. Beside the per-file histogram, an optional `intents` list
+  (`{"file", "status", "reasonContains"}`) asserts that some mutant of `file` has that Stryker status and a
+  `statusReason` containing the text, so a golden with the right `Ignored` count but the wrong source (a rule
+  instead of a marker) fails. A malformed `intents` entry is exit 2.
+- A catalogue entry with `requires` may not list in `notApplicable` an adapter whose descriptor meets those
+  `requires`: `check.py parity` fails naming both.
+
+### Adapter extraction
+
+The plugin's extraction (`wizard/AdapterExtraction.kt`) works from resources bundled into the plugin jar and is not
+callable headlessly. The driver therefore copies the adapter source tree (`adapters/<descriptor.adapter>/`), filtered by the
+descriptor's `extract.include` and `extract.buildOutput`, into `.mutation/adapters/<adapter>/`. It writes no
+`.adapter-version` stamp. Setup steps are the descriptor's wizard-run installs (`pub get`) and `adapter.prepare`.
+
+Known gaps: the CLI prints no "newly killed" line, so the oracle has `newlySurvived` and `newSurvivors` only.
+
+### Review-driven conventions
+
+- The wizard gitignores `.mutation-controller.local.json`, so a fixture commits that file's content as `wizard-local.json`;
+  the driver renames it to `.mutation-controller.local.json` in the scratch dir and merges the overlay onto it. An overlay
+  may only name workspaces that `.mutation-controller.json` or `wizard-local.json` define.
+- A run step without `expect` must exit 0 unless it carries `"expectExit": <n>`.
+- A scenario with `"enabled": false` prints `SKIP <id> disabled`, and parity fails if its requirements hold.
+- `requires` accepts `capability:<x>` (some descriptor must declare it) and `command:listTargets|listImports`.
+- `--timeout <s>` (default 3600) wraps each run when `timeout` exists; `--build` builds the launcher if it is missing.
+- A mutant that `GateDecision` turns from RuntimeError into Ignored ("tested despite matching ignore") counts as the class
+  `IgnoreGuard`, so a broken harness cannot pass as an ignore-guard hit.
+- Adapter extraction copies git-tracked adapter files, honours `extract.exclude` and drops root `test/`, like the plugin
+  bundle. The copy has no `.adapter-version` stamp, so the run fingerprint has no `ADAPTER_FILES` key (`Fingerprint.kt`);
+  Reused-result scenarios must not depend on it.
+- Dart fixtures (Phase 2): commit `pubspec.lock`; gitignore `.flutter-plugins*` and `.dart_tool/`, since `pub get` writes them
+  and a Diff run counts untracked files.
+- Dart CompileError spike (Phase 2, 2026-11-22): `nested/deep/Tax` uses `~/`, but dart_mutant 0.5.1 produced a single mutant for it
+  (no `~/`→`/` type change), and no other Shop construct yields a mutant that fails to compile. The Dart `compile-error`
+  scenario is `notApplicable` with that reason in `catalogue.json`.
+- Recording goldens: `validate.sh --record` (or `--record-killed-by`) writes `expected/<adapter>/<expect>.json` from the run instead
+  of comparing; review each file by hand before commit. dart_mutant shards live under `C:/mshards/<first 16 chars of the scratch
+  dir>`; the scratch dir name starts with a per-run tag so stale shards of deleted scratch repos never collide. Delete old
+  `C:/mshards/*` dirs occasionally. On Windows, `dart_mutant.bat` must be on PATH (a pub-global install provides it).
+- JVM fixture (Phase 3, Maven/PIT): only units whose scenarios apply to PIT exist (Pricing, Discount, Loops, Constants,
+  `nested/deep/Tax`), because `parity` flags a source file no applicable scenario maps. Thresholds are bracketed around the
+  2/3 score (`--break 66` passes, `67` fails). `Constants` is a compile-time constant that javac inlines, so on the JVM it is
+  never loaded; it still yields zero mutants (exit 3). Pricing/Discount/Tax use `int`, only Loops uses `long` (spec FR 1 says
+  `long`; the goldens were recorded with this shape).
+  Findings (see IDEAS.md): `per-test-view` targets `Discount.java` because a directory target `src/main/java/shop` gave
+  "No related tests ... nothing to run" on PIT, and PIT's `killedBy` holds raw junit5 ids since the listener writes no
+  `testFiles`; `unknown-mutator-glob` ends exit 4 with no report and no `warning:` line because PIT stops at the engine stage when
+  it generates zero mutants, before the listener is built (Constants differs: its mutants exist but none are generated for it
+  by a filter). The goldens pin today's behaviour; the fixes will turn them into FAILs.
+  The listener jar carries `Implementation-Title`/`-Vendor`, which PIT 1.30.1 requires of an engine plugin.
+  `wizard-fixtures/pit-maven/configured/expected.json` counts this fixture's sources (`targets`): adding a unit changes it.
+  Parity Phase 2 (mobile_mutationparity_20261122): MathUtil, Audit and Checkout were added for the ignore, inline-marker, `call`-rule and
+  stale-ignore scenarios (the ignore machinery is PIT-side now, so those catalogue entries are applicable to `pit-maven`); the audit run has no
+  scenario (the CLI cannot start one). The fixture pom and `.mutation-controller.json` carry listener 1.1.0, `minAdapterVersion` and
+  `ignoreMarkerDialect: pit`: a fixture still on listener 1.0.0 runs without the ignore machinery and silently passes nothing.
+  Full `validate.sh --adapter pit-maven` run: 17 PASS in about 7 minutes (2026-11-23).
+- .NET fixture (Phase 4, Stryker.NET 5.0.0): units Pricing, Discount, MathUtil, Loops, `Nested/Deep/Tax`, Constants, Codes (only those a
+  Stryker.NET-applicable scenario maps). `Codes` switches on literal case labels: Stryker.NET does not mutate const fields, and a mutated
+  label is not a constant expression or duplicates another, so it is CompileError 2, RuntimeError 0. Only the TFM is pinned; the host SDK
+  is whatever is installed (recorded on 10.0.102). Thresholds are bracketed around Pricing 50% (`--break 50` passes) and Discount 75%
+  (`--break 76` fails). Pricing shows 3 Ignored from Stryker's block-already-covered filter. `unknown-mutator-glob` asserts stdout (IDEAS.md).

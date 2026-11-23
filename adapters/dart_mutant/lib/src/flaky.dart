@@ -173,6 +173,24 @@ class FlakyRegistry {
   ];
 }
 
+/// Every test id the baselines of a run's shards saw, so the report lists
+/// tests that killed nothing too, not only the ones named by a `killedBy`.
+class TestRegistry {
+  final Set<String> _ids = {};
+  bool _complete = true;
+
+  /// Test ids (`<suite path>: <name>`) one baseline run reported.
+  void record(Iterable<String> ids) => _ids.addAll(ids);
+
+  /// A baseline that reported no per-test outcomes: the list is partial.
+  void markIncomplete() => _complete = false;
+
+  Set<String> get ids => _ids;
+
+  /// Whether [ids] is every test the run selected: every baseline reported its tests.
+  bool get complete => _complete && _ids.isNotEmpty;
+}
+
 /// Rewrites a test id (`<suite path>: <name>`) so a suite path under [root]
 /// becomes root-relative with `/` separators. Shards run the same suite from
 /// different roots; the relative id is the same in each. A path outside
@@ -210,6 +228,20 @@ int baselineExitCode(
   ];
   if (failed.isEmpty || !failed.every(flaky.contains)) return exitCode;
   return 0;
+}
+
+/// The statusReason of a [status] Killed mutant whose failing tests
+/// ([killedBy]) are all in [flaky]: a kill a flaky test may have caused. Null
+/// for any other status, for a kill with no named test, and when any killer is
+/// not flaky. The status itself never changes. Pure.
+String? flakyKillReason(
+  String status,
+  List<String> killedBy,
+  Set<String> flaky,
+) {
+  if (status != 'Killed' || killedBy.isEmpty) return null;
+  if (!killedBy.every(flaky.contains)) return null;
+  return 'killed only by flaky test(s): ${killedBy.join(', ')}';
 }
 
 /// [path] with `\` separators turned into `/`, nothing else changed. Pure.
