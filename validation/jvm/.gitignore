@@ -1,3 +1,5 @@
 target/
 .mutation/
 .mutation-controller.local.json
+.mutation-controller*.tmp
+.mutation/history/
