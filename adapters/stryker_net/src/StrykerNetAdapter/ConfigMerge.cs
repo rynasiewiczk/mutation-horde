@@ -48,6 +48,8 @@ public static class ConfigMerge
                 throw new AdapterException($"{Resolution.ConfigFileName} sets dashboard-url, which could send results off this machine; remove it");
             if (Scalars.Contains(key)) settings[key] = value?.DeepClone();
             else if (Unioned.Contains(key)) settings[key] = Union(settings[key], value);
+            else if (key == "test-case-filter") CombineFilter(settings, (string?)value);
+            else if (key == "mutate") WarnPositiveMutate(value, warn);
             else if (key == "baseline" && value is JsonObject given) MergeBaseline(baseline, given, warn);
             else DropWithWarning(key, value, warn);
         }
@@ -55,6 +57,23 @@ public static class ConfigMerge
         settings["baseline"] = baseline;
         // The break threshold turns a low score into a non-zero exit, which the controller reads as an adapter error.
         settings["thresholds"] = new JsonObject { ["break"] = 0 };
+    }
+
+    /// <summary>The user's negated `mutate` patterns (`!glob`). They go on the command line: a `-m` there replaces the config's `mutate`.</summary>
+    public static IReadOnlyList<string> ExcludePatterns(JsonObject? user) =>
+        (user?["mutate"] as JsonArray ?? []).Select(n => (string?)n?.GetValue<string>()).OfType<string>()
+            .Where(p => p.StartsWith('!')).ToList();
+
+    private static void WarnPositiveMutate(JsonNode? mutate, Action<string> warn)
+    {
+        if ((mutate as JsonArray ?? []).Any(n => !((string?)n ?? "").StartsWith('!')))
+            warn($"dropped '{Resolution.ConfigFileName}' key 'mutate' (positive patterns): the run's target decides what is mutated; only '!' patterns apply");
+    }
+
+    private static void CombineFilter(JsonObject settings, string? user)
+    {
+        if (string.IsNullOrWhiteSpace(user)) return;
+        settings["test-case-filter"] = (string?)settings["test-case-filter"] is { Length: > 0 } ours ? $"({user})&({ours})" : user;
     }
 
     private static void MergeBaseline(JsonObject target, JsonObject given, Action<string> warn)

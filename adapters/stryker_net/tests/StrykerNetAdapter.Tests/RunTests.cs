@@ -421,6 +421,17 @@ public class RunTests
     }
 
     [Fact]
+    public void User_negated_mutate_patterns_go_on_the_command_line_not_into_the_config()
+    {
+        using var s = Solution().File("tests/Core.Tests/stryker-config.json", "{\"stryker-config\":{\"mutate\":[\"!**/Generated/**\"]}}");
+        var o = Execute(s, new FakeStryker(() => Report((Abs(s, "src/Core/Calculator.cs"), [Mutant("0", "Killed")]))));
+        var args = o.Stryker.Args.ToList();
+        Assert.Contains(args.Zip(args.Skip(1)), p => p is ("-m", "!**/Generated/**"));
+        Assert.Contains(args.Zip(args.Skip(1)), p => p is ("-m", "Calculator.cs") || p.First == "-m" && p.Second.EndsWith("Calculator.cs"));
+        Assert.Null(JsonNode.Parse(ConfigFile(o))!["stryker-config"]!["mutate"]);
+    }
+
+    [Fact]
     public void A_banner_below_the_floor_fails_the_run()
     {
         using var s = Solution();

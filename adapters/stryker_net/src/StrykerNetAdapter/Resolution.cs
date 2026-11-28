@@ -60,6 +60,7 @@ public static partial class Resolution
         if (target.TargetFramework is { } tfm) args.AddRange(["--target-framework", tfm]);
         var ignore = ignoreMutations ?? [];
         var user = ConfigMerge.ReadUser(WorkingDirectory(target, root));
+        foreach (var exclude in ConfigMerge.ExcludePatterns(user)) args.AddRange(["-m", exclude]);
         if (target.TestCaseFilter is not null || ignore.Count > 0 || user is not null)
         {
             Directory.CreateDirectory(outputDir);

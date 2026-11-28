@@ -142,4 +142,46 @@ public class ConfigMergeTests
         using var s = new TempSolution().File("stryker-config.json", "{\"stryker-config\":{\"configuration\":\"Release\"}}");
         Assert.Equal("Release", (string?)ConfigMerge.ReadUser(s.Root)!["configuration"]);
     }
+
+    [Fact]
+    public void The_user_test_case_filter_is_combined_with_the_adapters()
+    {
+        var generated = new JsonObject { ["test-case-filter"] = "FullyQualifiedName~A" };
+        var settings = Merge("{\"stryker-config\":{\"test-case-filter\":\"Category=Fast\"}}", generated: generated);
+        Assert.Equal("(Category=Fast)&(FullyQualifiedName~A)", (string?)settings["test-case-filter"]);
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("   ")]
+    public void An_empty_user_test_case_filter_leaves_the_adapters_alone(string user)
+    {
+        var generated = new JsonObject { ["test-case-filter"] = "FullyQualifiedName~A" };
+        var settings = Merge($"{{\"stryker-config\":{{\"test-case-filter\":\"{user}\"}}}}", generated: generated);
+        Assert.Equal("FullyQualifiedName~A", (string?)settings["test-case-filter"]);
+    }
+
+    [Fact]
+    public void A_user_test_case_filter_alone_is_kept_when_the_adapter_has_none()
+    {
+        Assert.Equal("Category=Fast", (string?)Merge("{\"stryker-config\":{\"test-case-filter\":\"Category=Fast\"}}")["test-case-filter"]);
+    }
+
+    [Fact]
+    public void Only_the_negated_mutate_patterns_are_taken_and_never_written_to_the_settings()
+    {
+        var warnings = new List<string>();
+        var user = ConfigMerge.Parse("{\"stryker-config\":{\"mutate\":[\"**/*.cs\",\"!**/Generated/**\",\"!Legacy/*.cs\"]}}", "stryker-config.json");
+        var settings = new JsonObject();
+        ConfigMerge.Apply(settings, user, warnings.Add);
+        Assert.Null(settings["mutate"]);
+        Assert.Equal(["!**/Generated/**", "!Legacy/*.cs"], ConfigMerge.ExcludePatterns(user));
+        Assert.Single(warnings, w => w.Contains("'mutate'"));
+    }
+
+    [Fact]
+    public void No_user_file_has_no_exclude_patterns()
+    {
+        Assert.Empty(ConfigMerge.ExcludePatterns(null));
+    }
 }
