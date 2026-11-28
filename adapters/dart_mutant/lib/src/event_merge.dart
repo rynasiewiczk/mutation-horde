@@ -132,6 +132,14 @@ class EventMerge {
   }
 }
 
+/// A protocol `flakyTests` event line naming [names] (the `killedBy` ids),
+/// sorted; null for an empty list, since no event is sent then. Pure.
+String? flakyTestsEvent(Iterable<String> names) {
+  final sorted = names.toSet().toList()..sort();
+  if (sorted.isEmpty) return null;
+  return jsonEncode({'type': 'flakyTests', 'names': sorted});
+}
+
 /// A protocol `warning` event line: a problem the run reports without
 /// failing, such as a stale or invalid ignore; [source] names where it is.
 String warningEvent(String message, {String? source}) => jsonEncode({

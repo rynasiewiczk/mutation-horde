@@ -11,6 +11,8 @@ Semantics change: from commit 997847bb, a Dart mutant that dart_mutant reports K
 
 Semantics change (capability parity, 2026-11-22): `baselineRuns` is read only by an adapter declaring the `baselineRuns` capability, so only PIT and Stryker.NET workspaces that set it explicitly read Outdated once after the upgrade (its fingerprint key is gone); there is no migration, unlike Mutant key `v1`. dart_mutant fingerprints are unchanged. In an Audit run a Timeout now counts as detected ("(timed out) no longer needed"). A malformed `mutation-ignore.json` now makes a dart_mutant run Partial instead of scoring it without the ignores. Stryker.NET: once its phases land, the user's `mutate` `!` patterns and merged keys (`coverage-analysis`, `mutation-level`, ...) are honoured and change existing scores and denominators.
 
+Protocol change (flaky parity, 2026-11-28): dart_mutant now sends a `flakyTests` event naming its flaky tests. It still sends the `flaky test: <name>` warning lines for one release, then drops them; the controller reads both and counts a name once. No score or status changes.
+
 | Date (UTC) | Folder | Nested | Commit | Tests | Mutants | Killed | Survived | Timeout | Ignored | Errors | Score | Extra args | Outcome | Shards | Wall (s) | Timeout (s) | Sample | NoCoverage |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
 | 2026-10-26 15:35 | `lib/account` | yes | 613a6a4 | 4 | 0 | 0 | 0 | 0 | 0 | - | - | failed:  |

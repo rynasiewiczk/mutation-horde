@@ -2,7 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'diff.dart';
-import 'event_merge.dart' show warningEvent;
+import 'event_merge.dart' show flakyTestsEvent, warningEvent;
 import 'file_queue.dart';
 import 'flaky.dart';
 import 'lcov.dart';
@@ -153,7 +153,10 @@ class DartMutantWorker implements ShardWorker {
       stdout.writeln('shard $index baseline ${clock.elapsed.inSeconds}s');
     }
     final verdict = combineBaselines(runs, reported: reported);
-    for (final t in flakyTests.unseen(verdict.flaky)) {
+    final newlyFlaky = flakyTests.unseen(verdict.flaky);
+    final flakyEvent = flakyTestsEvent(newlyFlaky);
+    if (flakyEvent != null) _appendEvent(flakyEvent);
+    for (final t in newlyFlaky) {
       _warn('flaky test: $t');
     }
     verdict.warnings.forEach(_warn);
@@ -184,10 +187,11 @@ class DartMutantWorker implements ShardWorker {
   /// shard's events file, which the adapter forwards to the run's events.
   void _warn(String message) {
     stderr.writeln('shard $index warning: $message');
-    File(
-      eventsPath,
-    ).writeAsStringSync('${warningEvent(message)}\n', mode: FileMode.append);
+    _appendEvent(warningEvent(message));
   }
+
+  void _appendEvent(String line) =>
+      File(eventsPath).writeAsStringSync('$line\n', mode: FileMode.append);
 
   /// Reads the coverage the baseline's `--coverage` runs wrote: [lcovs] is
   /// the report of every run that did not crash (null for a run that wrote

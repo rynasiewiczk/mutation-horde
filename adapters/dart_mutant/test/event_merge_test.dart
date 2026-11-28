@@ -75,6 +75,17 @@ void main() {
     });
   });
 
+  test(
+    'flakyTestsEvent names the tests sorted and once, and is null for none',
+    () {
+      expect(jsonDecode(flakyTestsEvent(['b', 'a', 'b'])!), {
+        'type': 'flakyTests',
+        'names': ['a', 'b'],
+      });
+      expect(flakyTestsEvent(const []), isNull);
+    },
+  );
+
   test('a warning without a source omits it', () {
     expect(jsonDecode(warningEvent('m')), {'type': 'warning', 'message': 'm'});
   });

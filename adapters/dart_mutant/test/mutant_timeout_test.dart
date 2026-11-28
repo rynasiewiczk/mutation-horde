@@ -1,7 +1,10 @@
+import 'dart:convert';
+
 import 'package:test/test.dart';
 
 import '../lib/src/classify.dart';
 import '../lib/src/dart_mutant_worker.dart';
+import '../lib/src/event_merge.dart' show flakyTestsEvent;
 import '../lib/src/flaky.dart';
 import '../lib/src/mutant_timeout.dart';
 import '../lib/src/options.dart';
@@ -186,6 +189,37 @@ void main() {
       ], reported: true);
       expect(v.green, isTrue);
       expect(v.flaky, ['t']);
+    });
+
+    test('an alternating test yields one flakyTests event naming it', () {
+      final v = combineBaselines([
+        ok({'t': pass, 'u': pass}),
+        red({'t': fail, 'u': pass}),
+      ], reported: true);
+      expect(jsonDecode(flakyTestsEvent(v.flaky)!), {
+        'type': 'flakyTests',
+        'names': ['t'],
+      });
+    });
+
+    test(
+      'a test red in both runs is a red baseline with no flakyTests event',
+      () {
+        final v = combineBaselines([
+          red({'t': fail}),
+          red({'t': fail}),
+        ], reported: true);
+        expect(v.green, isFalse);
+        expect(flakyTestsEvent(v.flaky), isNull);
+      },
+    );
+
+    test('one baseline run flags nothing, so no flakyTests event', () {
+      final v = combineBaselines([
+        red({'t': fail, 'u': pass}),
+      ], reported: true);
+      expect(v.flaky, isEmpty);
+      expect(flakyTestsEvent(v.flaky), isNull);
     });
 
     test('a test red in both runs makes the baseline red', () {
