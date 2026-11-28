@@ -23,7 +23,8 @@
         "cleanup": ["dotnet", "${workspaceRoot}/.mutation/adapters/stryker_net/src/StrykerNetAdapter/bin/Release/net8.0/stryker-net-adapter.dll", "cleanup", "--workspace", "${workspaceRoot}"],
         "events": "file",
         "mutatesInPlace": false,
-        "capabilities": ["fileTarget", "testSelection", "parallelJobs", "mutatorSelection"]
+        "ignoreMarkerDialect": "stryker",
+        "capabilities": ["fileTarget", "testSelection", "parallelJobs", "mutatorSelection", "ignores", "audit", "baselineRuns"]
       },
       "storage": { "reports": "mutation-reports/runs" }
     }]

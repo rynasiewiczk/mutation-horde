@@ -33,22 +33,25 @@ object StrykerMutatorTypes {
         "assignment statement mutation" to "Assignment",
     )
 
-    /** `AddAssignmentExpression to SubtractAssignmentExpression mutation`, one per compound operator. */
-    private val ASSIGNMENT = Regex("""^\w*assignmentexpression to \w*assignmentexpression mutation$""")
-
-    /** `{Kind} to {Kind} mutation` and `{Kind} to un-{Kind} mutation`: the type follows the first kind. */
-    private val KIND = Regex("""^(\w+) to (?:un-)?\w+ mutation$""")
-
     /** The type token for [displayName], or null when none is known, so no marker is offered. */
     fun token(displayName: String): String? {
         val name = displayName.trim().lowercase()
         if (name.isEmpty()) return null
         if (name.startsWith("conditional (")) return "Conditional"
         if (name.startsWith("regex")) return "Regex"
-        if (ASSIGNMENT.matches(name)) return "Assignment"
-        KIND.matchEntire(name)?.let { return byKind(it.groupValues[1]) }
+        kindPair(name)?.let { (first, second) ->
+            return if (first.endsWith("assignmentexpression") && second.endsWith("assignmentexpression")) "Assignment" else byKind(first)
+        }
         val cut = name.indexOf(" (")
         return KNOWN[if (cut < 0) name else name.substring(0, cut)]
+    }
+
+    /** `{Kind} to {Kind} mutation` and `{Kind} to un-{Kind} mutation` as the two kinds (the second without `un-`), or null. */
+    private fun kindPair(name: String): Pair<String, String>? {
+        val parts = name.removeSuffix(" mutation").takeIf { it != name }?.split(" to ") ?: return null
+        val (first, rest) = parts.zipWithNext().singleOrNull() ?: return null
+        val second = rest.removePrefix("un-")
+        return if (first.isNotEmpty() && second.isNotEmpty() && first.all(Char::isLetterOrDigit) && second.all(Char::isLetterOrDigit)) first to second else null
     }
 
     private fun byKind(kind: String): String? = when {
