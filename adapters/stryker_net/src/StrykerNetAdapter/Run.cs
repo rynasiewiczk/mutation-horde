@@ -49,7 +49,7 @@ public static class Run
             var output = OutputDirectory(options.ReportPath);
             if (Directory.Exists(output)) Directory.Delete(output, recursive: true);
             var args = new List<string> { "stryker", "--output", output, "-r", "json" };
-            args.AddRange(Resolution.Arguments(target, root, output, MutatorSelection.IgnoreList(options.Mutators, warnings.Add)));
+            args.AddRange(Resolution.Arguments(target, root, output, MutatorSelection.IgnoreList(options.Mutators, warnings.Add), warnings.Add));
             foreach (var t in targets) args.AddRange(["-m", MutateGlob(target.Source, t)]);
             if (options.Jobs is { Length: > 0 } jobs) args.AddRange(["--concurrency", jobs]);
             var baselineDir = options.BaselineDir is { Length: > 0 } dir ? Path.GetFullPath(dir) : null;
@@ -70,7 +70,7 @@ public static class Run
                 }
             }
 
-            var result = runner.Run("dotnet", args, Resolution.WorkingDirectory(target, root), Cleanup.Environment);
+            var result = runner.Run("dotnet", args, Resolution.WorkingDirectory(target, root), Cleanup.StrykerEnvironment);
             log.Write(result.Stdout);
             log.Write(result.Stderr);
             // Logged here, before any run error, and joined to the run's warnings only once.

@@ -6,9 +6,9 @@ namespace StrykerNetAdapter.Tests;
 /// <summary>A `dotnet stryker` stand-in: records the call and writes a canned report into `--output`.</summary>
 internal sealed class FakeStryker(Func<JsonObject?> report, string log = "[INF] Version: 5.0.0\n", int exitCode = 0, ProcessResult? build = null, Func<IReadOnlyList<string>, ProcessResult>? git = null, Action<string>? onStryker = null) : IProcessRunner
 {
-    public List<(string File, IReadOnlyList<string> Args, string Cwd, IReadOnlyDictionary<string, string>? Env)> Calls { get; } = [];
+    public List<(string File, IReadOnlyList<string> Args, string Cwd, IReadOnlyDictionary<string, string?>? Env)> Calls { get; } = [];
 
-    public ProcessResult Run(string file, IReadOnlyList<string> args, string workingDirectory, IReadOnlyDictionary<string, string>? environment = null)
+    public ProcessResult Run(string file, IReadOnlyList<string> args, string workingDirectory, IReadOnlyDictionary<string, string?>? environment = null)
     {
         Calls.Add((file, args, workingDirectory, environment));
         if (file == "git") return (git ?? CleanGit)(args);
@@ -32,12 +32,12 @@ internal sealed class FakeStryker(Func<JsonObject?> report, string log = "[INF] 
         _ => new ProcessResult(0, "", ""),
     };
 
-    public (string File, IReadOnlyList<string> Args, string Cwd, IReadOnlyDictionary<string, string>? Env) StrykerCall =>
+    public (string File, IReadOnlyList<string> Args, string Cwd, IReadOnlyDictionary<string, string?>? Env) StrykerCall =>
         Calls.Single(c => c.Args.Count > 0 && c.Args[0] == "stryker");
 
     public IReadOnlyList<string> Args => StrykerCall.Args;
 
-    public List<(string File, IReadOnlyList<string> Args, string Cwd, IReadOnlyDictionary<string, string>? Env)> Builds =>
+    public List<(string File, IReadOnlyList<string> Args, string Cwd, IReadOnlyDictionary<string, string?>? Env)> Builds =>
         Calls.Where(c => c.Args.Count > 0 && c.Args[0] == "build").ToList();
 }
 
@@ -362,6 +362,62 @@ public class RunTests
         var config = JsonNode.Parse(File.ReadAllText(o.Stryker.Args[o.Stryker.Args.ToList().IndexOf("-f") + 1]))!;
         Assert.Equal(["String"], config["stryker-config"]!["ignore-mutations"]!.AsArray().Select(n => (string?)n));
         Assert.Contains("Nonsense", string.Join(" ", o.Events.Last()["warnings"]!.AsArray().Select(w => (string?)w)));
+    }
+
+    private static string ConfigFile(Outcome o) =>
+        File.ReadAllText(o.Stryker.Args[o.Stryker.Args.ToList().IndexOf("-f") + 1]);
+
+    [Fact]
+    public void A_user_stryker_config_is_merged_and_the_run_uses_f_even_without_a_filter()
+    {
+        using var s = Solution().File("tests/Core.Tests/stryker-config.json", "{\"stryker-config\":{\"configuration\":\"Release\",\"concurrency\":9,\"thresholds\":{\"break\":80}}}");
+        var o = Execute(s, new FakeStryker(() => Report((Abs(s, "src/Core/Calculator.cs"), [Mutant("0", "Survived")]))));
+        Assert.Equal(0, o.Code);
+        var config = JsonNode.Parse(ConfigFile(o))!["stryker-config"]!;
+        Assert.Equal("Release", (string?)config["configuration"]);
+        Assert.Equal(0, (int)config["thresholds"]!["break"]!);
+        Assert.Null(config["concurrency"]);
+        var warnings = string.Join("\n", o.Events.Last()["warnings"]!.AsArray().Select(w => (string?)w));
+        Assert.Contains("'concurrency'", warnings);
+    }
+
+    [Fact]
+    public void A_user_dashboard_url_stops_the_run_before_stryker_starts()
+    {
+        using var s = Solution().File("tests/Core.Tests/stryker-config.json", "{\"stryker-config\":{\"dashboard-url\":\"https://example.test\"}}");
+        var stryker = new FakeStryker(() => Report());
+        var o = Execute(s, stryker);
+        Assert.NotEqual(0, o.Code);
+        Assert.Contains("dashboard-url", (string?)o.Events.Last()["error"]);
+        Assert.DoesNotContain(stryker.Calls, c => c.Args.Count > 0 && c.Args[0] == "stryker");
+    }
+
+    [Fact]
+    public void A_malformed_user_config_stops_the_run_naming_the_file()
+    {
+        using var s = Solution().File("tests/Core.Tests/stryker-config.json", "{ nope");
+        var stryker = new FakeStryker(() => Report());
+        var o = Execute(s, stryker);
+        Assert.NotEqual(0, o.Code);
+        Assert.Contains("stryker-config.json", (string?)o.Events.Last()["error"]);
+        Assert.DoesNotContain(stryker.Calls, c => c.Args.Count > 0 && c.Args[0] == "stryker");
+    }
+
+    [Fact]
+    public void The_dashboard_api_key_is_removed_from_strykers_environment()
+    {
+        using var s = Solution();
+        var o = Execute(s, new FakeStryker(() => Report((Abs(s, "src/Core/Calculator.cs"), [Mutant("0", "Killed")]))));
+        Assert.True(o.Stryker.StrykerCall.Env!.ContainsKey("STRYKER_DASHBOARD_API_KEY"));
+        Assert.Null(o.Stryker.StrykerCall.Env!["STRYKER_DASHBOARD_API_KEY"]);
+    }
+
+    [Fact]
+    public void A_run_without_a_user_file_or_filter_still_passes_no_config()
+    {
+        using var s = Solution();
+        var o = Execute(s, new FakeStryker(() => Report((Abs(s, "src/Core/Calculator.cs"), [Mutant("0", "Killed")]))));
+        Assert.DoesNotContain("-f", o.Stryker.Args);
     }
 
     [Fact]

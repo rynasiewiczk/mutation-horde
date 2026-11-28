@@ -46,7 +46,7 @@ internal sealed class FakeRunner(Dictionary<string, ProcessResult> answers) : IP
 {
     public List<string> Calls { get; } = [];
 
-    public ProcessResult Run(string file, IReadOnlyList<string> args, string workingDirectory, IReadOnlyDictionary<string, string>? environment = null)
+    public ProcessResult Run(string file, IReadOnlyList<string> args, string workingDirectory, IReadOnlyDictionary<string, string?>? environment = null)
     {
         var key = string.Join(' ', new[] { file }.Concat(args));
         Calls.Add(key);

@@ -9,8 +9,12 @@ public static class Cleanup
 {
     public const string FailedWarning = "cleanup build failed: bin/ may still hold a mutated assembly; rebuild";
 
-    public static readonly IReadOnlyDictionary<string, string> Environment =
-        new Dictionary<string, string> { ["MSBUILDDISABLENODEREUSE"] = "1" };
+    public static readonly IReadOnlyDictionary<string, string?> Environment =
+        new Dictionary<string, string?> { ["MSBUILDDISABLENODEREUSE"] = "1" };
+
+    /// <summary>The environment of a Stryker.NET run: a dashboard API key inherited from the parent must not reach it.</summary>
+    public static readonly IReadOnlyDictionary<string, string?> StrykerEnvironment =
+        new Dictionary<string, string?> { ["MSBUILDDISABLENODEREUSE"] = "1", ["STRYKER_DASHBOARD_API_KEY"] = null };
 
     /// <summary>Builds the root solution, or each test project in a solution-less Workspace; null on success, else the warning.</summary>
     public static string? Rebuild(string root, IProcessRunner runner)
