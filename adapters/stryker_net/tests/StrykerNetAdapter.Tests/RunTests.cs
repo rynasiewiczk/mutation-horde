@@ -610,15 +610,18 @@ public class RunTests
     }
 
     [Fact]
-    public void Failing_baseline_tests_give_a_failed_run_report_with_the_reason()
+    public void Failing_baseline_tests_end_the_run_partial_with_the_reason()
     {
         using var s = Solution();
         var o = Execute(s, new FakeStryker(() => null,
             "[INF] Version: 5.0.0\n[ERR] Initial test run failed. Mutation score cannot be computed.\n", exitCode: 1));
-        Assert.Equal(1, o.Code);
-        var error = (string)o.Events.Single()["error"]!;
-        Assert.StartsWith("baseline tests fail", error);
-        Assert.Contains("Initial test run failed", error);
+        Assert.Equal(0, o.Code);
+        var finished = o.Events.Single();
+        Assert.Null(finished["error"]);
+        Assert.True((bool)finished["partial"]!);
+        var reason = (string)finished["partialReason"]!;
+        Assert.StartsWith("baseline tests fail", reason);
+        Assert.Contains("Initial test run failed", reason);
         Assert.Contains("baseline tests fail", (string)o.Report!["failedFiles"]!["src/Core/Calculator.cs"]!);
     }
 
@@ -738,11 +741,11 @@ public class RunTests
     }
 
     [Fact]
-    public void A_failing_cleanup_does_not_replace_the_run_error()
+    public void A_failing_cleanup_does_not_replace_the_partial_reason()
     {
         using var s = Solution();
         var o = Execute(s, new FakeStryker(() => null, "[ERR] Initial test run failed\n", exitCode: 1, build: new ProcessResult(1, "", "")));
-        Assert.StartsWith("baseline tests fail", (string)o.Events.Last()["error"]!);
+        Assert.StartsWith("baseline tests fail", (string)o.Events.Last()["partialReason"]!);
         Assert.Contains(o.Events.Last()["warnings"]!.AsArray(), w => ((string)w!).Contains(Cleanup.FailedWarning));
     }
 

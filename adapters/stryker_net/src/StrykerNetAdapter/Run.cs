@@ -58,8 +58,10 @@ public static class Run
             var output = OutputDirectory(options.ReportPath);
             if (Directory.Exists(output)) Directory.Delete(output, recursive: true);
             var args = new List<string> { "stryker", "--output", output, "-r", "json" };
-            args.AddRange(Resolution.Arguments(target, root, output, MutatorSelection.IgnoreList(options.Mutators, warnings.Add), warnings.Add, audit ? null : ignore, breakOnInitialTestFailure: true));
+            args.AddRange(Resolution.Arguments(target, root, output, MutatorSelection.IgnoreList(options.Mutators, warnings.Add), warnings.Add, audit ? null : ignore));
             foreach (var t in targets) args.AddRange(["-m", MutateGlob(target.Source, t)]);
+            // Stryker.NET otherwise ignores the tests that fail its initial run and mutates against a red suite.
+            args.Add("--break-on-initial-test-failure");
             if (options.Jobs is { Length: > 0 } jobs) args.AddRange(["--concurrency", jobs]);
             var baselineDir = options.BaselineDir is { Length: > 0 } dir ? Path.GetFullPath(dir) : null;
             var withBaseline = false;

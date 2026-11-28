@@ -8,9 +8,14 @@ public class UnmutatedRunTests
 {
     private const string Calc = "src/Core/Calculator.cs";
 
-    private static TempSolution Solution() => RunTests.Solution()
-        .File("src/Multi/Multi.cs", "class Multi {}")
-        .File("tests/Core.Tests/CalculatorTests.cs", "namespace Core.Tests;\npublic class CalculatorTests {}");
+    /// <summary>One source project with one VSTest project.</summary>
+    private static TempSolution Solution() => new TempSolution()
+        .File("Fixture.sln")
+        .File("Directory.Build.props", "<Project />")
+        .Project("src/Core/Core.csproj")
+        .Project("tests/Core.Tests/Core.Tests.csproj", references: "../../src/Core/Core.csproj", packages: "Microsoft.NET.Test.Sdk,xunit")
+        .File("src/Core/Calculator.cs", "class Calculator {}")
+        .File("tests/Core.Tests/CalculatorTests.cs", "namespace Core.Tests; public class CalculatorTests {}");
 
     private static string Xml(params (string Name, string Outcome)[] tests) =>
         FlakyTests.Trx(tests.Select(t => FlakyTests.Test(t.Name, t.Outcome)));
@@ -229,8 +234,8 @@ public class UnmutatedRunTests
     {
         using var s = Solution();
         var f = Fake(s);
-        var o = RunTests.Execute(s, f);
-        Assert.True((bool)JsonNode.Parse(RunTests.ConfigFile(o))!["stryker-config"]!["break-on-initial-test-failure"]!);
+        RunTests.Execute(s, f);
+        Assert.Contains("--break-on-initial-test-failure", f.Args);
     }
 
     [Fact]
@@ -247,7 +252,7 @@ public class UnmutatedRunTests
     [Fact]
     public void TwoTestProjectsWriteTwoTrxFilesPerRunWithoutOverwriting()
     {
-        using var s = Solution();
+        using var s = RunTests.Solution();
         var paths = new List<string>();
         var f = Fake(s, args =>
         {
@@ -264,7 +269,7 @@ public class UnmutatedRunTests
     [Fact]
     public void FrameworkProjectAndFilterEqualWhatStrykerGets()
     {
-        using var s = Solution().File("tests/Core.Tests/stryker-config.json", "{\"stryker-config\":{\"test-case-filter\":\"Category!=Slow\"}}");
+        using var s = RunTests.Solution().File("src/Multi/Multi.cs", "class Multi {}").File("tests/Core.Tests/stryker-config.json", "{\"stryker-config\":{\"test-case-filter\":\"Category!=Slow\"}}");
         var f = new FakeStryker(() => RunTests.Report(), test: Script((0, Green)));
         var o = RunTests.Execute(s, f, target: "src/Multi/Multi.cs", tests: "tests/Core.Tests/CalculatorTests.cs", tfm: "net8.0", baselineRuns: "2");
         var test = TestCalls(f).First();
