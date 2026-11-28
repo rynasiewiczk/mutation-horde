@@ -49,6 +49,28 @@ class ProtocolSchemaTest {
     }
 
     @Test
+    fun `runFinished accepts partial and partialReason, and a v1 event without them`() {
+        assertEquals(emptyList<ProtocolError>(), ProtocolSchema.validateEvent(ProtocolFixtures.partialRunFinished("r.json", true, "red baseline")))
+        assertEquals(emptyList<ProtocolError>(), ProtocolSchema.validateEvent(ProtocolFixtures.partialRunFinished("r.json", false)))
+        assertEquals(emptyList<ProtocolError>(), ProtocolSchema.validateEvent(runFinished("r.json").put("protocolVersion", 1)))
+    }
+
+    @Test
+    fun `runFinished accepts a non-negative unaudited count and older events without it, and rejects other values`() {
+        assertEquals(emptyList<ProtocolError>(), ProtocolSchema.validateEvent(runFinished("r.json").put("unaudited", 3)))
+        assertEquals(emptyList<ProtocolError>(), ProtocolSchema.validateEvent(runFinished("r.json").put("unaudited", 0)))
+        assertEquals(emptyList<ProtocolError>(), ProtocolSchema.validateEvent(runFinished("r.json")))
+        assertTrue(ProtocolSchema.validateEvent(runFinished("r.json").put("unaudited", -1)).isNotEmpty())
+        assertTrue(ProtocolSchema.validateEvent(runFinished("r.json").put("unaudited", "3")).isNotEmpty())
+    }
+
+    @Test
+    fun `runFinished rejects a non-bool partial and a non-string partialReason`() {
+        assertTrue(ProtocolSchema.validateEvent(ProtocolFixtures.partialRunFinished("r.json", "yes")).isNotEmpty())
+        assertTrue(ProtocolSchema.validateEvent(runFinished("r.json").put("partialReason", 3)).isNotEmpty())
+    }
+
+    @Test
     fun `runFinished without report is rejected`() {
         assertTrue(ProtocolSchema.validateEvent(ConfigJson.read("""{"type":"runFinished"}""")).isNotEmpty())
     }

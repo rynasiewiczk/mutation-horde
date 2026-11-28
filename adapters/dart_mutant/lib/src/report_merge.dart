@@ -66,7 +66,6 @@ Map<String, Object?> _stage(
   Map<String, dynamic> report,
   Map<String, dynamic>? first,
   Map<String, Object?> merged,
-  List<String> testFiles,
 ) {
   if (first != null) {
     for (final key in ['schemaVersion', 'thresholds']) {
@@ -89,10 +88,6 @@ Map<String, Object?> _stage(
       for (final m in file['mutants'] as List)
         {
           ...(m as Map<String, dynamic>),
-          if (_wasTested(m['status']) && testFiles.isNotEmpty)
-            'coveredBy': testFiles,
-          if (m['status'] == 'Killed' && testFiles.isNotEmpty)
-            'killedBy': testFiles,
           if (m['id'] is String)
             'id': rebaseId(m['id'] as String, outcome.shardRoot),
         },
@@ -102,11 +97,6 @@ Map<String, Object?> _stage(
   return staged;
 }
 
-/// Whether a mutant with [status] was run against the tests. NoCoverage and
-/// Ignored mutants were never applied, so no test is linked to them.
-bool _wasTested(Object? status) =>
-    status != 'NoCoverage' && status != 'Ignored';
-
 /// Merges disjoint per-file reports into one report keyed by real-root-relative
 /// paths. Metrics are recomputed from the merged mutants, never summed.
 /// Files without a report go to `failedFiles` (path -> reason),
@@ -115,21 +105,22 @@ bool _wasTested(Object? status) =>
 /// with no mutants. A file whose report conflicts (schemaVersion/thresholds,
 /// a path reported twice, a key outside its shard) is failed the same way,
 /// never thrown, so one bad file cannot discard the whole run. Each mutant
-/// that was run carries [tests] (the workspace-relative test files the run
-/// selected, which all run against every mutant) as `coveredBy`, and a Killed
-/// mutant also as `killedBy` (the run does not say which test failed), resolved
-/// by the report-level `testFiles` map (path -> `{tests: [{id, name}]}`, the
-/// id and name being the path). A real run always has tests (options.dart refuses an
-/// empty `--tests`); a file report marked `coverageUnavailable` (its shard's
+/// that was Killed keeps the `killedBy` test ids (`<suite>: <name>`) the shim
+/// recorded; `coveredBy` is never emitted, since the selected test files all
+/// run against every mutant and may not cover it. The report-level `testFiles`
+/// map (suite -> `{tests: [{id, name}]}`) resolves every `killedBy` id and is
+/// absent when none exists; it also lists every id in [testIds], and a run
+/// whose [testsComplete] is false is marked `testFilesIncomplete`. [tests] is
+/// accepted for callers but no longer produces links. A file report marked `coverageUnavailable` (its shard's
 /// baseline left no usable lcov, so every mutant was tested) marks the merged
-/// report the same way; an empty [tests] (failed or no-mutant reports) emits no
-/// `testFiles` and no `coveredBy`, never an empty link.
+/// report the same way.
 Map<String, dynamic> mergeReports(
   List<FileOutcome> outcomes, {
   Map<String, Object> head = defaultReportHead,
   List<String> tests = const [],
+  Iterable<String> testIds = const [],
+  bool testsComplete = true,
 }) {
-  final testFiles = [for (final t in tests) t.replaceAll(r'\', '/')];
   Map<String, dynamic>? first;
   final files = <String, Object?>{};
   final failed = <String, String>{};
@@ -143,33 +134,59 @@ Map<String, dynamic> mergeReports(
     coverageUnavailable |= report['coverageUnavailable'] == true;
     // A conflict fails this file only: every other file's results survive.
     try {
-      final staged = _stage(outcome, report, first, files, testFiles);
+      final staged = _stage(outcome, report, first, files);
       first ??= report;
       files.addAll(staged);
     } on ReportMergeException catch (e) {
       failed[outcome.file] = 'merge: ${e.message}';
     }
   }
+  final testFiles = _testFilesOf(files, testIds);
   return {
     ...head,
     ...?first,
     if (coverageUnavailable) 'coverageUnavailable': true,
     'files': files,
-    if (testFiles.isNotEmpty)
-      'testFiles': {
-        for (final t in testFiles)
-          t: {
-            'tests': [
-              {'id': t, 'name': t},
-            ],
-          },
-      },
+    if (testFiles.isNotEmpty) 'testFiles': testFiles,
+    if (!testsComplete) 'testFilesIncomplete': true,
     'metrics': {
       ...metricsOf(files),
       'failedFiles': failed.length,
       'partial': failed.isNotEmpty,
     },
     'failedFiles': failed,
+  };
+}
+
+/// The `testFiles` map resolving every `killedBy` id in [files] and every id
+/// in [testIds] (the tests the run selected): each id (`<suite>: <name>`)
+/// listed once under its suite.
+Map<String, Object?> _testFilesOf(
+  Map<String, Object?> files,
+  Iterable<String> testIds,
+) {
+  final byId = <String, ({String suite, String name})>{};
+  void add(String id) {
+    final at = id.indexOf(': ');
+    byId[id] = at < 0
+        ? (suite: id, name: id)
+        : (suite: id.substring(0, at), name: id.substring(at + 2));
+  }
+
+  testIds.forEach(add);
+  for (final file in files.values) {
+    for (final m in (file as Map)['mutants'] as List) {
+      for (final id in (m as Map)['killedBy'] as List? ?? const []) {
+        add(id as String);
+      }
+    }
+  }
+  final suites = <String, List<Object?>>{};
+  for (final MapEntry(:key, :value) in byId.entries) {
+    (suites[value.suite] ??= []).add({'id': key, 'name': value.name});
+  }
+  return {
+    for (final MapEntry(:key, :value) in suites.entries) key: {'tests': value},
   };
 }
 

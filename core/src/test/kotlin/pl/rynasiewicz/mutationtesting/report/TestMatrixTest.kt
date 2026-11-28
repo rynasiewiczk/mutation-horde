@@ -21,6 +21,15 @@ class TestMatrixTest {
         )
     }
 
+    @Test
+    fun `a report that marks its test list incomplete says the matrix does not list all tests`() {
+        val text = """{"schemaVersion":"2","thresholds":{"high":80,"low":60},"testFilesIncomplete":true,
+            "testFiles":{"t.dart":{"tests":[{"id":"a","name":"ta"}]}},
+            "files":{"lib/a.dart":{"language":"dart","source":"x","mutants":[${mutant("1", "Killed", listOf("a"), listOf("a"))}]}}}"""
+        assertFalse(TestMatrix.of(MutationReport.read(text)).listsAllTests)
+        assertTrue(TestMatrix.of(report(listOf(mutant("1", "Killed", listOf("a"), listOf("a"))))).listsAllTests)
+    }
+
     private fun byId(m: TestMatrix) = m.rows.associateBy { it.id }
 
     @Test
@@ -52,6 +61,23 @@ class TestMatrixTest {
     fun `an adapter without killedBy is flagged as not reporting killers`() {
         val m = TestMatrix.of(report(listOf(mutant("1", "Killed", listOf("a"), null))))
         assertFalse(m.reportsKillers)
+    }
+
+    private fun withoutCoverage(id: String, status: String, killed: List<String>) =
+        """{"id":"$id","mutatorName":"M","status":"$status","location":{"start":{"line":1,"column":1},"end":{"line":1,"column":2}},
+            "killedBy":[${killed.joinToString { "\"$it\"" }}]}"""
+
+    @Test
+    fun `a report without coveredBy counts kills and says coverage is not reported`() {
+        val m = TestMatrix.of(report(listOf(withoutCoverage("1", "Killed", listOf("a")), withoutCoverage("2", "Killed", listOf("a")), withoutCoverage("3", "Survived", listOf()))))
+        assertEquals(2, byId(m)["a"]!!.kills)
+        assertTrue(m.reportsKillers)
+        assertFalse(m.reportsCoverage)
+    }
+
+    @Test
+    fun `a report with coveredBy reports coverage`() {
+        assertTrue(TestMatrix.of(report(listOf(mutant("1", "Killed", listOf("a"), listOf("a"))))).reportsCoverage)
     }
 
     @Test

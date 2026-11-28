@@ -88,14 +88,17 @@ public static class Run
                 : Failure.NoMutants(result.Stdout) ? new JsonObject { ["schemaVersion"] = "2", ["files"] = new JsonObject() }
                 : throw new AdapterException($"Stryker.NET wrote no report to {reportFile} (exit code {result.ExitCode})");
             if (withBaseline && baselineDir is not null) Baseline.Keep(output, baselineDir);
-            var report = Mapping.Map(stryker, root, targets, filtered: target.TestCaseFilter is not null, warn: warnings.Add,
+            var planned = Mapping.Map(stryker, root, targets, filtered: target.TestCaseFilter is not null, warn: warnings.Add,
                 droppedTestFolders: target.SkippedMtp.Select(p => p.Path[..Math.Max(0, p.Path.LastIndexOf('/'))]).ToList());
             foreach (var w in warnings) log.WriteLine($"stryker-net adapter: warning: {w}");
 
+            // The final report never holds a Pending mutant (protocol schema); the plan still lists it.
+            var report = Mapping.WithoutPending(planned, out var pending);
             WriteReport(options.ReportPath, report);
-            events.Plan(report);
+            events.Plan(planned);
             events.Results(report);
-            events.Finished(options.ReportPath, error: null, [.. warnings, .. cleanupWarnings]);
+            events.Finished(options.ReportPath, error: null, [.. warnings, .. cleanupWarnings],
+                partialReason: pending > 0 ? $"{pending} mutant(s) left Pending by Stryker.NET: the run ended before they were tested" : null);
             return 0;
         }
         // Any failure, a malformed report or a locked output folder included, still ends in runFinished.
@@ -158,15 +161,20 @@ public static class Run
 
         public void Results(JsonObject report)
         {
-            foreach (var (file, mutant) in Mapping.Mutants(report))
+            foreach (var (file, mutant) in Mapping.Mutants(report).Where(m => (string?)m.Mutant["status"] != "Pending"))
                 Append(new JsonObject { ["type"] = "mutantTested", ["file"] = file, ["mutant"] = mutant.DeepClone() });
         }
 
-        public void Finished(string report, string? error, IReadOnlyList<string>? warnings = null)
+        public void Finished(string report, string? error, IReadOnlyList<string>? warnings = null, string? partialReason = null)
         {
             var e = new JsonObject { ["type"] = "runFinished", ["report"] = Path.GetFullPath(report) };
             if (error is not null) e["error"] = error;
             if (warnings is { Count: > 0 }) e["warnings"] = new JsonArray(warnings.Select(w => (JsonNode)w!).ToArray());
+            if (partialReason is not null)
+            {
+                e["partial"] = true;
+                e["partialReason"] = partialReason;
+            }
             Append(e);
         }
     }
@@ -231,6 +239,21 @@ public static class Mapping
         return report;
     }
 
+    /// <summary>A copy of a mapped report without its Pending mutants, which Stryker.NET leaves when a run ends early; <paramref name="removed"/> counts them.</summary>
+    public static JsonObject WithoutPending(JsonObject report, out int removed)
+    {
+        var copy = report.DeepClone().AsObject();
+        removed = 0;
+        foreach (var (_, file) in copy["files"]!.AsObject())
+            if (file!["mutants"] is JsonArray all)
+                foreach (var pending in all.Where(m => (string?)m!["status"] == "Pending").ToList())
+                {
+                    all.Remove(pending);
+                    removed++;
+                }
+        return copy;
+    }
+
     /// <summary>Each mutant of a mapped report with its file key, in report order.</summary>
     public static IEnumerable<(string File, JsonObject Mutant)> Mutants(JsonObject report) =>
         report["files"]!.AsObject().SelectMany(f => (f.Value!["mutants"]?.AsArray() ?? []).Select(m => (f.Key, m!.AsObject())));
@@ -249,11 +272,9 @@ public static class Mapping
         switch ((string?)mutant["status"])
         {
             case "Pending":
-                mutant["status"] = "RuntimeError";
                 mutant["statusReason"] = "left Pending by Stryker.NET: the run ended before this mutant was tested";
                 break;
             case "NoCoverage" when filtered:
-                mutant["status"] = "Ignored";
                 mutant["statusReason"] = Run.FilteredNoCoverageReason;
                 break;
         }

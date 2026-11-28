@@ -113,7 +113,7 @@ object GitChangedLines {
         }
         val within = changed.withinPrefix(prefix)
         if (within.isEmpty) checkPrefix(workspaceRoot, prefix, git)
-        return ChangedLines(within.files, outsideCount(workspaceRoot, mergeBase, prefix, git))
+        return ChangedLines(within.files, outsideCount(workspaceRoot, mergeBase, prefix, git), within.touchedOnly, within.deleted)
     }
 
     /**

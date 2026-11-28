@@ -1,0 +1,9 @@
+mutation-reports/
+.mutation/
+.mutation-controller.local.json
+flaky.counter
+.dart_tool/
+.flutter-plugins*
+build/
+.mutation-controller*.tmp
+.mutation/history/

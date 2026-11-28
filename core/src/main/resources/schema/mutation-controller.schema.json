@@ -9,7 +9,7 @@
   "properties": {
     "$schema": { "type": "string", "description": "Optional schema reference for editors." },
     "configVersion": { "const": 1, "description": "Version of this configuration format, independent of the plugin and the adapter protocol." },
-    "protocolVersion": { "const": 1, "description": "Version of the adapter protocol the adapters in this file speak." },
+    "protocolVersion": { "enum": [1, 2], "description": "Version of the adapter protocol the adapters in this file speak: 1, or 2 (which adds runFinished.partial)." },
     "workspaces": {
       "type": "array",
       "minItems": 1,
@@ -115,11 +115,15 @@
             "eventPrefix": { "type": "string", "minLength": 1, "description": "Prefix marking an event line on stdout when events is stdout." },
             "reportRoot": { "type": "string", "description": "Directory the final report's file paths are relative to, when it is not the workspace root." },
             "mutatesInPlace": { "type": "boolean", "description": "The tool rewrites source files; the controller snapshots and restores them and allows one run at a time." },
+            "mutantRunMutatesInPlace": { "type": "boolean", "description": "A single-mutant run (Re-run this mutant, Confirm re-run) rewrites source files; the controller then snapshots, locks and restores them. Absent, it is true for an adapter declaring mutantTarget and otherwise takes the value of mutatesInPlace." },
+            "exclusiveRun": { "type": "boolean", "description": "Allow one run of the workspace at a time although the tool edits no file, because runs share build output. Overrides concurrency.parallelRuns." },
+            "minAdapterVersion": { "type": "string", "pattern": "^[0-9]+(\\.[0-9]+)*$", "description": "The oldest adapter version, as describe reports it (adapter.version), this workspace needs. A run does not start when the adapter reports an older one or none. Compared segment by segment as numbers." },
+            "ignoreMarkerDialect": { "enum": ["mutation-ignore", "pit", "stryker"], "description": "The comment the Ignore... action writes and the adapter reads: a mutation-ignore marker with a diff filter (default), one with a PIT mutator id, or Stryker's own disable-once comment." },
             "capabilities": {
               "type": "array",
               "uniqueItems": true,
               "description": "What the adapter supports; gates the UI.",
-              "items": { "enum": ["sample", "nested", "testSelection", "liveEvents", "fileTarget", "mutantTarget", "mutantTimeout", "stableIds", "audit", "parallelJobs", "changedLines", "mutatorSelection"] }
+              "items": { "enum": ["sample", "nested", "testSelection", "liveEvents", "fileTarget", "mutantTarget", "mutantTimeout", "stableIds", "audit", "ignores", "baselineRuns", "parallelJobs", "changedLines", "mutatorSelection"] }
             },
             "env": { "$ref": "#/$defs/env" },
             "windows": { "$ref": "#/$defs/osOverride" },
@@ -197,7 +201,7 @@
             "transitiveDepth": { "$ref": "#/$defs/positiveInt", "description": "Opt-in: mark a target DEPS_MAYBE when a file up to this many imports away (from listImports) changed after its run. Absent means off." }
           }
         },
-        "baselineRuns": { "$ref": "#/$defs/positiveInt", "description": "Unmutated test runs per shard before mutants are tested, to flag flaky tests; passed as MUTATION_BASELINE_RUNS. Honoured by dart_mutant only; other adapters ignore it. Absent leaves the adapter default (2)." },
+        "baselineRuns": { "$ref": "#/$defs/positiveInt", "description": "Unmutated test runs per shard before mutants are tested, to flag flaky tests; passed as MUTATION_BASELINE_RUNS. Honoured by dart_mutant only (an adapter must declare the baselineRuns capability); other adapters ignore it. Absent leaves the adapter default (2)." },
         "mutators": {
           "type": "object",
           "additionalProperties": false,

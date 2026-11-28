@@ -1,0 +1,6 @@
+bin/
+obj/
+StrykerOutput/
+mutation-reports/
+.mutation/
+.mutation-controller.local.json

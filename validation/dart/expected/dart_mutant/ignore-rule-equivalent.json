@@ -1,0 +1,10 @@
+{
+  "exit": 0,
+  "report": "present",
+  "files": {
+    "lib/math_util.dart": {
+      "Ignored": 1,
+      "detected": 1
+    }
+  }
+}

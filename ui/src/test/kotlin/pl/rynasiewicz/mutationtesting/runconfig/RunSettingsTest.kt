@@ -115,6 +115,16 @@ class RunSettingsTest {
     }
 
     @Test
+    fun `only a run with the re-run text is a single-mutant run, a multi-id rerun is not`() {
+        writeConfig()
+        val config = ConfigLoader.load(root, emptyList()).config!!
+        val one = RunRequest.of(RunSettings(workspace = "app", target = "lib/a.dart", mutants = "m1", rerunOriginal = "+", rerunFlaky = listOf("t")), config, root) { null }
+        assertEquals(pl.rynasiewicz.mutationtesting.controller.RerunTarget("m1", "+", listOf("t")), one.rerun)
+        assertEquals(null, RunRequest.of(RunSettings(workspace = "app", target = "lib/a.dart", mutants = "1,2", subset = true), config, root) { null }.rerun)
+        assertEquals(null, RunRequest.of(RunSettings(workspace = "app", rerunOriginal = "+"), config, root) { null }.rerun)
+    }
+
+    @Test
     fun `an empty sample field uses the config default sample`() {
         writeConfig(local = """{"configVersion":1,"protocolVersion":1,"workspaces":[{"name":"app","defaults":{"sample":20}}]}""")
         val load = ConfigLoader.load(root, listOfNotNull(RunSettings(workspace = "app", sample = null).layer()))
@@ -316,9 +326,18 @@ class TargetChoicesErrorTest {
     }
 
     @Test
-    fun `per-run extra argv survives the string map, including separators in its text`() {
-        val s = RunSettings(workspace = "ws", extraArgv = listOf("--mutant", "m1", "--original", "a, \${'$'}{b};c"))
+    fun `the re-run text and flaky tests survive the string map, including separators in their text`() {
+        val s = RunSettings(workspace = "ws", mutants = "m1", rerunOriginal = "a, \${'$'}{b};c  ", rerunFlaky = listOf("t/a_test.dart: x, y", "z"))
         assertEquals(s, RunSettings.fromMap(s.toMap()))
-        assertEquals(null, RunSettings.fromMap(RunSettings(workspace = "ws").toMap()).extraArgv)
+        assertEquals(emptyList<String>(), RunSettings.fromMap(RunSettings(workspace = "ws", rerunFlaky = emptyList()).toMap()).rerunFlaky)
+        assertEquals(null, RunSettings.fromMap(RunSettings(workspace = "ws").toMap()).rerunOriginal)
+    }
+
+    @Test
+    fun `a run configuration saved with extraArgv and no re-run text is flagged legacy`() {
+        val legacy = RunSettings.fromMap(mapOf("workspace" to "ws", "mutants" to "m1", "extraArgv" to "--mutant"))
+        assertTrue(legacy.legacyRerun)
+        assertFalse(RunSettings.fromMap(RunSettings(workspace = "ws", mutants = "m1", rerunOriginal = "+").toMap()).legacyRerun)
+        assertFalse(RunSettings.fromMap(mapOf("workspace" to "ws")).legacyRerun)
     }
 }

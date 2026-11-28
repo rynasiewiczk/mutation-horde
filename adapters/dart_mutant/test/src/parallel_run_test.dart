@@ -45,7 +45,7 @@ void main() {
   String root() =>
       (Directory('${dir.path}/s')..createSync()).path.replaceAll(r'\', '/');
 
-  test('runParallel merges the report and passes tests to coveredBy', () async {
+  test('runParallel merges the report and links no selected tests', () async {
     final r = root();
     final run = await runParallel(
       files: ['lib/a.dart'],
@@ -57,7 +57,7 @@ void main() {
       pumpEvery: const Duration(milliseconds: 1),
     );
     final m = (run.report['files'] as Map)['lib/a.dart'] as Map;
-    expect((m['mutants'] as List).single['coveredBy'], ['test/a_test.dart']);
+    expect((m['mutants'] as List).single.containsKey('coveredBy'), isFalse);
     expect(run.queue.done, {'lib/a.dart': 0});
   });
 

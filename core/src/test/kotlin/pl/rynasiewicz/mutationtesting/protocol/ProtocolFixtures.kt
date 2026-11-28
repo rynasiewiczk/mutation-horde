@@ -44,4 +44,13 @@ object ProtocolFixtures {
         (ConfigJson.read("{\"type\":\"warning\"}") as ObjectNode).put("message", message).also { if (source != null) it.put("source", source) }
 
     fun runFinished(report: String): ObjectNode = ConfigJson.read("""{"type":"runFinished","report":"$report"}""") as ObjectNode
+
+    fun partialRunFinished(report: String, partial: Any, reason: String? = null): ObjectNode =
+        runFinished(report).also {
+            when (partial) {
+                is Boolean -> it.put("partial", partial)
+                else -> it.put("partial", partial.toString())
+            }
+            if (reason != null) it.put("partialReason", reason)
+        }
 }

@@ -212,6 +212,7 @@ class ExplorerPanel(private val project: Project) : SimpleToolWindowPanel(true, 
                 }
                 override fun update(e: AnActionEvent) {
                     val plan = auditPlan()
+                    e.presentation.isVisible = AuditRun.offered(selectedCapabilities())
                     e.presentation.isEnabled = plan.settings != null
                     e.presentation.description = plan.disabledReason ?: AuditRun.DESCRIPTION
                 }
@@ -288,7 +289,7 @@ class ExplorerPanel(private val project: Project) : SimpleToolWindowPanel(true, 
                 action("Copy as Prompt", AllIcons.Actions.Copy) { copyPrompt() },
                 object : DumbAwareAction("Ignore…", "Insert a mutation-ignore marker above this mutant", AllIcons.RunConfigurations.TestIgnored) {
                     override fun actionPerformed(e: AnActionEvent) { survivors.selectedValue?.let(::ignoreSurvivor) }
-                    override fun update(e: AnActionEvent) { e.presentation.isEnabledAndVisible = IgnoreMarker.offered(survivors.selectedValue) }
+                    override fun update(e: AnActionEvent) { e.presentation.isEnabledAndVisible = IgnoreMarker.offered(survivors.selectedValue, selectedCapabilities(), selectedDialect()) }
                     override fun getActionUpdateThread() = ActionUpdateThread.EDT
                 },
                 object : DumbAwareAction(ExplorerActions.RERUN_MUTANT, "Rerun only this mutant against the tests that covered it", ExplorerActions.spec(ExplorerActions.RERUN_MUTANT).icon) {
@@ -604,7 +605,9 @@ class ExplorerPanel(private val project: Project) : SimpleToolWindowPanel(true, 
                 override fun checkInput(input: String?) = !input.isNullOrBlank()
                 override fun canClose(input: String?) = checkInput(input)
             }) ?: return
-        when (val result = IgnoreMarker.insertion(document.text, row.ignoreTarget.line, row.lineText, row.ignoreTarget.filter, reason)) {
+        val dialect = selectedDialect()
+        val filter = IgnoreMarker.filterFor(dialect, row.mutator, row.ignoreTarget.filter)
+        when (val result = IgnoreMarker.insertion(document.text, row.ignoreTarget.line, row.lineText, filter, reason, dialect)) {
             is IgnoreMarker.Insertion.Refused -> Messages.showErrorDialog(project, result.message, "Ignore Mutant")
             is IgnoreMarker.Insertion.Ok -> com.intellij.openapi.command.WriteCommandAction.runWriteCommandAction(project, "Ignore Mutant", null, {
                 document.insertString(result.offset, result.text)
@@ -646,11 +649,14 @@ class ExplorerPanel(private val project: Project) : SimpleToolWindowPanel(true, 
         val view = loaded.views[selected.workspace]
         val workspaceRoot = wsRoot(selected.workspace)
         val paths = pl.rynasiewicz.mutationtesting.report.ReportPaths(workspaceRoot, view?.reportRoot)
-        val tests = actionState.state.survivorTests(row).map { workspaceRoot.relativize(paths.resolve(it.file)).joinToString("/") }
+        val named = actionState.state.survivorTests(row).map { workspaceRoot.relativize(paths.resolve(it.file)).joinToString("/") }
+        val tests = SurvivorActions.rerunTests(row, named, survivorList.entry)
+        // The rerun's baseline tolerates the tests the run found flaky, as the run's own did.
+        val flaky = ExplorerBadges.flaky(survivorList.warnings)?.names.orEmpty()
         val unsaved = com.intellij.openapi.vfs.LocalFileSystem.getInstance().findFileByNioFile(workspaceRoot.resolve(row.file))
             ?.let { com.intellij.openapi.fileEditor.FileDocumentManager.getInstance().isFileModified(it) } == true
         val plan = SurvivorActions.rerunPlan(
-            row, tests, adapter?.capabilities.orEmpty().toSet(), unsaved,
+            row, tests, adapter?.capabilities.orEmpty().toSet(), unsaved, flaky,
         ) { file -> java.nio.file.Files.exists(workspaceRoot.resolve(file)) }
         val base = pl.rynasiewicz.mutationtesting.runconfig.RunSettings(workspace = selected.workspace)
         val settings = when (plan) {
@@ -726,6 +732,19 @@ class ExplorerPanel(private val project: Project) : SimpleToolWindowPanel(true, 
         val selected = selected() ?: return ExplorerLaunch.RunState(selected = false, relatedTests = 0, keptTests = 0)
         val related = selected.target.tests.map { it.path }
         return ExplorerLaunch.RunState(selected = true, relatedTests = related.size, keptTests = (related - unticked()).size)
+    }
+
+    /** The ignore-marker comment style of the selected workspace's adapter. */
+    private fun selectedDialect(): pl.rynasiewicz.mutationtesting.config.IgnoreMarkerDialect {
+        val selected = selected() ?: return pl.rynasiewicz.mutationtesting.config.IgnoreMarkerDialect.MUTATION_IGNORE
+        return loaded.config?.workspaces.orEmpty().firstOrNull { it.name == selected.workspace }?.adapter?.ignoreMarkerDialect
+            ?: pl.rynasiewicz.mutationtesting.config.IgnoreMarkerDialect.MUTATION_IGNORE
+    }
+
+    /** The capabilities the selected workspace's adapter declares; empty without a selection. */
+    private fun selectedCapabilities(): Set<pl.rynasiewicz.mutationtesting.config.Capability> {
+        val selected = selected() ?: return emptySet()
+        return loaded.config?.workspaces.orEmpty().firstOrNull { it.name == selected.workspace }?.adapter?.capabilities.orEmpty().toSet()
     }
 
     /** The "Audit Ignores" button's plan for the selection: its Run settings marked audit, when the adapter supports it. */

@@ -121,6 +121,15 @@ class HistoryStoreTest {
     }
 
     @Test
+    fun `a position key is never joined across runs`() {
+        val v = MutantKeys.VERSION
+        val key = "$v:at:f:1:1|m|r"
+        val older = HistoryEntry(keyVersion = v, statuses = mapOf(key to MutantStatus.Killed))
+        val newer = HistoryEntry(keyVersion = v, statuses = mapOf(key to MutantStatus.Survived))
+        assertEquals(emptyMap<String, Change>(), HistoryStore.changes(older, newer))
+    }
+
+    @Test
     fun `a new entry is stored with the composite key and the current key version`() {
         val report = report("Survived", "Killed")
         val entry = (record(store(), report, stableIds = false) as RecordResult.Stored).entry
@@ -310,6 +319,32 @@ class HistoryStoreTest {
         assertTrue(store.record(full, report, invalid = true, stableIds = true, sampleSize = null) is RecordResult.Skipped)
         assertTrue(store.record(full, null, invalid = false, stableIds = true, sampleSize = null) is RecordResult.Skipped)
         assertEquals(emptyList<HistoryEntry>(), store.load().entries)
+    }
+
+    @Test
+    fun `an adapter-reported partial run is stored but is never latest-full, the shown score or a staleness baseline`() {
+        val store = store()
+        val report = report("Killed", "Survived")
+        val full = (store.record(Reconciler.reconcile(emptyList(), report, false), report, false, true, null, target = "lib") as RecordResult.Stored).entry
+        now = now.plus(Duration.ofMinutes(1))
+        val partial = (store.record(Reconciler.reconcile(emptyList(), report, false), report, false, true, null, target = "lib", partialRun = true, partialReason = "red baseline") as RecordResult.Stored).entry
+        assertTrue(partial.partial)
+        assertEquals("red baseline", store.load().entries.first { it.runId == partial.runId }.partialReason)
+        val audited = (store.record(Reconciler.reconcile(emptyList(), report, false), report, false, true, null, target = "lib", audit = true, unaudited = 2) as RecordResult.Stored).entry
+        assertEquals(2, store.load().entries.first { it.runId == audited.runId }.unaudited)
+        assertEquals(null, store.load().entries.first { it.runId == full.runId }.unaudited)
+        assertEquals(full.runId, store.lastFullFor("lib")!!.runId)
+        assertEquals(full.runId, store.lastScore()!!.runId)
+        assertEquals(full.runId, store.lastFor("lib")!!.runId)
+    }
+
+    @Test
+    fun `a partial run alone is not a shown score`() {
+        val store = store()
+        val report = report("Killed")
+        store.record(Reconciler.reconcile(emptyList(), report, false), report, false, true, null, target = "lib", partialRun = true)
+        assertEquals(null, store.lastScore())
+        assertEquals(null, store.lastFullFor("lib"))
     }
 
     @Test

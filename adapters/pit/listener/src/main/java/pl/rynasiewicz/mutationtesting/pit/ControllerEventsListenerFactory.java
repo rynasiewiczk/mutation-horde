@@ -59,12 +59,19 @@ public final class ControllerEventsListenerFactory implements MutationResultList
       List<DetectionStatus> statuses) {
     try {
       Files.createDirectories(run.reportPath.toAbsolutePath().getParent());
-      Files.writeString(run.reportPath, ReportDocument.json(run.workspaceRoot, byFile, run::lines),
+      Map<String, List<String>> reported = new TreeMap<>();
+      byFile.forEach((file, mutants) -> reported.put(file, new ArrayList<>(mutants)));
+      run.ignoredMutants().forEach((file, mutants) ->
+          reported.computeIfAbsent(file, k -> new ArrayList<>()).addAll(mutants));
+      Files.writeString(run.reportPath, ReportDocument.json(run.workspaceRoot, reported, run::lines),
           StandardCharsets.UTF_8);
     } catch (IOException e) {
       throw new UncheckedIOException(e);
     }
     System.out.println(Statuses.pitScoreLine(statuses));
+    for (String stale : run.staleWarnings()) {
+      run.emit("{\"type\":\"warning\",\"protocolVersion\":1,\"message\":" + Json.str(stale) + "}");
+    }
     if (!Statuses.allFinished(statuses)) return;
     if (Statuses.anyStarted(statuses)) {
       long started = statuses.stream().filter(s -> s == DetectionStatus.STARTED).count();
@@ -74,8 +81,10 @@ public final class ControllerEventsListenerFactory implements MutationResultList
               + "; the run is otherwise complete")
           + "}");
     }
+    String partial = run.partialReason();
     run.emit("{\"type\":\"runFinished\",\"protocolVersion\":1,\"report\":"
-        + Json.str(run.reportPath.toString().replace('\\', '/')) + "}");
+        + Json.str(run.reportPath.toString().replace('\\', '/'))
+        + (partial == null ? "" : ",\"partial\":true,\"partialReason\":" + Json.str(partial)) + "}");
   }
 
   @Override

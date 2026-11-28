@@ -1,12 +1,12 @@
 {
   "copy": {
-    "pom.xml": "../adapters/pit/presets/maven/pom.xml",
-    "src": "../adapters/pit/presets/maven/src",
-    "mvnw": "../adapters/pit/presets/maven/mvnw",
-    "mvnw.cmd": "../adapters/pit/presets/maven/mvnw.cmd",
-    ".mvn": "../adapters/pit/presets/maven/.mvn"
+    "pom.xml": "../validation/jvm/pom.xml",
+    "src": "../validation/jvm/src",
+    "mvnw": "../validation/jvm/mvnw",
+    "mvnw.cmd": "../validation/jvm/mvnw.cmd",
+    ".mvn": "../validation/jvm/.mvn"
   },
-  "targets": 1,
+  "targets": 8,
   "committed": {
     "configVersion": 1,
     "protocolVersion": 1,
@@ -16,12 +16,15 @@
       "sources": { "include": ["src/main/java/**/*.java"] },
       "tests": { "include": ["src/test/java/**/*Test.java"], "preset": "java" },
       "adapter": {
+        "minAdapterVersion": "1.1.0",
         "prepare": ["${workspaceRoot}/.mutation/adapters/pit/listener/gradlew", "-q", "-p", "${workspaceRoot}/.mutation/adapters/pit/listener", "publishToMavenLocal"],
         "describe": ["${workspaceRoot}/mvnw", "-q", "exec:java@describe"],
         "run": ["${workspaceRoot}/mvnw", "-q", "test-compile", "org.pitest:pitest-maven:mutationCoverage", "-DeventsFile=${eventsFile}", "-DreportPath=${reportPath}", "-DworkspaceRoot=${workspaceRoot}", "-Dtarget=${target}", "-Dtests=${tests}"],
         "events": "file",
         "mutatesInPlace": false,
-        "capabilities": ["testSelection", "liveEvents", "fileTarget", "changedLines", "mutatorSelection"],
+        "exclusiveRun": true,
+        "ignoreMarkerDialect": "pit",
+        "capabilities": ["testSelection", "liveEvents", "fileTarget", "changedLines", "mutatorSelection", "ignores", "audit"],
         "windows": {
           "prepare": ["${workspaceRoot}/.mutation/adapters/pit/listener/gradlew.bat", "-q", "-p", "${workspaceRoot}/.mutation/adapters/pit/listener", "publishToMavenLocal"],
           "describe": ["${workspaceRoot}/mvnw.cmd", "-q", "exec:java@describe"],

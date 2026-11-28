@@ -18,6 +18,11 @@ class DartMutantDescriptorTest {
     }
 
     @Test
+    fun `it declares protocol version 2`() {
+        assertEquals(2, descriptor.protocolVersion)
+    }
+
+    @Test
     fun `it extracts the bundled dart_mutant adapter`() {
         assertEquals("dart_mutant", descriptor.adapter)
         assertEquals(listOf("pubspec.yaml"), descriptor.markers)
@@ -70,6 +75,24 @@ class DartMutantDescriptorTest {
     @Test
     fun `it does not mutate in place`() {
         assertEquals(false, descriptor.workspace["adapter"]["mutatesInPlace"].asBoolean())
+    }
+
+    @Test
+    fun `its single-mutant run edits files in place although a whole run does not`() {
+        assertEquals(true, descriptor.workspace["adapter"]["mutantRunMutatesInPlace"].asBoolean())
+    }
+
+    @Test
+    fun `it declares baselineRuns, the only descriptor that does`() {
+        assertTrue(descriptor.workspace["adapter"]["capabilities"].any { it.asText() == "baselineRuns" })
+        val others = AdapterDescriptors.bundled().filter { it.id != descriptor.id }
+        assertTrue(others.none { d -> d.workspace["adapter"]["capabilities"].any { it.asText() == "baselineRuns" } })
+    }
+
+    @Test
+    fun `it declares ignores next to audit`() {
+        val capabilities = descriptor.workspace["adapter"]["capabilities"].map { it.asText() }
+        assertTrue("ignores" in capabilities && "audit" in capabilities, capabilities.toString())
     }
 
     @Test

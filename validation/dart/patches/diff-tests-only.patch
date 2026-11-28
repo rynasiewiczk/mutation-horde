@@ -1,0 +1,11 @@
+diff --git a/test/pricing_test.dart b/test/pricing_test.dart
+index 87c4c323..5d9ae625 100644
+--- a/test/pricing_test.dart
++++ b/test/pricing_test.dart
+@@ -7,5 +7,6 @@ void main() {
+     expect(total([5]), 5);
+     expect(total([1, 2, 3]), 6);
+     expect(total([-4, 4]), 0);
++    expect(total([10, 20]), 30);
+   });
+ }

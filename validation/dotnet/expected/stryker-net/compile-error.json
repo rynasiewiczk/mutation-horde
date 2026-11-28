@@ -1,0 +1,11 @@
+{
+  "exit": 0,
+  "report": "present",
+  "files": {
+    "src/Shop/Codes.cs": {
+      "CompileError": 2,
+      "Ignored": 1,
+      "detected": 3
+    }
+  }
+}

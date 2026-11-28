@@ -1,0 +1,308 @@
+{
+  "adapter": "pit-maven",
+  "scenarios": [
+    {
+      "id": "fully-killed",
+      "workspace": "shop",
+      "target": "src/main/java/shop/Pricing.java"
+    },
+    {
+      "id": "known-survivor",
+      "workspace": "shop",
+      "target": "src/main/java/shop/Discount.java"
+    },
+    {
+      "id": "not-reached",
+      "workspace": "shop",
+      "target": "src/main/java/shop/Pricing.java"
+    },
+    {
+      "id": "timeout",
+      "workspace": "shop",
+      "target": "src/main/java/shop/Loops.java"
+    },
+    {
+      "id": "deep-path",
+      "workspace": "shop",
+      "target": "src/main/java/shop/nested/deep/Tax.java"
+    },
+    {
+      "id": "per-test-view",
+      "workspace": "shop",
+      "target": "src/main/java/shop/Discount.java"
+    },
+    {
+      "id": "mutator-selection",
+      "workspace": "shop",
+      "target": "src/main/java/shop/Discount.java",
+      "overlay": {
+        "workspaces": [
+          {
+            "name": "shop",
+            "mutators": {
+              "include": [
+                "CONDITIONALS_BOUNDARY",
+                "PRIMITIVE_RETURNS"
+              ],
+              "exclude": [
+                "CONDITIONALS_BOUNDARY"
+              ]
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "unknown-mutator-glob",
+      "workspace": "shop",
+      "target": "src/main/java/shop/Discount.java",
+      "overlay": {
+        "workspaces": [
+          {
+            "name": "shop",
+            "mutators": {
+              "include": [
+                "no-such-mutator-*"
+              ]
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "timeouts-run",
+      "workspace": "shop",
+      "target": "src/main/java/shop/Loops.java",
+      "overlay": {
+        "workspaces": [
+          {
+            "name": "shop",
+            "timeouts": {
+              "run": 5
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "exit3-no-score",
+      "workspace": "shop",
+      "target": "src/main/java/shop/Constants.java"
+    },
+    {
+      "id": "break-threshold-pass",
+      "workspace": "shop",
+      "target": "src/main/java/shop/Pricing.java",
+      "flags": [
+        "--break",
+        "66"
+      ]
+    },
+    {
+      "id": "break-threshold-fail",
+      "workspace": "shop",
+      "target": "src/main/java/shop/Discount.java",
+      "flags": [
+        "--break",
+        "67"
+      ]
+    },
+    {
+      "id": "covered-score",
+      "workspace": "shop",
+      "target": "src/main/java/shop/Pricing.java",
+      "flags": [
+        "--covered-score",
+        "--break",
+        "100"
+      ]
+    },
+    {
+      "id": "ignore-rule-equivalent",
+      "workspace": "shop",
+      "target": "src/main/java/shop/MathUtil.java",
+      "ignore": "equivalent-abs"
+    },
+    {
+      "id": "inline-marker",
+      "workspace": "shop",
+      "target": "src/main/java/shop/MathUtil.java",
+      "steps": [
+        {
+          "patch": "patches/inline-marker.patch"
+        },
+        {
+          "commit": true
+        },
+        {
+          "run": true
+        }
+      ]
+    },
+    {
+      "id": "call-ignore-rule",
+      "workspace": "shop",
+      "target": "src/main/java/shop/Checkout.java",
+      "ignore": "call-audit-log"
+    },
+    {
+      "id": "stale-ignore",
+      "workspace": "shop",
+      "target": "src/main/java/shop/Constants.java",
+      "ignore": "stale-constants"
+    },
+    {
+      "id": "diff-source-line",
+      "workspace": "shop",
+      "target": "src/main/java/shop/Pricing.java",
+      "steps": [
+        {
+          "patch": "patches/diff-source.patch"
+        },
+        {
+          "commit": true
+        },
+        {
+          "run": true,
+          "flags": [
+            "--since",
+            "HEAD~1",
+            "--max-survivors",
+            "0"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "diff-tests-only",
+      "workspace": "shop",
+      "target": "src/main/java/shop/Pricing.java",
+      "steps": [
+        {
+          "patch": "patches/diff-tests-only.patch"
+        },
+        {
+          "commit": true
+        },
+        {
+          "run": true,
+          "flags": [
+            "--since",
+            "HEAD~1"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "diff-tests-only-unmapped",
+      "workspace": "shop",
+      "target": "src/main/java/shop/Pricing.java",
+      "steps": [
+        {
+          "patch": "patches/diff-orphan-test.patch"
+        },
+        {
+          "commit": true
+        },
+        {
+          "run": true,
+          "flags": [
+            "--since",
+            "HEAD~1"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "diff-nothing",
+      "workspace": "shop",
+      "target": "src/main/java/shop/Pricing.java",
+      "steps": [
+        {
+          "run": true,
+          "flags": [
+            "--since",
+            "HEAD"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ratchet-newly-survived",
+      "workspace": "shop",
+      "target": "src/main/java/shop/Pricing.java",
+      "steps": [
+        {
+          "run": true
+        },
+        {
+          "patch": "patches/ratchet-weaken.patch"
+        },
+        {
+          "commit": true
+        },
+        {
+          "run": true,
+          "flags": [
+            "--ratchet",
+            "latest-full"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ratchet-restored",
+      "workspace": "shop",
+      "target": "src/main/java/shop/Pricing.java",
+      "steps": [
+        {
+          "patch": "patches/ratchet-weaken.patch"
+        },
+        {
+          "commit": true
+        },
+        {
+          "run": true
+        },
+        {
+          "patch": "patches/ratchet-restore.patch"
+        },
+        {
+          "commit": true
+        },
+        {
+          "run": true,
+          "flags": [
+            "--ratchet",
+            "latest-full"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ratchet-min-overlap",
+      "workspace": "shop",
+      "target": "src/main/java/shop/Pricing.java",
+      "steps": [
+        {
+          "run": true
+        },
+        {
+          "patch": "patches/diff-source.patch"
+        },
+        {
+          "commit": true
+        },
+        {
+          "run": true,
+          "flags": [
+            "--ratchet",
+            "latest-full",
+            "--min-overlap",
+            "1"
+          ]
+        }
+      ]
+    }
+  ]
+}

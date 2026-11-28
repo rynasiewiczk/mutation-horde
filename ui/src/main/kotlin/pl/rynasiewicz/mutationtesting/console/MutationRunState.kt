@@ -31,6 +31,7 @@ import pl.rynasiewicz.mutationtesting.controller.ControllerRun
 import pl.rynasiewicz.mutationtesting.controller.JavaProcessLauncher
 import pl.rynasiewicz.mutationtesting.controller.MutationRunController
 import pl.rynasiewicz.mutationtesting.controller.ProcessLauncher
+import pl.rynasiewicz.mutationtesting.controller.RelatedSources
 import pl.rynasiewicz.mutationtesting.controller.RunContext
 import pl.rynasiewicz.mutationtesting.controller.RunOutcome
 import pl.rynasiewicz.mutationtesting.controller.RunSlots
@@ -42,6 +43,7 @@ import pl.rynasiewicz.mutationtesting.history.HistoryStore
 import pl.rynasiewicz.mutationtesting.history.RecordResult
 import pl.rynasiewicz.mutationtesting.history.RunDelta
 import pl.rynasiewicz.mutationtesting.report.ReportPaths
+import pl.rynasiewicz.mutationtesting.toolwindow.explorer.SurvivorActions
 import pl.rynasiewicz.mutationtesting.runconfig.MutationRunConfiguration
 import pl.rynasiewicz.mutationtesting.runconfig.RunRequest
 import pl.rynasiewicz.mutationtesting.runconfig.WorkspaceDiscovery
@@ -116,7 +118,7 @@ class MutationRunState(
                 targetFiles = targetFiles,
                 journal = reports.resolve(workspace.name + JOURNAL_SUFFIX),
                 audit = request.audit,
-                extraRunArgv = request.extraArgv,
+                rerun = request.rerun,
             )
             val history = HistoryStore(reports, workspace.name!!, workspace.storage!!)
             val describeCache = project.service<ProjectDescribeCache>().cache
@@ -150,18 +152,26 @@ class MutationRunState(
             val result = MutationRunController(commands).run(
                 workspace, request.target.orEmpty(), context, converter, history, cancel, request.sampleSize, request.subset, request.testsRestricted, fingerprint, usedTests(request), request.narrowed,
                 reuse = reuseRequest, closures = ReuseWiring.closures(files), changed = changed,
+                related = if (changed != null) RelatedSources.fromDiscovery(workspace) { discovered ?: WorkspaceDiscovery.of(slots, workspace, request.workspaceRoot).also { discovered = it } } else null,
             )
             describeCache.invalidate()
             AttemptStore.summary(result)?.let {
                 AttemptStore(reports, workspace.name!!).record(request.target.orEmpty(), it)
                 project.messageBus.syncPublisher(RunStoredListener.TOPIC).runStored(workspace.name!!)
             }
-            request.variables[RunSettings.MUTANTS]?.takeIf { request.extraArgv.isNotEmpty() }?.let { id ->
-                result.reconciled?.mutants?.firstOrNull { it.mutant.mutant.id == id }?.mutant?.mutant?.status?.let {
-                    project.messageBus.syncPublisher(MutantRerunListener.TOPIC).rerun(workspace.name!!, id, it)
-                } ?: com.intellij.notification.NotificationGroupManager.getInstance().getNotificationGroup(MutationTerms.NOTIFICATION_GROUP_ID)
-                    ?.createNotification(pl.rynasiewicz.mutationtesting.toolwindow.explorer.SurvivorActions.NO_RERUN_RESULT, com.intellij.notification.NotificationType.WARNING)
-                    ?.notify(project)
+            request.variables[RunSettings.MUTANTS]?.takeIf { request.rerun != null }?.let { id ->
+                val found = result.reconciled?.mutants?.firstOrNull { it.mutant.mutant.id == id }?.mutant?.mutant
+                val unfinished = result.run.outcome !is RunOutcome.Finished || result.reconciled?.partial == true
+                val warn = { text: String ->
+                    com.intellij.notification.NotificationGroupManager.getInstance().getNotificationGroup(MutationTerms.NOTIFICATION_GROUP_ID)
+                        ?.createNotification(text, com.intellij.notification.NotificationType.WARNING)?.notify(project)
+                    Unit
+                }
+                when (val report = SurvivorActions.rerunReport(found?.status, unfinished, found?.raw?.get("statusReason")?.asText())) {
+                    is SurvivorActions.RerunReport.Settled -> project.messageBus.syncPublisher(MutantRerunListener.TOPIC).rerun(workspace.name!!, id, report.status)
+                    is SurvivorActions.RerunReport.Inconclusive -> warn(report.message)
+                    SurvivorActions.RerunReport.NoResult -> warn(SurvivorActions.NO_RERUN_RESULT)
+                }
             }
             if (result.record is RecordResult.Stored) project.messageBus.syncPublisher(RunStoredListener.TOPIC).runStored(workspace.name!!)
             afterRunLines(result) { history.load().entries }.forEach(converter::output)
@@ -239,12 +249,15 @@ class MutationRunState(
             listOfNotNull(deltaLine(result.record, entries), problem(result))
 
         fun end(result: ControllerRun, sampleSize: Int?, target: String = "", base: String? = null): RunEnd {
-            result.reconciled?.let { return RunEnd.Reconciled(it, result.run.invalid, sampleSize) }
-            result.skipped?.let { return RunEnd.Skipped(ChangedLines.skipSentence(it, target, base.orEmpty(), result.outside)) }
+            result.reconciled?.let { return RunEnd.Reconciled(it, result.run.invalid, sampleSize, partialLine(result.run.outcome)) }
+            result.skipped?.let {
+                val label = if (it in ChangedLines.NO_SCORE_REASONS) TESTS_CHANGED_NO_SCORE else NOTHING_TO_MUTATE
+                return RunEnd.Skipped(ChangedLines.skipSentence(it, target, base.orEmpty(), result.outside), label)
+            }
             return when (result.run.outcome) {
                 is RunOutcome.Finished -> RunEnd.Rejected("the schema errors are listed above")
                 is RunOutcome.ConfigProblem, is RunOutcome.PrepareFailed, RunOutcome.Busy -> RunEnd.NotStarted
-                else -> RunEnd.Incomplete
+                else -> partialLine(result.run.outcome)?.let(RunEnd::Stopped) ?: RunEnd.Incomplete
             }
         }
 

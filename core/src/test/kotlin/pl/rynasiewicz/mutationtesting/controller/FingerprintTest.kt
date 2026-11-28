@@ -46,9 +46,20 @@ class FingerprintTest {
         assertEquals("30", of(enforcing, Path.of("/p")).keys[Fingerprint.TIMEOUT])
     }
 
+    private fun withBaselineRuns(ws: pl.rynasiewicz.mutationtesting.config.Workspace) =
+        ws.copy(adapter = ws.adapter!!.copy(capabilities = ws.adapter!!.capabilities.orEmpty() + pl.rynasiewicz.mutationtesting.config.Capability.BASELINE_RUNS))
+
+    @Test
+    fun `baselineRuns of an adapter that does not declare it never reaches the fingerprint`() {
+        val base = workspace("/p")
+        val none = of(base, Path.of("/p")).keys
+        assertEquals(none, of(base.copy(baselineRuns = 3), Path.of("/p")).keys)
+        assertEquals(null, configStaleness(none, of(base.copy(baselineRuns = 3), Path.of("/p")).keys))
+    }
+
     @Test
     fun `baselineRuns changes the fingerprint and makes targets outdated, absent leaves it alone`() {
-        val base = workspace("/p")
+        val base = withBaselineRuns(workspace("/p"))
         val none = of(base, Path.of("/p")).keys
         val one = of(base.copy(baselineRuns = 1), Path.of("/p")).keys
         val three = of(base.copy(baselineRuns = 3), Path.of("/p")).keys

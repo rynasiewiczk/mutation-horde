@@ -1,0 +1,10 @@
+{
+  "exit": 6,
+  "report": "present",
+  "files": {
+    "lib/pricing.dart": {
+      "NoCoverage": 2,
+      "detected": 1
+    }
+  }
+}

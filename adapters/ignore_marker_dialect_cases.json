@@ -1,0 +1,52 @@
+[
+  {
+    "name": "PIT marker on a Java line carries the mutator id",
+    "dialect": "pit",
+    "language": "java",
+    "source": "class A {\n    boolean f(int a) {\n        return a > 0;\n    }\n}\n",
+    "line": 3,
+    "mutator": "CONDITIONALS_BOUNDARY",
+    "reason": "boundary is irrelevant",
+    "expected": "class A {\n    boolean f(int a) {\n        // mutation-ignore next-line CONDITIONALS_BOUNDARY : boundary is irrelevant\n        return a > 0;\n    }\n}\n"
+  },
+  {
+    "name": "PIT marker on a Kotlin line carries the mutator id",
+    "dialect": "pit",
+    "language": "kotlin",
+    "source": "fun f(a: Int): Boolean {\n    return a > 0\n}\n",
+    "line": 2,
+    "mutator": "NEGATE_CONDITIONALS",
+    "reason": "covered elsewhere",
+    "expected": "fun f(a: Int): Boolean {\n    // mutation-ignore next-line NEGATE_CONDITIONALS : covered elsewhere\n    return a > 0\n}\n"
+  },
+  {
+    "name": "Stryker comment on a C# line carries the mutator type",
+    "dialect": "stryker",
+    "language": "csharp",
+    "source": "class A\n{\n    bool F(int a) => a >= 0;\n}\n",
+    "line": 3,
+    "mutator": "Equality mutation",
+    "reason": "boundary is irrelevant",
+    "expected": "class A\n{\n    // Stryker disable once Equality : boundary is irrelevant\n    bool F(int a) => a >= 0;\n}\n"
+  },
+  {
+    "name": "Stryker comment takes the type of a differently named mutator",
+    "dialect": "stryker",
+    "language": "csharp",
+    "source": "class A\n{\n    int F(string s) => s.Length;\n}\n",
+    "line": 3,
+    "mutator": "Linq method mutation",
+    "reason": "order does not matter",
+    "expected": "class A\n{\n    // Stryker disable once Linq : order does not matter\n    int F(string s) => s.Length;\n}\n"
+  },
+  {
+    "name": "a tab-indented C# line keeps its indentation",
+    "dialect": "stryker",
+    "language": "csharp",
+    "source": "class A\n{\n\tbool F(int a) => a >= 0;\n}\n",
+    "line": 3,
+    "mutator": "Equality mutation",
+    "reason": "boundary is irrelevant",
+    "expected": "class A\n{\n\t// Stryker disable once Equality : boundary is irrelevant\n\tbool F(int a) => a >= 0;\n}\n"
+  }
+]

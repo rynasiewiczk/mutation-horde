@@ -1,0 +1,40 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Validation fixture scenario manifest",
+  "type": "object",
+  "required": ["adapter", "scenarios"],
+  "additionalProperties": false,
+  "properties": {
+    "adapter": {"enum": ["dart_mutant", "pit-gradle", "pit-maven", "stryker-net"]},
+    "scenarios": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id", "workspace", "target"],
+        "additionalProperties": false,
+        "properties": {
+          "id": {"type": "string", "minLength": 1},
+          "enabled": {"type": "boolean", "default": true},
+          "workspace": {"type": "string", "minLength": 1},
+          "target": {"type": "string", "minLength": 1},
+          "overlay": {
+            "type": "object",
+            "description": "Deep-merged into .mutation-controller.local.json. Only `workspaces` (a list merged by `name`) is allowed at the top level.",
+            "additionalProperties": false,
+            "properties": {
+              "workspaces": {
+                "type": "array",
+                "items": {"type": "object", "required": ["name"]}
+              }
+            }
+          },
+          "ignore": {"type": "string"},
+          "toggles": {"type": "array", "items": {"enum": ["broken", "flaky"]}},
+          "steps": {"type": "array", "items": {"type": "object"}},
+          "flags": {"type": "array", "items": {"type": "string"}},
+          "expect": {"type": "string"}
+        }
+      }
+    }
+  }
+}

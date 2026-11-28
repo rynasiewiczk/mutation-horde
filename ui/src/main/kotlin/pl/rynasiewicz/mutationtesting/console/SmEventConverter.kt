@@ -8,6 +8,8 @@ import pl.rynasiewicz.mutationtesting.config.Workspace
 import pl.rynasiewicz.mutationtesting.controller.AdapterEvent
 import pl.rynasiewicz.mutationtesting.controller.FileMutant
 import pl.rynasiewicz.mutationtesting.controller.MutantStatus
+import pl.rynasiewicz.mutationtesting.controller.PartialReason
+import pl.rynasiewicz.mutationtesting.controller.RunOutcome
 import pl.rynasiewicz.mutationtesting.controller.RunObserver
 import pl.rynasiewicz.mutationtesting.report.MutantState
 import pl.rynasiewicz.mutationtesting.report.ReconciledRun
@@ -36,10 +38,32 @@ sealed interface SmEvent {
     data class RootLabel(val text: String) : SmEvent
 }
 
+/** Root label of a diff run with no changed lines to mutate. */
+const val NOTHING_TO_MUTATE = "nothing to mutate"
+
+/** Root label of a diff run whose changed tests could not be tied to a source, so it has no score. */
+const val TESTS_CHANGED_NO_SCORE = "tests changed, no score"
+
+/** The console line for a run that stopped short, by cause; null when [outcome] is not a partial one. */
+fun partialLine(outcome: RunOutcome): String? = (outcome as? RunOutcome.Partial)?.let {
+    when (it.reason) {
+        PartialReason.CANCELLED -> "Run cancelled: no score"
+        PartialReason.TIMED_OUT -> "Run timed out: no score"
+        PartialReason.CRASHED -> "The adapter ended without finishing the run" + it.exitCode?.let { code -> " (exit $code)" }.orEmpty() + ": no score"
+        PartialReason.ADAPTER_REPORTED -> "Partial run: no score" + it.detail?.takeIf { d -> d.isNotBlank() }?.let { d -> ". The adapter said: $d" }.orEmpty()
+    }
+}
+
 /** How a run ended, as far as the tree cares. */
 sealed interface RunEnd {
-    /** The controller reconciled the run; a run without a report comes back with `partial` set. */
-    data class Reconciled(val run: ReconciledRun, val invalid: Boolean, val sampleSize: Int?) : RunEnd
+    /**
+     * The controller reconciled the run; a run without a report comes back with `partial` set. [partialLine] says why
+     * a partial run stopped (see [partialLine]); null gives the plain "Partial run: no score".
+     */
+    data class Reconciled(val run: ReconciledRun, val invalid: Boolean, val sampleSize: Int?, val partialLine: String? = null) : RunEnd
+
+    /** The run stopped before it finished and left no reconciled result; [line] is why, ending "no score". */
+    data class Stopped(val line: String) : RunEnd
 
     /** The adapter's report failed validation; [error] is the schema error. */
     data class Rejected(val error: String) : RunEnd
@@ -47,8 +71,11 @@ sealed interface RunEnd {
     /** No result at all (cancelled before a plan, crashed); the event tree is all there is. */
     data object Incomplete : RunEnd
 
-    /** A diff run with nothing to mutate; [reason] is the sentence shown, and it is no failure, so no "No score" follows. */
-    data class Skipped(val reason: String) : RunEnd
+    /**
+     * A diff run that mutated nothing; [reason] is the sentence shown, and it is no failure, so no extra "No score" line
+     * follows (a reason that gives no score says so in its own sentence). [label] names the root.
+     */
+    data class Skipped(val reason: String, val label: String = NOTHING_TO_MUTATE) : RunEnd
 
     /** The run never reached the adapter's `run` (busy, config problem, `prepare` failed); the reason is already in the pane. */
     data object NotStarted : RunEnd
@@ -107,9 +134,10 @@ class SmEventConverter(workspace: Workspace, private val sink: (SmEvent) -> Unit
     fun finish(end: RunEnd) {
         when (end) {
             is RunEnd.Incomplete -> partial()
+            is RunEnd.Stopped -> partial(end.line)
             is RunEnd.NotStarted -> sink(SmEvent.Output("No score"))
             is RunEnd.Skipped -> {
-                sink(SmEvent.RootLabel("nothing to mutate"))
+                sink(SmEvent.RootLabel(end.label))
                 sink(SmEvent.Output(end.reason))
             }
             is RunEnd.Rejected -> {
@@ -118,7 +146,7 @@ class SmEventConverter(workspace: Workspace, private val sink: (SmEvent) -> Unit
                 sink(SmEvent.Output("No score"))
             }
             is RunEnd.Reconciled -> when {
-                end.run.partial -> partial()
+                end.run.partial -> partial(end.partialLine)
                 else -> {
                     patch(end.run)
                     if (end.invalid) {
@@ -134,9 +162,9 @@ class SmEventConverter(workspace: Workspace, private val sink: (SmEvent) -> Unit
         closeSuites()
     }
 
-    private fun partial() {
+    private fun partial(line: String? = null) {
         sink(SmEvent.RootLabel("partial"))
-        sink(SmEvent.Output("Partial run: no score"))
+        sink(SmEvent.Output(line ?: "Partial run: no score"))
     }
 
     private fun patch(run: ReconciledRun) {

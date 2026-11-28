@@ -1,0 +1,326 @@
+# Writing a mutation controller adapter
+
+This guide is the adapter contract: what the mutation controller runs, what it passes in, and what it reads
+back. It is written for a person adding an adapter and for the `new-mutation-adapter` skill, which reads it
+at run time instead of keeping its own copy. Terms follow
+[`tool/mutation/CONTEXT.md`](../CONTEXT.md) (Workspace, Adapter, Adapter descriptor, Install
+hint, ...). The design is [ADR 0027](../../../../../docs/adr/0027-mutation-testing-controller.md); file-level
+reuse is [ADR 0030](../../../../../docs/adr/0030-mutation-file-level-reuse.md).
+
+**This guide is checked by a test.** `AdapterAuthoringGuideTest` (in `tool/mutation/core`, run by
+`./gradlew test`) fails when this file does not name, as a backticked token, a capability, an event type, a
+property of the descriptor schema, a `MUTATION_*` variable the controller sets, an argv variable, or an
+adapter command. Each set is read from the code or schema when the test runs. If your controller change broke
+the build there, explain the new name here.
+
+Paths below are relative to `mobile/app/tool/mutation/` (this guide sits in its `docs/`). Kotlin
+files are under `core/src/main/kotlin/pl/rynasiewicz/mutationtesting/` (core) or
+`ui/src/main/kotlin/pl/rynasiewicz/mutationtesting/` (ui).
+
+The three reference adapters are worked examples of everything here:
+
+| Adapter folder | Tool | Shape |
+|---|---|---|
+| `adapters/pit` | PIT | cooperative: a PIT listener emits live events |
+| `adapters/stryker_net` | Stryker.NET | cooperative: reads the tool's report at the end |
+| `adapters/dart_mutant` | dart_mutant | hostile: a `dart` shim, diff-reconstructed events, shards |
+
+## 1. Commands
+
+A workspace's `adapter` block (`core/src/main/resources/schema/mutation-controller.schema.json`,
+`$defs/workspace/properties/adapter`) holds argv templates. `CommandRunner` (core `controller/CommandRunner.kt`)
+runs each one **without a shell**, with `${workspaceRoot}` as the working directory, after expanding
+variables (section 4). Each argv element expands to exactly one argument.
+
+| Command | Required | What it does |
+|---|---|---|
+| `prepare` | no | Runs once before `run` (for example, building the adapter). A non-zero exit ends the run as "prepare failed". |
+| `describe` | no, but needed for reuse | Prints one JSON document (protocol schema `$defs/describe`) on stdout: what a run depends on. See below. |
+| `listTargets` | no | Prints `[{"target": ..., "tests": [...]}]` (protocol schema `$defs/targets`): targets and their related tests, workspace-relative `/` paths. Without it the controller discovers tests from `tests.include` and the naming preset. |
+| `listImports` | no, but needed for reuse | Prints a JSON object `{"<file>": ["<imported file>", ...]}` of workspace-relative `/` paths. The controller hashes each file's import closure from it (ADR 0030). |
+| `run` | **yes** | Runs the tool and emits events (section 2). The only required command. |
+| `cleanup` | no | Runs **exactly once on every path**: after a normal end, a cancel, a crash or a timeout. It must never discard work it did not create (it may restore build output the tool overwrote; it must not `git checkout` the user's tree). |
+
+Other keys of the block:
+
+- `events`: `stdout` (event lines on stdout, marked by `eventPrefix`) or `file` (NDJSON appended to
+  `${eventsFile}`, read while the run goes). With `stdout` and no `eventPrefix`, every line is tool output
+  and no event is read (`EventReaders.kt`, `StdoutEventReader`).
+- `reportRoot`: the directory the report's file keys are relative to, when it is not the workspace root.
+- `mutatesInPlace`: `true` when the tool rewrites source files. The controller then journals the target files,
+  locks them in the editor, restores them on every exit, and allows one run at a time (`InPlaceGuard.kt`).
+  An adapter that mutates copies (worktrees, schemata) declares `false`.
+- `capabilities`: section 3.
+- `env`: extra environment variables for every command; values are variable-expanded.
+- `windows` / `unix`: per-OS overrides of any command or `env`, plus `executable`, which replaces `argv[0]` of
+  every command whose first element names the same tool (for example `dart.bat` for `dart`).
+
+Timeouts (`timeouts` in the workspace config) are enforced by the controller for `listTargets`, `describe`,
+`listImports` and the whole `run`; on expiry the process tree is killed and `cleanup` still runs. The
+per-mutant timeout is the adapter's job (`mutantTimeout`).
+
+**Separators.** `${target}` is one path or a comma-separated list of files. `${tests}` is a `;`-separated
+list of test files. `${mutants}` is a comma-separated list of mutant ids.
+
+**Exit codes** are not interpreted for `run`: whether the run finished is decided by the `runFinished` event,
+not the exit code. Each reference adapter uses its own conventions; document yours in the adapter README.
+
+### `describe`
+
+Required field `adapter: {id, version}`. Optional: `tool` and `sdk` (`{name, version}`), `mutators` (the
+effective set before any selection, or `null` when the tool cannot say), `inputs` (files whose change makes
+the output stale), `inputGlobs` (globs whose matching files appearing or changing make it stale) and
+`fingerprint` (a string map; each entry joins the run fingerprint as `describe.<key>`). The output is cached
+until an input changes (`DescribeCache.kt`) and feeds the run fingerprint (`Fingerprint.kt`), which decides
+whether results are Outdated and whether a file's result may be reused.
+
+**`adapter.id` must equal the adapter folder name and the descriptor's `adapter` field.** The controller
+uses the id to find the extracted adapter's `.adapter-version` stamp (`AdapterStamp.kt`) and to place
+`${historyDir}` (`ToolHistoryDir.kt`). Nothing enforces the equality today; see the findings log.
+
+## 2. Events
+
+Event shapes are in `core/src/main/resources/schema/mutation-controller-protocol.schema.json`; the decoder is
+`EventDecoder` in `controller/AdapterEvents.kt`. Every event is one JSON object on one line, with an optional
+`protocolVersion` that must equal the controller's when present. An unknown `type` is logged and ignored; an
+invalid event is logged and the run goes on; anything after `runFinished` is ignored with a warning.
+
+| `type` | Required | Meaning |
+|---|---|---|
+| `planReady` | no | The mutants about to be tested, every one with status `Pending`, so the tree is built before any result. |
+| `mutantStarted` | no | `{id}`: one mutant's test run started. Only for tools that test one mutant at a time. Never fabricate it. |
+| `mutantTested` | no | `{file, mutant}`: one result as a full report-schema MutantResult, never `Pending`. Its `location`, `mutatorName`, `replacement` and `status` must match the final report. |
+| `warning` | no | `{message, source?}`: a problem that does not fail the run (an unknown mutator name, a stale ignore). |
+| `runFinished` | **yes** | `{report}`: the path of the final report, relative to the workspace root or absolute. |
+
+A run that ends without `runFinished` is **partial**: the results built from events are kept, marked partial,
+and never become the shown score. Every failure path of `run` must therefore still emit `runFinished` when it
+has a report to give, and should emit a `warning` saying what went wrong.
+
+Declare `liveEvents` only if `mutantTested` arrives while the run goes. An adapter that reads the tool's report
+at the end (Stryker.NET) may still emit `planReady` and every `mutantTested` before `runFinished`; the
+contract suite warns but accepts it.
+
+## 3. Capabilities
+
+`Capability` in core `config/MutationConfig.kt`; the same list is the `capabilities` enum in
+`mutation-controller.schema.json`. Declare a capability only if the adapter honours it. The gates live in
+`config/ArgvRules.kt`, `controller/CommandRunner.kt`, `controller/MutationRunController.kt` and the ui run
+configuration (`runconfig/RunConfigCheck.kt`).
+
+| Capability | What the adapter promises | What it unlocks |
+|---|---|---|
+| `sample` | Mutates only `${sample}` mutants per target. | The sample field. `ArgvRules` rejects the config when `run` does not pass `${sample}`. |
+| `nested` | Can include or exclude a target's subfolders. | The Nested field in the run configuration. No variable carries the choice to the adapter yet; see the findings log. |
+| `testSelection` | Runs only `${tests}` against each mutant. | The tests field and narrowed runs. |
+| `liveEvents` | Emits `mutantTested` while the run goes. | Live tree updates. The contract suite fails a run that declares it and emits no `mutantTested`. |
+| `fileTarget` | Accepts a comma-separated file list as `${target}`. | Reuse (with `describe` and `listImports`), diff runs on files, Rerun Failed and Re-run this mutant by file. |
+| `mutantTarget` | Accepts mutant ids as `${mutants}`. | Rerun by id (with `stableIds`) and Re-run this mutant. `ArgvRules` rejects `${mutants}` without it. See the rerun argv below. |
+| `mutantTimeout` | Enforces a per-mutant timeout of `${timeout}` seconds. | The timeout field. `${timeout}` has a value only with it; the descriptor schema then requires `workspace.defaults.timeout`. |
+| `stableIds` | Gives a mutant the same id on unchanged input. | Mutant keys by `id:<id>`, rerun by id. The contract suite runs twice and compares ids. |
+| `audit` | With `MUTATION_AUDIT=1`, tests ignored mutants and reports which ignores are no longer needed. | Audit Ignores. |
+| `parallelJobs` | Runs `${jobs}` mutants at once without them disturbing each other. | The jobs field. Without it the controller removes every argv element using `${jobs}`, with the flag before it, and rejects `${jobs}` in `env`. |
+| `changedLines` | With `MUTATION_CHANGED_LINES`, drops mutants outside the changed lines before testing. | Cheaper diff runs. Without it a diff run tests every mutant in the changed files, and the controller cuts the report afterwards. |
+| `mutatorSelection` | With `MUTATION_MUTATORS`, applies the workspace's include/exclude globs over mutator names. | Mutator selection. The descriptor must then declare `mutatorSelection` as `generation` or `pre-test-filter` (section 5). |
+
+**Rerun argv (contract).** For Re-run this mutant, the ui appends the literal arguments
+`--mutant <id> --original <text>` to the `run` argv (`RerunPlan.Mutant` in ui `console/RerunPlan.kt`), where
+`<text>` is the source text the mutant's span must still hold. An adapter declaring `mutantTarget` must accept
+those two flags. The shape comes from dart_mutant and is not configurable yet; see the findings log.
+
+## 4. Variables and environment
+
+### Argv variables
+
+Expanded in every command and `env` value by `config/Variables.kt` (`Variables.KNOWN`). `${env:NAME}` reads
+an environment variable; `$${` is a literal `${`. An unknown name is a config error.
+
+| Variable | Value |
+|---|---|
+| `${projectRoot}` | The project root. |
+| `${configDir}` | The folder of the config file that holds the command. |
+| `${workspaceRoot}` | The workspace root; also the working directory. |
+| `${os}` | `windows`, `mac` or `linux`. |
+| `${target}` | The run's target: a folder or file, or a comma-separated file list. |
+| `${tests}` | The selected test files, `;`-separated. |
+| `${sample}` | Mutants per target, for `sample`. |
+| `${timeout}` | Per-mutant timeout in seconds, only with `mutantTimeout`. |
+| `${jobs}` | Parallel jobs, only with `parallelJobs`. |
+| `${mutants}` | Mutant ids, comma-separated, only with `mutantTarget`. |
+| `${reportPath}` | Where the controller wants the final report written. |
+| `${eventsFile}` | The NDJSON file for `events: file`. |
+| `${historyDir}` | A per-adapter, per-workspace directory for state the tool keeps between runs, at `.mutation/history/<adapter id>/<workspace>/data`; emptied when the run fingerprint changes (`ToolHistoryDir.kt`). Set only when a command uses it. |
+
+Descriptor templates may also use `${adapterDir}` (the extracted adapter, written as
+`${workspaceRoot}/.mutation/adapters/<adapter>`) and `${answer:<id>}` (a wizard question's answer).
+
+### Environment variables the controller sets
+
+Set by `CommandRunner.expand` (constants in `CommandRunner` and `MutatorEnv`). The controller-only ones are
+stripped from the inherited environment first, so a stale copy never reaches a command.
+
+| Variable | When | Value |
+|---|---|---|
+| `MUTATION_NESTED_ROOTS` | other workspaces' roots lie inside this one | Newline-separated workspace-relative `/` paths. An adapter that walks its root skips these trees. |
+| `MUTATION_AUDIT` | audit run, adapter declares `audit` | `1`. |
+| `MUTATION_CHANGED_LINES` | diff run, adapter declares `changedLines` | Absolute path of a JSON file `{"<path>": [[start, end], ...]}`, 1-based inclusive lines (`ChangedLines.kt`). |
+| `MUTATION_MUTATORS` | a selection is configured, adapter declares `mutatorSelection` | JSON `{"include": [globs], "exclude": [globs]}`; exclude wins. |
+| `MUTATION_BASELINE_RUNS` | the workspace sets `baselineRuns` | Unmutated test runs per shard (dart_mutant honours it; others may ignore it). |
+
+## 5. The final report
+
+The file `runFinished` names is a
+[mutation-testing-report-schema](https://github.com/stryker-mutator/mutation-testing-elements) 3.9.0 document
+(vendored at `core/src/main/resources/schema/mutation-testing-report-schema.json`), with the protocol's extra
+rules (`$defs/adapterReport`, `ContractSuite`):
+
+- `schemaVersion` `1` or `2`.
+- File keys are workspace-relative `/` paths: no leading `/`, no drive letter, no `\`.
+- No `Pending` mutant.
+- `files[*].source` is required, and every mutant location lies within it.
+- Mutant ids are unique.
+
+Optional fields the controller uses: `testFiles` (feeds the Per-test view and learned discovery), `coveredBy`
+and `killedBy` on each mutant (`report/TestMatrix.kt`), and `statusReason` (shown with the status).
+
+**Scoring** (`report/Score.kt`, as mutation-testing-metrics defines it): Killed and Timeout are detected,
+Survived and NoCoverage undetected, CompileError and RuntimeError invalid, Ignored left out. A score with an
+empty denominator is no score, never 0 or 100.
+
+Status mapping in the reference adapters:
+
+| Tool outcome | PIT (`listener/.../Statuses.java`) | Stryker.NET | dart_mutant |
+|---|---|---|---|
+| killed | `KILLED` → Killed | Killed | a failed or errored test → Killed |
+| survived | `SURVIVED` → Survived | Survived | Survived |
+| not covered | `NO_COVERAGE` → NoCoverage | NoCoverage; Ignored ("not covered by the selected tests") in a run narrowed to selected tests | from lcov |
+| timeout | `TIMED_OUT` → Timeout | Timeout | Timeout |
+| does not compile | `NON_VIABLE` → CompileError | CompileError | compile failure → CompileError |
+| runner failure | `MEMORY_ERROR`, `RUN_ERROR`, other → RuntimeError | leftover Pending → RuntimeError | other runner failure → RuntimeError, last 20 lines in `statusReason` |
+| skipped by the tool | `EQUIVALENT` → Ignored | Ignored, keeping Stryker's reason | - |
+
+**Mutator selection.** `generation`: the tool is told which mutators to use, so an excluded mutant is never
+generated (PIT). `pre-test-filter`: the tool generates every mutant and the adapter drops an excluded one
+before its tests run and never reports it (dart_mutant, Stryker.NET). Either way, a glob that matches nothing
+is a `warning`, never a failure.
+
+## 6. The adapter descriptor
+
+A descriptor tells the Configuration wizard how to detect, check, extract and configure one adapter. Schema:
+`core/src/main/resources/schema/adapter-descriptor.schema.json`; loader and extra validation:
+`AdapterDescriptors.parse` in core `wizard/AdapterDescriptor.kt`. Examples:
+`core/src/main/resources/adapters/*.json`. One adapter folder may have several descriptors (PIT:
+`pit-gradle`, `pit-maven`); they must extract the same files.
+
+### Top-level fields
+
+| Field | Required | Meaning |
+|---|---|---|
+| `$schema` | no | Relative path to the schema, for editor support. |
+| `descriptorVersion` | yes | Always `1`. |
+| `id` | yes | The descriptor id (`pit-gradle`), `^[a-z][a-z0-9_-]*$`; listed in `adapters/index.json`. |
+| `displayName` | yes | Shown in the wizard. |
+| `adapter` | yes | The adapter folder under `adapters/`, `^[a-z][a-z0-9_]*$`; equal to the id `describe` reports. |
+| `markers` | yes | File names or single-segment globs (`*.sln`) whose presence proposes a folder as a workspace root. |
+| `fallbackMarkers`, `suppressedBy`, `rootStrategy` | no, together | When no marker applies: candidate folders, what withdraws a candidate, and how candidates become one root (`commonAncestor`). |
+| `skip` | no | Rules withdrawing a marker match: `files` to search, a regex `pattern`, a `reason`, and `ancestors` to search parent folders too. |
+| `mutatorSelection` | with the capability only | `generation` or `pre-test-filter` (section 5). Required with `mutatorSelection` in `capabilities`, forbidden without. |
+| `gitignore` | no | Folder names ending in `/` that the tool writes when run by hand; the wizard adds them to `.gitignore`. |
+| `verifySetup` | no | Commands (`command`, optional `windows.executable`) the wizard's verification runs before `prepare` and `describe`, in a trusted project only. |
+| `extract` | yes | `include` and `exclude` globs of the adapter files copied into the project, and `buildOutput` globs that are never bundled, extracted or hashed. No `include` may lie inside `buildOutput`. |
+| `prerequisites` | yes | What must be present before a run (below). |
+| `questions` | yes | Extra answers the template needs (below); may be empty. |
+| `workspace` | yes | The workspace config template (below). |
+
+### Prerequisites
+
+Each has `id`, `kind`, `description` and `hint` (the exact command or build-file snippet that satisfies it),
+plus an optional Install hint and `satisfiedBy`:
+
+- `kind: tool`: `command` prints the version, `versionPattern`'s first group captures it (the loader rejects a
+  pattern without a group), optional `minVersion`, `fallbackCommands` tried in order, `windows.executable`,
+  and `timeoutSeconds` for a slow version command.
+- `kind: file`: `path` must exist under the workspace root.
+- `kind: buildFileContains`: the first existing file of `files` must match `pattern`.
+- `install` (the Install hint): `docs` (an `https://` link) and/or `command` (argv), optional
+  `windows.executable`, and `runBy`: `user` or `wizard`. Only a project-local, idempotent command may be
+  `runBy: wizard`; installing a tool or SDK is always `user`.
+- `satisfiedBy: setup`: a `verifySetup` command creates it, so it is not reported missing before setup. The
+  loader rejects it when there is no `verifySetup`.
+
+### Questions
+
+`id`, `type` (`text` or `choice`), `label`, optional `default`, `choices`, `defaultFrom` (`file` path or glob
+and `pattern` whose first group prefills the answer) and `askOnlyIfFound` (ask only when `defaultFrom` finds a
+value). The template reads an answer as `${answer:<id>}`.
+
+### The workspace template
+
+The workspace config the wizard writes, minus `name` and `root`. `workspace.adapter` needs `run`,
+`mutatesInPlace` and `capabilities`; `workspace.tests` needs `preset` (a naming preset from
+`core/src/main/resources/presets/naming.json`, listed again in the `preset` description of
+`mutation-controller.schema.json`). `defaults` holds run options; with `mutantTimeout`,
+`workspace.defaults.timeout` is required, and without it `timeout` is forbidden. Every `${...}` must be a known variable, `adapterDir`, `env:...` or a declared
+answer; the loader rejects anything else.
+
+### Bundling and what the wizard writes
+
+`./gradlew :core:bundleAdapters` (`core/build.gradle.kts`, helper `buildSrc/src/main/kotlin/AdapterBundle.kt`)
+zips each adapter folder's git-tracked files, minus `buildOutput`, test folders and build folders, into the
+plugin's resources. A descriptor's version is the tree hash of exactly the files it extracts. On Finish the
+wizard writes:
+
+- `.mutation/adapters/<adapter>/` with the extracted files and an `.adapter-version` stamp;
+- the `gitignore` entries in the project's `.gitignore`;
+- `.mutation-controller.json` (committed) and `.mutation-controller.local.json` (local), last, so a config
+  never points at an adapter that is not there yet.
+
+## 7. Tests an adapter needs
+
+- **Native unit tests** in the adapter's own language and test framework, at 80% coverage or more.
+- **The contract suite.** `ContractSuite` (core `protocol/ContractSuite.kt`) drives an adapter command by
+  command and checks: `listTargets` and `describe` output shapes, every event against the schema, a
+  `runFinished` with a valid report, report locations inside `source`, unique ids, no planned mutant missing
+  from the report, no `mutantStarted`/`mutantTested` id unknown to the report, no duplicate `mutantTested`,
+  `mutantTested` agreeing with the report, `liveEvents` honoured, `stableIds` held over two runs, and the
+  target files restored after `run` and after `cleanup` when `mutatesInPlace`.
+- **A per-adapter contract test class**, `@Tag("adapter")`, in
+  `ui/src/test/kotlin/pl/rynasiewicz/mutationtesting/adapters/` (see `StrykerNetAdapterContractTest`). It runs
+  the real tool on a fixture project, skips when the toolchain is missing, and is run by
+  `./gradlew adapterContractTest` from `ui/`, not by `./gradlew test`. The config-driven driver there
+  (`ConfigDriver`) has limits; see the findings log.
+- **Wizard fixtures** under `core/src/test/resources/wizard-fixtures/<descriptor id>/<case>/` (a `project/`
+  tree and `expected.json`). `WizardFixturesTest` requires a fixture for every bundled descriptor.
+  `WizardFixtureVerificationTest` (`@Tag("adapter")`) takes each fixture through the whole wizard for real:
+  generate, write, extract, then `verifySetup` and `prepare`. No Gradle task runs it today; see the findings
+  log.
+- **Guards that must stay green:** `HardCodedScanTest` (no path, command, number, pattern or template literal
+  in controller code, so no per-adapter literal either) and `HeadlessBoundaryTest` (core and cli import nothing
+  from the IntelliJ Platform), both in `ui/src/test/kotlin/pl/rynasiewicz/mutationtesting/scan/`.
+- **Hard-coded descriptor lists.** Some core and ui tests list every bundled descriptor or adapter by name.
+  Find them by searching `core/src/test` and `ui/src/test` for an existing descriptor id such as
+  `stryker-net` or `pit-gradle`, and add the new one.
+
+### Definition of done for an adapter track
+
+- `./gradlew adapterContractTest` (from `ui/`) green on the adapter's fixture against the real tool.
+- `WizardFixtureVerificationTest` green on the new descriptor's fixtures (run it by hand until the findings-log
+  entry about it is fixed, and say how it was run).
+- Native adapter unit tests at 80% coverage or more.
+- `./gradlew test` (from `tool/mutation/`) green, `AdapterAuthoringGuideTest`, `HardCodedScanTest` and
+  `HeadlessBoundaryTest` included.
+- A clean `mutation-plugin-reviewer` pass on the whole track's diff.
+
+## 8. Controller changes
+
+An adapter track may change the controller or a schema only as a **generic, adapter-neutral extension**,
+recorded as an ADR 0027 amendment. A gap that is not such an extension goes into the findings log rather than
+being fixed in the adapter's track. When you change a schema, the capability enum, the `MUTATION_*` variables,
+the argv variables, the event decoder, the rerun argv or the descriptor validation, update this guide in the
+same track; `mutation-plugin-reviewer` checks for it.
+
+## 9. Known quirks
+
+Gaps in the controller that an adapter author can trip over are logged, with evidence, in
+[`mobile/app/docs/conductor_tracks/mutation-controller-findings.md`](../../../docs/conductor_tracks/mutation-controller-findings.md).
+Read it before starting an adapter.

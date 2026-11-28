@@ -24,6 +24,9 @@ class MutationReport private constructor(val schemaVersion: String, val files: M
     /** The report's test files, by file key, when it has them. */
     val testFiles: JsonNode? get() = raw["testFiles"]
 
+    /** The adapter says `testFiles` lists only the tests that killed a mutant, not every test it ran. */
+    val testFilesIncomplete: Boolean get() = raw["testFilesIncomplete"]?.asBoolean() == true
+
     /** The report without the mutants [keep] rejects (given the file key); a file left with none is dropped. */
     fun retaining(keep: (String, MutantResult) -> Boolean): MutationReport {
         val kept = files.mapValues { (key, file) -> file.copy(mutants = file.mutants.filter { keep(key, it) }) }.filterValues { it.mutants.isNotEmpty() }

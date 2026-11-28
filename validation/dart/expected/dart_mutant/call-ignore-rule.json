@@ -1,0 +1,10 @@
+{
+  "exit": 0,
+  "report": "present",
+  "files": {
+    "lib/checkout.dart": {
+      "Ignored": 2,
+      "detected": 1
+    }
+  }
+}

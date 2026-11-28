@@ -6,6 +6,7 @@ import pl.rynasiewicz.mutationtesting.config.ConfigSchema
 import pl.rynasiewicz.mutationtesting.config.Os
 import pl.rynasiewicz.mutationtesting.config.Thresholds
 import pl.rynasiewicz.mutationtesting.config.Workspace
+import pl.rynasiewicz.mutationtesting.controller.AdapterDescription
 import pl.rynasiewicz.mutationtesting.controller.AdapterEvent
 import pl.rynasiewicz.mutationtesting.controller.CancelToken
 import pl.rynasiewicz.mutationtesting.controller.CaptureOutcome
@@ -28,20 +29,29 @@ import pl.rynasiewicz.mutationtesting.controller.ProcessLauncher
 import pl.rynasiewicz.mutationtesting.controller.RunContext
 import pl.rynasiewicz.mutationtesting.controller.RunObserver
 import pl.rynasiewicz.mutationtesting.controller.RunOutcome
+import pl.rynasiewicz.mutationtesting.controller.RelatedSources
+import pl.rynasiewicz.mutationtesting.controller.RerunTarget
+import pl.rynasiewicz.mutationtesting.controller.RerunTests
 import pl.rynasiewicz.mutationtesting.controller.ReuseRequest
 import pl.rynasiewicz.mutationtesting.controller.ReuseWiring
 import pl.rynasiewicz.mutationtesting.controller.RunFingerprint
 import pl.rynasiewicz.mutationtesting.controller.RunSlots
+import pl.rynasiewicz.mutationtesting.controller.FileMutant
+import pl.rynasiewicz.mutationtesting.controller.MutantStatus
 import pl.rynasiewicz.mutationtesting.controller.UsedTests
 import pl.rynasiewicz.mutationtesting.controller.Watch
+import pl.rynasiewicz.mutationtesting.decoration.DocumentRanges
+import pl.rynasiewicz.mutationtesting.decoration.ReportKeys
 import pl.rynasiewicz.mutationtesting.discovery.DefaultDiscovery
 import pl.rynasiewicz.mutationtesting.discovery.Discovery
 import pl.rynasiewicz.mutationtesting.discovery.RelatedTests
 import pl.rynasiewicz.mutationtesting.discovery.TestSelection
 import pl.rynasiewicz.mutationtesting.history.HistoryEntry
 import pl.rynasiewicz.mutationtesting.history.HistoryStore
+import pl.rynasiewicz.mutationtesting.history.MutantKeys
 import pl.rynasiewicz.mutationtesting.history.RecordResult
 import pl.rynasiewicz.mutationtesting.protocol.ProtocolSchema
+import pl.rynasiewicz.mutationtesting.report.MutationReport
 import java.io.PrintStream
 import java.nio.file.Files
 import java.nio.file.Path
@@ -62,8 +72,12 @@ data class HeadlessOptions(
     val reuse: Boolean = false,
     /** The baseline the run is ratcheted against: a run id or `latest-full`. */
     val ratchet: String? = null,
-    /** Most score points the run may lose against the baseline, over the mutants both hold. */
+    /** Most points the whole-run score may lose against the baseline. */
     val maxDrop: Double? = null,
+    /** Least fraction (0 to 1) of this run's mutants the baseline must share for the ratchet to compare. */
+    val minOverlap: Double? = null,
+    /** Most stable mutants that may survive in this run without being in the baseline. */
+    val maxNewSurvivors: Int? = null,
 ) {
     companion object {
         const val WORKSPACE = "--workspace"
@@ -76,7 +90,12 @@ data class HeadlessOptions(
         const val REUSE = "--reuse"
         const val RATCHET = "--ratchet"
         const val MAX_DROP = "--max-drop"
+        const val MIN_OVERLAP = "--min-overlap"
+        const val MAX_NEW_SURVIVORS = "--max-new-survivors"
         private const val MAX_BREAK = 100
+
+        /** The least overlap a ratchet compares at when `--min-overlap` is not given. */
+        const val DEFAULT_MIN_OVERLAP = 0.5
 
         /** Throws [IllegalArgumentException] with a one-line message for anything the command cannot run with. */
         fun parse(args: List<String>): HeadlessOptions {
@@ -90,7 +109,7 @@ data class HeadlessOptions(
                     "$COVERED_SCORE=true" -> covered = true
                     "$COVERED_SCORE=false" -> covered = false
                     REUSE -> reuse = true
-                    WORKSPACE, TARGET, BREAK, REPORT_OUT, SINCE, MAX_SURVIVORS, RATCHET, MAX_DROP -> {
+                    WORKSPACE, TARGET, BREAK, REPORT_OUT, SINCE, MAX_SURVIVORS, RATCHET, MAX_DROP, MIN_OVERLAP, MAX_NEW_SURVIVORS -> {
                         require(i + 1 < args.size) { "$arg needs a value" }
                         values[arg] = args[++i]
                     }
@@ -107,11 +126,21 @@ data class HeadlessOptions(
             val maxDrop = values[MAX_DROP]?.let {
                 it.toDoubleOrNull()?.takeIf { n -> n.isFinite() && n >= 0 } ?: throw IllegalArgumentException("$MAX_DROP must be a number of points, 0 or more")
             }
+            val givenOverlap = values[MIN_OVERLAP]?.let {
+                it.toDoubleOrNull()?.takeIf { n -> n in 0.0..1.0 } ?: throw IllegalArgumentException("$MIN_OVERLAP must be a fraction from 0 to 1")
+            }
+            val maxNewSurvivors = values[MAX_NEW_SURVIVORS]?.let {
+                it.toIntOrNull()?.takeIf { n -> n >= 0 } ?: throw IllegalArgumentException("$MAX_NEW_SURVIVORS must be a whole number, 0 or more")
+            }
+            require(maxNewSurvivors == null || values[RATCHET] != null) { "$MAX_NEW_SURVIVORS needs $RATCHET" }
+            require(givenOverlap == null || values[RATCHET] != null) { "$MIN_OVERLAP needs $RATCHET" }
             require(maxDrop == null || values[RATCHET] != null) { "$MAX_DROP needs $RATCHET" }
+            require(maxDrop == null || values[SINCE] == null) { "$MAX_DROP compares whole-run scores; a $SINCE run covers only its changed lines" }
             require(values[RATCHET] == null || values[RATCHET]!!.isNotBlank() && !values[RATCHET]!!.startsWith("-")) { "$RATCHET needs a run id or ${RatchetDecision.LATEST_FULL}" }
             require(values[SINCE] == null || breakAt == null) { "$BREAK gates a full run's score; a $SINCE run gates on $MAX_SURVIVORS" }
             require(reuse != true || values[SINCE] == null) { "$REUSE does not apply to a $SINCE run: a diff run never reuses or is reused" }
             require(maxSurvivors == null || values[SINCE] != null) { "$MAX_SURVIVORS gates a $SINCE run; a full run gates on $BREAK" }
+            val minOverlap = givenOverlap ?: DEFAULT_MIN_OVERLAP.takeIf { values[RATCHET] != null }
             return HeadlessOptions(
                 workspace = requireNotNull(values[WORKSPACE]) { "$WORKSPACE is required" },
                 target = requireNotNull(values[TARGET]) { "$TARGET is required" },
@@ -123,6 +152,8 @@ data class HeadlessOptions(
                 reuse = ReuseWiring.wanted(EntryPoint.CLI, explicit = reuse),
                 ratchet = values[RATCHET],
                 maxDrop = maxDrop,
+                minOverlap = minOverlap,
+                maxNewSurvivors = maxNewSurvivors,
             )
         }
     }
@@ -148,7 +179,9 @@ class HeadlessRun(
     }
 
     private inner class Printer : RunObserver {
-        override fun event(event: AdapterEvent) = Unit
+        override fun event(event: AdapterEvent) {
+            if (event is AdapterEvent.Warning) err.println("warning: ${event.message}")
+        }
         override fun output(line: String) = out.println(line)
         override fun warning(message: String) = err.println("warning: $message")
     }
@@ -207,12 +240,20 @@ class HeadlessRun(
                 val allTests = DefaultDiscovery.testSet(workspace, root).second
                 Prepared(fingerprint, UsedTests.select(selection.restricted, selection.provenance, if (selection.restricted) emptyList() else allTests), ReuseWiring.request(reuse && ReuseWiring.known(files), ReuseWiring.current(workspace, root, fingerprint.keys, allTests), files), ReuseWiring.closures(files))
             } else null
+            // A diff run skips describe, which is also where the adapter's version is read; a descriptor that needs one still gets it.
+            val diffVersion = if (changed != null && adapter.minAdapterVersion != null) {
+                ReuseWiring.described(DescribeCache(), workspace, root, fresh = false) { commands.describe(it, context, printer) }.keys[AdapterDescription.ADAPTER_VERSION]
+            } else null
             val result = MutationRunController(commands).run(
                 workspace, options.target, context, printer, history, cancel,
                 sampleSize = sample, testsRestricted = selection.restricted, fingerprint = prepared?.fingerprint, usedTests = prepared?.usedTests,
                 narrowed = false, reuse = prepared?.reuse, closures = prepared?.closures, changed = changed,
+                related = if (changed != null) relatedSources(workspace, root) else null,
+                adapterVersion = if (changed != null) diffVersion else prepared?.fingerprint?.keys?.get(AdapterDescription.ADAPTER_VERSION),
             )
-            return verdict(result, thresholds, options, cancel, history, baseline)
+            val flaky = result.run.events.filterIsInstance<AdapterEvent.Warning>().map { it.message }.filter { it.startsWith(FLAKY_PREFIX) }.map { it.removePrefix(FLAKY_PREFIX) }.toSortedSet()
+            val confirm = { entry: HistoryEntry, keys: List<String> -> confirmSurvivors(workspace, history, entry, baseline, keys, context, commands, printer, cancel, flaky) }
+            return verdict(result, thresholds, options, cancel, history, baseline, confirm)
         } catch (e: GitCancelledException) {
             return EXIT_INTERRUPTED
         } catch (e: DiffBaseException) {
@@ -225,14 +266,15 @@ class HeadlessRun(
         }
     }
 
-    private fun verdict(result: ControllerRun, thresholds: Thresholds, options: HeadlessOptions, cancel: CancelToken, history: HistoryStore, baseline: HistoryEntry?): Int {
+    private fun verdict(result: ControllerRun, thresholds: Thresholds, options: HeadlessOptions, cancel: CancelToken, history: HistoryStore, baseline: HistoryEntry?, confirm: (HistoryEntry, List<String>) -> Confirmation): Int {
         if (cancel.cancelled) return EXIT_INTERRUPTED
         result.skipped?.let {
             out.println(ChangedLines.skipSentence(it, options.target, options.since.orEmpty(), result.outside))
-            return GateDecision.PASS
+            return if (it in ChangedLines.NO_SCORE_REASONS) GateDecision.NO_SCORE else GateDecision.PASS
         }
         when (val outcome = result.run.outcome) {
-            is RunOutcome.Finished -> Unit
+            // A non-zero exit after runFinished is treated as partial, whatever the report says.
+            is RunOutcome.Finished -> if (outcome.exitCode != 0) return incomplete("the adapter exited with ${outcome.exitCode} after finishing the run")
             is RunOutcome.Partial -> return when (outcome.reason) {
                 PartialReason.CANCELLED -> EXIT_INTERRUPTED
                 // A non-zero exit means the adapter broke; a clean exit without runFinished is an unfinished run.
@@ -240,6 +282,7 @@ class HeadlessRun(
                     if (outcome.exitCode == 0) incomplete("the adapter exited without finishing the run")
                     else crash("the adapter ended without finishing the run (exit ${outcome.exitCode})")
                 PartialReason.TIMED_OUT -> incomplete("the run timed out")
+                PartialReason.ADAPTER_REPORTED -> incomplete("the adapter reported a partial run" + outcome.detail?.let { ": $it" }.orEmpty())
             }
             is RunOutcome.PrepareFailed -> return crash("prepare failed with exit ${outcome.exitCode}")
             is RunOutcome.ConfigProblem -> return crash(outcome.message)
@@ -261,12 +304,140 @@ class HeadlessRun(
         } else GateDecision.decide(metrics, thresholds.`break`, thresholds.usesCoveredScore(), sampled = reconciled.sampled)
         (if (gate.exitCode == GateDecision.PASS) out else err).println(gate.reason)
         if (options.ratchet == null) return gate.exitCode
-        val ratchet = RatchetDecision.decide(baseline, stored.entry, options.maxDrop)
+        // A failed gate decides the exit whatever the ratchet finds, so its newly survived mutants are not re-run.
+        val ratchet = RatchetDecision.decide(baseline, stored.entry, options.maxDrop, options.minOverlap, options.maxNewSurvivors,
+            confirm = if (gate.exitCode == GateDecision.PASS) { keys -> confirm(stored.entry, keys) } else null)
+        if (cancel.cancelled) return EXIT_INTERRUPTED
+        ratchet.summary?.let(out::println)
+        if (ratchet.summary != null && ratchet.decision.exitCode != RatchetDecision.NO_BASELINE) out.println("${ratchet.newSurvivors.size} new mutants survived (not in baseline)")
         ratchet.warnings.forEach { err.println("warning: $it") }
         ratchet.newlySurvived.forEach { err.println("newly survived: $it") }
         (if (ratchet.decision.exitCode == GateDecision.PASS) out else err).println(ratchet.decision.reason)
         // ADR 0029 precedence: the lower-ranked code of 2, 5, 6 wins, which is the first listed.
         return if (gate.exitCode != GateDecision.PASS) gate.exitCode else ratchet.decision.exitCode
+    }
+
+    /** What one confirm re-run found. */
+    private sealed interface Rerun {
+        data object Survived : Rerun
+
+        /** The mutant did not survive, or the re-run ended without saying; [why] is warned about when set. */
+        data class NotReproduced(val why: String? = null) : Rerun
+
+        /** The mutant could not be re-run, so the first run's result stands; [why] is warned about. */
+        data class Unable(val why: String) : Rerun
+    }
+
+    /**
+     * Re-runs each of [keys], the mutants of [entry] that newly survived, once through the adapter's `mutantTarget`.
+     * Only a mutant that survives again stays a regression. A re-run that cannot answer (no result, the adapter
+     * failing or timing out, NoCoverage, RuntimeError, CompileError, Ignored, or a kill by flaky tests alone), an adapter
+     * without the capability, no test to run, and an unreadable report all leave the first-run result standing, with a
+     * warning. Only a kill by a stable test, or the mutant's own Timeout, clears it (ADR 0031).
+     */
+    private fun confirmSurvivors(
+        workspace: Workspace, history: HistoryStore, entry: HistoryEntry, baseline: HistoryEntry?, keys: List<String>,
+        context: RunContext, commands: CommandRunner, printer: Printer, cancel: CancelToken, flaky: Set<String>,
+    ): Confirmation {
+        if (Capability.MUTANT_TARGET !in workspace.adapter?.capabilities.orEmpty()) {
+            return Confirmation(keys, listOf("newly survived mutants were not re-run: the adapter does not declare mutantTarget"))
+        }
+        val report = runCatching { history.report(entry) }.getOrElse {
+            return Confirmation(keys, listOf("newly survived mutants were not re-run: the stored report cannot be read: ${it.message}"))
+        }
+        val byKey = MutantKeys.compute(report.mutants, report.files.mapValues { it.value.source }, entry.stableIds).map { it.key }.zip(report.mutants).toMap()
+        val regressions = mutableListOf<String>()
+        val warnings = mutableListOf<String>()
+        for (key in keys) {
+            val found = byKey[key]
+            val result = when {
+                cancel.cancelled -> Rerun.Unable("the run was interrupted")
+                found == null -> Rerun.Unable("it is not in the stored report")
+                else -> runCatching { rerun(workspace, history, entry, baseline, report, found, key, context, commands, printer, cancel, flaky, warnings) }
+                    .getOrElse { Rerun.Unable("the re-run failed: ${it.message ?: it}") }
+            }
+            when (result) {
+                Rerun.Survived -> regressions += key
+                is Rerun.NotReproduced -> result.why?.let { warnings += "re-run of $key: $it" }
+                is Rerun.Unable -> {
+                    regressions += key
+                    warnings += "newly survived mutant $key was not re-run: ${result.why}"
+                }
+            }
+        }
+        return Confirmation(regressions, warnings)
+    }
+
+    private fun rerun(
+        workspace: Workspace, history: HistoryStore, entry: HistoryEntry, baseline: HistoryEntry?, report: MutationReport, mutant: FileMutant, key: String,
+        context: RunContext, commands: CommandRunner, printer: Printer, cancel: CancelToken, flaky: Set<String>, warnings: MutableList<String>,
+    ): Rerun {
+        val id = mutant.mutant.id
+        val source = report.files.getValue(mutant.file).source
+        val file = ReportKeys.toWorkspace(mutant.file, workspace.adapter?.reportRoot)
+        val covering = mutant.mutant.raw["coveredBy"]?.map { it.asText() }.orEmpty().toSet()
+        val covered = report.testFiles?.properties().orEmpty()
+            .filter { (_, node) -> node.path("tests").any { it.path("id").asText() in covering } }.map { it.key }
+        val tests = RerunTests.forMutant(file, covered, entry.tests)
+        if (tests.isEmpty()) return Rerun.Unable("no test is recorded for it")
+        baselineKillers(history, baseline, key)?.let { killers ->
+            RerunTests.missingKillers(killers, tests).forEach { warnings += "re-run of $key: baseline killer $it was not run" }
+        }
+        val original = source.substring(DocumentRanges.range(source, mutant.mutant.location))
+        val events = Files.createTempFile("mutation-events", ".jsonl")
+        val reportFile = Files.createTempFile("mutation-report", ".json").also(Files::delete)
+        try {
+            val rerunContext = context.copy(
+                variables = context.variables - "sample" + mapOf(
+                    "target" to file, "tests" to tests.joinToString(";"), "mutants" to id,
+                    "eventsFile" to events.toString(), "reportPath" to reportFile.toString(),
+                ),
+                targetFiles = listOf(context.workspaceRoot.resolve(file)),
+                rerun = RerunTarget(id, original, flaky.toList()),
+            )
+            val result = commands.run(workspace, rerunContext, printer, cancel)
+            if (result.outcome !is RunOutcome.Finished) return Rerun.Unable(unfinished(result.outcome))
+            val tested = result.events.filterIsInstance<AdapterEvent.MutantTested>().lastOrNull { it.mutant.mutant.id == id }
+                ?: return Rerun.Unable("the re-run produced no result for it")
+            return when (val status = tested.mutant.mutant.status) {
+                MutantStatus.Survived -> Rerun.Survived
+                MutantStatus.Killed -> {
+                    val killers = tested.mutant.mutant.raw["killedBy"]?.map { it.asText() }.orEmpty()
+                    val names = testNames(report)
+                    val stable = killers.filterNot { it in flaky || names[it]?.let { name -> name in flaky } == true }
+                    if (killers.isNotEmpty() && stable.isEmpty()) Rerun.Unable("it was killed only by flaky tests (${killers.joinToString()})") else Rerun.NotReproduced()
+                }
+                MutantStatus.Timeout -> Rerun.NotReproduced("the re-run timed the mutant out, which counts as detected")
+                else -> Rerun.Unable("the re-run ended $status")
+            }
+        } finally {
+            Files.deleteIfExists(events)
+            Files.deleteIfExists(reportFile)
+        }
+    }
+
+    /** Report test id to `file: name`, the form a flaky-test warning carries. */
+    private fun testNames(report: MutationReport): Map<String, String> =
+        report.testFiles?.properties().orEmpty().flatMap { (file, node) -> node.path("tests").map { it.path("id").asText() to "$file: ${it.path("name").asText()}" } }.toMap()
+
+    /** The test files the baseline's `killedBy` named for the mutant under [key]; null when the baseline or its mutant cannot be read. */
+    private fun baselineKillers(history: HistoryStore, baseline: HistoryEntry?, key: String): List<String>? {
+        val report = baseline?.let { runCatching { history.report(it) }.getOrNull() } ?: return null
+        val mutant = MutantKeys.compute(report.mutants, report.files.mapValues { it.value.source }, baseline.stableIds).map { it.key }.zip(report.mutants).toMap()[key] ?: return null
+        val ids = mutant.mutant.raw["killedBy"]?.map { it.asText() }.orEmpty().toSet()
+        return report.testFiles?.properties().orEmpty().filter { (_, node) -> node.path("tests").any { it.path("id").asText() in ids } }.map { it.key }
+    }
+
+    private fun unfinished(outcome: RunOutcome): String = when (outcome) {
+        is RunOutcome.Partial -> when (outcome.reason) {
+            PartialReason.TIMED_OUT -> "the re-run timed out"
+            PartialReason.CANCELLED -> "the re-run was interrupted"
+            PartialReason.CRASHED -> "the re-run crashed (exit ${outcome.exitCode})"
+            PartialReason.ADAPTER_REPORTED -> "the adapter reported a partial re-run" + outcome.detail?.let { ": $it" }.orEmpty()
+        }
+        is RunOutcome.PrepareFailed -> "prepare failed with exit ${outcome.exitCode}"
+        is RunOutcome.ConfigProblem -> outcome.message
+        else -> "the workspace is busy"
     }
 
     private fun usage(message: String): Int {
@@ -293,6 +464,8 @@ class HeadlessRun(
             selections.flatMap { it.provenance.entries }.groupBy({ it.key }, { it.value }).mapValues { (_, v) -> v.flatten().distinct() },
         )
     }
+
+    private fun relatedSources(workspace: Workspace, root: Path): RelatedSources = RelatedSources.fromDiscovery(workspace) { discovery(workspace, root) }
 
     private fun variables(workspace: Workspace, target: String, tests: List<String>, sample: Int?, events: Path, report: Path): Map<String, String> {
         val defaults = workspace.defaults
@@ -330,5 +503,8 @@ class HeadlessRun(
         const val EXIT_CRASH = 1
         const val EXIT_USAGE = 64
         const val EXIT_INTERRUPTED = 130
+
+        /** The adapter's warning for a flaky test: this prefix, then the test id. */
+        private const val FLAKY_PREFIX = "flaky test: "
     }
 }

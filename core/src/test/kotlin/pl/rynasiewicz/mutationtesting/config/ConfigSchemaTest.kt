@@ -31,6 +31,31 @@ class ConfigSchemaTest {
     }
 
     @Test
+    fun `minAdapterVersion takes a dotted numeric version only`() {
+        listOf("1", "1.1", "1.10.0").forEach {
+            assertEquals(emptyList<String>(), pointers(example().apply { adapter().put("minAdapterVersion", it) }), it)
+        }
+        listOf("v1.1", "1.1.0-rc1", "", "latest").forEach {
+            assertEquals(listOf("/workspaces/0/adapter/minAdapterVersion"), pointers(example().apply { adapter().put("minAdapterVersion", it) }), it)
+        }
+        assertEquals(listOf("/workspaces/0/adapter/minAdapterVersion"), pointers(example().apply { adapter().put("minAdapterVersion", 1) }))
+    }
+
+    @Test
+    fun `the baselineRuns and ignores capabilities are accepted`() {
+        val tree = example().also { (it.adapter().putArray("capabilities")).add("baselineRuns").add("ignores") }
+        assertEquals(emptyList<String>(), pointers(tree))
+    }
+
+    @Test
+    fun `the config protocolVersion accepts 1 and 2 and rejects others`() {
+        fun errors(v: Int) = ConfigSchema.validate(example().also { it.put("protocolVersion", v) }).map { it.pointer }
+        assertEquals(emptyList<String>(), errors(1))
+        assertEquals(emptyList<String>(), errors(2))
+        assertEquals(listOf("/protocolVersion"), errors(3))
+    }
+
+    @Test
     fun `the baselineRuns description says only dart_mutant honours it`() {
         val description = ConfigJson.read(ConfigSchema.schemaText()).at("/\$defs/workspace/properties/baselineRuns/description").asText()
         assertTrue("dart_mutant only" in description, description)
@@ -65,7 +90,9 @@ class ConfigSchemaTest {
             "/\$defs/workspace/properties/adapter/properties/describe", "/\$defs/workspace/properties/timeouts/properties/describe",
             "/\$defs/workspace/properties/adapter/properties/events", "/\$defs/workspace/properties/adapter/properties/eventPrefix",
             "/\$defs/workspace/properties/adapter/properties/reportRoot",
-            "/\$defs/workspace/properties/adapter/properties/mutatesInPlace", "/\$defs/workspace/properties/adapter/properties/capabilities",
+            "/\$defs/workspace/properties/adapter/properties/mutatesInPlace", "/\$defs/workspace/properties/adapter/properties/mutantRunMutatesInPlace",
+            "/\$defs/workspace/properties/adapter/properties/exclusiveRun", "/\$defs/workspace/properties/adapter/properties/ignoreMarkerDialect", "/\$defs/workspace/properties/adapter/properties/minAdapterVersion",
+            "/\$defs/workspace/properties/adapter/properties/capabilities",
             "/\$defs/workspace/properties/results/properties/statusMap", "/\$defs/workspace/properties/results/properties/thresholds",
             "/\$defs/workspace/properties/storage/properties/keepRuns", "/\$defs/workspace/properties/storage/properties/keepDays",
             "/\$defs/workspace/properties/storage/properties/reportName", "/\$defs/workspace/properties/watch",
@@ -84,6 +111,22 @@ class ConfigSchemaTest {
         val described = node.has("description") ||
             (node["\$ref"]?.asText()?.let { schemaTree.at(it.removePrefix("#")).has("description") } ?: false)
         assertTrue(described, "no description at $pointer")
+    }
+
+    @Test
+    fun `the adapter's single-mutant and exclusive-run keys take booleans only`() {
+        for (key in listOf("mutantRunMutatesInPlace", "exclusiveRun")) {
+            assertEquals(emptyList<String>(), pointers(example().apply { adapter().put(key, true) }), key)
+            assertEquals(listOf("/workspaces/0/adapter/$key"), pointers(example().apply { adapter().put(key, "yes") }), key)
+        }
+    }
+
+    @Test
+    fun `ignoreMarkerDialect takes only mutation-ignore, pit or stryker, and absent means mutation-ignore`() {
+        for (dialect in listOf("mutation-ignore", "pit", "stryker")) {
+            assertEquals(emptyList<String>(), pointers(example().apply { adapter().put("ignoreMarkerDialect", dialect) }), dialect)
+        }
+        assertEquals(listOf("/workspaces/0/adapter/ignoreMarkerDialect"), pointers(example().apply { adapter().put("ignoreMarkerDialect", "jacoco") }))
     }
 
     @Test

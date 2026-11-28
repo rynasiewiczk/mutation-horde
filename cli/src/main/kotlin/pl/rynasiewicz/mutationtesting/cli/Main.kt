@@ -9,7 +9,7 @@ import kotlin.system.exitProcess
 /** The CLI exit code for a usage error (ADR 0029). */
 const val EXIT_USAGE = 64
 
-internal const val USAGE = "usage: mutation-controller run --workspace <name> --target <target> [--break <0-100>] [--covered-score[=true|false]] [--report-out <file>] [--since <base-ref> [--max-survivors <n>]] [--reuse] [--ratchet <baseline-run-id|latest-full> [--max-drop <points>]]" +
+internal const val USAGE = "usage: mutation-controller run --workspace <name> --target <target> [--break <0-100>] [--covered-score[=true|false]] [--report-out <file>] [--since <base-ref> [--max-survivors <n>]] [--reuse] [--ratchet <baseline-run-id|latest-full> [--max-drop <points>] [--min-overlap <0-1>] [--max-new-survivors <n>]]" +
     "\n  full run: --break gates the score; diff run (--since): --max-survivors gates the count of undetected mutants on changed lines (--break is an error there)"
 private const val INTERRUPT_WAIT_SECONDS = 15L
 

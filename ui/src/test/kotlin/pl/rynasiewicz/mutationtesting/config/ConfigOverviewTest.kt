@@ -133,6 +133,16 @@ class ConfigOverviewTest {
 
     private fun model(rows: List<ConfigOverview.Row>, project: Path? = null) = OverviewModel.of(rows, project)
 
+    private fun shownPointers(capabilities: String) = model(
+        listOf(row("/workspaces/0/baselineRuns", "3"), row("/workspaces/0/adapter/capabilities", capabilities), row("/workspaces/0/name", "'app'".replace('\'', '"'))),
+    ).workspaces.single().groups.flatMap { it.rows }.map { it.row.pointer }
+
+    @Test
+    fun `the unmutated test runs setting is hidden for an adapter without the baselineRuns capability`() {
+        assertFalse("/workspaces/0/baselineRuns" in shownPointers("""["fileTarget"]"""))
+        assertTrue("/workspaces/0/baselineRuns" in shownPointers("""["fileTarget","baselineRuns"]"""))
+    }
+
     @Test
     fun `rows are grouped per workspace, titled by name and root`() {
         val m = model(nameAndRoot(0, "app", "mobile/app") + nameAndRoot(1, "pkg", "mobile/pkg") + row("/workspaces/1/defaults/timeout"))

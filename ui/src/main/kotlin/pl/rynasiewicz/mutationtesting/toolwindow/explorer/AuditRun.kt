@@ -18,15 +18,24 @@ object AuditRun {
     /** The statusReason suffix the adapter gives a Killed mutant an ignore covers in an audit run. */
     private const val NO_LONGER_NEEDED = "no longer needed"
 
+    /** The reason wording the adapter gives an ignored mutant whose test could not say. */
+    private const val NOT_AUDITED = "not audited"
+
+    /** The statuses that count as detecting a mutant an ignore covers. */
+    private val DETECTED = setOf(MutantStatus.Killed, MutantStatus.Timeout)
+
     /** [settings] is null exactly when [disabledReason] is set. */
     data class Plan(val settings: RunSettings?, val disabledReason: String?)
 
     /** The newest audit [entry] for a path and one `file:line reason` line per ignore no longer needed. */
-    data class Results(val entry: HistoryEntry?, val lines: List<String>)
+    data class Results(val entry: HistoryEntry?, val lines: List<String>, val notAudited: Int = 0)
+
+    /** Whether the button is shown at all: an adapter without `audit` has nothing to audit. */
+    fun offered(capabilities: Set<Capability>): Boolean = Capability.AUDIT in capabilities && Capability.IGNORES in capabilities
 
     /** [runReason] is why Run is disabled for the selection; [base] its Run settings. */
     fun plan(base: RunSettings?, runReason: String?, capabilities: Set<Capability>): Plan = when {
-        Capability.AUDIT !in capabilities -> Plan(null, "The adapter does not support audit runs")
+        Capability.AUDIT !in capabilities || Capability.IGNORES !in capabilities -> Plan(null, "The adapter does not support audit runs")
         runReason != null -> Plan(null, runReason)
         base == null -> Plan(null, "Select a folder or file to run")
         else -> Plan(base.copy(audit = true), null)
@@ -36,12 +45,15 @@ object AuditRun {
     fun text(results: Results, zone: java.time.ZoneId = java.time.ZoneId.systemDefault(), now: java.time.Instant = java.time.Instant.now()): List<String>? {
         val entry = results.entry ?: return null
         val n = results.lines.size
-        val verdict = when (n) {
-            0 -> "every ignore is still needed"
+        val unaudited = ((entry.unaudited ?: 0) + results.notAudited).takeIf { it > 0 }
+        // With ignores the audit could not test, "every ignore" would claim more than it checked.
+        val verdict = if (entry.partialRun) "audit incomplete, ignores may be untested" else when (n) {
+            0 -> if (unaudited == null) "every ignore is still needed" else "every audited ignore is still needed"
             1 -> "1 ignore is no longer needed"
             else -> "$n ignores are no longer needed"
         }
-        return listOf("Last audit: ${ExplorerSurvivors.shortDate(entry, zone, now)} · $verdict") + results.lines
+        val skipped = unaudited?.let { " · $it not audited" }.orEmpty()
+        return listOf("Last audit: ${ExplorerSurvivors.shortDate(entry, zone, now)} · $verdict$skipped") + results.lines
     }
 
     fun tooltip(entry: HistoryEntry): String = ExplorerSurvivors.runTooltip(entry)
@@ -54,10 +66,16 @@ object AuditRun {
             if (!ReportKeys.encloses(path, workspacePath)) return@flatMap emptyList()
             file.mutants.mapNotNull { m ->
                 val reason = m.raw["statusReason"]?.takeUnless { it.isNull }?.asText()
-                if (m.status != MutantStatus.Killed || reason?.endsWith(NO_LONGER_NEEDED) != true) null
+                // A timed-out mutant is detected too; the adapter marks it in the reason's wording only.
+                if (m.status !in DETECTED || reason?.endsWith(NO_LONGER_NEEDED) != true) null
                 else "$workspacePath:${m.location.start.line} $reason"
             }
         }
-        return Results(entry, lines)
+        // An ignored mutant that came back CompileError or RuntimeError says no more about its ignore.
+        val notAudited = history.report(entry).files.entries.sumOf { (key, file) ->
+            if (!ReportKeys.encloses(path, ReportKeys.toWorkspace(key, reportRoot))) 0
+            else file.mutants.count { it.raw["statusReason"]?.takeUnless { r -> r.isNull }?.asText()?.contains(NOT_AUDITED) == true }
+        }
+        return Results(entry, lines, notAudited)
     }
 }

@@ -1,0 +1,8 @@
+{
+  "rules": [
+    {
+      "path": "src/main/java/shop/Constants.java",
+      "reason": "constants have no mutable code"
+    }
+  ]
+}

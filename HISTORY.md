@@ -5,6 +5,12 @@ Appended by `tool/mutation/run.sh`, one row per folder run. Score = (killed + ti
 Semantics change: from the run that adds the NoCoverage column, a mutant on a line no selected test executes is reported NoCoverage (never applied) instead of Survived. Survived now excludes NoCoverage, and the score still counts it, so a run's Survived is not comparable with earlier rows'.
 
 
+Untrusted runs: rows recorded by commits from 238ea06 through e71f08ba (before the fix that keeps the json reporter) split Killed and RuntimeError wrongly for Dart folders, because dart_mutant's `--reporter=compact` overrode the shim's json reporter. Do not compare their Killed, Errors or Score with later rows.
+
+Semantics change: from commit 997847bb, a Dart mutant that dart_mutant reports Killed but no shim event matched is RuntimeError ("no live result") instead of Killed, so Killed can drop and Errors rise against earlier rows. Dart Killed mutants now carry `killedBy` (the failing tests) and no `coveredBy`.
+
+Semantics change (capability parity, 2026-11-22): `baselineRuns` is read only by an adapter declaring the `baselineRuns` capability, so only PIT and Stryker.NET workspaces that set it explicitly read Outdated once after the upgrade (its fingerprint key is gone); there is no migration, unlike Mutant key `v1`. dart_mutant fingerprints are unchanged. In an Audit run a Timeout now counts as detected ("(timed out) no longer needed"). A malformed `mutation-ignore.json` now makes a dart_mutant run Partial instead of scoring it without the ignores. Stryker.NET: once its phases land, the user's `mutate` `!` patterns and merged keys (`coverage-analysis`, `mutation-level`, ...) are honoured and change existing scores and denominators.
+
 | Date (UTC) | Folder | Nested | Commit | Tests | Mutants | Killed | Survived | Timeout | Ignored | Errors | Score | Extra args | Outcome | Shards | Wall (s) | Timeout (s) | Sample | NoCoverage |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
 | 2026-10-26 15:35 | `lib/account` | yes | 613a6a4 | 4 | 0 | 0 | 0 | 0 | 0 | - | - | failed:  |
@@ -66,3 +72,4 @@ Semantics change: from the run that adds the NoCoverage column, a mutant on a li
 | 2026-11-15 21:12 | `lib/authoring/city_picker_field.dart` | yes | d0bfcaa0 | 1 | 50 | 39 | 0 | 2 | 1 | 8 | 100% | - | ok | 2 | 1188 | 160 | - |
 | 2026-11-15 21:37 | `lib/authoring/coordinate_parse.dart` | yes | 76c76dc5 | 1 | 16 | 13 | 0 | 0 | 0 | 3 | 100% | - | ok | 2 | 314 | 160 | - |
 | 2026-11-18 06:41 | `lib/location` | yes | 1738a973 | 53 | 0 | 0 | 0 | 0 | 0 | 0 | - | - | failed:5 files | 2 | 452 | 160 | - | 0 |
+| 2026-11-22 11:12 | `lib/account` | yes | 50556caa | 5 | 74 | 68 | 0 | 0 | 0 | 6 | 100% | - | ok | 2 | 1745 | 160 | - | 0 |

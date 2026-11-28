@@ -72,13 +72,18 @@ _Avoid_: Ignore, Acknowledge, Mark fresh, Snooze
 
 **Ignore rule**:
 An entry of `mutation-ignore.json` that marks mutants as not worth killing, by `path` glob or
-`call` pattern, optionally only for some diff texts, always with a reason. A covered mutant is not
-tested and reports as Ignored, outside the score.
+`call` pattern, optionally only for some mutators, always with a reason. A covered mutant reports as
+Ignored, outside the score. Which mutator names a filter takes (a diff text on Dart, a mutator id on PIT, a
+Stryker type), what `call` reaches (a Dart statement, a PIT call and its operands, a Stryker.NET method) and
+whether the mutant is tested first are per adapter: "not tested" holds only for filters applied before testing.
+Only an adapter declaring `ignores` reads rules.
 _Avoid_: Exclusion, suppression, skip list
 
 **Inline marker**:
-A `// mutation-ignore next-line [<diff globs>] : <reason>` comment that ignores the mutants whose
-edit starts on the next code line.
+A comment that ignores the mutants whose edit starts on the next code line: `// mutation-ignore next-line
+[<filter>] : <reason>`, or on Stryker.NET its own `// Stryker disable once <Type> : reason`. The adapter's
+marker dialect (descriptor key `ignoreMarkerDialect`) says which: `mutation-ignore` with a diff filter,
+`pit` with a mutator id, `stryker`.
 _Avoid_: Pragma, annotation, ignore comment
 
 **Stale ignore**:
@@ -88,7 +93,9 @@ _Avoid_: Unused ignore, dead rule, Outdated (that word is for targets)
 
 **Audit run**:
 A run with every ignored mutant tested, to find the ignores that are no longer needed (the mutant
-is now killed). It never becomes the shown score, a staleness baseline or a run-to-run change.
+is now killed or timed out: a Timeout counts as detected). It never becomes the shown score, a staleness baseline
+or a run-to-run change. An ignore the adapter cannot test, such as a Stryker.NET comment ignore, is counted as
+not audited (`runFinished.unaudited`) and never reported as still needed.
 _Avoid_: Verify run, check ignores, dry run
 
 **Mutant key**:
@@ -97,7 +104,7 @@ _Avoid_: Mutant id, fingerprint, position (a position is only the unstable fallb
 
 **Newly survived**:
 A mutant with the same Mutant key that was Killed or Timeout in the older run and is Survived or Not reached by the selected tests in the newer run. The Explorer and the run summary show the count as "N newly survived". No delta is shown when either run is an Audit run, a PIT-partial run (never stored) or a run with the tests narrowed by the user, and a sampled or subset run counts only the keys it overlaps with. The older run is the nearest older run of the same target that qualifies; the search stops there and never looks further back for a better match.
-_Avoid_: New survivor, regression, new mutant (a new mutant is a key absent from the older run)
+_Avoid_: Regression (the Ratchet's exit 5), new mutant (a new mutant is a key absent from the older run). A New survivor is a different thing.
 
 **Newly killed**:
 The reverse of Newly survived: a mutant with the same Mutant key that was Survived or Not reached by the selected tests in the older run and is Killed or Timeout in the newer run. Same run-pair rules as Newly survived.
@@ -118,8 +125,10 @@ Whether a run's target includes its subfolders (config `nested`; the adapter's r
 _Avoid_: Higher-order mutation, mutants inside mutants, recursive
 
 **Re-run this mutant**:
-The Mutation Explorer action on one Survived or Timeout mutant. It applies only that mutant to its
-target file, runs the tests selected for it, and reports the mutant's new status. The result is a
+The Mutation Explorer action on one Survived or Timeout mutant. It runs only that mutant, against the
+tests selected for it, and reports the mutant's new status. How the adapter does it is its own (dart_mutant
+applies the mutant to the target file in place; the descriptor key `mutantRunMutatesInPlace` says whether the
+editor is locked). The controller names the mutant to the adapter in the `MUTATION_RERUN` file. The result is a
 subset result: until the next full run, the score still counts the mutant as it was. Refused while
 the target file has an unsaved editor buffer. Not offered for NoCoverage mutants (never applied) or
 CompileError mutants (cannot be tested).
@@ -144,7 +153,8 @@ _Avoid_: Threshold, gate score, min score
 A run that mutates only the lines changed against the merge-base of a base ref and HEAD, plus staged,
 unstaged and untracked changes (`--since <base>` in the CLI, "Run on Changes Since…" in the Explorer, run configuration named "Mutate <target> (since <base>)").
 It is stored as a subset: never the shown score, never clears Outdated, never a Reused result source.
-A Diff run with no changed lines, or with only test files changed, ends with the root label "nothing to mutate" (with the shared "nothing changed" or "only tests changed" sentence, plus "(N files changed outside this workspace)" when git reports changes elsewhere), not a score.
+A Diff run with no changed lines ends with the root label "nothing to mutate" (with the shared "nothing changed" sentence, plus "(N files changed outside this workspace)" when git reports changes elsewhere), not a score.
+Changed tests are mapped to the source files they are related to, and those run in full. When nothing maps, the run ends with no score for one of two reasons: "only tests changed, no source file found" or "only tests changed, cannot map tests to sources" (the CLI exits 3 on both).
 Gated by the Diff gate.
 _Avoid_: PR run, incremental run, changed-files run (that one is the `run.sh changed` script)
 
@@ -194,23 +204,43 @@ A test whose outcome differs between two Unmutated test runs of the same shard. 
 run's warnings name it and the Explorer shows "N flaky tests" with the names in an expandable list. A flaky test never
 changes a mutant's status and nothing is re-run.
 _Avoid_: Unstable test, intermittent test. "Flaky kill" (re-running a Killed mutant whose only failing test
-is flaky and reporting it as a RuntimeError) is not used: the flag-only decision of 2026-11-19 rejected it,
-so the term is not to be reintroduced.
+is flaky and reporting it as a RuntimeError) is not used: the flag-only decision of 2026-11-19 rejected it.
+The status-preserving case is a Flaky-only kill.
 
 **Unmutated test run**:
 One execution of a shard's tests before any mutant is applied, so a failure or a differing outcome cannot come from
 a mutant. The workspace `baselineRuns` setting (default 2, minimum 1) sets how many a shard performs; only
-dart_mutant honours it. Comparing the runs is how a Flaky test is found. Not the Baseline run, which is the
+an adapter declaring the `baselineRuns` capability (dart_mutant) honours it, and the setting is hidden for any other. Comparing the runs is how a Flaky test is found. Not the Baseline run, which is the
 stored earlier run a Ratchet compares against.
-_Avoid_: Baseline run (that term is the Ratchet's), warm-up run
+_Avoid_: Baseline run (that term is the Ratchet's), warm-up run. The adapter's own log lines still say "baseline" for it (for example "baseline is red"): a leftover, not a second term.
 
 **Ratchet**:
 A CI check, `--ratchet <baseline>` on `run`, that fails a run when a mutant newly survives against a Baseline
 run, or when the score drops by more than `--max-drop` points. Both are taken over the mutants the two runs
 share, joined by the Mutant key. A newly survived mutant fails whatever `--max-drop` allows, so the point limit
 bites only when a mutant leaves the score without surviving (for example, killed to compile error). Exit 5 is a
-regression and exit 6 is no baseline (ADR 0029).
+regression and exit 6 is no baseline (ADR 0029). A narrowed current run, a narrowed or Partial run baseline, and `--max-drop` over a sampled or subset run on either side are not comparable (exit 6), and `--max-drop` with `--since` is a usage error (exit 64).
 _Avoid_: Regression gate, delta check
+
+**Partial run**:
+A run that did not finish all its work: the adapter reported `runFinished` with `partial: true` (a file that failed, a red Unmutated test run, a retired shard), exited non-zero after `runFinished`, timed out, or ended without `runFinished`. The controller never stores it as a full run and the CLI exits 4. The adapter's `partialReason` shows in the console's end line ("Partial run: no score. The adapter said: ...") and in the CLI's exit-4 message, and a run cancelled, timed out or crashed has its own wording there. Not a Diff run or a sampled run, which finish and are stored as subsets.
+_Avoid_: Incomplete run, aborted run
+
+**Ratchet overlap**:
+The fraction N / M a Ratchet compares at: N is the number of current mutants with a stable Mutant key that the Baseline run also holds, M is the current run's mutants, Ignored ones excluded on both sides. The run prints "compared N of M mutants". Below `--min-overlap` (default 0.5), or with no shared key, the baseline is not comparable and the CLI exits 6.
+_Avoid_: Coverage of the baseline, match rate
+
+**New survivor**:
+A mutant with a stable Mutant key that is Survived in the current run and absent from the Baseline run. Not a Newly survived mutant, which is in both runs. The ratchet prints "N new mutants survived (not in baseline)" and fails only past the opt-in `--max-new-survivors`.
+_Avoid_: Added survivor
+
+**Confirm re-run**:
+The single re-run of each Newly survived mutant, with the adapter's `mutantTarget`, before the ratchet exits 5. Only a mutant that survives again counts as a regression, and one killed by a stable test, or that times out itself, is warned about as not reproduced. A re-run that cannot answer (it fails, times out, produces no result, ends NoCoverage, RuntimeError, CompileError or Ignored, or is killed only by Flaky tests) leaves the mutant a regression, with a warning. It guards against non-determinism such as a Timeout that turns into Survived. A survivor whose report names no covering test (dart_mutant records none) is re-run against the tests the run used for its file.
+_Avoid_: Retry, second opinion
+
+**Flaky-only kill**:
+A Killed mutant whose only failing tests are Flaky tests. Its status stays Killed and its statusReason reads "killed only by flaky test(s): ...", so the score is unchanged and a reader can discount it. Nothing is re-run for it. Not the rejected "flaky kill" re-run, which would have reported it as a RuntimeError.
+_Avoid_: Flaky kill, unreliable kill
 
 **Baseline run**:
 The earlier stored run that a Ratchet compares against: a run id, or `latest-full`, the newest full run of the

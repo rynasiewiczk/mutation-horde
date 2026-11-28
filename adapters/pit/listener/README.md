@@ -8,12 +8,12 @@ and provides the `Describe` entry point the descriptors call.
 PIT projects resolve this listener from the **local Maven repository**:
 
 ```
-~/.m2/repository/pl/rynasiewicz/mutationtesting/pit-listener/1.0.0/
+~/.m2/repository/pl/rynasiewicz/mutationtesting/pit-listener/1.1.0/
 ```
 
-It is referenced as `pl.rynasiewicz.mutationtesting:pit-listener:1.0.0` by
+It is referenced as `pl.rynasiewicz.mutationtesting:pit-listener:1.1.0` by
 `core/src/main/resources/adapters/pit-gradle.json`, `pit-maven.json`,
-`adapters/pit/presets/gradle/build.gradle.kts` and `adapters/pit/presets/maven/pom.xml`.
+`adapters/pit/presets/gradle/build.gradle.kts` and `validation/jvm/pom.xml`.
 Deleting that folder breaks every PIT mutation run (dependency resolution fails).
 
 It is not a stray build artifact. Re-running the install below only refreshes it.

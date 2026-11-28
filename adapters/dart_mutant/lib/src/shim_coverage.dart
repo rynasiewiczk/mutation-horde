@@ -83,3 +83,18 @@ void deleteStaleLcov(String packageRoot) {
   final file = File('$packageRoot/coverage/lcov.info');
   if (file.existsSync()) file.deleteSync();
 }
+
+/// Moves the lcov a baseline run just wrote in [packageRoot] to [to] and
+/// returns its text, or null when the run wrote none. Moving it keeps a later
+/// run that dies before writing one from passing for this run's. [to]'s
+/// directory is created: with one baseline run nothing else makes it, since
+/// only flutter's --file-reporter does, and that is passed for two or more.
+String? stashLcov(String packageRoot, String to) {
+  final file = File('$packageRoot/coverage/lcov.info');
+  if (!file.existsSync()) return null;
+  final text = file.readAsStringSync();
+  File(to).parent.createSync(recursive: true);
+  File(to).writeAsStringSync(text);
+  file.deleteSync();
+  return text;
+}

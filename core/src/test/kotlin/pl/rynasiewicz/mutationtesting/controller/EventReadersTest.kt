@@ -1,6 +1,7 @@
 package pl.rynasiewicz.mutationtesting.controller
 
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
@@ -101,6 +102,16 @@ class EventReadersTest {
         StdoutEventReader(prefix, emptyList(), observer).feed("$prefix$tested\n$prefix$finished\n")
         assertTrue(observer.events.none { it is AdapterEvent.Warning })
         assertTrue(observer.warnings.isEmpty())
+    }
+
+    @Test
+    fun `runFinished carries the unaudited count, and is null without it`() {
+        val with = RecordingObserver()
+        StdoutEventReader(prefix, emptyList(), with).feed("$prefix" + ProtocolFixtures.runFinished("r.json").put("unaudited", 3) + "\n")
+        assertEquals(3, (with.events.single() as AdapterEvent.RunFinished).unaudited)
+        val without = RecordingObserver()
+        StdoutEventReader(prefix, emptyList(), without).feed("$prefix$finished\n")
+        assertNull((without.events.single() as AdapterEvent.RunFinished).unaudited)
     }
 
     @Test

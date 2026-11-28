@@ -1,0 +1,6 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:shop/flaky.dart';
+
+void main() {
+  test('alternates across runs', () => expect(tick('flaky.counter'), isTrue));
+}

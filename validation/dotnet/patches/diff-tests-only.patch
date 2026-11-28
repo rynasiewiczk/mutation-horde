@@ -1,0 +1,11 @@
+diff --git a/tests/Shop.Tests/PricingTests.cs b/tests/Shop.Tests/PricingTests.cs
+index 099b0c61..eb0b8178 100644
+--- a/tests/Shop.Tests/PricingTests.cs
++++ b/tests/Shop.Tests/PricingTests.cs
+@@ -11,5 +11,6 @@ public class PricingTests
+         Assert.Equal(5, Pricing.Total(new List<int> { 5 }));
+         Assert.Equal(6, Pricing.Total(new List<int> { 1, 2, 3 }));
+         Assert.Equal(0, Pricing.Total(new List<int> { -4, 4 }));
++        Assert.Equal(30, Pricing.Total(new List<int> { 10, 20 }));
+     }
+ }

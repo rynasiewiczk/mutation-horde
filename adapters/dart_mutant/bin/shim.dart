@@ -107,6 +107,7 @@ Future<void> main(List<String> args) async {
   final tests = (env['DART_MUTANT_TESTS'] ?? '')
       .split(';')
       .where((t) => t.isNotEmpty);
+  final flaky = readFlakySet(env[flakyEnv]);
   final started = DateTime.now();
   final process = await Process.start(
     'flutter',
@@ -146,7 +147,6 @@ Future<void> main(List<String> args) async {
   // dart_mutant's baseline check must not abort a file over tests the adapter
   // already flagged flaky; mutant runs keep their real exit code.
   if (firstRun && code != 0 && !run.timedOut) {
-    final flaky = readFlakySet(env[flakyEnv]);
     if (flaky.isNotEmpty) {
       code = baselineExitCode(
         code,
@@ -168,14 +168,18 @@ Future<void> main(List<String> args) async {
       output: output.toString(),
       stdoutOnly: eventOut.toString(),
       shimTimedOut: run.timedOut,
+      root: root,
     );
     final status = result.status;
+    final reason =
+        result.reason ?? flakyKillReason(status, result.killedBy, flaky);
     _emit(eventsPath, {
       'type': 'mutantTested',
       'file': edit.file,
       'mutant': {
         ...edit.mutant(before!, status),
-        if (result.reason != null) 'statusReason': result.reason,
+        if (reason != null) 'statusReason': reason,
+        if (result.killedBy.isNotEmpty) 'killedBy': result.killedBy,
       },
     });
     _timing(eventsPath, edit.id, elapsed, limit, status);

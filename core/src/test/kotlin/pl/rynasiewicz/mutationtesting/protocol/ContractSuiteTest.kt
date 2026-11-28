@@ -235,10 +235,10 @@ class ContractSuiteTest {
 
     @Test
     fun `an unsupported protocolVersion is rejected naming both versions`() {
-        val events = healthyEvents().map { withProtocolVersion(it, 2) }
+        val events = healthyEvents().map { withProtocolVersion(it, ProtocolSchema.protocolVersion + 1) }
         val result = check(FakeAdapter(events = { events }))
         val finding = result.failures.single { it.rule == ContractRule.PROTOCOL_VERSION }
-        assertTrue("2" in finding.message && "${ProtocolSchema.protocolVersion}" in finding.message, finding.message)
+        assertTrue("${ProtocolSchema.protocolVersion + 1}" in finding.message && "${ProtocolSchema.protocolVersion}" in finding.message, finding.message)
     }
 
     @Test

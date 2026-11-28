@@ -43,8 +43,9 @@ class ExplorerSurvivorsTest {
         override fun report(entry: HistoryEntry) = runs.first { it.first == entry }.second
     }
 
-    private fun entry(runId: String, target: String, sampled: Boolean = false, subset: Boolean = false, narrowed: Boolean = false) = HistoryEntry(
+    private fun entry(runId: String, target: String, sampled: Boolean = false, subset: Boolean = false, narrowed: Boolean = false, partialRun: Boolean = false) = HistoryEntry(
         runId = runId,
+        partialRun = partialRun,
         target = target,
         sampled = sampled,
         narrowed = narrowed,
@@ -199,6 +200,21 @@ class ExplorerSurvivorsTest {
         assertEquals("run r1 · 2026-11-05 10:30", rows("lib/a.dart", entry("r1", "lib/a.dart") to report("lib/a.dart" to emptyList())).header)
         val sampled = rows("lib/a.dart", entry("r1", "lib/a.dart", sampled = true) to report("lib/a.dart" to emptyList())).header!!
         assertTrue(sampled.contains("sampled, 20 mutants"), sampled)
+    }
+
+    @Test
+    fun `a newer run that did not finish makes the header say Last full run and the title shows it`() {
+        val full = entry("r1", "lib/a.dart") to report("lib/a.dart" to listOf(mutant("f1", 1, "Survived")))
+        val unfinished = entry("r2", "lib/a.dart", partialRun = true) to report("lib/a.dart" to emptyList())
+        val list = rows("lib/a.dart", full, unfinished)
+        assertTrue(list.newerIncomplete)
+        assertEquals("Last full run: 5 Nov 10:30 · newer run incomplete", ExplorerSurvivors.lastRun(full.first, ZoneOffset.UTC, Instant.parse("2026-11-15T00:00:00Z"), newerIncomplete = true))
+        assertEquals(
+            "Survivors (1) — Last full run: 5 Nov 10:30 · newer run incomplete",
+            SurvivorActions.title(list, ZoneOffset.UTC, Instant.parse("2026-11-15T00:00:00Z")),
+        )
+        assertFalse(rows("lib/a.dart", full).newerIncomplete)
+        assertFalse(rows("lib/a.dart", full, entry("r2", "lib/other.dart", partialRun = true) to report("lib/other.dart" to emptyList())).newerIncomplete)
     }
 
     @Test

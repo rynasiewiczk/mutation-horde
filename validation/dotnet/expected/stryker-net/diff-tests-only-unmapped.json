@@ -1,0 +1,5 @@
+{
+  "exit": 3,
+  "report": "absent",
+  "stdoutContains": ["only tests changed, no source file found"]
+}

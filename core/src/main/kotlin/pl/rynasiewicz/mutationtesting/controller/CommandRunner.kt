@@ -11,6 +11,7 @@ import pl.rynasiewicz.mutationtesting.config.Workspace
 import java.io.IOException
 import java.io.InputStream
 import java.nio.charset.StandardCharsets
+import java.nio.file.Files
 import java.nio.file.Path
 import java.time.Duration
 import kotlin.concurrent.thread
@@ -75,18 +76,30 @@ data class RunContext(
     val audit: Boolean = false,
     /** The file the adapter gets as [CommandRunner.CHANGED_LINES_ENV]; set by the controller only for adapters declaring changedLines. */
     val changedLinesFile: Path? = null,
-    /** Literal arguments appended to the adapter's run argv for this run only; never variable-expanded. */
-    val extraRunArgv: List<String> = emptyList(),
+    /**
+     * The one mutant this run tests (Re-run this mutant, Confirm re-run). Only a run that carries it is a single-mutant
+     * run; an adapter declaring `mutantTarget` gets it as [CommandRunner.RERUN_ENV].
+     */
+    val rerun: RerunTarget? = null,
+    /** The file holding [rerun] for the adapter; set by [CommandRunner.run] alone. */
+    val rerunFile: Path? = null,
 )
 
-enum class PartialReason { CANCELLED, TIMED_OUT, CRASHED }
+/** A single-mutant run's target: the mutant [id], the [original] text its span must still hold, and the run's [flaky] test ids. */
+data class RerunTarget(val id: String, val original: String, val flaky: List<String> = emptyList())
+
+/** [ADAPTER_REPORTED]: `runFinished` arrived with `partial: true`. */
+enum class PartialReason { CANCELLED, TIMED_OUT, CRASHED, ADAPTER_REPORTED }
 
 sealed interface RunOutcome {
     /** `runFinished` arrived; [report] is its path as the adapter gave it. */
     data class Finished(val report: String, val exitCode: Int) : RunOutcome
 
-    /** No `runFinished`: the event-built results are kept, marked partial. */
-    data class Partial(val reason: PartialReason, val exitCode: Int?) : RunOutcome
+    /**
+     * The run is partial: without `runFinished` the event-built results are kept; with [PartialReason.ADAPTER_REPORTED]
+     * the adapter did finish, [report] is its report path and [detail] its `partialReason`.
+     */
+    data class Partial(val reason: PartialReason, val exitCode: Int?, val report: String? = null, val detail: String? = null) : RunOutcome
     data class PrepareFailed(val exitCode: Int) : RunOutcome
     data class ConfigProblem(val message: String) : RunOutcome
 
@@ -198,11 +211,39 @@ class CommandRunner(
         cancel: CancelToken = CancelToken(),
         beforeCleanup: (RunResult) -> Unit = {},
     ): RunResult {
+        val target = context.rerun
+            ?: return runWith(configured, context.copy(rerunFile = null), observer, cancel, beforeCleanup)
+        if (Capability.MUTANT_TARGET !in configured.adapter?.capabilities.orEmpty()) {
+            return RunResult(RunOutcome.ConfigProblem("the adapter does not declare mutantTarget, so it cannot run a single mutant"), emptyList(), invalid = false)
+        }
+        val file = try {
+            // Beside the run's journal (the reports folder) rather than the system temp folder: it holds source text.
+            val dir = context.journal?.parent?.also(Files::createDirectories)
+            (if (dir != null) Files.createTempFile(dir, "mutation-rerun", ".json") else Files.createTempFile("mutation-rerun", ".json"))
+                .also { Files.writeString(it, RerunTests.signalJson(target)) }
+        } catch (e: IOException) {
+            return RunResult(RunOutcome.ConfigProblem("cannot write the re-run file: ${e.message}"), emptyList(), invalid = false)
+        }
+        try {
+            return runWith(configured, context.copy(rerunFile = file), observer, cancel, beforeCleanup)
+        } finally {
+            Files.deleteIfExists(file)
+        }
+    }
+
+    private fun runWith(
+        configured: Workspace,
+        context: RunContext,
+        observer: RunObserver,
+        cancel: CancelToken,
+        beforeCleanup: (RunResult) -> Unit,
+    ): RunResult {
         val workspace = configured.onOs()
         val adapter = workspace.adapter!!
-        // A single-mutant run rewrites the real source whatever the adapter does for a whole-file run.
-        val mutantRun = Capability.MUTANT_TARGET in adapter.capabilities.orEmpty() && !context.variables["mutants"].isNullOrBlank()
-        val inPlace = adapter.mutatesInPlace == true || mutantRun
+        // Whether a single-mutant run rewrites the real source is mutantRunMutatesInPlace; absent, a mutantTarget adapter is assumed to (the fail-closed default: guarding costs only a lock).
+        val mutantRun = context.rerunFile != null
+        val inPlace = if (mutantRun) adapter.mutantRunMutatesInPlace ?: (adapter.mutatesInPlace == true || Capability.MUTANT_TARGET in adapter.capabilities.orEmpty()) else adapter.mutatesInPlace == true
+        val exclusive = inPlace || mutantRun || adapter.exclusiveRun == true
         val events = mutableListOf<AdapterEvent>()
         val recording = object : RunObserver {
             override fun event(event: AdapterEvent) {
@@ -221,7 +262,7 @@ class CommandRunner(
         } catch (e: VariableException) {
             return RunResult(RunOutcome.ConfigProblem(e.message!!), emptyList(), invalid = false)
         }
-        val slot = slots.acquire(workspace.name!!, inPlace, workspace.concurrency?.parallelRuns ?: 1)
+        val slot = slots.acquire(workspace.name!!, exclusive, workspace.concurrency?.parallelRuns ?: 1)
             ?: return RunResult(RunOutcome.Busy, emptyList(), invalid = false)
         val guard = if (inPlace) context.journal?.let(::InPlaceGuard) else null
         val deadline = workspace.timeouts?.run?.let { clock() + Duration.ofSeconds(it.toLong()).toNanos() }
@@ -288,13 +329,14 @@ class CommandRunner(
         val stdoutEvents = adapter.events == EventChannel.STDOUT
         val stdout = StdoutEventReader(if (stdoutEvents) adapter.eventPrefix else null, workspace.output?.noisePatterns.orEmpty(), watching)
         val fileReader = if (stdoutEvents) null else context.variables[EVENTS_FILE]?.let { FileEventReader(Path.of(it), watching) }
-        val code = execute(workspace, context, adapter.run!! + context.extraRunArgv.map(Variables::escape), watching, cancel, deadline, stdout, fileReader)
+        val code = execute(workspace, context, adapter.run!!, watching, cancel, deadline, stdout, fileReader)
         fileReader?.drain()
         val done = finished
         return when {
             done != null -> {
                 if (code != null && code != 0) observer.warning("run exited with code $code after runFinished; the report is kept")
-                RunOutcome.Finished(done.report, code ?: -1)
+                if (done.partial) RunOutcome.Partial(PartialReason.ADAPTER_REPORTED, code, done.report, done.partialReason)
+                else RunOutcome.Finished(done.report, code ?: -1)
             }
             cancel.cancelled -> RunOutcome.Partial(PartialReason.CANCELLED, code)
             code == null -> RunOutcome.Partial(PartialReason.TIMED_OUT, null)
@@ -381,10 +423,11 @@ class CommandRunner(
         val variables = Variables(values, context.env)
         val nested = workspace.nestedRoots.takeIf { it.isNotEmpty() }?.let { mapOf(NESTED_ROOTS_ENV to it.joinToString("\n")) }.orEmpty()
         val audit = if (context.audit) mapOf(AUDIT_ENV to "1") else emptyMap()
+        val rerun = context.rerunFile?.let { mapOf(RERUN_ENV to it.toAbsolutePath().toString()) }.orEmpty()
         val changed = context.changedLinesFile?.let { mapOf(CHANGED_LINES_ENV to it.toAbsolutePath().toString()) }.orEmpty()
         val mutators = MutatorEnv.value(workspace)?.let { mapOf(MutatorEnv.NAME to it) }.orEmpty()
-        val baseline = workspace.baselineRuns?.let { mapOf(BASELINE_RUNS_ENV to it.toString()) }.orEmpty()
-        return variables.expandArgv(if (parallel) argv else ArgvRules.withoutJobs(argv)) to nested + audit + changed + mutators + baseline + adapter.env.orEmpty().mapValues { variables.expand(it.value) }
+        val baseline = workspace.baselineRuns?.takeIf { Capability.BASELINE_RUNS in adapter.capabilities.orEmpty() }?.let { mapOf(BASELINE_RUNS_ENV to it.toString()) }.orEmpty()
+        return variables.expandArgv(if (parallel) argv else ArgvRules.withoutJobs(argv)) to nested + audit + changed + rerun + mutators + baseline + adapter.env.orEmpty().mapValues { variables.expand(it.value) }
     }
 
     private fun pump(stream: InputStream, sink: (String) -> Unit): Thread = thread(isDaemon = true) {
@@ -408,9 +451,14 @@ class CommandRunner(
         const val AUDIT_ENV = "MUTATION_AUDIT"
         const val BASELINE_RUNS_ENV = "MUTATION_BASELINE_RUNS"
         const val CHANGED_LINES_ENV = "MUTATION_CHANGED_LINES"
+        /** The JSON file `{"id", "original", "flaky": [...]}` of a single-mutant run, set only for an adapter with `mutantTarget`. */
+        const val RERUN_ENV = "MUTATION_RERUN"
 
-        /** Variables only the controller sets; an inherited copy must not reach any command. */
-        private val CONTROLLER_ENV = setOf(NESTED_ROOTS_ENV, AUDIT_ENV, CHANGED_LINES_ENV)
+        /**
+         * Variables only the controller sets; an inherited copy must not reach any command. Every `*_ENV` constant of
+         * this class and [MutatorEnv.NAME] belongs here (a test scans for a missing one).
+         */
+        internal val CONTROLLER_ENV = setOf(NESTED_ROOTS_ENV, AUDIT_ENV, CHANGED_LINES_ENV, RERUN_ENV, BASELINE_RUNS_ENV, MutatorEnv.NAME)
 
         const val TIMEOUT = "timeout"
         private const val JOBS = "jobs"
