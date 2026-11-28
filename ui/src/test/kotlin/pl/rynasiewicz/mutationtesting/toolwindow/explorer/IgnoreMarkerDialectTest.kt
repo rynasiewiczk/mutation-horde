@@ -56,6 +56,14 @@ class IgnoreMarkerDialectTest {
         assertTrue(IgnoreMarker.insertion("x\n", 1, "x", null, "why", IgnoreMarkerDialect.STRYKER) is IgnoreMarker.Insertion.Refused)
     }
 
+    @TestFactory
+    fun `every Stryker display name maps to the type in the shared cases`() =
+        ConfigJson.read(Files.readString(Path.of("../adapters/stryker_net/mutator_type_cases.json"))).toList().map { c ->
+            DynamicTest.dynamicTest(c["name"].asText().ifEmpty { "(blank)" }) {
+                assertEquals(c["type"].takeUnless { it.isNull }?.asText(), StrykerMutatorTypes.token(c["name"].asText()))
+            }
+        }
+
     @Test
     fun `PIT writes no filter for a blank or spaced mutator name`() {
         assertNull(IgnoreMarker.filterFor(IgnoreMarkerDialect.PIT, "", null))
@@ -65,7 +73,7 @@ class IgnoreMarkerDialectTest {
     @Test
     fun `display names map to Stryker types, exact names and the known aliases`() {
         assertEquals("Arithmetic", StrykerMutatorTypes.token("Arithmetic mutation"))
-        assertEquals("Equality", StrykerMutatorTypes.token("equality"))
+        assertEquals("Equality", StrykerMutatorTypes.token("Equality mutation"))
         assertEquals("Linq", StrykerMutatorTypes.token("Linq method mutation"))
         assertEquals("NullCoalescing", StrykerMutatorTypes.token("Null coalescing mutation"))
         assertEquals("Conditional", StrykerMutatorTypes.token("Conditional (true) mutation"))

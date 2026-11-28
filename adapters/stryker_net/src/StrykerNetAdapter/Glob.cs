@@ -40,7 +40,11 @@ public static class Glob
     {
         var g = glob.Replace('\\', '/');
         if (folder.Length == 0 || g.StartsWith("**", StringComparison.Ordinal)) return g;
-        var prefix = folder.TrimEnd('/') + "/";
-        return g.StartsWith(prefix, StringComparison.OrdinalIgnoreCase) ? g[prefix.Length..] : null;
+        var parts = g.Split('/');
+        var folders = folder.Trim('/').Split('/');
+        if (parts.Length <= folders.Length) return null;
+        for (var i = 0; i < folders.Length; i++)
+            if (parts[i] == "**" || !Path(parts[i]).IsMatch(folders[i])) return null;
+        return string.Join('/', parts.Skip(folders.Length));
     }
 }

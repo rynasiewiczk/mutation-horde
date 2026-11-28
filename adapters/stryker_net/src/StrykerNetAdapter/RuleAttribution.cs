@@ -42,7 +42,9 @@ public static class RuleAttribution
         var pathRegexes = rules.Rules.Where(r => r.Path is not null).ToDictionary(r => r.Index, r => Glob.Path(r.Path!));
         var matched = new HashSet<int>();
         var scoped = new HashSet<int>();
+        var callSeen = new HashSet<int>();
         var relabelled = new Dictionary<int, int>();
+        var notApplied = new Dictionary<int, int>();
         int unmatchedMutate = 0, overMatched = 0;
 
         // A target Stryker.NET produced no mutants for is absent from its report, yet a rule naming it is still in scope (and stale).
@@ -58,6 +60,7 @@ public static class RuleAttribution
             var source = (string?)file["source"] ?? "";
             var masked = new Lazy<string>(() => CallMatcher.Mask(source));
             var calls = new Lazy<IReadOnlyList<CallSite>>(() => CallMatcher.Calls(masked.Value));
+            foreach (var rule in rules.Rules.Where(r => r.Call is not null && calls.Value.Any(c => CallMatcher.Matches(r.Call!, c)))) callSeen.Add(rule.Index);
 
             foreach (var node in file["mutants"]?.AsArray() ?? [])
             {
@@ -91,11 +94,16 @@ public static class RuleAttribution
                     if (calling.Count > 0)
                         mutant["statusReason"] = calling.Count == 1 ? calling[0].StatusReason
                             : $"{calling[0].Reason} (ignored by {calling[0].Source}, approximate: also {string.Join(", ", calling.Skip(1).Select(r => r.Source))})";
-                    else if (userMethods.Any(m => Containing().Any(c => CallMatcher.Matches(m, c)))) mutant["statusReason"] = $"{reason} (ignored by {UserMethodsSource})";
+                    // With no ignore-methods entry of ours handed to Stryker.NET, every method-filter removal is the user's own entry.
+                    else if (IgnoreMethods(rules).Count == 0 || userMethods.Any(m => Containing().Any(c => CallMatcher.Matches(m, c))))
+                        mutant["statusReason"] = $"{reason} (ignored by {UserMethodsSource})";
                     else overMatched++;
                 }
-                else if (status is not null && TestedStatuses.Contains(status) && hits.FirstOrDefault(r => r.HasMutatorFilter) is { } filtered)
+                else if (status is not null && TestedStatuses.Contains(status))
                 {
+                    // A rule handed to Stryker.NET that matches a mutant Stryker.NET tested did nothing there (its matching is narrower than ours).
+                    foreach (var unapplied in hits.Where(r => !r.HasMutatorFilter)) notApplied[unapplied.Index] = notApplied.GetValueOrDefault(unapplied.Index) + 1;
+                    if (hits.FirstOrDefault(r => r.HasMutatorFilter) is not { } filtered) continue;
                     mutant["status"] = "Ignored";
                     mutant["statusReason"] = $"{filtered.Reason} (ignored by {filtered.Source}; tested: {status})";
                     relabelled[filtered.Index] = relabelled.GetValueOrDefault(filtered.Index) + 1;
@@ -108,8 +116,12 @@ public static class RuleAttribution
         if (unmatchedMutate > 0)
             warn($"stryker-net: {unmatchedMutate} mutant(s) removed by Stryker.NET's mutate filter match neither {IgnoreRules.FileName} nor {UserMutateSource}; they stay as Stryker.NET reported them");
         if (overMatched > 0)
-            warn($"stryker-net: {overMatched} mutant(s) Stryker.NET ignored by method filter match no call rule here (Stryker.NET matched more broadly); they stay as reported");
-        foreach (var rule in rules.Rules.Where(r => !matched.Contains(r.Index) && (r.Call is not null || scoped.Contains(r.Index))))
+            warn($"stryker-net: {overMatched} mutant(s) Stryker.NET ignored by method filter match no call rule here (an ignore-methods entry matched more broadly than the adapter's heuristic); they stay as reported");
+        if (!audit)
+            foreach (var rule in rules.Rules.Where(r => notApplied.ContainsKey(r.Index)))
+                warn($"stryker-net: {rule.Source} matched {notApplied[rule.Index]} mutant(s) Stryker.NET did not ignore (its matching is narrower); they were tested");
+        // A call rule is judged only where a target calls the method, as on Dart and PIT: a run on another file says nothing about it.
+        foreach (var rule in rules.Rules.Where(r => !matched.Contains(r.Index) && (r.Call is not null ? callSeen.Contains(r.Index) : scoped.Contains(r.Index))))
             warn($"stryker-net: stale ignore rule {rule.Source}: no mutant in the target matches it");
     }
 

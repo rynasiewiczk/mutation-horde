@@ -4,7 +4,11 @@ using System.Text.RegularExpressions;
 namespace StrykerNetAdapter;
 
 /// <summary>One call expression found in source text: the span from its receiver to its closing parenthesis.</summary>
-public sealed record CallSite(int Start, int End, string Receiver, string Method);
+public sealed record CallSite(int Start, int End, string Receiver, string Method)
+{
+    /// <summary>The callee text Stryker.NET matches `ignore-methods` against: `receiver.Method`, or `Method` when there is no usable receiver (`a?.M()` has none).</summary>
+    public string Callee => Receiver.Length == 0 ? Method : Receiver + "." + Method;
+}
 
 /// <summary>
 /// A hand-written lexical heuristic for `call` rules: it finds `receiver.Method(...)` spans in the source text of a
@@ -118,7 +122,8 @@ public static partial class CallMatcher
                 else if (masked[k] == ')' && --depth == 0) { end = k + 1; break; }
             }
             if (end < 0) continue;
-            var receiver = Regex.Replace(m.Groups["recv"].Value, @"\s+|\?", "").TrimEnd('.');
+            var raw = m.Groups["recv"].Value;
+            var receiver = raw.Contains('?') ? "" : Regex.Replace(raw, @"\s+", "").TrimEnd('.');
             calls.Add(new CallSite(m.Index, end, receiver, method));
         }
         return calls;
@@ -132,19 +137,14 @@ public static partial class CallMatcher
     }
 
     /// <summary>
-    /// Whether <paramref name="call"/> (a rule's `&lt;target glob&gt;.&lt;method&gt;` or bare `&lt;method&gt;`) names <paramref name="site"/>.
-    /// A target compares with the whole receiver chain or its last name; a qualified rule never matches an unqualified call.
+    /// Whether <paramref name="call"/> (a rule's `&lt;target&gt;.&lt;method&gt;` or bare `&lt;method&gt;`) names <paramref name="site"/>, as
+    /// Stryker.NET 5.0.0 reads `ignore-methods`: the pattern is matched, case-insensitively, against the end of the dotted
+    /// callee text (any suffix of the receiver chain), `*` stands for any run of non-dot characters and `?` is a literal.
     /// </summary>
     public static bool Matches(string call, CallSite site)
     {
-        var dot = call.LastIndexOf('.');
-        var methodPattern = Glob.Name(call[(dot + 1)..]);
-        if (!methodPattern.IsMatch(site.Method)) return false;
-        if (dot < 0) return true;
-        if (site.Receiver.Length == 0) return false;
-        var target = Glob.Name(call[..dot]);
-        var last = site.Receiver[(site.Receiver.LastIndexOf('.') + 1)..];
-        return target.IsMatch(site.Receiver) || target.IsMatch(last);
+        var pattern = string.Concat(call.Trim().Select(c => c == '*' ? "[^.]*" : Regex.Escape(c.ToString())));
+        return Regex.IsMatch(site.Callee, "^(?:[^.]*\\.)*" + pattern + "$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
     }
 
     /// <summary>The 0-based offset of a 1-based Stryker line and column.</summary>

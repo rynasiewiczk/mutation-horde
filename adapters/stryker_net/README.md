@@ -14,6 +14,14 @@ the mutation controller. Commands: `describe`, `listTargets`, `run`, `cleanup` (
 - **Statuses.** CompileError is excluded from the score. In a run filtered to selected tests,
   NoCoverage stays NoCoverage with the reason "not covered by the selected tests". A leftover
   Pending stays in `planReady` only: it is left out of the written report (the schema allows none), sends no `mutantTested`, and makes the run partial (`partial: true`, counted in `partialReason`). Ignored keeps Stryker's reason.
+- **The user's `stryker-config.json`** (read from the first test project's folder, JSON only) is merged into the generated
+  `-f` file by an allowlist: `ignore-methods` and `ignore-mutations` are unioned with the adapter's, `test-case-filter` is
+  combined as `(user)&(adapter)`, `additional-timeout`, `mutation-level`, `coverage-analysis`, `disable-bail` and
+  `configuration` are kept, and the `!` patterns of `mutate` go on the command line. Every other key is dropped with one
+  warning each, among them `solution` (runs use project mode), `thresholds` (`break` is forced to 0), `reporters`, `since`
+  and the whole `baseline` section (Stryker.NET 5.0.0 switches baseline mode on for any section, and that mode hides
+  unchanged files, stryker-net#1803). A `dashboard-url` or a non-disk `baseline.provider` is an error before Stryker.NET
+  starts, and `STRYKER_DASHBOARD_API_KEY` is removed from its environment.
 - **Ignore rules (`mutation-ignore.json`).** Support is partial.
   - A `path` rule without `mutators` becomes `-m "!<glob>"` (rebased to the source project); a `call` rule without
     `mutators` becomes an `ignore-methods` entry. Stryker.NET reports those mutants Ignored, and the adapter re-matches
@@ -22,13 +30,16 @@ the mutation controller. Commands: `describe`, `listTargets`, `run`, `cleanup` (
   - A rule with `mutators` is not given to Stryker.NET: its mutants are tested, then relabelled Ignored with the tested
     status in the reason, and one warning per rule says so. Mutants still cost build and test time.
   - The `call` match is a lexical heuristic over the file's source text (strings, chars and comments blanked): a
-    mutant belongs to a call when it starts inside `receiver.Method(...)`. It cannot resolve types or overloads, so a
-    receiver is compared by spelling only (case-insensitive, whole chain or last name), a qualified rule never matches
-    an unqualified call, and a rule matches every overload. When several rules could match, the reason says
-    "approximate". Stryker.NET's own `ignore-methods` also matches more than the call (see stryker-net#4026, #3945,
-    #3007); mutants it ignores that no rule here explains are counted in one warning and left as reported.
-  - A `path` or `call` rule to which no mutant in the target is attributed gets a stale warning. A mutator display name
-    the adapter does not know (`MutatorTypes`) never matches a `mutators` filter.
+    mutant belongs to a call when it starts inside `receiver.Method(...)`. The name matching mirrors Stryker.NET 5.0.0's
+    `ignore-methods`: case-insensitive, the pattern may match any dotted suffix of the receiver chain, `*` is a run of
+    non-dot characters and `?` is a literal; `a?.M()` has no receiver, so a qualified rule never matches it. It cannot
+    resolve types or overloads (a rule matches every overload, an instance variable matches by spelling), and Stryker.NET
+    also ignores more than the call's arguments (stryker-net#4026, #3945, #3007). The gaps are reported in both directions:
+    a rule that matches a mutant Stryker.NET still tested warns "did not ignore"; mutants Stryker.NET ignored that no rule
+    explains are counted in one warning (or named as the user's own `ignore-methods`, when the adapter wrote none).
+  - A `path` rule on a target, or a `call` rule whose method a target calls, to which no mutant is attributed gets a
+    stale warning. A mutator display name the adapter does not know (`MutatorTypes`, tested against
+    `mutator_type_cases.json` with the Explorer's table) never matches a `mutators` filter.
 - **`// Stryker disable` comments** are Stryker.NET's own ignores and are honoured as written. The adapter names the
   comment on each ignored mutant (`<path>:<line>`; a `disable` block by its opening line, found by a source scan) and
   warns about a comment that ignores nothing in the target. A `// mutation-ignore` comment in C# is not read: one warning.

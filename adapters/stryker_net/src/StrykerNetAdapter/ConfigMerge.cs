@@ -14,7 +14,7 @@ public static class ConfigMerge
     public const string Wrapper = "stryker-config";
 
     private static readonly string[] Scalars =
-        ["additional-timeout", "mutation-level", "coverage-analysis", "disable-bail", "solution", "configuration"];
+        ["additional-timeout", "mutation-level", "coverage-analysis", "disable-bail", "configuration"];
 
     private static readonly string[] Unioned = ["ignore-methods", "ignore-mutations"];
 
@@ -35,13 +35,28 @@ public static class ConfigMerge
         try { root = JsonNode.Parse(text, documentOptions: new JsonDocumentOptions { CommentHandling = JsonCommentHandling.Skip, AllowTrailingCommas = true }); }
         catch (JsonException e) { throw new AdapterException($"{fileName} is not valid JSON: {e.Message}"); }
         if (root is not JsonObject obj) throw new AdapterException($"{fileName} must hold a JSON object");
-        return obj[Wrapper] is JsonObject inner ? inner : obj;
+        var settings = obj[Wrapper] is JsonObject inner ? inner : obj;
+        Validate(settings, fileName);
+        return settings;
     }
+
+    /// <summary>Rejects a value of the wrong type for a key the merge reads, naming the key, so no later cast throws.</summary>
+    private static void Validate(JsonObject settings, string fileName)
+    {
+        foreach (var key in new[] { "test-case-filter" })
+            if (settings[key] is { } v && !IsString(v)) throw new AdapterException($"{fileName}: '{key}' must be a string");
+        foreach (var key in new[] { "mutate", "ignore-methods", "ignore-mutations" })
+            if (settings[key] is { } v && (v is not JsonArray list || list.Any(n => !IsString(n))))
+                throw new AdapterException($"{fileName}: '{key}' must be a list of strings");
+        if (settings["baseline"] is JsonObject baseline && baseline["provider"] is { } provider && !IsString(provider))
+            throw new AdapterException($"{fileName}: 'baseline.provider' must be a string");
+    }
+
+    private static bool IsString(JsonNode? node) => node is JsonValue v && v.TryGetValue<string>(out _);
 
     /// <summary>Folds <paramref name="user"/> into <paramref name="settings"/> (the adapter's own keys), then forces the safe keys.</summary>
     public static void Apply(JsonObject settings, JsonObject? user, Action<string> warn)
     {
-        var baseline = new JsonObject();
         foreach (var (key, value) in user ?? [])
         {
             if (key == "dashboard-url")
@@ -50,15 +65,11 @@ public static class ConfigMerge
             else if (Unioned.Contains(key)) settings[key] = Union(settings[key], value);
             else if (key == "test-case-filter") CombineFilter(settings, (string?)value);
             else if (key == "mutate") WarnPositiveMutate(value, warn);
-            else if (key == "baseline" && value is JsonObject given) MergeBaseline(baseline, given, warn);
+            else if (key == "baseline" && value is JsonObject given) RefuseBaselineMode(given, warn);
             else DropWithWarning(key, value, warn);
         }
-        // Stryker.NET 5.0.0 treats any baseline section, even a bare provider, as switching baseline mode on (and then wants a project version), so only a section the user wrote is forced to disk.
-        if (user?["baseline"] is not null)
-        {
-            baseline["provider"] = "disk";
-            settings["baseline"] = baseline;
-        }
+        // No baseline section is ever written: Stryker.NET 5.0.0 switches baseline mode on for any section (even a bare provider), and
+        // that mode marks unchanged files Ignored (stryker-net#1803), which hides untested code. The adapter's own baseline mode passes --with-baseline.
         // The break threshold turns a low score into a non-zero exit, which the controller reads as an adapter error.
         settings["thresholds"] = new JsonObject { ["break"] = 0 };
     }
@@ -110,23 +121,14 @@ public static class ConfigMerge
         return string.IsNullOrEmpty(ours) ? theirs : $"({theirs})&({ours})";
     }
 
-    private static void MergeBaseline(JsonObject target, JsonObject given, Action<string> warn)
+    /// <summary>The user's baseline section is never taken: a non-disk provider is an adapter error, every key is dropped with a warning.</summary>
+    private static void RefuseBaselineMode(JsonObject given, Action<string> warn)
     {
-        foreach (var (key, value) in given)
-            switch (key)
-            {
-                case "provider":
-                    var provider = (string?)value;
-                    if (!string.Equals(provider, "disk", StringComparison.OrdinalIgnoreCase))
-                        throw new AdapterException($"{Resolution.ConfigFileName} sets baseline.provider {provider}; only disk is allowed");
-                    break;
-                case "azure-fileshare-url":
-                    warn($"dropped '{Resolution.ConfigFileName}' key 'baseline.{key}': the adapter never talks to a remote baseline store");
-                    break;
-                default:
-                    target[key] = value?.DeepClone();
-                    break;
-            }
+        if (given["provider"] is { } provider && !string.Equals((string?)provider, "disk", StringComparison.OrdinalIgnoreCase))
+            throw new AdapterException($"{Resolution.ConfigFileName} sets baseline.provider {(string?)provider}; only disk is allowed");
+        foreach (var (key, _) in given)
+            warn($"dropped '{Resolution.ConfigFileName}' key 'baseline.{key}': baseline mode is never taken from the user's config");
+        if (given.Count == 0) warn(Dropped("baseline"));
     }
 
     private static JsonArray Union(JsonNode? ours, JsonNode? theirs)

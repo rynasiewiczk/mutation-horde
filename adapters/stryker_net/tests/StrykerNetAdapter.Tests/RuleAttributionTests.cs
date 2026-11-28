@@ -175,16 +175,50 @@ public class RuleAttributionTests
     }
 
     [Fact]
-    public void A_rule_matching_no_mutant_in_the_target_is_stale()
+    public void A_path_rule_matching_no_mutant_in_the_target_is_stale()
     {
         var report = Report(Key, Source, Mutant("1", "Killed", null, 5, 22));
         var warnings = Apply(report, Rules(
             "{\"path\":\"src/Core/Calculator.cs\",\"mutators\":[\"String\"],\"reason\":\"a\"}",
-            "{\"call\":\"Nothing.Here\",\"reason\":\"b\"}",
             "{\"path\":\"src/Elsewhere/*.cs\",\"reason\":\"c\"}"));
         Assert.Single(warnings, w => w.Contains("stale") && w.Contains("mutation-ignore.json#0"));
-        Assert.Single(warnings, w => w.Contains("stale") && w.Contains("mutation-ignore.json#1"));
-        Assert.DoesNotContain(warnings, w => w.Contains("#2"));
+        Assert.DoesNotContain(warnings, w => w.Contains("#1"));
+    }
+
+    [Fact]
+    public void A_call_rule_is_judged_only_when_a_target_calls_the_method()
+    {
+        // Calculator's source calls Audit.Log twice but the only mutant lies outside both calls; Nothing.Here is never called
+        var report = Report(Key, Source, Mutant("1", "Killed", null, 3, 10));
+        var warnings = Apply(report, Rules("{\"call\":\"Audit.Log\",\"reason\":\"b\"}", "{\"call\":\"Nothing.Here\",\"reason\":\"d\"}"));
+        Assert.Single(warnings, w => w.Contains("stale") && w.Contains("mutation-ignore.json#0"));
+        Assert.DoesNotContain(warnings, w => w.Contains("#1"));
+    }
+
+    [Fact]
+    public void A_rule_that_matches_a_mutant_Stryker_tested_is_reported_as_not_applied()
+    {
+        var report = Report(Key, Source, Mutant("in", "Survived", null, 5, 22), Mutant("in2", "Killed", null, 5, 24));
+        var warnings = Apply(report, Rules("{\"call\":\"Audit.Log\",\"reason\":\"audit\"}"));
+        Assert.Equal("Survived", (string?)At(report, "in")["status"]);
+        Assert.Single(warnings, w => w.Contains("mutation-ignore.json#0 matched 2 mutant(s) Stryker.NET did not ignore"));
+        Assert.DoesNotContain(warnings, w => w.Contains("stale"));
+    }
+
+    [Fact]
+    public void Without_adapter_ignore_methods_every_method_filter_removal_is_the_users_entry()
+    {
+        var report = Report(Key, Source, Mutant("x", "Ignored", RuleAttribution.MethodFilterReason, 3, 5));
+        var warnings = Apply(report, IgnoreRules.None);
+        Assert.Equal("Removed by method filter (ignored by stryker-config.json ignore-methods)", (string?)At(report, "x")["statusReason"]);
+        Assert.Empty(warnings);
+    }
+
+    [Fact]
+    public void Globs_with_a_wildcard_in_the_project_folder_are_rebased()
+    {
+        var rules = Rules("{\"path\":\"src/*/Gen/*.cs\",\"reason\":\"a\"}", "{\"path\":\"lib/*/x.cs\",\"reason\":\"b\"}");
+        Assert.Equal(["Gen/*.cs"], RuleAttribution.ExcludeGlobs(rules, "src/Core"));
     }
 
     [Fact]
@@ -274,6 +308,25 @@ public class CallMatcherTests
     [InlineData("Console.Write*", "Console", "WriteLine", true)]
     public void A_rules_call_matches_by_target_and_method(string rule, string receiver, string method, bool expected) =>
         Assert.Equal(expected, CallMatcher.Matches(rule, new CallSite(0, 1, receiver, method)));
+
+    [Theory]
+    [InlineData("Lo?", "", "Log", false)]
+    [InlineData("Audit.*", "a.Audit", "Log", true)]
+    [InlineData("*.Log", "x.Audit", "Log", true)]
+    [InlineData("*", "x.y", "Log", true)]
+    [InlineData("a.b.Log", "x.a.b", "Log", true)]
+    [InlineData("a.b.Log", "b", "Log", false)]
+    public void Matching_mirrors_strykers_ignore_methods(string rule, string receiver, string method, bool expected) =>
+        Assert.Equal(expected, CallMatcher.Matches(rule, new CallSite(0, 1, receiver, method)));
+
+    [Fact]
+    public void A_null_conditional_call_has_no_receiver_so_a_qualified_rule_never_matches_it()
+    {
+        var site = Calls("x = a?.Log(1);").Single(c => c.Method == "Log");
+        Assert.Equal("", site.Receiver);
+        Assert.False(CallMatcher.Matches("Audit.Log", site));
+        Assert.True(CallMatcher.Matches("Log", site));
+    }
 
     [Fact]
     public void Offsets_follow_one_based_lines_and_columns()

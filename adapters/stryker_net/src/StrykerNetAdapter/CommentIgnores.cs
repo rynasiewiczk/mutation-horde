@@ -11,7 +11,7 @@ namespace StrykerNetAdapter;
 /// </summary>
 public static partial class CommentIgnores
 {
-    private sealed record Directive(int Offset, int End, int Line, bool Restore, bool Once, bool All, HashSet<string> Types);
+    private sealed record Directive(int Offset, int End, int Line, bool Restore, bool Once, bool All, HashSet<string> Types, bool Trailing);
 
     /// <summary>Names the comment on each comment-ignored mutant of the target files; returns how many there are.</summary>
     public static int Apply(JsonObject stryker, string root, IReadOnlyList<string> targets, Action<string> warn)
@@ -33,7 +33,9 @@ public static partial class CommentIgnores
             {
                 var text = source[start..end];
                 if (ForeignMarker().IsMatch(text)) foreignMarkers.Add($"{target}:{lineOf(start)}");
-                if (Parse(text, start, end, lineOf(start)) is { } directive) directives.Add(directive);
+                var lineStart = start == 0 ? 0 : source.LastIndexOf('\n', start - 1) + 1;
+                var trailing = source[lineStart..start].Trim().Length > 0;
+                if (Parse(text, start, end, lineOf(start), trailing) is { } directive) directives.Add(directive);
             }
             var used = new HashSet<Directive>();
             foreach (var node in file["mutants"]?.AsArray() ?? [])
@@ -44,15 +46,21 @@ public static partial class CommentIgnores
                 var offset = CallMatcher.Offset(source, (int)line, (int)column);
                 var governing = Governing(directives, offset, MutatorTypes.Of((string?)mutant["mutatorName"]), masked);
                 if (governing is null) continue;
-                used.Add(governing);
                 var reason = (string?)mutant["statusReason"];
-                if ((string?)mutant["status"] != "Ignored" || reason is null || reason.StartsWith("Removed by", StringComparison.Ordinal)
-                    || reason.Contains("(ignored by ", StringComparison.Ordinal)) continue;
+                // Only a mutant Stryker.NET ignored because of a comment (or dropped by Mutator selection) proves the comment was honoured.
+                var removedByTypeFilter = reason == Mapping.MutationTypeFilterReason;
+                var byComment = (string?)mutant["status"] == "Ignored" && reason is not null
+                    && !reason.StartsWith("Removed by", StringComparison.Ordinal) && !reason.Contains("(ignored by ", StringComparison.Ordinal);
+                if (!byComment && !removedByTypeFilter) continue;
+                used.Add(governing);
+                if (!byComment) continue;
                 mutant["statusReason"] = $"{reason} (ignored by {target}:{governing.Line})";
                 ignored++;
             }
             foreach (var stale in directives.Where(d => !d.Restore && !used.Contains(d)))
-                warn($"stryker-net: stale Stryker comment {target}:{stale.Line}: no mutant in the target is ignored by it");
+                warn(stale.Trailing
+                    ? $"stryker-net: stale Stryker comment {target}:{stale.Line}: a comment after code on the same line is not honoured by Stryker.NET"
+                    : $"stryker-net: stale Stryker comment {target}:{stale.Line}: no mutant in the target is ignored by it");
         }
         if (foreignMarkers.Count > 0)
             warn($"stryker-net: Stryker.NET does not read // mutation-ignore comments ({foreignMarkers.Count}: {string.Join(", ", foreignMarkers.Take(5))}); use // Stryker disable once <Type> instead");
@@ -63,7 +71,7 @@ public static partial class CommentIgnores
     {
         var open = new List<Directive>();
         Directive? once = null;
-        foreach (var d in directives.Where(d => d.Offset < offset))
+        foreach (var d in directives.Where(d => d.Offset < offset && !d.Trailing))
         {
             if (d.Restore) open.RemoveAll(o => d.All || o.Types.Overlaps(d.Types));
             else if (d.Once) { if (Covers(d, type)) once = d; }
@@ -75,14 +83,14 @@ public static partial class CommentIgnores
 
     private static bool Covers(Directive d, string? type) => d.All || (type is not null && d.Types.Contains(type));
 
-    private static Directive? Parse(string comment, int start, int end, int line)
+    private static Directive? Parse(string comment, int start, int end, int line, bool trailing)
     {
         var m = DirectivePattern().Match(comment);
         if (!m.Success) return null;
         var types = m.Groups["types"].Value.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
         var all = types.Any(t => t.Equals("all", StringComparison.OrdinalIgnoreCase));
         return new Directive(start, end, line, m.Groups["kind"].Value.Equals("restore", StringComparison.OrdinalIgnoreCase),
-            m.Groups["once"].Success, all, new HashSet<string>(types, StringComparer.OrdinalIgnoreCase));
+            m.Groups["once"].Success, all, new HashSet<string>(types, StringComparer.OrdinalIgnoreCase), trailing);
     }
 
     [GeneratedRegex(@"^(?://|/\*)\s*Stryker\s+(?<kind>disable|restore)\s+(?<once>once\s+)?(?<types>[\w,\s]+?)\s*(?::.*)?(?:\*/)?\s*$", RegexOptions.IgnoreCase)]

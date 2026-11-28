@@ -116,6 +116,35 @@ public class CommentIgnoresTests
     }
 
     [Fact]
+    public void A_comment_after_code_on_the_same_line_is_not_honoured_and_is_reported()
+    {
+        var source = string.Join("\n", "class C", "{", "    int F(int a) => a - 1; // Stryker disable once Arithmetic : x", "    int G(int a) => a - 1;", "}", "");
+        var report = new JsonObject
+        {
+            ["files"] = new JsonObject
+            {
+                [System.IO.Path.GetFullPath("/ws/src/B.cs")] = new JsonObject
+                {
+                    ["source"] = source,
+                    ["mutants"] = new JsonArray(Mutant("1", "NoCoverage", "Not covered by any test.", 4, 24, "Arithmetic mutation")),
+                },
+            },
+        };
+        var warnings = new List<string>();
+        Assert.Equal(0, CommentIgnores.Apply(report, "/ws", ["src/B.cs"], warnings.Add));
+        Assert.Single(warnings, w => w.Contains("src/B.cs:3") && w.Contains("same line"));
+    }
+
+    [Fact]
+    public void A_comment_whose_mutants_Stryker_still_tested_is_stale()
+    {
+        var report = Report(Mutant("1", "Survived", null, 4, 30, "Arithmetic mutation"));
+        var (n, warnings) = Run(report);
+        Assert.Equal(0, n);
+        Assert.Single(warnings, w => w.Contains("stale") && w.Contains("src/B.cs:3"));
+    }
+
+    [Fact]
     public void Staleness_is_scanned_within_the_target_only()
     {
         var report = Report();

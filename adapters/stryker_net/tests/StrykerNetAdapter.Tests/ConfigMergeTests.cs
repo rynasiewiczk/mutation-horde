@@ -28,7 +28,6 @@ public class ConfigMergeTests
     [InlineData("mutation-level", "\"Advanced\"")]
     [InlineData("coverage-analysis", "\"perTest\"")]
     [InlineData("disable-bail", "true")]
-    [InlineData("solution", "\"X.sln\"")]
     [InlineData("configuration", "\"Release\"")]
     public void Each_allowlisted_scalar_key_is_kept(string key, string value)
     {
@@ -39,14 +38,34 @@ public class ConfigMergeTests
     }
 
     [Fact]
-    public void Baseline_keys_are_kept_and_the_provider_is_forced_to_disk()
+    public void A_user_baseline_section_never_reaches_the_generated_file()
     {
         var warnings = new List<string>();
-        var settings = Merge("{\"stryker-config\":{\"baseline\":{\"enabled\":true,\"fallback-version\":\"main\",\"provider\":\"Disk\"}}}", warnings);
-        Assert.True((bool)settings["baseline"]!["enabled"]!);
-        Assert.Equal("main", (string?)settings["baseline"]!["fallback-version"]);
-        Assert.Equal("disk", (string?)settings["baseline"]!["provider"]);
-        Assert.Empty(warnings);
+        var settings = Merge("{\"stryker-config\":{\"baseline\":{\"enabled\":true,\"fallback-version\":\"main\",\"provider\":\"Disk\",\"s3-bucket-name\":\"b\"}}}", warnings);
+        Assert.Null(settings["baseline"]);
+        foreach (var key in new[] { "enabled", "fallback-version", "provider", "s3-bucket-name" }.Where(k => k != "provider"))
+            Assert.Single(warnings, w => w.Contains($"'baseline.{key}'"));
+    }
+
+    [Fact]
+    public void The_solution_key_is_dropped_with_a_warning_because_runs_use_project_mode()
+    {
+        var warnings = new List<string>();
+        var settings = Merge("{\"stryker-config\":{\"solution\":\"X.sln\"}}", warnings);
+        Assert.Null(settings["solution"]);
+        Assert.Single(warnings, w => w.Contains("'solution'"));
+    }
+
+    [Theory]
+    [InlineData("{\"test-case-filter\":5}", "test-case-filter")]
+    [InlineData("{\"mutate\":[1]}", "mutate")]
+    [InlineData("{\"ignore-methods\":\"Log\"}", "ignore-methods")]
+    [InlineData("{\"ignore-mutations\":[null]}", "ignore-mutations")]
+    [InlineData("{\"baseline\":{\"provider\":3}}", "baseline.provider")]
+    public void A_value_of_the_wrong_type_is_an_adapter_error_naming_the_key(string json, string key)
+    {
+        var e = Assert.Throws<AdapterException>(() => Merge("{\"stryker-config\":" + json + "}"));
+        Assert.Contains($"'{key}'", e.Message);
     }
 
     [Fact]
@@ -109,7 +128,7 @@ public class ConfigMergeTests
     {
         var warnings = new List<string>();
         var settings = Merge("{\"stryker-config\":{\"baseline\":{\"azure-fileshare-url\":\"https://x.test\"}}}", warnings);
-        Assert.Null(settings["baseline"]!["azure-fileshare-url"]);
+        Assert.Null(settings["baseline"]);
         Assert.Single(warnings, w => w.Contains("'baseline.azure-fileshare-url'"));
     }
 
