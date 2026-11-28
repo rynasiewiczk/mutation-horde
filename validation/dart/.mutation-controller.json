@@ -1,39 +1,109 @@
 {
-  "configVersion" : 1,
-  "protocolVersion" : 1,
-  "workspaces" : [ {
-    "storage" : {
-      "reports" : "mutation-reports/runs"
-    },
-    "staleness": {
-      "transitiveDepth": 1
-    },
-    "tests" : {
-      "include" : [ "test/**/*_test.dart" ],
-      "preset" : "dart-flat",
-      "manifests" : [ "pubspec.lock", "analysis_options.yaml" ]
-    },
-    "name" : "dart",
-    "root" : ".",
-    "sources" : {
-      "include" : [ "lib/**/*.dart" ],
-      "exclude" : [ "**/*.g.dart", "**/*.freezed.dart", "**/*.mocks.dart", "**/generated/**" ]
-    },
-    "adapter" : {
-      "describe" : [ "dart", "run", "${workspaceRoot}/.mutation/adapters/dart_mutant/bin/describe.dart" ],
-      "listTargets" : [ "dart", "run", "${workspaceRoot}/.mutation/adapters/dart_mutant/bin/list_targets.dart", "--package", "shop", "--workspace", "${workspaceRoot}" ],
-      "listImports" : [ "dart", "run", "${workspaceRoot}/.mutation/adapters/dart_mutant/bin/list_imports.dart", "--package", "shop", "--workspace", "${workspaceRoot}" ],
-      "run" : [ "dart", "run", "${workspaceRoot}/.mutation/adapters/dart_mutant/bin/adapter.dart", "--lib", "lib", "--test-dir", "test", "--package", "shop", "--exclude", "**/*.g.dart", "--exclude", "**/*.freezed.dart", "--exclude", "**/*.mocks.dart", "--exclude", "**/generated/**", "--target", "${target}", "--tests", "${tests}", "--timeout", "${timeout}", "--jobs", "${jobs}", "--events", "${eventsFile}", "--report", "${reportPath}" ],
-      "events" : "file",
-      "mutatesInPlace" : false,
-      "mutantRunMutatesInPlace" : true,
-      "windows" : {
-        "executable" : "dart.bat"
+  "configVersion": 1,
+  "protocolVersion": 1,
+  "workspaces": [
+    {
+      "name": "shop",
+      "root": ".",
+      "sources": {
+        "include": [
+          "lib/**/*.dart"
+        ],
+        "exclude": [
+          "**/*.g.dart",
+          "**/*.freezed.dart",
+          "**/*.mocks.dart",
+          "**/generated/**"
+        ]
       },
-      "capabilities" : [ "testSelection", "liveEvents", "fileTarget", "mutantTarget", "mutantTimeout", "audit", "ignores", "baselineRuns", "parallelJobs", "changedLines", "mutatorSelection" ]
-    },
-    "defaults" : {
-      "timeout" : 160
+      "tests": {
+        "include": [
+          "test/**/*_test.dart"
+        ],
+        "preset": "dart-flat",
+        "manifests": [
+          "pubspec.lock",
+          "analysis_options.yaml"
+        ]
+      },
+      "adapter": {
+        "describe": [
+          "dart",
+          "run",
+          "${workspaceRoot}/.mutation/adapters/dart_mutant/bin/describe.dart"
+        ],
+        "listTargets": [
+          "dart",
+          "run",
+          "${workspaceRoot}/.mutation/adapters/dart_mutant/bin/list_targets.dart",
+          "--package",
+          "shop",
+          "--workspace",
+          "${workspaceRoot}"
+        ],
+        "listImports": [
+          "dart",
+          "run",
+          "${workspaceRoot}/.mutation/adapters/dart_mutant/bin/list_imports.dart",
+          "--package",
+          "shop",
+          "--workspace",
+          "${workspaceRoot}"
+        ],
+        "run": [
+          "dart",
+          "run",
+          "${workspaceRoot}/.mutation/adapters/dart_mutant/bin/adapter.dart",
+          "--lib",
+          "lib",
+          "--test-dir",
+          "test",
+          "--package",
+          "shop",
+          "--exclude",
+          "**/*.g.dart",
+          "--exclude",
+          "**/*.freezed.dart",
+          "--exclude",
+          "**/*.mocks.dart",
+          "--exclude",
+          "**/generated/**",
+          "--target",
+          "${target}",
+          "--tests",
+          "${tests}",
+          "--timeout",
+          "${timeout}",
+          "--jobs",
+          "${jobs}",
+          "--events",
+          "${eventsFile}",
+          "--report",
+          "${reportPath}"
+        ],
+        "events": "file",
+        "mutatesInPlace": false,
+        "windows": {
+          "executable": "dart.bat"
+        },
+        "capabilities": [
+          "testSelection",
+          "liveEvents",
+          "fileTarget",
+          "mutantTarget",
+          "mutantTimeout",
+          "audit",
+          "parallelJobs",
+          "changedLines",
+          "mutatorSelection"
+        ]
+      },
+      "storage": {
+        "reports": "mutation-reports/runs"
+      },
+      "defaults": {
+        "timeout": 160
+      }
     }
-  } ]
+  ]
 }

@@ -1,0 +1,15 @@
+{
+  "exit": 2,
+  "report": "present",
+  "files": {
+    "src/main/java/shop/Pricing.java": {
+      "Survived": 1
+    }
+  },
+  "warnings": [
+    "Changed tests were not run: the adapter cannot map tests to sources"
+  ],
+  "stderrContains": [
+    "> max 0"
+  ]
+}

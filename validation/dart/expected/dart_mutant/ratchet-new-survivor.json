@@ -1,0 +1,15 @@
+{
+  "exit": 5,
+  "report": "present",
+  "files": {
+    "lib/pricing.dart": {
+      "NoCoverage": 2,
+      "Survived": 1
+    }
+  },
+  "newSurvivors": 1,
+  "newlySurvived": 0,
+  "stderrContains": [
+    "new mutants survived (not in baseline) > max 0"
+  ]
+}

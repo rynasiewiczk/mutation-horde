@@ -1,0 +1,15 @@
+{
+  "exit": 0,
+  "report": "present",
+  "files": {
+    "src/main/java/shop/Pricing.java": {
+      "NoCoverage": 1,
+      "detected": 2
+    }
+  },
+  "newSurvivors": 0,
+  "newlySurvived": 0,
+  "stderrLacks": [
+    "below the minimum"
+  ]
+}

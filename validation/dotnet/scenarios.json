@@ -167,7 +167,7 @@
     {
       "id": "diff-tests-only",
       "workspace": "shop",
-      "target": "src/Shop/Pricing.cs",
+      "target": "src/Shop/Pricing.cs,src/Shop/Shipping.cs",
       "steps": [
         {
           "patch": "patches/diff-tests-only.patch"
@@ -293,6 +293,91 @@
             "1"
           ]
         }
+      ]
+    },
+    {
+      "id": "diff-gate-fail",
+      "workspace": "shop",
+      "target": "src/Shop/Pricing.cs",
+      "steps": [
+        {
+          "patch": "patches/diff-source-survivor.patch"
+        },
+        {
+          "patch": "patches/ratchet-weaken.patch"
+        },
+        {
+          "commit": true
+        },
+        {
+          "run": true,
+          "flags": [
+            "--since",
+            "HEAD~1",
+            "--max-survivors",
+            "0"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ratchet-new-survivor",
+      "workspace": "shop",
+      "target": "src/Shop/Pricing.cs",
+      "steps": [
+        {
+          "run": true
+        },
+        {
+          "patch": "patches/diff-source-survivor.patch"
+        },
+        {
+          "patch": "patches/ratchet-weaken.patch"
+        },
+        {
+          "commit": true
+        },
+        {
+          "run": true,
+          "flags": [
+            "--ratchet",
+            "latest-full",
+            "--max-new-survivors",
+            "0"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ratchet-min-overlap-control",
+      "workspace": "shop",
+      "target": "src/Shop/Pricing.cs",
+      "steps": [
+        {
+          "run": true
+        },
+        {
+          "patch": "patches/diff-source.patch"
+        },
+        {
+          "commit": true
+        },
+        {
+          "run": true,
+          "flags": [
+            "--ratchet",
+            "latest-full"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ratchet-flags-need-ratchet",
+      "workspace": "shop",
+      "target": "src/Shop/Pricing.cs",
+      "flags": [
+        "--max-new-survivors",
+        "0"
       ]
     }
   ]

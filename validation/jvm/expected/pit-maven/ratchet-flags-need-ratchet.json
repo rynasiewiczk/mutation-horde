@@ -1,0 +1,7 @@
+{
+  "exit": 64,
+  "report": "absent",
+  "stderrContains": [
+    "needs --ratchet"
+  ]
+}

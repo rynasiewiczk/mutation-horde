@@ -1,0 +1,13 @@
+diff --git a/src/Shop/Pricing.cs b/src/Shop/Pricing.cs
+index a0fd09f..fadd110 100644
+--- a/src/Shop/Pricing.cs
++++ b/src/Shop/Pricing.cs
+@@ -8,7 +8,7 @@ public static class Pricing
+         int sum = 0;
+         foreach (int item in items)
+         {
+-            sum = sum + item;
++            sum = (sum + item);
+         }
+         return sum;
+     }

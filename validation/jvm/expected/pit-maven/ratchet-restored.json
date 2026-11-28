@@ -8,5 +8,8 @@
     }
   },
   "newSurvivors": 0,
-  "newlySurvived": 0
+  "newlySurvived": 0,
+  "stdoutContains": [
+    "ratchet: none newly survived"
+  ]
 }

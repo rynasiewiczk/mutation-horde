@@ -1,0 +1,13 @@
+{
+  "exit": 2,
+  "report": "present",
+  "files": {
+    "lib/pricing.dart": {
+      "NoCoverage": 2,
+      "Survived": 1
+    }
+  },
+  "stderrContains": [
+    "> max 0"
+  ]
+}

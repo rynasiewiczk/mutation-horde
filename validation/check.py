@@ -218,9 +218,15 @@ def compare(report_path, expected_path, exit_code, stderr_path=None, stdout_path
     for w in expected.get("warnings", []):
         if not any(w in line for line in warns):
             failures.append(f"missing warning containing {w!r}")
+    for w in expected.get("warningsAbsent", []):
+        if any(w in line for line in warns):
+            failures.append(f"unexpected warning containing {w!r}")
     for sub in expected.get("stderrContains", []):
         if sub not in stderr:
             failures.append(f"stderr lacks {sub!r}")
+    for sub in expected.get("stderrLacks", []):
+        if sub in stderr:
+            failures.append(f"stderr has {sub!r}")
     for sub in expected.get("stdoutContains", []):
         if sub not in stdout:
             failures.append(f"stdout lacks {sub!r}")

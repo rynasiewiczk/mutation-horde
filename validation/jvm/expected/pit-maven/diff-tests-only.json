@@ -1,5 +1,4 @@
 {
   "exit": 3,
-  "report": "absent",
-  "stdoutContains": ["cannot map tests to sources"]
+  "report": "absent"
 }

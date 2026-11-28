@@ -1,0 +1,15 @@
+{
+  "exit": 0,
+  "report": "present",
+  "files": {
+    "lib/pricing.dart": {
+      "NoCoverage": 2,
+      "detected": 1
+    }
+  },
+  "newSurvivors": 0,
+  "newlySurvived": 0,
+  "stderrLacks": [
+    "below the minimum"
+  ]
+}

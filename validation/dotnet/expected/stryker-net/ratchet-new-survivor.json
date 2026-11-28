@@ -1,0 +1,16 @@
+{
+  "exit": 5,
+  "report": "present",
+  "files": {
+    "src/Shop/Pricing.cs": {
+      "Ignored": 3,
+      "NoCoverage": 1,
+      "Survived": 1
+    }
+  },
+  "newSurvivors": 1,
+  "newlySurvived": 0,
+  "stderrContains": [
+    "new mutants survived (not in baseline) > max 0"
+  ]
+}

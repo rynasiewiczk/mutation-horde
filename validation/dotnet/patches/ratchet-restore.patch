@@ -1,7 +1,7 @@
-diff --git b/tests/Shop.Tests/PricingTests.cs a/tests/Shop.Tests/PricingTests.cs
-index 991da000..099b0c61 100644
---- b/tests/Shop.Tests/PricingTests.cs
-+++ a/tests/Shop.Tests/PricingTests.cs
+diff --git a/tests/Shop.Tests/PricingTests.cs b/tests/Shop.Tests/PricingTests.cs
+index 991da00..099b0c6 100644
+--- a/tests/Shop.Tests/PricingTests.cs
++++ b/tests/Shop.Tests/PricingTests.cs
 @@ -8,6 +8,8 @@ public class PricingTests
      public void TotalSumsItems()
      {

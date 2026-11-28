@@ -1,7 +1,7 @@
-diff --git b/src/test/java/shop/PricingTest.java a/src/test/java/shop/PricingTest.java
-index 7f16edcf..f3d50b64 100644
---- b/src/test/java/shop/PricingTest.java
-+++ a/src/test/java/shop/PricingTest.java
+diff --git a/src/test/java/shop/PricingTest.java b/src/test/java/shop/PricingTest.java
+index 7f16edc..f3d50b6 100644
+--- a/src/test/java/shop/PricingTest.java
++++ b/src/test/java/shop/PricingTest.java
 @@ -9,6 +9,8 @@ class PricingTest {
    @Test
    void totalSumsItems() {

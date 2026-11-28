@@ -7,5 +7,8 @@
       "NoCoverage": 1,
       "detected": 1
     }
-  }
+  },
+  "stderrContains": [
+    "below the minimum"
+  ]
 }

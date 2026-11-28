@@ -8,5 +8,9 @@
     }
   },
   "newSurvivors": 0,
-  "newlySurvived": 0
+  "newlySurvived": 0,
+  "stdoutContains": [
+    "ratchet: none newly survived",
+    "compared 3 of 3 mutants"
+  ]
 }

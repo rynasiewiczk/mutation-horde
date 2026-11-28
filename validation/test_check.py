@@ -260,6 +260,16 @@ class CompareTest(unittest.TestCase):
         r["files"]["a.dart"]["mutants"][0]["id"] = "zzz"
         self.assertEqual(self.run_compare(r, exp({"a.dart": {"detected": 1}})).code, 0)
 
+    def test_warnings_absent_and_stderr_lacks(self):
+        e = exp(warningsAbsent=["not re-run"], stderrLacks=["boom"])
+        nl = "\n"
+        self.assertEqual(self.run_compare(rep({}), e, stderr="warning: other" + nl).code, 0)
+        self.assertEqual(self.run_compare(rep({}), e, stderr="warning: x was not re-run" + nl).code, 1)
+        self.assertEqual(self.run_compare(rep({}), e, stderr="boom" + nl).code, 1)
+        # only a warning line counts for warningsAbsent
+        self.assertEqual(
+            self.run_compare(rep({}), exp(warningsAbsent=["not re-run"]), stderr="not re-run" + nl).code, 0)
+
     def test_newly_survived_counts_from_stderr(self):
         e = exp(newlySurvived=2, newSurvivors=1)
         err = "newly survived: k1\nnewly survived: k2\n"

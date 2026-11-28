@@ -260,5 +260,30 @@ class ValidateTest(unittest.TestCase):
         self.assertEqual((done.returncode, done.stdout.strip()), (0, "PASS kill"), done.stderr)
 
 
+class CommittedPatchesTest(unittest.TestCase):
+    """Every scenario's patch chain applies to the committed fixture, so drift fails here and not mid-run."""
+
+    def test_every_scenario_patch_chain_applies(self):
+        for fixture in ("dart", "jvm", "dotnet"):
+            root = os.path.join(HERE, fixture)
+            with open(os.path.join(root, "scenarios.json"), encoding="utf-8") as f:
+                scenarios = json.load(f)["scenarios"]
+            tracked = subprocess.run(["git", "ls-files", "-z", "--", "."], cwd=root, capture_output=True,
+                                     check=True).stdout.decode("utf-8").split("\0")
+            for sc in scenarios:
+                patches = [s["patch"] for s in sc.get("steps", []) if "patch" in s]
+                if not patches:
+                    continue
+                with tempfile.TemporaryDirectory() as tmp:
+                    for rel in filter(None, tracked):
+                        dst = os.path.join(tmp, rel)
+                        os.makedirs(os.path.dirname(dst), exist_ok=True)
+                        shutil.copyfile(os.path.join(root, rel), dst)
+                    for patch in patches:
+                        done = subprocess.run(["git", "apply", os.path.join(root, patch)], cwd=tmp,
+                                              capture_output=True, text=True)
+                        self.assertEqual(done.returncode, 0, f"{fixture}/{sc['id']}: {patch}: {done.stderr}")
+
+
 if __name__ == "__main__":
     unittest.main()

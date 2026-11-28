@@ -1,0 +1,13 @@
+diff --git a/lib/pricing.dart b/lib/pricing.dart
+index 2f8372a..60f51e0 100644
+--- a/lib/pricing.dart
++++ b/lib/pricing.dart
+@@ -2,7 +2,7 @@
+ int total(List<int> items) {
+   var sum = 0;
+   for (final item in items) {
+-    sum = sum + item;
++    sum = (sum + item);
+   }
+   return sum;
+ }

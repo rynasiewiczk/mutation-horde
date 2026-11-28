@@ -176,7 +176,7 @@
     },
     {
       "id": "cross-file-outdated",
-      "intent": "Editing Limits.threshold makes the result of Shipping Outdated through its import.",
+      "intent": "An edit to Limits makes the result of Shipping Outdated through its import: both targets are re-run.",
       "units": [
         {
           "unit": "Shipping",
@@ -195,7 +195,7 @@
     },
     {
       "id": "reused-result",
-      "intent": "A second run with --reuse reuses the results of unchanged targets.",
+      "intent": "A second run with --reuse reuses the result of the unchanged Shipping target; Limits has no mutants, so it is re-tested every run.",
       "units": [
         {
           "unit": "Shipping",
@@ -392,7 +392,7 @@
     },
     {
       "id": "diff-tests-only",
-      "intent": "A change in a test file only: PIT cannot map it (exit 3); Dart and Stryker.NET run the mapped source file in full.",
+      "intent": "A change in a test file only: PIT cannot map it (exit 3); Dart and Stryker.NET run only the mapped source file, in full, out of a two-file target.",
       "units": [
         {
           "unit": "Pricing",
@@ -406,12 +406,7 @@
     {
       "id": "diff-tests-only-unmapped",
       "intent": "A new test related to no source file gives exit 3 \"only tests changed, no source file found\".",
-      "units": [
-        {
-          "unit": "Pricing",
-          "method": "total"
-        }
-      ],
+      "units": [],
       "deliberateGaps": [],
       "requires": [
         "command:listTargets"
@@ -440,7 +435,9 @@
           "method": "total"
         }
       ],
-      "deliberateGaps": [],
+      "deliberateGaps": [
+        "Dart: the Confirm re-run is unable (\"source changed since run\", single_mutant.dart), so the ratchet keeps the mutant as a regression and warns it was not re-run; the Confirm re-run itself is not exercised."
+      ],
       "requires": [],
       "notApplicable": {}
     },
@@ -459,7 +456,7 @@
     },
     {
       "id": "ratchet-min-overlap",
-      "intent": "--min-overlap above the actual overlap with the baseline cannot compare: exit 6.",
+      "intent": "--min-overlap above the actual overlap with the baseline cannot compare: exit 6 with the minimum-overlap reason (the control run without the flag exits 0).",
       "units": [
         {
           "unit": "Pricing",
@@ -468,6 +465,77 @@
       ],
       "deliberateGaps": [],
       "requires": [],
+      "notApplicable": {}
+    },
+    {
+      "id": "diff-gate-fail",
+      "intent": "A --since run whose changed line has a surviving mutant fails --max-survivors 0: exit 2.",
+      "units": [
+        {
+          "unit": "Pricing",
+          "method": "total"
+        }
+      ],
+      "deliberateGaps": [],
+      "requires": [],
+      "notApplicable": {}
+    },
+    {
+      "id": "ratchet-new-survivor",
+      "intent": "An edited line turns its old survivor into a New survivor (key not in the baseline) that is not Newly survived; --max-new-survivors 0 makes it exit 5.",
+      "units": [
+        {
+          "unit": "Pricing",
+          "method": "total"
+        }
+      ],
+      "deliberateGaps": [],
+      "requires": [],
+      "notApplicable": {}
+    },
+    {
+      "id": "ratchet-min-overlap-control",
+      "intent": "The same steps as ratchet-min-overlap without --min-overlap compare and exit 0, so the exit 6 comes from the flag.",
+      "units": [
+        {
+          "unit": "Pricing",
+          "method": "total"
+        }
+      ],
+      "deliberateGaps": [],
+      "requires": [],
+      "notApplicable": {}
+    },
+    {
+      "id": "ratchet-flags-need-ratchet",
+      "intent": "--max-new-survivors without --ratchet is a usage error.",
+      "units": [
+        {
+          "unit": "Pricing",
+          "method": "total"
+        }
+      ],
+      "deliberateGaps": [],
+      "requires": [],
+      "notApplicable": {}
+    },
+    {
+      "id": "cross-file-unrelated-edit",
+      "intent": "An edit to an unrelated file leaves the result of Shipping reused.",
+      "units": [
+        {
+          "unit": "Shipping",
+          "method": "fee"
+        },
+        {
+          "unit": "Limits",
+          "method": "threshold"
+        }
+      ],
+      "deliberateGaps": [],
+      "requires": [
+        "command:listImports"
+      ],
       "notApplicable": {}
     }
   ]
