@@ -1,0 +1,17 @@
+{
+  "exit": 0,
+  "report": "present",
+  "files": {
+    "src/Shop/MathUtil.cs": {
+      "Ignored": 3,
+      "detected": 3
+    }
+  },
+  "intents": [
+    {
+      "file": "src/Shop/MathUtil.cs",
+      "status": "Ignored",
+      "reasonContains": "(ignored by src/Shop/MathUtil.cs:7)"
+    }
+  ]
+}

@@ -87,8 +87,11 @@
           "fileTarget",
           "testSelection",
           "parallelJobs",
-          "mutatorSelection"
-        ]
+          "mutatorSelection",
+          "ignores",
+          "audit"
+        ],
+        "ignoreMarkerDialect": "stryker"
       },
       "storage": {
         "reports": "mutation-reports/runs"

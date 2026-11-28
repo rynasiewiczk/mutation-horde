@@ -8,9 +8,9 @@ public class FlakyTests
     private const string Ns = "http://microsoft.com/schemas/VisualStudio/TeamTest/2010";
 
     /// <summary>One result row: test id, class, method, display name, outcome.</summary>
-    private sealed record Row(string Id, string Class, string Method, string Display, string Outcome, string Inner = "");
+    internal sealed record Row(string Id, string Class, string Method, string Display, string Outcome, string Inner = "");
 
-    private static string Trx(IEnumerable<Row> rows, string summary = "Completed")
+    internal static string Trx(IEnumerable<Row> rows, string summary = "Completed")
     {
         var sb = new StringBuilder($"<?xml version=\"1.0\" encoding=\"UTF-8\"?><TestRun xmlns=\"{Ns}\"><Results>");
         var list = rows.ToList();
@@ -23,7 +23,7 @@ public class FlakyTests
         return sb.ToString();
     }
 
-    private static Row Test(string name, string outcome, string id = "")
+    internal static Row Test(string name, string outcome, string id = "")
     {
         var dot = name.LastIndexOf('.');
         return new Row(id.Length > 0 ? id : Guid.NewGuid().ToString(), name[..dot], name[(dot + 1)..], name, outcome);

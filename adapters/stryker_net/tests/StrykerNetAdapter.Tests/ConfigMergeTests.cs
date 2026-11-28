@@ -16,12 +16,11 @@ public class ConfigMergeTests
     private static string[] Strings(JsonNode? array) => array!.AsArray().Select(n => (string)n!).ToArray();
 
     [Fact]
-    public void No_user_file_leaves_only_the_forced_keys()
+    public void No_user_file_leaves_only_the_break_threshold_and_never_a_baseline_section()
     {
         var settings = Merge(null);
         Assert.Equal(0, (int)settings["thresholds"]!["break"]!);
-        Assert.Equal("disk", (string?)settings["baseline"]!["provider"]);
-        Assert.Equal(["baseline", "thresholds"], settings.Select(p => p.Key).Order().ToArray());
+        Assert.Equal(["thresholds"], settings.Select(p => p.Key).ToArray());
     }
 
     [Theory]

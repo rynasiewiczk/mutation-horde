@@ -53,8 +53,12 @@ public static class ConfigMerge
             else if (key == "baseline" && value is JsonObject given) MergeBaseline(baseline, given, warn);
             else DropWithWarning(key, value, warn);
         }
-        baseline["provider"] = "disk";
-        settings["baseline"] = baseline;
+        // Stryker.NET 5.0.0 treats any baseline section, even a bare provider, as switching baseline mode on (and then wants a project version), so only a section the user wrote is forced to disk.
+        if (user?["baseline"] is not null)
+        {
+            baseline["provider"] = "disk";
+            settings["baseline"] = baseline;
+        }
         // The break threshold turns a low score into a non-zero exit, which the controller reads as an adapter error.
         settings["thresholds"] = new JsonObject { ["break"] = 0 };
     }
@@ -96,8 +100,14 @@ public static class ConfigMerge
 
     private static void CombineFilter(JsonObject settings, string? user)
     {
-        if (string.IsNullOrWhiteSpace(user)) return;
-        settings["test-case-filter"] = (string?)settings["test-case-filter"] is { Length: > 0 } ours ? $"({user})&({ours})" : user;
+        if (Combined((string?)settings["test-case-filter"], user) is { } combined) settings["test-case-filter"] = combined;
+    }
+
+    /// <summary>The filter Stryker.NET gets: the run's own filter ANDed with the user's `test-case-filter`; null when neither is set.</summary>
+    public static string? Combined(string? ours, string? theirs)
+    {
+        if (string.IsNullOrWhiteSpace(theirs)) return string.IsNullOrEmpty(ours) ? null : ours;
+        return string.IsNullOrEmpty(ours) ? theirs : $"({theirs})&({ours})";
     }
 
     private static void MergeBaseline(JsonObject target, JsonObject given, Action<string> warn)

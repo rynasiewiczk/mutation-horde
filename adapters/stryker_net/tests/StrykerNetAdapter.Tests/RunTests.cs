@@ -4,7 +4,7 @@ using Xunit;
 namespace StrykerNetAdapter.Tests;
 
 /// <summary>A `dotnet stryker` stand-in: records the call and writes a canned report into `--output`.</summary>
-internal sealed class FakeStryker(Func<JsonObject?> report, string log = "[INF] Version: 5.0.0\n", int exitCode = 0, ProcessResult? build = null, Func<IReadOnlyList<string>, ProcessResult>? git = null, Action<string>? onStryker = null) : IProcessRunner
+internal sealed class FakeStryker(Func<JsonObject?> report, string log = "[INF] Version: 5.0.0\n", int exitCode = 0, ProcessResult? build = null, Func<IReadOnlyList<string>, ProcessResult>? git = null, Action<string>? onStryker = null, Func<IReadOnlyList<string>, ProcessResult>? test = null) : IProcessRunner
 {
     public List<(string File, IReadOnlyList<string> Args, string Cwd, IReadOnlyDictionary<string, string?>? Env)> Calls { get; } = [];
 
@@ -12,6 +12,7 @@ internal sealed class FakeStryker(Func<JsonObject?> report, string log = "[INF] 
     {
         Calls.Add((file, args, workingDirectory, environment));
         if (file == "git") return (git ?? CleanGit)(args);
+        if (args.Count > 0 && args[0] == "test") return (test ?? (_ => new ProcessResult(0, "", "")))(args);
         if (args.Count == 0 || args[0] != "stryker") return build ?? new ProcessResult(0, "Build succeeded.", "");
         var output = args[args.ToList().IndexOf("--output") + 1];
         onStryker?.Invoke(output);
@@ -43,13 +44,13 @@ internal sealed class FakeStryker(Func<JsonObject?> report, string log = "[INF] 
 
 public class RunTests
 {
-    private static TempSolution Solution() => TempSolution.Fixture()
+    internal static TempSolution Solution() => TempSolution.Fixture()
         .File("src/Core/Calculator.cs", "class Calculator {}")
         .File("src/Core/Other.cs", "class Other {}")
         .File("src/Core/Space Dir/Gęś.cs", "x")
         .File("tests/Core.Tests/CalculatorTests.cs", "namespace Core.Tests;\npublic class CalculatorTests {}");
 
-    private static JsonObject Mutant(string id, string status, string? reason = null)
+    internal static JsonObject Mutant(string id, string status, string? reason = null)
     {
         var m = new JsonObject
         {
@@ -60,7 +61,7 @@ public class RunTests
         return m;
     }
 
-    private static JsonObject Report(params (string Key, JsonObject[] Mutants)[] files)
+    internal static JsonObject Report(params (string Key, JsonObject[] Mutants)[] files)
     {
         var map = new JsonObject();
         foreach (var (key, mutants) in files)
@@ -68,11 +69,11 @@ public class RunTests
         return new JsonObject { ["schemaVersion"] = "2", ["thresholds"] = new JsonObject { ["high"] = 80, ["low"] = 60 }, ["projectRoot"] = "C:\\x", ["files"] = map };
     }
 
-    private static string Abs(TempSolution s, string rel) => Path.GetFullPath(Path.Combine(s.Root, rel));
+    internal static string Abs(TempSolution s, string rel) => Path.GetFullPath(Path.Combine(s.Root, rel));
 
-    private sealed record Outcome(int Code, List<JsonNode> Events, JsonNode? Report, string Stderr, FakeStryker Stryker);
+    internal sealed record Outcome(int Code, List<JsonNode> Events, JsonNode? Report, string Stderr, FakeStryker Stryker);
 
-    private static Outcome Execute(TempSolution s, FakeStryker stryker, string target = "src/Core/Calculator.cs", string tests = "", string jobs = "3", string? tfm = null, string? baselineDir = null, string? mutators = null, bool audit = false)
+    internal static Outcome Execute(TempSolution s, FakeStryker stryker, string target = "src/Core/Calculator.cs", string tests = "", string jobs = "3", string? tfm = null, string? baselineDir = null, string? mutators = null, bool audit = false, string? baselineRuns = null, string? rerun = null)
     {
         var events = Path.Combine(s.Root, "run", "events.jsonl");
         var report = Path.Combine(s.Root, "run", "report.json");
@@ -84,12 +85,16 @@ public class RunTests
         var previous = Environment.GetEnvironmentVariable(MutatorSelection.EnvName);
         Environment.SetEnvironmentVariable(MutatorSelection.EnvName, mutators);
         Environment.SetEnvironmentVariable(Run.AuditEnvName, audit ? "1" : null);
+        Environment.SetEnvironmentVariable(Run.BaselineRunsEnvName, baselineRuns);
+        Environment.SetEnvironmentVariable(Run.RerunEnvName, rerun);
         int code;
         try { code = Program.Run([.. args], stryker, stdout, stderr); }
         finally
         {
             Environment.SetEnvironmentVariable(MutatorSelection.EnvName, previous);
             Environment.SetEnvironmentVariable(Run.AuditEnvName, null);
+            Environment.SetEnvironmentVariable(Run.BaselineRunsEnvName, null);
+            Environment.SetEnvironmentVariable(Run.RerunEnvName, null);
         }
         Assert.DoesNotContain("\"type\"", stdout.ToString());
         var lines = File.Exists(events) ? File.ReadAllLines(events).Where(l => l.Length > 0).Select(l => JsonNode.Parse(l)!).ToList() : [];
@@ -369,7 +374,7 @@ public class RunTests
         Assert.Contains("Nonsense", string.Join(" ", o.Events.Last()["warnings"]!.AsArray().Select(w => (string?)w)));
     }
 
-    private static string ConfigFile(Outcome o) =>
+    internal static string ConfigFile(Outcome o) =>
         File.ReadAllText(o.Stryker.Args[o.Stryker.Args.ToList().IndexOf("-f") + 1]);
 
     [Fact]

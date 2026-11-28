@@ -12,7 +12,9 @@ public sealed record RunOptions(
     string EventsFile,
     string ReportPath,
     string? BaselineDir = null,
-    string? Mutators = null);
+    string? Mutators = null,
+    string? BaselineRuns = null,
+    bool Rerun = false);
 
 /// <summary>
 /// Runs Stryker.NET on one source project and turns its final report into the protocol's events and
@@ -24,6 +26,8 @@ public static class Run
 {
     public const string FilteredNoCoverageReason = "not covered by the selected tests";
     public const string AuditEnvName = "MUTATION_AUDIT";
+    public const string BaselineRunsEnvName = "MUTATION_BASELINE_RUNS";
+    public const string RerunEnvName = "MUTATION_RERUN";
     private const string ReportRelative = "reports/mutation-report.json";
 
     public static int Execute(RunOptions options, IProcessRunner runner, TextWriter log)
@@ -54,7 +58,7 @@ public static class Run
             var output = OutputDirectory(options.ReportPath);
             if (Directory.Exists(output)) Directory.Delete(output, recursive: true);
             var args = new List<string> { "stryker", "--output", output, "-r", "json" };
-            args.AddRange(Resolution.Arguments(target, root, output, MutatorSelection.IgnoreList(options.Mutators, warnings.Add), warnings.Add, audit ? null : ignore));
+            args.AddRange(Resolution.Arguments(target, root, output, MutatorSelection.IgnoreList(options.Mutators, warnings.Add), warnings.Add, audit ? null : ignore, breakOnInitialTestFailure: true));
             foreach (var t in targets) args.AddRange(["-m", MutateGlob(target.Source, t)]);
             if (options.Jobs is { Length: > 0 } jobs) args.AddRange(["--concurrency", jobs]);
             var baselineDir = options.BaselineDir is { Length: > 0 } dir ? Path.GetFullPath(dir) : null;
@@ -76,6 +80,20 @@ public static class Run
                 }
             }
 
+            // Stryker.NET's own initial run is the first baseline; N > 1 adds `dotnet test` runs before it. A single-mutant re-run reuses nothing, so it runs none.
+            var runCount = UnmutatedRuns.Count(options.BaselineRuns, warnings.Add);
+            if (runCount > 1 && !options.Rerun)
+            {
+                var user = ConfigMerge.ReadUser(Resolution.WorkingDirectory(target, root));
+                var verdict = UnmutatedRuns.Execute(target, root, Path.Combine(Path.GetDirectoryName(Path.GetFullPath(options.ReportPath))!, "unmutated"),
+                    ConfigMerge.Combined(target.TestCaseFilter, (string?)user?["test-case-filter"]), (string?)user?["configuration"], runCount, runner, log);
+                warnings.AddRange(verdict.Warnings);
+                if (!verdict.Green) return FinishPartial(verdict.AllCrashed
+                    ? $"every one of the {runCount} Unmutated test runs crashed, so the tests were not run"
+                    : $"the Unmutated test runs are red: {string.Join(", ", verdict.Failures)} failed in every run", targets, options, events, log, warnings);
+                if (verdict.Flaky.Count > 0) events.Flaky(verdict.Flaky);
+            }
+
             var result = runner.Run("dotnet", args, Resolution.WorkingDirectory(target, root), Cleanup.StrykerEnvironment);
             log.Write(result.Stdout);
             log.Write(result.Stderr);
@@ -89,7 +107,14 @@ public static class Run
             if (Resolution.RequirePickedFramework(result.Stdout, target.TargetFramework) is { } pickWarning) warnings.Add(pickWarning);
 
             var reportFile = Path.Combine(output, ReportRelative);
-            if (result.ExitCode != 0) throw new AdapterException(Failure.Reason(result.Stdout + "\n" + result.Stderr, result.ExitCode));
+            if (result.ExitCode != 0)
+            {
+                var reason = Failure.Reason(result.Stdout + "\n" + result.Stderr, result.ExitCode);
+                // A red suite is the run's result, not a tool failure: no mutant was tested.
+                if (Failure.IsBaselineFailure(result.Stdout + "\n" + result.Stderr))
+                    return FinishPartial(reason, targets, options, events, log, [.. warnings, .. cleanupWarnings]);
+                throw new AdapterException(reason);
+            }
             var stryker = File.Exists(reportFile) ? JsonNode.Parse(File.ReadAllText(reportFile))!.AsObject()
                 : Failure.NoMutants(result.Stdout) ? new JsonObject { ["schemaVersion"] = "2", ["files"] = new JsonObject() }
                 : throw new AdapterException($"Stryker.NET wrote no report to {reportFile} (exit code {result.ExitCode})");
@@ -121,6 +146,16 @@ public static class Run
             events.Finished(options.ReportPath, error: e.Message, [.. warnings, .. cleanupWarnings]);
             return 1;
         }
+    }
+
+    /// <summary>Ends the run as a Partial run with no mutant tested: an empty report naming the targets, and `runFinished.partial`.</summary>
+    private static int FinishPartial(string reason, IReadOnlyList<string> targets, RunOptions options, EventWriter events, TextWriter log, IReadOnlyList<string> warnings)
+    {
+        foreach (var w in warnings) log.WriteLine($"stryker-net adapter: warning: {w}");
+        log.WriteLine($"stryker-net adapter: {reason}");
+        WriteReport(options.ReportPath, FailedReport(targets, reason));
+        events.Finished(options.ReportPath, error: null, warnings, partialReason: reason);
+        return 0;
     }
 
     private static string? PartialReason(int pending, bool ignoreFileMalformed)
@@ -158,7 +193,7 @@ public static class Run
     }
 
     /// <summary>Appends one JSON event per line to the controller's events file (`events: file`).</summary>
-    private sealed class EventWriter(string path)
+    internal sealed class EventWriter(string path)
     {
         private void Append(JsonObject e)
         {
@@ -178,6 +213,9 @@ public static class Run
             }
             Append(new JsonObject { ["type"] = "planReady", ["mutants"] = mutants });
         }
+
+        public void Flaky(IEnumerable<string> names) =>
+            Append(new JsonObject { ["type"] = "flakyTests", ["names"] = new JsonArray(names.Order(StringComparer.Ordinal).Distinct().Select(n => (JsonNode)n!).ToArray()) });
 
         public void Results(JsonObject report)
         {

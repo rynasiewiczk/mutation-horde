@@ -1,0 +1,10 @@
+{
+  "exit": 3,
+  "report": "present",
+  "files": {
+    "src/Shop/Constants.cs": {}
+  },
+  "stdoutContains": [
+    "stale ignore rule mutation-ignore.json#0"
+  ]
+}

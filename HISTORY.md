@@ -14,6 +14,8 @@ Semantics change (capability parity, 2026-11-22): `baselineRuns` is read only by
 Protocol change (flaky parity, 2026-11-28): dart_mutant now sends a `flakyTests` event naming its flaky tests. It still sends the `flaky test: <name>` warning lines for one release, then drops them; the controller reads both and counts a name once. No score or status changes.
 History entries now carry `flakyTests`; an older plugin or CLI reading a history directory written after this change skips those entries (unknown property), so upgrade them together.
 
+Semantics change (Stryker.NET parity, 2026-11-28): the adapter now merges the user's `stryker-config.json` (an allowlist: `ignore-methods`, `ignore-mutations`, `mutation-level`, `additional-timeout`, `coverage-analysis`, `solution`, `configuration`, `baseline.*`, `test-case-filter` combined with the run's own, and the `!` patterns of `mutate`) and honours `mutation-ignore.json`. A workspace with such a file now mutates fewer or different mutants and runs with other timeouts, so its scores can differ from earlier rows of the same folder; the fingerprint changes with those inputs, so earlier results read Outdated rather than reused.
+
 | Date (UTC) | Folder | Nested | Commit | Tests | Mutants | Killed | Survived | Timeout | Ignored | Errors | Score | Extra args | Outcome | Shards | Wall (s) | Timeout (s) | Sample | NoCoverage |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
 | 2026-10-26 15:35 | `lib/account` | yes | 613a6a4 | 4 | 0 | 0 | 0 | 0 | 0 | - | - | failed:  |

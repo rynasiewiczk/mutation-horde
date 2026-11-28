@@ -1,0 +1,17 @@
+{
+  "exit": 0,
+  "report": "present",
+  "files": {
+    "src/Shop/Checkout.cs": {
+      "Ignored": 3,
+      "detected": 1
+    }
+  },
+  "intents": [
+    {
+      "file": "src/Shop/Checkout.cs",
+      "status": "Ignored",
+      "reasonContains": "(ignored by mutation-ignore.json#0)"
+    }
+  ]
+}

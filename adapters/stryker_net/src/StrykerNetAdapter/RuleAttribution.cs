@@ -45,12 +45,15 @@ public static class RuleAttribution
         var relabelled = new Dictionary<int, int>();
         int unmatchedMutate = 0, overMatched = 0;
 
+        // A target Stryker.NET produced no mutants for is absent from its report, yet a rule naming it is still in scope (and stale).
+        foreach (var target in targets)
+            foreach (var rule in rules.Rules.Where(r => r.Path is not null && pathRegexes[r.Index].IsMatch(target))) scoped.Add(rule.Index);
+
         foreach (var (key, value) in stryker["files"]?.AsObject() ?? [])
         {
             var relative = Mapping.Rebase(root, key);
             var target = relative is null ? null : targets.FirstOrDefault(t => string.Equals(t, relative, comparison));
             if (target is null || value is not JsonObject file) continue;
-            foreach (var rule in rules.Rules.Where(r => r.Path is not null && pathRegexes[r.Index].IsMatch(target))) scoped.Add(rule.Index);
             var projectRelative = Glob.RebaseTo(target, projectFolder) ?? target;
             var source = (string?)file["source"] ?? "";
             var masked = new Lazy<string>(() => CallMatcher.Mask(source));

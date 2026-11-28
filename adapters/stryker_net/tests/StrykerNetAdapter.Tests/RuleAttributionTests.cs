@@ -188,6 +188,14 @@ public class RuleAttributionTests
     }
 
     [Fact]
+    public void A_path_rule_on_a_target_with_no_mutants_is_stale_even_when_the_report_lacks_the_file()
+    {
+        var report = new JsonObject { ["files"] = new JsonObject() };
+        var warnings = Apply(report, Rules("{\"path\":\"src/Core/Calculator.cs\",\"reason\":\"none\"}"));
+        Assert.Single(warnings, w => w.Contains("stale") && w.Contains("mutation-ignore.json#0"));
+    }
+
+    [Fact]
     public void A_rule_whose_mutants_mutator_selection_removed_is_not_stale()
     {
         var report = Report(Key, Source, Mutant("1", "Ignored", Mapping.MutationTypeFilterReason, 5, 22));
