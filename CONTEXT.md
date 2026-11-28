@@ -209,8 +209,8 @@ The status-preserving case is a Flaky-only kill.
 
 **Unmutated test run**:
 One execution of a shard's tests before any mutant is applied, so a failure or a differing outcome cannot come from
-a mutant. The workspace `baselineRuns` setting (default 2, minimum 1) sets how many a shard performs; only
-an adapter declaring the `baselineRuns` capability (dart_mutant) honours it, and the setting is hidden for any other. Comparing the runs is how a Flaky test is found. Not the Baseline run, which is the
+a mutant. The workspace `baselineRuns` setting (minimum 1; the adapter's default: dart_mutant 2, other adapters 1) sets how many a shard performs; only
+an adapter declaring the `baselineRuns` capability honours it, and the setting is hidden for any other. Comparing the runs is how a Flaky test is found. Not the Baseline run, which is the
 stored earlier run a Ratchet compares against.
 _Avoid_: Baseline run (that term is the Ratchet's), warm-up run. The adapter's own log lines still say "baseline" for it (for example "baseline is red"): a leftover, not a second term.
 

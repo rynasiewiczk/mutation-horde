@@ -56,9 +56,9 @@ class ConfigSchemaTest {
     }
 
     @Test
-    fun `the baselineRuns description says only dart_mutant honours it`() {
+    fun `the baselineRuns description states the per-adapter default`() {
         val description = ConfigJson.read(ConfigSchema.schemaText()).at("/\$defs/workspace/properties/baselineRuns/description").asText()
-        assertTrue("dart_mutant only" in description, description)
+        assertTrue("dart_mutant 2, other adapters 1" in description, description)
     }
 
     @Test

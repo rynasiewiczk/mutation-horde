@@ -18,6 +18,7 @@ import pl.rynasiewicz.mutationtesting.controller.GitCancelledException
 import pl.rynasiewicz.mutationtesting.controller.DescribeCache
 import pl.rynasiewicz.mutationtesting.controller.EditorLock
 import pl.rynasiewicz.mutationtesting.controller.EntryPoint
+import pl.rynasiewicz.mutationtesting.controller.FlakyNames
 import pl.rynasiewicz.mutationtesting.controller.Fingerprint
 import pl.rynasiewicz.mutationtesting.controller.GitChangedLines
 import pl.rynasiewicz.mutationtesting.controller.GitRunner
@@ -179,8 +180,18 @@ class HeadlessRun(
     }
 
     private inner class Printer : RunObserver {
+        private val flakyShown = mutableSetOf<String>()
+
+        /** A flaky test is warned about once, whether it came as a `flakyTests` event, the legacy warning or both. */
         override fun event(event: AdapterEvent) {
-            if (event is AdapterEvent.Warning) err.println("warning: ${event.message}")
+            when (event) {
+                is AdapterEvent.Warning -> {
+                    val flaky = FlakyNames.legacyName(event.message)
+                    if (flaky == null || flakyShown.add(flaky)) err.println("warning: ${event.message}")
+                }
+                is AdapterEvent.FlakyTests -> event.names.distinct().filter(flakyShown::add).forEach { err.println("warning: flaky test: $it") }
+                else -> Unit
+            }
         }
         override fun output(line: String) = out.println(line)
         override fun warning(message: String) = err.println("warning: $message")
@@ -251,7 +262,7 @@ class HeadlessRun(
                 related = if (changed != null) relatedSources(workspace, root) else null,
                 adapterVersion = if (changed != null) diffVersion else prepared?.fingerprint?.keys?.get(AdapterDescription.ADAPTER_VERSION),
             )
-            val flaky = result.run.events.filterIsInstance<AdapterEvent.Warning>().map { it.message }.filter { it.startsWith(FLAKY_PREFIX) }.map { it.removePrefix(FLAKY_PREFIX) }.toSortedSet()
+            val flaky = FlakyNames.of(result.run.events).toSet()
             val confirm = { entry: HistoryEntry, keys: List<String> -> confirmSurvivors(workspace, history, entry, baseline, keys, context, commands, printer, cancel, flaky) }
             return verdict(result, thresholds, options, cancel, history, baseline, confirm)
         } catch (e: GitCancelledException) {
@@ -509,7 +520,5 @@ class HeadlessRun(
         const val EXIT_USAGE = 64
         const val EXIT_INTERRUPTED = 130
 
-        /** The adapter's warning for a flaky test: this prefix, then the test id. */
-        private const val FLAKY_PREFIX = "flaky test: "
     }
 }

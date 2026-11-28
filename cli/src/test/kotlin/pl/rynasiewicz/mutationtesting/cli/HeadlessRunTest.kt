@@ -814,6 +814,26 @@ class HeadlessRunTest {
         assertEquals(0, run("--workspace", "app", "--target", "lib", "--ratchet", baseline, scripts = mapOf("run" to full), again = mapOf("run" to listOf(killer("t1", "t2")))), err.toString())
     }
 
+    @Test
+    fun `a re-run kill by a test named in a flakyTests event alone stays a regression`() {
+        writeConfig(capabilities = rerunnable)
+        assertEquals(0, run("--workspace", "app", "--target", "lib", scripts = mapOf("run" to ratchetRun("Killed"))), err.toString())
+        val baseline = history().load().entries.single().runId
+        val flakyEvent = """$prefix{"type":"flakyTests","names":["test/a_test.dart: a"]}""" + "\n"
+        val full = finishedWith(finishPlain, report = ratchetReport("Survived"), extraEvents = flakyEvent)
+        fun killer(vararg ids: String) = Script(stdout = """$prefix{"type":"mutantTested","file":"lib/a.dart","mutant":${killedBy("2", 2, *ids)}}""" + "\n$prefix$finishPlain\n")
+        assertEquals(5, run("--workspace", "app", "--target", "lib", "--ratchet", baseline, scripts = mapOf("run" to full), again = mapOf("run" to listOf(killer("t1")))), err.toString())
+        assertTrue(err.toString().contains("killed only by flaky"), err.toString())
+    }
+
+    @Test
+    fun `the CLI prints a flaky test once whether it came as an event, a warning or both`() {
+        writeConfig(capabilities = rerunnable)
+        val events = """$prefix{"type":"flakyTests","names":["t: a"]}""" + "\n" + """$prefix{"type":"warning","message":"flaky test: t: a"}""" + "\n"
+        assertEquals(0, run("--workspace", "app", "--target", "lib", scripts = mapOf("run" to finishedWith(finishPlain, report = ratchetReport("Killed"), extraEvents = events))), err.toString())
+        assertEquals(1, Regex("flaky test: t: a").findAll(err.toString()).count(), err.toString())
+    }
+
     private fun dartReport(second: String) = reportOf(mutant("1", 1, "Killed"), mutant("2", 2, second))
         .removeSuffix("}") + ""","testFiles":{"test/a_test.dart":{"tests":[{"id":"t1","name":"a"}]}}}"""
 
