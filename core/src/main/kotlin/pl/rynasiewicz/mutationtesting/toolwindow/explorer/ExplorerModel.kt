@@ -243,6 +243,15 @@ object ExplorerModel {
         val computed = staleness(full, view.current(), view.running, partial, view.deps?.invoke(path), StaleScope(path, selected.toSet()))
         val key = TestsChangedDismissal.key(path, computed, view.sourceHashes)
         val shown = TestsChangedDismissal.apply(computed, key, view.dismissed)
+        // TEMP-DEBUG (remove): trace why a settings-changed badge flips to dismissed.
+        if (computed.reason == pl.rynasiewicz.mutationtesting.controller.StaleReason.CONFIG_CHANGED) {
+            runCatching {
+                java.io.File(System.getProperty("java.io.tmpdir"), "mutation-explorer-debug.log").appendText(
+                    "${java.time.Instant.now()} $path reason=${computed.reason} dismissed=${shown !== computed} key=$key " +
+                        "inDismissed=${key in view.dismissed} described=${view.current().fingerprint.keys.size} diff=${computed.changedPaths.sorted()}\n",
+                )
+            }
+        }
         val change = TestChange.of(shown.changedPaths, full?.tests?.keys.orEmpty(), full?.manifests?.keys.orEmpty())
         val reuseNote = shownEntry?.takeIf { score.level != null }?.reused?.get(path)?.let(ReuseText::fileNote)
         return ExplorerTarget(path, shown, score, tests, note, key.takeIf { shown === computed }, change, dismissed = shown !== computed, reuseNote = reuseNote)

@@ -411,7 +411,14 @@ class ExplorerPanel(private val project: Project) : SimpleToolWindowPanel(true, 
         val keys = ExplorerActions.dismissEntries(selected.workspace, selected.target)
         if (keys.isEmpty()) return
         dismissedStore.add(keys)
-        reload()
+        redisplayDismissed()
+    }
+
+    /** Re-badges the loaded views with the stored dismissals; the dismissed set is the only input that changed, so nothing is re-read from disk. */
+    private fun redisplayDismissed() {
+        val views = loaded.views.mapValues { (name, view) -> view.copy(dismissed = dismissed(name)) }
+        loaded = loaded.copy(views = views)
+        show(ExplorerModel.roots(views.values.toList()))
     }
 
     private fun history(workspace: Workspace, wsRoot: Path) =
@@ -861,7 +868,7 @@ class ExplorerPanel(private val project: Project) : SimpleToolWindowPanel(true, 
                 com.intellij.openapi.options.ShowSettingsUtil.getInstance().showSettingsDialog(project, pl.rynasiewicz.mutationtesting.config.ConfigOverviewConfigurable::class.java)
             },
             MutationTerms.RERUN_WIZARD to { rerunWizard(forUpdate = false) },
-            ExplorerActions.RESTORE_DISMISSED to { dismissedStore.clear(); reload() },
+            ExplorerActions.RESTORE_DISMISSED to { dismissedStore.clear(); redisplayDismissed() },
         )
         val group = DefaultActionGroup(
             ExplorerActions.gear.mapNotNull { text ->

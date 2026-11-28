@@ -164,6 +164,12 @@ PATH="$PWD/tool/mutation/bin:$PATH" DART_MUTANT_TESTS="test/a_test.dart;test/b_t
 With `DART_MUTANT_TESTS` unset, the whole suite runs per mutant. That's far too slow
 for the full 6.5k mutants.
 
+## Validation against the real tools
+
+`validation/` holds one fixture per adapter (Dart, Maven PIT, .NET) and a driver that checks the controller's behaviour against
+recorded oracles; see `validation/README.md`. Run it with `./gradlew validationTest` (`-PvalidationArgs="--adapter dart_mutant"`
+to pick one; on Windows set `VALIDATE_BASH` to Git Bash). It is not part of `check` or `test` and takes minutes per adapter.
+
 ## CI
 
 `mutation-controller run` is the headless front-end (ADR 0029). Run it from the project root.

@@ -450,6 +450,47 @@ def _not_applicable_failures(catalogue, descriptor_dir):
     return failures
 
 
+def _adapter_equal(want, got, extract_dir):
+    """A descriptor value against the config the wizard wrote: ${adapterDir} becomes the extracted adapter
+    folder and any ${answer:x} matches whatever the user answered."""
+    if isinstance(want, dict) and isinstance(got, dict):
+        return set(want) == set(got) and all(_adapter_equal(want[k], got[k], extract_dir) for k in want)
+    if isinstance(want, list) and isinstance(got, list):
+        return len(want) == len(got) and all(_adapter_equal(w, g, extract_dir) for w, g in zip(want, got))
+    if isinstance(want, str) and isinstance(got, str):
+        want = want.replace("${adapterDir}", "${workspaceRoot}/.mutation/adapters/" + extract_dir)
+        parts = re.split(r"\$\{answer:[^}]*\}", want)
+        pattern = ".*".join(re.escape(x) for x in parts)
+        return re.fullmatch(pattern, got) is not None
+    return want == got
+
+
+def config_drift(root, descriptor):
+    """Failures where the fixture's committed .mutation-controller.json is not what the descriptor makes the
+    Configuration wizard write, so the run would only reach a current config through a legacy shim."""
+    path = os.path.join(root, ".mutation-controller.json")
+    if not os.path.isfile(path):
+        return []
+    try:
+        want = descriptor["workspace"]["adapter"]
+        got = _read_json(path, "fixture config")["workspaces"][0]["adapter"]
+    except (KeyError, IndexError, TypeError) as e:
+        raise ManifestError(f"{path}: no workspaces[0].adapter to compare: {e}")
+    extract_dir = descriptor.get("adapter", descriptor.get("id", ""))
+    failures = []
+    for key in sorted(set(want) | set(got)):
+        if key not in got:
+            failures.append(f"{key}: in the descriptor, missing from the committed config")
+        elif key not in want:
+            failures.append(f"{key}: in the committed config, not in the descriptor")
+        elif not _adapter_equal(want[key], got[key], extract_dir):
+            detail = ""
+            if isinstance(want[key], list) and all(isinstance(x, str) for x in want[key] + got[key]):
+                detail = f" (descriptor only: {sorted(set(want[key]) - set(got[key]))}, config only: {sorted(set(got[key]) - set(want[key]))})"
+            failures.append(f"{key}: differs from the descriptor{detail}")
+    return failures
+
+
 def parity(catalogue_path, fixtures_dir, descriptor_dir):
     """Cross-language check of every fixture under fixtures_dir against the catalogue."""
     try:
@@ -476,6 +517,8 @@ def parity(catalogue_path, fixtures_dir, descriptor_dir):
             tag = f"{name} ({adapter})"
             for sid in sorted(ids - known):
                 failures.append(f"{tag}: scenario {sid} is not in the catalogue")
+            for f in config_drift(root, _descriptor(descriptor_dir, adapter)):
+                failures.append(f"{tag}: .mutation-controller.json {f}")
             tracked = set(_tracked_files(root))
             mapped = set()
             disabled = {s["id"] for s in manifest.scenarios if not s.get("enabled", True)}

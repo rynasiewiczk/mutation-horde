@@ -11,7 +11,7 @@ import pl.rynasiewicz.mutationtesting.protocol.ContractSuite
 import java.nio.file.Files
 import java.nio.file.Path
 
-/** The preset tests run real PIT; they are slow, so they run as `./gradlew adapterContractTest`, not in `test`. */
+/** The contract tests run real PIT; they are slow, so they run as `./gradlew adapterContractTest`, not in `test`. */
 class PitAdapterContractTest {
     @TempDir
     lateinit var scratch: Path
@@ -36,7 +36,7 @@ class PitAdapterContractTest {
 
     @Test
     @Tag("adapter")
-    fun `the Gradle preset passes the contract suite on the plugin's own Kotlin code`() {
+    fun `the Gradle fixture passes the contract suite on the plugin's own Kotlin code`() {
         // One small file keeps the two runs the suite makes to check stableIds short.
         val driver = ConfigDriver(Path.of("").toAbsolutePath(), "src/main/kotlin/pl/rynasiewicz/mutationtesting/config/NamingPattern.kt", scratch)
         val result = ContractSuite().check(driver)

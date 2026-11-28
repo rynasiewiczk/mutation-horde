@@ -98,7 +98,7 @@ class ValidateTest(unittest.TestCase):
         # the wizard gitignores its local file, so the fixture commits its content as wizard-local.json
         self.write(f"{self.stub}/.gitignore", ".mutation/\n.mutation-controller.local.json\n")
         self.write(f"{self.stub}/wizard-local.json", {"workspaces": [{"name": "shop", "jobs": 2}]})
-        self.write(f"{self.stub}/.mutation-controller.json", {"workspaces": [{"name": "shop"}]})
+        self.write(f"{self.stub}/.mutation-controller.json", {"workspaces": [{"name": "shop", "adapter": DESCRIPTOR["workspace"]["adapter"]}]})
         other = json.loads(json.dumps(DESCRIPTOR))
         other["id"] = other["adapter"] = "pit"
         other["workspace"]["adapter"]["capabilities"] = ["mutantTarget"]

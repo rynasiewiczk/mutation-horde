@@ -103,13 +103,13 @@ class AdapterBundleTest {
         write("listener/build.gradle.kts")
         write("listener/src/test/java/ATest.java")
         write("listener/src/main/java/a/test/Fixture.java")
-        write("presets/gradle/pom.xml")
+        write("presets/gradle/build.gradle.kts")
         write("presets/gradle/src/test/java/BTest.java")
         write("docs/test/notes.md")
         assertEquals(
             listOf(
                 "docs/test/notes.md", "lib/src/test/helper.dart", "listener/build.gradle.kts",
-                "listener/src/main/java/a/test/Fixture.java", "presets/gradle/pom.xml", "pubspec.yaml",
+                "listener/src/main/java/a/test/Fixture.java", "presets/gradle/build.gradle.kts", "pubspec.yaml",
             ),
             AdapterBundle.files(dir.toFile(), OUTPUT),
         )

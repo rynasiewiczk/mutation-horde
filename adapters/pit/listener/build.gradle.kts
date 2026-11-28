@@ -1,5 +1,5 @@
 // PIT plugin jar for the mutation controller: planReady, mutantTested, the report-schema report
-// and runFinished. Build-tool independent; each preset puts it on PIT's tool classpath.
+// and runFinished. Build-tool independent; each adapter descriptor puts it on PIT's tool classpath.
 plugins {
     `java-library`
     `maven-publish`
@@ -44,7 +44,7 @@ tasks.jar {
     )
 }
 
-// The Maven preset's `prepare` installs the jar into the local Maven repository.
+// The `pit-maven` descriptor's `prepare` installs the jar into the local Maven repository.
 publishing {
     publications {
         create<MavenPublication>("listener") {

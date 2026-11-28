@@ -12,7 +12,7 @@
     {
       "files": ["pom.xml"],
       "pattern": "kotlin-maven-plugin",
-      "reason": "Kotlin Maven projects are not supported: the pit-maven preset covers Java sources only and has no Kotlin mutator exclusions"
+      "reason": "Kotlin Maven projects are not supported: the pit-maven adapter covers Java sources only and has no Kotlin mutator exclusions"
     },
     {
       "files": ["pom.xml"],

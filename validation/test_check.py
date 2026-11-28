@@ -437,6 +437,47 @@ class ParityTest(unittest.TestCase):
     def run_parity(self, cat):
         return check.parity(cat, os.path.join(self.tmp, "fx"), os.path.join(self.tmp, "desc"))
 
+    def config(self, adapter_block):
+        return {"configVersion": 1, "workspaces": [{"name": "shop", "adapter": adapter_block}]}
+
+    def test_config_matching_the_descriptor_passes(self):
+        d = descriptor(caps=["audit", "ignores"], commands=("run",))
+        d["adapter"] = "dm"
+        d["workspace"]["adapter"]["run"] = ["dart", "${adapterDir}/bin/a.dart", "--package", "${answer:package}"]
+        self.put("desc/dart_mutant.json", d)
+        cat = self.catalogue(cat_entry("kill"))
+        self.fixture("dart", "dart_mutant", ["kill"], ["lib/pricing.dart"])
+        block = dict(d["workspace"]["adapter"])
+        block["run"] = ["dart", "${workspaceRoot}/.mutation/adapters/dm/bin/a.dart", "--package", "shop"]
+        self.put("fx/dart/.mutation-controller.json", self.config(block))
+        res = self.run_parity(cat)
+        self.assertEqual((res.code, res.failures), (0, []))
+
+    def test_config_missing_a_descriptor_capability_fails(self):
+        d = descriptor(caps=["audit", "ignores"], commands=("run",))
+        self.put("desc/dart_mutant.json", d)
+        cat = self.catalogue(cat_entry("kill"))
+        self.fixture("dart", "dart_mutant", ["kill"], ["lib/pricing.dart"])
+        block = dict(d["workspace"]["adapter"])
+        block["capabilities"] = ["audit"]
+        self.put("fx/dart/.mutation-controller.json", self.config(block))
+        res = self.run_parity(cat)
+        self.assertEqual(res.code, 1)
+        self.assertTrue(any("capabilities" in f and "ignores" in f for f in res.failures), res.failures)
+
+    def test_config_with_an_extra_or_missing_key_fails(self):
+        d = descriptor(caps=[], commands=("run",))
+        d["workspace"]["adapter"]["mutantRunMutatesInPlace"] = True
+        self.put("desc/dart_mutant.json", d)
+        cat = self.catalogue(cat_entry("kill"))
+        self.fixture("dart", "dart_mutant", ["kill"], ["lib/pricing.dart"])
+        block = {k: v for k, v in d["workspace"]["adapter"].items() if k != "mutantRunMutatesInPlace"}
+        block["extra"] = 1
+        self.put("fx/dart/.mutation-controller.json", self.config(block))
+        failures = self.run_parity(cat).failures
+        self.assertTrue(any("mutantRunMutatesInPlace" in f for f in failures), failures)
+        self.assertTrue(any("extra" in f for f in failures), failures)
+
     def test_consistent_passes(self):
         self.descriptor()
         cat = self.catalogue(cat_entry("kill"))

@@ -83,6 +83,7 @@
         ],
         "events": "file",
         "mutatesInPlace": false,
+        "mutantRunMutatesInPlace": true,
         "windows": {
           "executable": "dart.bat"
         },
@@ -93,6 +94,8 @@
           "mutantTarget",
           "mutantTimeout",
           "audit",
+          "ignores",
+          "baselineRuns",
           "parallelJobs",
           "changedLines",
           "mutatorSelection"

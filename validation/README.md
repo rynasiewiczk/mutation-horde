@@ -26,6 +26,9 @@ Source files are the fixture's git-tracked files, so stage new files before runn
     bash tool/mutation/validation/validate.sh [--adapter <id>] [--scenario <id>] [--keep]
 
 Needs the launcher (`./gradlew :cli:installDist` in `tool/mutation`, or `$MUTATION_CONTROLLER`).
+The Gradle wrapper for it is `./gradlew validationTest [-PvalidationArgs="--adapter dart_mutant"]` in `tool/mutation`: outside
+`check`, `test` and `adapterContractTest`, it fails the build on exit 1 or 2. Arguments split on single spaces, and on Windows
+`VALIDATE_BASH` must name Git Bash (plain `bash` there is WSL).
 Prints `PASS|FAIL|SKIP <id> <reason>`; exit 0 all passed, 1 a scenario failed or parity failed, 2 setup or driver error.
 `check.py parity` runs first and a failure stops the run. Tests: `python -m unittest tool/mutation/validation/test_validate.py`
 (a fake launcher stands in for `mutation-controller`; on Windows set `VALIDATE_BASH` if Git Bash is not found).
