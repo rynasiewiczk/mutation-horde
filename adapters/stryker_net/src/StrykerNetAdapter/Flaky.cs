@@ -15,9 +15,10 @@ public static class Trx
 
     /// <summary>
     /// Outcomes by test name. Every row of a data-driven test shares one name; a failed row fails the name, and a
-    /// row that ran passes it. An empty, missing or malformed file is an <see cref="AdapterException"/> naming it.
+    /// row that ran passes it. A missing or malformed file is an <see cref="AdapterException"/> naming it, and so is an empty one
+    /// unless <paramref name="allowEmpty"/> (a project whose filter matched no test writes one).
     /// </summary>
-    public static TrxRun Parse(string path)
+    public static TrxRun Parse(string path, bool allowEmpty = false)
     {
         if (!File.Exists(path)) throw new AdapterException($"{path}: no TRX file was written");
         XDocument doc;
@@ -43,7 +44,7 @@ public static class Trx
             var outcome = Map((string?)result.Attribute("outcome"));
             outcomes[name] = outcomes.TryGetValue(name, out var seen) ? Worst(seen, outcome) : outcome;
         }
-        if (outcomes.Count == 0) throw new AdapterException($"{path} holds no test results");
+        if (outcomes.Count == 0 && !allowEmpty) throw new AdapterException($"{path} holds no test results");
         var summary = (string?)doc.Descendants(Ns + "ResultSummary").FirstOrDefault()?.Attribute("outcome");
         return new TrxRun(outcomes, string.Equals(summary, "Aborted", StringComparison.OrdinalIgnoreCase));
     }

@@ -42,6 +42,7 @@ internal sealed class FakeStryker(Func<JsonObject?> report, string log = "[INF] 
         Calls.Where(c => c.Args.Count > 0 && c.Args[0] == "build").ToList();
 }
 
+[Collection("process environment")]
 public class RunTests
 {
     internal static TempSolution Solution() => TempSolution.Fixture()

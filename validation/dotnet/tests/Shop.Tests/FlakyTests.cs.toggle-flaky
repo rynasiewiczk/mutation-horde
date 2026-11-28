@@ -4,8 +4,10 @@ namespace Shop.Tests;
 
 public class FlakyTests
 {
+    /// <summary>Flips only in the adapter's Unmutated test runs (MUTATION_UNMUTATED_RUN), so Stryker's own runs are deterministic and never call Tick.</summary>
     [Fact]
-    public void AlternatesAcrossRuns() => Assert.True(Flaky.Tick(CounterPath()));
+    public void AlternatesAcrossRuns() =>
+        Assert.True(Environment.GetEnvironmentVariable("MUTATION_UNMUTATED_RUN") is null || Flaky.Tick(CounterPath()));
 
     /// <summary>The counter sits beside Shop.sln, so every test run of one checkout shares it.</summary>
     private static string CounterPath()

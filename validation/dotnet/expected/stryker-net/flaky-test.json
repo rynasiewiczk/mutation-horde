@@ -1,7 +1,12 @@
 {
   "exit": 0,
   "report": "present",
-  "files": "*",
+  "files": {
+    "src/Shop/Flaky.cs": {
+      "Ignored": 1,
+      "Survived": 6
+    }
+  },
   "warnings": [
     "flaky test: Shop.Tests.FlakyTests.AlternatesAcrossRuns"
   ]

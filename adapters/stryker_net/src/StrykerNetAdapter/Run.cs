@@ -93,7 +93,13 @@ public static class Run
                 if (!verdict.Green) return FinishPartial(verdict.AllCrashed
                     ? $"every one of the {runCount} Unmutated test runs crashed, so the tests were not run"
                     : $"the Unmutated test runs are red: {string.Join(", ", verdict.Failures)} failed in every run", targets, options, events, log, warnings);
-                if (verdict.Flaky.Count > 0) events.Flaky(verdict.Flaky);
+                if (verdict.Flaky.Count > 0)
+                {
+                    events.Flaky(verdict.Flaky);
+                    // A flaky test may fail Stryker's own initial run; ADR 0027: a flaky test never makes the run partial.
+                    args.Remove("--break-on-initial-test-failure");
+                    warnings.Add("stryker-net: flaky tests were found, so --break-on-initial-test-failure is off for this run; Stryker.NET ignores a test that fails its initial run");
+                }
             }
 
             var result = runner.Run("dotnet", args, Resolution.WorkingDirectory(target, root), Cleanup.StrykerEnvironment);

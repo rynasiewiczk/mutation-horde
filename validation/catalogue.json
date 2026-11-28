@@ -138,6 +138,18 @@
       }
     },
     {
+      "id": "red-suite-single-run",
+      "intent": "A failing test with the default single run (Stryker's own initial run) ends the run Partial, exit 4.",
+      "units": [],
+      "deliberateGaps": [],
+      "requires": [],
+      "notApplicable": {
+        "dart_mutant": "dart_mutant runs its baseline twice by default, covered by red-unmutated-run",
+        "pit-gradle": "PIT has no Unmutated test run yet (mobile_mutationflakyparity_20261122 Phase 3)",
+        "pit-maven": "PIT has no Unmutated test run yet (mobile_mutationflakyparity_20261122 Phase 3)"
+      }
+    },
+    {
       "id": "red-unmutated-run",
       "intent": "A failing test makes the Unmutated test run red and the run exit 4.",
       "units": [],

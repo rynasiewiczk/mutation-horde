@@ -4,6 +4,7 @@ using Xunit;
 namespace StrykerNetAdapter.Tests;
 
 /// <summary>The adapter's Unmutated test runs: `dotnet test` N times before Stryker.NET starts.</summary>
+[Collection("process environment")]
 public class UnmutatedRunTests
 {
     private const string Calc = "src/Core/Calculator.cs";
@@ -236,6 +237,86 @@ public class UnmutatedRunTests
         var f = Fake(s);
         RunTests.Execute(s, f);
         Assert.Contains("--break-on-initial-test-failure", f.Args);
+    }
+
+    [Fact]
+    public void AProjectWhoseFilterMatchesNothingDoesNotFailTheRun()
+    {
+        using var s = RunTests.Solution();
+        var call = 0;
+        var f = Fake(s, args =>
+        {
+            File.WriteAllText(TrxPath(args), call++ % 2 == 0 ? Green : FlakyTests.Trx([]));
+            return new ProcessResult(0, "", "");
+        });
+        var o = RunTests.Execute(s, f, baselineRuns: "2");
+        Assert.Equal(0, o.Code);
+        Assert.True(StrykerRan(f));
+        Assert.Null(Finished(o)["error"]);
+    }
+
+    [Fact]
+    public void EveryProjectRunningNothingIsASetupError()
+    {
+        using var s = RunTests.Solution();
+        var f = Fake(s, Script((0, FlakyTests.Trx([]))));
+        var o = RunTests.Execute(s, f, baselineRuns: "2");
+        Assert.Equal(1, o.Code);
+        Assert.Contains("no test results", (string)Finished(o)["error"]!);
+    }
+
+    [Theory]
+    [InlineData("<TestRun>")]
+    [InlineData(null)]
+    public void AnUnreadableTrxAtANonZeroExitIsACrashNotASetupError(string? trx)
+    {
+        using var s = Solution();
+        var f = Fake(s, Script((1, trx)));
+        var o = RunTests.Execute(s, f, baselineRuns: "2");
+        Assert.Equal(0, o.Code);
+        Assert.Null(Finished(o)["error"]);
+        Assert.Contains("crashed", (string)Finished(o)["partialReason"]!);
+    }
+
+    [Fact]
+    public void AFlakySuiteDoesNotBreakOnStrykersInitialTestFailure()
+    {
+        using var s = Solution();
+        var f = Fake(s, Script((0, Alternating(true)), (1, Alternating(false))), log: "[INF] Version: 5.0.0\n[ERR] Initial test run failed.\n", exit: 1);
+        var o = RunTests.Execute(s, f, baselineRuns: "2");
+        Assert.DoesNotContain("--break-on-initial-test-failure", f.Args);
+        Assert.Contains("break-on-initial-test-failure", Warnings(o));
+    }
+
+    [Fact]
+    public void ACleanSuiteKeepsTheBreakFlagAtEveryRunCount()
+    {
+        using var s = Solution();
+        var f = Fake(s, Script((0, Green)));
+        RunTests.Execute(s, f, baselineRuns: "2");
+        Assert.Contains("--break-on-initial-test-failure", f.Args);
+    }
+
+    [Fact]
+    public void NoTestDetectedIsAnErrorNotAPartialRedSuite()
+    {
+        using var s = Solution();
+        var f = Fake(s, log: "[INF] Version: 5.0.0\n[ERR] No test has been detected.\n", exit: 1);
+        var o = RunTests.Execute(s, f);
+        Assert.Equal(1, o.Code);
+        Assert.Null(Finished(o)["partial"]);
+        Assert.Contains("baseline tests fail", (string)Finished(o)["error"]!);
+    }
+
+    [Fact]
+    public void TheTestRunsCarryTheUnmutatedRunMarker()
+    {
+        using var s = Solution();
+        var f = Fake(s, Script((0, Green)));
+        RunTests.Execute(s, f, baselineRuns: "2");
+        foreach (var call in f.Calls.Where(c => c.Args.Count > 0 && c.Args[0] == "test"))
+            Assert.Equal("1", call.Env![UnmutatedRuns.MarkerEnvName]);
+        Assert.False(f.StrykerCall.Env!.ContainsKey(UnmutatedRuns.MarkerEnvName));
     }
 
     [Fact]

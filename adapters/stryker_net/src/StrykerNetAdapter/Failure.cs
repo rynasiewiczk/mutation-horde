@@ -21,11 +21,14 @@ public static partial class Failure
             : $"Stryker.NET exited with code {exitCode}: {last}";
     }
 
-    /// <summary>The log says the initial test run failed or found no tests: a red suite, not a broken tool.</summary>
-    public static bool IsBaselineFailure(string log) => Baseline().IsMatch(log);
+    /// <summary>The log says the initial test run failed: a red suite, not a broken tool. "No test has been detected" is a setup problem and stays an error.</summary>
+    public static bool IsBaselineFailure(string log) => InitialRunFailed().IsMatch(log);
 
     /// <summary>Stryker.NET found nothing to mutate and wrote no report: an empty run, not an error.</summary>
     public static bool NoMutants(string log) => NoMutantsPattern().IsMatch(log);
+
+    [GeneratedRegex(@"initial test ?run failed", RegexOptions.IgnoreCase)]
+    private static partial Regex InitialRunFailed();
 
     [GeneratedRegex(@"initial test ?run failed|no test (result|has been detected)", RegexOptions.IgnoreCase)]
     private static partial Regex Baseline();

@@ -442,6 +442,14 @@
       }
     },
     {
+      "id": "red-suite-single-run",
+      "workspace": "shop",
+      "target": "src/Shop/Discount.cs",
+      "toggles": [
+        "broken"
+      ]
+    },
+    {
       "id": "red-unmutated-run",
       "workspace": "shop",
       "target": "src/Shop/Discount.cs",

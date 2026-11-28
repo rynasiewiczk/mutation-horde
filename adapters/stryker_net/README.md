@@ -175,7 +175,8 @@ With the `baselineRuns` capability the controller sets `MUTATION_BASELINE_RUNS=N
 
 - A test is flaky when its outcome differs between runs or it ran in only one; the names (`Namespace.Class.Method`, the `testFiles` name form) go out in one `flakyTests` event before Stryker starts. Statuses never change because of flakiness.
 - A test that fails in every run, or every run crashing (non-zero exit with no TRX, or a TRX that is `Aborted`), ends the run as a Partial run before any mutant is tested.
-- The adapter always passes `--break-on-initial-test-failure`, so a red suite at N = 1 is also a Partial run (it reads the "initial test run failed" log line) instead of mutating against a suite Stryker would otherwise partly ignore.
+- The adapter passes `--break-on-initial-test-failure`, so a red suite at N = 1 is also a Partial run (it reads the "initial test run failed" log line; "no test has been detected" stays an adapter error) instead of mutating against a suite Stryker would otherwise partly ignore. When the Unmutated test runs found flaky tests the flag is left off (with a warning), so a flaky test that fails Stryker's own initial run does not make the run Partial (ADR 0027).
+- Every Unmutated test run has `MUTATION_UNMUTATED_RUN=1` in its environment and Stryker's own runs do not, so a fixture test can flip only in the Unmutated runs. A test project whose filter matches no test writes an empty TRX and is skipped; a run in which no project ran a test is a setup error. A non-zero run whose TRX is missing or unreadable counts as crashed.
 
 ## Mutator selection
 
