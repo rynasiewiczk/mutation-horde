@@ -34,7 +34,7 @@ public static class RuleAttribution
     /// unattributable rules. Edits <paramref name="stryker"/> in place; mutants of files outside <paramref name="targets"/> are not touched.
     /// </summary>
     public static void Apply(JsonObject stryker, string root, IReadOnlyList<string> targets, string projectFolder,
-        IgnoreRules rules, JsonObject? user, Action<string> warn)
+        IgnoreRules rules, JsonObject? user, Action<string> warn, bool audit = false)
     {
         var comparison = OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
         var userExcludes = ConfigMerge.ExcludePatterns(user).Select(p => Glob.Path(p[1..])).ToList();
@@ -70,6 +70,12 @@ public static class RuleAttribution
                 var status = (string?)mutant["status"];
                 var reason = (string?)mutant["statusReason"];
                 if (reason == Mapping.MutationTypeFilterReason) continue;
+                if (audit)
+                {
+                    // Nothing was withheld from Stryker.NET, so a matched mutant was tested: its status stays, only the reason says if the ignore is still needed.
+                    if (hits.Count > 0 && AuditReason(hits[0].Source, status) is { } label) mutant["statusReason"] = label;
+                    continue;
+                }
                 if (status == "Ignored" && reason == MutateFilterReason)
                 {
                     if (hits.FirstOrDefault(r => r.Path is not null && !r.HasMutatorFilter) is { } rule) mutant["statusReason"] = rule.StatusReason;
@@ -103,6 +109,15 @@ public static class RuleAttribution
         foreach (var rule in rules.Rules.Where(r => !matched.Contains(r.Index) && (r.Call is not null || scoped.Contains(r.Index))))
             warn($"stryker-net: stale ignore rule {rule.Source}: no mutant in the target matches it");
     }
+
+    /// <summary>The audit label of a tested mutant (as on Dart and PIT); null for CompileError, RuntimeError and anything not tested.</summary>
+    public static string? AuditReason(string source, string? status) => status switch
+    {
+        "Killed" => $"ignore {source} no longer needed",
+        "Timeout" => $"ignore {source} (timed out) no longer needed",
+        "Survived" or "NoCoverage" => $"ignore {source} still needed",
+        _ => null,
+    };
 
     private static int? Offset(JsonObject mutant, string source)
     {

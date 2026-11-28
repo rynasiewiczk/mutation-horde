@@ -25,10 +25,10 @@ public class RuleAttributionTests
 
     private static IgnoreRules Rules(params string[] rules) => IgnoreRules.Parse("{\"rules\":[" + string.Join(",", rules) + "]}");
 
-    private static List<string> Apply(JsonObject report, IgnoreRules rules, JsonObject? user = null, string[]? targets = null, string folder = "src/Core")
+    private static List<string> Apply(JsonObject report, IgnoreRules rules, JsonObject? user = null, string[]? targets = null, string folder = "src/Core", bool audit = false)
     {
         var warnings = new List<string>();
-        RuleAttribution.Apply(report, "/ws", targets ?? ["src/Core/Calculator.cs"], folder, rules, user, warnings.Add);
+        RuleAttribution.Apply(report, "/ws", targets ?? ["src/Core/Calculator.cs"], folder, rules, user, warnings.Add, audit);
         return warnings;
     }
 
@@ -146,6 +146,32 @@ public class RuleAttributionTests
         Apply(report, rules);
         Assert.Equal("Ignored", (string?)At(report, "in")["status"]);
         Assert.Contains("tested: Killed", (string?)At(report, "in")["statusReason"]);
+    }
+
+    [Theory]
+    [InlineData("Killed", "ignore mutation-ignore.json#0 no longer needed")]
+    [InlineData("Timeout", "ignore mutation-ignore.json#0 (timed out) no longer needed")]
+    [InlineData("Survived", "ignore mutation-ignore.json#0 still needed")]
+    [InlineData("NoCoverage", "ignore mutation-ignore.json#0 still needed")]
+    [InlineData("CompileError", null)]
+    [InlineData("RuntimeError", null)]
+    public void An_audit_run_keeps_the_status_and_only_relabels_the_reason(string status, string? label)
+    {
+        var report = Report(Key, Source, Mutant("1", status, "orig", 5, 22));
+        var warnings = Apply(report, Rules("{\"call\":\"Audit.Log\",\"reason\":\"audit\"}"), audit: true);
+        Assert.Equal(status, (string?)At(report, "1")["status"]);
+        Assert.Equal(label ?? "orig", (string?)At(report, "1")["statusReason"]);
+        Assert.Empty(warnings);
+    }
+
+    [Fact]
+    public void An_audit_run_also_audits_mutator_filtered_rules_and_never_makes_a_mutant_Ignored()
+    {
+        var report = Report(Key, Source, Mutant("1", "Killed", null, 5, 22), Mutant("2", "Survived", null, 6, 15, "Equality mutation"));
+        Apply(report, Rules("{\"path\":\"src/Core/Calculator.cs\",\"mutators\":[\"Arithmetic\"],\"reason\":\"noise\"}"), audit: true);
+        Assert.Equal("Killed", (string?)At(report, "1")["status"]);
+        Assert.Equal("ignore mutation-ignore.json#0 no longer needed", (string?)At(report, "1")["statusReason"]);
+        Assert.Null((string?)At(report, "2")["statusReason"]);
     }
 
     [Fact]

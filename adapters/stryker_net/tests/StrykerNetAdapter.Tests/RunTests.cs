@@ -492,6 +492,47 @@ public class RunTests
         Assert.Equal("generated (ignored by mutation-ignore.json#0)", (string?)Mutants(o.Report!, "src/Core/Calculator.cs")[0]!["statusReason"]);
     }
 
+    private const string CommentSource = "class Calculator\n{\n    // Stryker disable once all : why\n    int F(int a) => a + 1;\n}\n";
+
+    private static JsonObject ReportWithSource(string file, string source, params JsonObject[] mutants)
+    {
+        var r = Report((file, mutants));
+        r["files"]![file]!["source"] = source;
+        return r;
+    }
+
+    private static JsonObject CommentMutant(string id, string status, string? reason)
+    {
+        var m = Mutant(id, status, reason);
+        m["location"] = new JsonObject { ["start"] = new JsonObject { ["line"] = 4, ["column"] = 22 }, ["end"] = new JsonObject { ["line"] = 4, ["column"] = 23 } };
+        return m;
+    }
+
+    [Fact]
+    public void An_audit_run_withholds_the_generated_filters_and_reports_comment_ignores_as_unaudited()
+    {
+        using var s = Solution().File("mutation-ignore.json",
+            "{\"rules\":[{\"path\":\"src/Core/Gen/*.cs\",\"reason\":\"a\"},{\"call\":\"Audit.Log\",\"reason\":\"b\"}]}");
+        var calc = Abs(s, "src/Core/Calculator.cs");
+        var o = Execute(s, new FakeStryker(() => ReportWithSource(calc, CommentSource, CommentMutant("0", "Ignored", "why"))), audit: true);
+        Assert.Equal(0, o.Code);
+        Assert.DoesNotContain(o.Stryker.Args, a => a.StartsWith('!'));
+        Assert.DoesNotContain("-f", o.Stryker.Args);
+        var finished = o.Events.Last();
+        Assert.Equal(1, (int?)finished["unaudited"]);
+        Assert.Contains(finished["warnings"]!.AsArray(), w => (string?)w == "stryker-net: 1 Stryker comment ignores were not audited");
+        Assert.Equal("Ignored", (string?)Mutants(o.Report!, "src/Core/Calculator.cs")[0]!["status"]);
+    }
+
+    [Fact]
+    public void A_normal_run_never_reports_unaudited()
+    {
+        using var s = Solution();
+        var calc = Abs(s, "src/Core/Calculator.cs");
+        var o = Execute(s, new FakeStryker(() => ReportWithSource(calc, CommentSource, CommentMutant("0", "Ignored", "why"))));
+        Assert.Null(o.Events.Last()["unaudited"]);
+    }
+
     [Fact]
     public void A_banner_below_the_floor_fails_the_run()
     {

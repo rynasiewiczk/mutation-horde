@@ -94,10 +94,12 @@ public static class Run
                 : Failure.NoMutants(result.Stdout) ? new JsonObject { ["schemaVersion"] = "2", ["files"] = new JsonObject() }
                 : throw new AdapterException($"Stryker.NET wrote no report to {reportFile} (exit code {result.ExitCode})");
             if (withBaseline && baselineDir is not null) Baseline.Keep(output, baselineDir);
-            if (!audit)
-                RuleAttribution.Apply(stryker, root, targets, Resolution.Folder(target.Source), ignore,
-                    ConfigMerge.ReadUser(Resolution.WorkingDirectory(target, root)), warnings.Add);
+            RuleAttribution.Apply(stryker, root, targets, Resolution.Folder(target.Source), ignore,
+                ConfigMerge.ReadUser(Resolution.WorkingDirectory(target, root)), warnings.Add, audit);
             var commentIgnored = CommentIgnores.Apply(stryker, root, targets, warnings.Add);
+            // Stryker.NET honours its own comments in an audit run too; they cannot be tested, so say so.
+            int? unaudited = audit && commentIgnored > 0 ? commentIgnored : null;
+            if (unaudited is { } n) warnings.Add($"stryker-net: {n} Stryker comment ignores were not audited");
             var planned = Mapping.Map(stryker, root, targets, filtered: target.TestCaseFilter is not null, warn: warnings.Add,
                 droppedTestFolders: target.SkippedMtp.Select(p => p.Path[..Math.Max(0, p.Path.LastIndexOf('/'))]).ToList());
             foreach (var w in warnings) log.WriteLine($"stryker-net adapter: warning: {w}");
@@ -108,7 +110,7 @@ public static class Run
             events.Plan(planned);
             events.Results(report);
             events.Finished(options.ReportPath, error: null, [.. warnings, .. cleanupWarnings],
-                partialReason: PartialReason(pending, ignore.Malformed));
+                partialReason: PartialReason(pending, ignore.Malformed), unaudited: unaudited);
             return 0;
         }
         // Any failure, a malformed report or a locked output folder included, still ends in runFinished.
@@ -183,11 +185,12 @@ public static class Run
                 Append(new JsonObject { ["type"] = "mutantTested", ["file"] = file, ["mutant"] = mutant.DeepClone() });
         }
 
-        public void Finished(string report, string? error, IReadOnlyList<string>? warnings = null, string? partialReason = null)
+        public void Finished(string report, string? error, IReadOnlyList<string>? warnings = null, string? partialReason = null, int? unaudited = null)
         {
             var e = new JsonObject { ["type"] = "runFinished", ["report"] = Path.GetFullPath(report) };
             if (error is not null) e["error"] = error;
             if (warnings is { Count: > 0 }) e["warnings"] = new JsonArray(warnings.Select(w => (JsonNode)w!).ToArray());
+            if (unaudited is { } count) e["unaudited"] = count;
             if (partialReason is not null)
             {
                 e["partial"] = true;
