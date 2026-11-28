@@ -1,0 +1,5 @@
+Manifest-Version: 1.0
+Implementation-Title: pit-listener
+Implementation-Vendor: pl.rynasiewicz.mutationtesting
+Implementation-Version: 1.1.0
+

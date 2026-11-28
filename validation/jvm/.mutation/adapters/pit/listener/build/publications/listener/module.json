@@ -1,0 +1,60 @@
+{
+  "formatVersion": "1.1",
+  "component": {
+    "group": "pl.rynasiewicz.mutationtesting",
+    "module": "pit-listener",
+    "version": "1.1.0",
+    "attributes": {
+      "org.gradle.status": "release"
+    }
+  },
+  "createdBy": {
+    "gradle": {
+      "version": "9.1.0"
+    }
+  },
+  "variants": [
+    {
+      "name": "apiElements",
+      "attributes": {
+        "org.gradle.category": "library",
+        "org.gradle.dependency.bundling": "external",
+        "org.gradle.jvm.version": 11,
+        "org.gradle.libraryelements": "jar",
+        "org.gradle.usage": "java-api"
+      },
+      "files": [
+        {
+          "name": "pit-listener-1.1.0.jar",
+          "url": "pit-listener-1.1.0.jar",
+          "size": 84710,
+          "sha512": "41486e5669fc1cc448a03f09a259df7ce9e5ea572bc9668ecf81348f37e8ee1ebdbed665a5ae884353693553bd539d3f9008c053221d6d29b784d09779327b86",
+          "sha256": "bd9f8e1a170d7fa857d7b7944f636ac0868790a42e4a7ae91a822406bd4c21c7",
+          "sha1": "554cf8d023afb27af43b039da92e84ed347611a2",
+          "md5": "1f755db188cb42873762b2737e5569a7"
+        }
+      ]
+    },
+    {
+      "name": "runtimeElements",
+      "attributes": {
+        "org.gradle.category": "library",
+        "org.gradle.dependency.bundling": "external",
+        "org.gradle.jvm.version": 11,
+        "org.gradle.libraryelements": "jar",
+        "org.gradle.usage": "java-runtime"
+      },
+      "files": [
+        {
+          "name": "pit-listener-1.1.0.jar",
+          "url": "pit-listener-1.1.0.jar",
+          "size": 84710,
+          "sha512": "41486e5669fc1cc448a03f09a259df7ce9e5ea572bc9668ecf81348f37e8ee1ebdbed665a5ae884353693553bd539d3f9008c053221d6d29b784d09779327b86",
+          "sha256": "bd9f8e1a170d7fa857d7b7944f636ac0868790a42e4a7ae91a822406bd4c21c7",
+          "sha1": "554cf8d023afb27af43b039da92e84ed347611a2",
+          "md5": "1f755db188cb42873762b2737e5569a7"
+        }
+      ]
+    }
+  ]
+}
