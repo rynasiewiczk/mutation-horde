@@ -1,4 +1,10 @@
 {
-  "exit": 3,
-  "report": "absent"
+  "exit": 0,
+  "report": "present",
+  "files": {
+    "src/main/java/shop/Pricing.java": {
+      "NoCoverage": 1,
+      "detected": 2
+    }
+  }
 }

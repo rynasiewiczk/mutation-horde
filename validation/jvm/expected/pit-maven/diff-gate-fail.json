@@ -3,12 +3,10 @@
   "report": "present",
   "files": {
     "src/main/java/shop/Pricing.java": {
-      "Survived": 1
+      "NoCoverage": 1,
+      "Survived": 2
     }
   },
-  "warnings": [
-    "Changed tests were not run: the adapter cannot map tests to sources"
-  ],
   "stderrContains": [
     "> max 0"
   ]

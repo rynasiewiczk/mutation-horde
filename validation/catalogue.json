@@ -224,7 +224,7 @@
       "deliberateGaps": [],
       "requires": [],
       "notApplicable": {
-        "dart_mutant": "spike 2026-11-22: dart_mutant 0.5.1 emits no mutant that fails to compile on Shop's integer code (the `~/` in nested/deep/Tax gets no `~/`\u2192`/` mutant), so no deterministic trigger",
+        "dart_mutant": "spike 2026-11-22: dart_mutant 0.5.1 emits no mutant that fails to compile on Shop's integer code (the `~/` in nested/deep/Tax gets no `~/`→`/` mutant), so no deterministic trigger",
         "pit-gradle": "no CompileError trigger on PIT",
         "pit-maven": "no CompileError trigger on PIT"
       }
@@ -392,7 +392,7 @@
     },
     {
       "id": "diff-tests-only",
-      "intent": "A change in a test file only: PIT cannot map it (exit 3); Dart and Stryker.NET run only the mapped source file, in full, out of a two-file target.",
+      "intent": "A change in a test file only: the mapped source file runs in full, out of a two-file target (PIT maps through naming and learned links).",
       "units": [
         {
           "unit": "Pricing",
@@ -405,12 +405,10 @@
     },
     {
       "id": "diff-tests-only-unmapped",
-      "intent": "A new test related to no source file gives exit 3 \"only tests changed, no source file found\".",
+      "intent": "A new test related to no source file gives exit 3 (\"no source file found\" with listTargets, \"cannot map tests to sources\" from history).",
       "units": [],
       "deliberateGaps": [],
-      "requires": [
-        "command:listTargets"
-      ],
+      "requires": [],
       "notApplicable": {}
     },
     {

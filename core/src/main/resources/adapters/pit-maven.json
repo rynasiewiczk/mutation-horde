@@ -117,6 +117,7 @@
       ],
       "events": "file",
       "mutatesInPlace": false,
+      "mutantRunMutatesInPlace": false,
       "exclusiveRun": true,
       "capabilities": [
         "testSelection",
@@ -125,7 +126,8 @@
         "changedLines",
         "mutatorSelection",
         "ignores",
-        "audit"
+        "audit",
+        "mutantTarget"
       ],
       "windows": {
         "prepare": [
