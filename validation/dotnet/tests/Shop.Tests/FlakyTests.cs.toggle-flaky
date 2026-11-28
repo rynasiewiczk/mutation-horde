@@ -1,0 +1,17 @@
+using Xunit;
+
+namespace Shop.Tests;
+
+public class FlakyTests
+{
+    [Fact]
+    public void AlternatesAcrossRuns() => Assert.True(Flaky.Tick(CounterPath()));
+
+    /// <summary>The counter sits beside Shop.sln, so every test run of one checkout shares it.</summary>
+    private static string CounterPath()
+    {
+        var dir = new DirectoryInfo(AppContext.BaseDirectory);
+        while (dir is not null && !File.Exists(Path.Combine(dir.FullName, "Shop.sln"))) dir = dir.Parent;
+        return Path.Combine((dir ?? throw new InvalidOperationException("Shop.sln not found")).FullName, "flaky.counter");
+    }
+}

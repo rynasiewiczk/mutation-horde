@@ -89,7 +89,8 @@
           "parallelJobs",
           "mutatorSelection",
           "ignores",
-          "audit"
+          "audit",
+          "baselineRuns"
         ],
         "ignoreMarkerDialect": "stryker"
       },

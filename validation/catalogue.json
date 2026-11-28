@@ -133,9 +133,8 @@
         "capability:baselineRuns"
       ],
       "notApplicable": {
-        "pit-gradle": "baselineRuns, which flags a flaky test, is honoured only by dart_mutant",
-        "pit-maven": "baselineRuns, which flags a flaky test, is honoured only by dart_mutant",
-        "stryker-net": "baselineRuns, which flags a flaky test, is honoured only by dart_mutant"
+        "pit-gradle": "baselineRuns, which flags a flaky test, is not yet honoured by PIT (mobile_mutationflakyparity_20261122 Phase 3)",
+        "pit-maven": "baselineRuns, which flags a flaky test, is not yet honoured by PIT (mobile_mutationflakyparity_20261122 Phase 3)"
       }
     },
     {
@@ -147,9 +146,8 @@
         "capability:baselineRuns"
       ],
       "notApplicable": {
-        "pit-gradle": "the Unmutated test run (exit 4) is performed only by dart_mutant",
-        "pit-maven": "the Unmutated test run (exit 4) is performed only by dart_mutant",
-        "stryker-net": "the Unmutated test run (exit 4) is performed only by dart_mutant"
+        "pit-gradle": "the Unmutated test run (exit 4) is not yet performed by PIT (mobile_mutationflakyparity_20261122 Phase 3)",
+        "pit-maven": "the Unmutated test run (exit 4) is not yet performed by PIT (mobile_mutationflakyparity_20261122 Phase 3)"
       }
     },
     {

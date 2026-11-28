@@ -424,6 +424,38 @@
       "workspace": "shop",
       "target": "src/Shop/Constants.cs",
       "ignore": "stale-constants"
+    },
+    {
+      "id": "flaky-test",
+      "workspace": "shop",
+      "target": "src/Shop/Flaky.cs",
+      "toggles": [
+        "flaky"
+      ],
+      "overlay": {
+        "workspaces": [
+          {
+            "name": "shop",
+            "baselineRuns": 2
+          }
+        ]
+      }
+    },
+    {
+      "id": "red-unmutated-run",
+      "workspace": "shop",
+      "target": "src/Shop/Discount.cs",
+      "toggles": [
+        "broken"
+      ],
+      "overlay": {
+        "workspaces": [
+          {
+            "name": "shop",
+            "baselineRuns": 2
+          }
+        ]
+      }
     }
   ]
 }

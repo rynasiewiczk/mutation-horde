@@ -4,3 +4,4 @@ StrykerOutput/
 mutation-reports/
 .mutation/
 .mutation-controller.local.json
+flaky.counter

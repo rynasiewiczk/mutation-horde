@@ -1,0 +1,9 @@
+using Xunit;
+
+namespace Shop.Tests;
+
+public class DiscountTests
+{
+    [Fact]
+    public void DeliberatelyRed() => Assert.Equal(11, Discount.Rate(500));
+}
