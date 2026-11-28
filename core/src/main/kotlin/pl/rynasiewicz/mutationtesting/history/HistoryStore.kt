@@ -58,6 +58,8 @@ data class HistoryEntry(
     val startedAtMillis: Long? = null,
     /** The run's `warning` events in arrival order; null for an entry written before they were recorded. */
     val warnings: List<RunWarning>? = null,
+    /** The tests the run found flaky, sorted and unique ([FlakyNames]); null for an entry written before they were recorded. */
+    val flakyTests: List<String>? = null,
     /** Run with ignores tested rather than skipped (ADR 0027): its results are not the target's real ones. */
     val audit: Boolean = false,
     /** [MutantKeys.VERSION] the [statuses] keys are in; empty for an entry written before the composite key. */
@@ -136,6 +138,7 @@ class HistoryStore(private val dir: Path, private val workspace: String, private
         narrowed: Boolean = testsRestricted,
         startedAtMillis: Long? = null,
         warnings: List<RunWarning> = emptyList(),
+        flakyTests: List<String> = emptyList(),
         audit: Boolean = false,
         closures: Map<String, Map<String, String>>? = null,
         reused: Map<String, ReusedFile>? = null,
@@ -174,6 +177,7 @@ class HistoryStore(private val dir: Path, private val workspace: String, private
             narrowed = narrowed,
             startedAtMillis = startedAtMillis,
             warnings = warnings,
+            flakyTests = flakyTests,
             audit = audit,
             keyVersion = MutantKeys.VERSION,
             closures = closures,

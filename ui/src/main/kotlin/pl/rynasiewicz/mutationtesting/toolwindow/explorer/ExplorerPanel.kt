@@ -553,7 +553,7 @@ class ExplorerPanel(private val project: Project) : SimpleToolWindowPanel(true, 
 
     private fun showBanner() {
         bannerHost.removeAll()
-        val flaky = ExplorerBadges.flaky(survivorList.warnings)
+        val flaky = ExplorerBadges.flaky(survivorList.warnings, survivorList.flakyNames)
         val model = SurvivorBanner.of(flaky?.rest ?: survivorList.warnings, updateNotice, warningsExpanded, flaky, flakyExpanded)
         bannerHost.isVisible = model != null
         if (model != null) {
@@ -659,7 +659,7 @@ class ExplorerPanel(private val project: Project) : SimpleToolWindowPanel(true, 
         val named = actionState.state.survivorTests(row).map { workspaceRoot.relativize(paths.resolve(it.file)).joinToString("/") }
         val tests = SurvivorActions.rerunTests(row, named, survivorList.entry)
         // The rerun's baseline tolerates the tests the run found flaky, as the run's own did.
-        val flaky = ExplorerBadges.flaky(survivorList.warnings)?.names.orEmpty()
+        val flaky = ExplorerBadges.flaky(survivorList.warnings, survivorList.flakyNames)?.names.orEmpty()
         val unsaved = com.intellij.openapi.vfs.LocalFileSystem.getInstance().findFileByNioFile(workspaceRoot.resolve(row.file))
             ?.let { com.intellij.openapi.fileEditor.FileDocumentManager.getInstance().isFileModified(it) } == true
         val plan = SurvivorActions.rerunPlan(

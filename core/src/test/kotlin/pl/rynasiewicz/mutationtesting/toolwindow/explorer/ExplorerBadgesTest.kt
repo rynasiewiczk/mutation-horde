@@ -197,6 +197,27 @@ class ExplorerBadgesTest {
     }
 
     @Test
+    fun `event names alone give the note, with every warning left in rest`() {
+        val note = ExplorerBadges.flaky(listOf("other"), listOf("b", "a"))!!
+        assertEquals(listOf("a", "b"), note.names)
+        assertEquals(listOf("other"), note.rest)
+        assertEquals("2 flaky tests", note.label)
+    }
+
+    @Test
+    fun `an empty names list and no warning shows no badge`() {
+        assertNull(ExplorerBadges.flaky(emptyList(), emptyList()))
+        assertNull(ExplorerBadges.flaky(listOf("other"), emptyList()))
+    }
+
+    @Test
+    fun `event names and the legacy warning for the same test count once, and the warning leaves rest`() {
+        val note = ExplorerBadges.flaky(listOf("flaky test: a", "flaky test: c", "other"), listOf("a", "b", "b"))!!
+        assertEquals(listOf("a", "b", "c"), note.names)
+        assertEquals(listOf("other"), note.rest)
+    }
+
+    @Test
     fun `one flaky test and many are worded apart`() {
         assertEquals("1 flaky test", ExplorerBadges.flaky(listOf("flaky test: a"))!!.label)
         assertEquals("2 flaky tests", ExplorerBadges.flaky(listOf("flaky test: a", "flaky test: b"))!!.label)

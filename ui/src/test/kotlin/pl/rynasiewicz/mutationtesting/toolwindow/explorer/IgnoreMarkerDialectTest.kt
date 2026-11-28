@@ -68,6 +68,9 @@ class IgnoreMarkerDialectTest {
         assertEquals("Equality", StrykerMutatorTypes.token("equality"))
         assertEquals("Linq", StrykerMutatorTypes.token("Linq method mutation"))
         assertEquals("NullCoalescing", StrykerMutatorTypes.token("Null coalescing mutation"))
+        assertEquals("Conditional", StrykerMutatorTypes.token("Conditional (true) mutation"))
+        assertEquals("Conditional", StrykerMutatorTypes.token("Conditional (false) mutation"))
+        assertEquals("Assignment", StrykerMutatorTypes.token("AddAssignmentExpression to SubtractAssignmentExpression mutation"))
         assertNull(StrykerMutatorTypes.token("Something else"))
     }
 }

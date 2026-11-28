@@ -70,6 +70,16 @@
         "source": { "type": "string", "minLength": 1 }
       }
     },
+    "flakyTests": {
+      "description": "Optional, additive (no protocol version bump): the tests the adapter found flaky in its Unmutated test runs, in the form of its `killedBy` ids. Sent before `runFinished`; several events in one run are unioned and an empty list means none. A controller that predates it logs and ignores it as an unknown type; adapters that predate it send `warning` events reading `flaky test: <name>`, which the controller still parses. A flaky test never changes a status or makes the run partial.",
+      "type": "object",
+      "required": ["type", "names"],
+      "properties": {
+        "type": { "const": "flakyTests" },
+        "protocolVersion": { "$ref": "#/$defs/protocolVersion" },
+        "names": { "type": "array", "items": { "type": "string", "minLength": 1 } }
+      }
+    },
     "runFinished": {
       "description": "The run is over; `report` is the path of the final report-schema document, relative to the workspace root or absolute.",
       "type": "object",
@@ -89,6 +99,7 @@
         { "$ref": "#/$defs/mutantStarted" },
         { "$ref": "#/$defs/mutantTested" },
         { "$ref": "#/$defs/warning" },
+        { "$ref": "#/$defs/flakyTests" },
         { "$ref": "#/$defs/runFinished" }
       ]
     },

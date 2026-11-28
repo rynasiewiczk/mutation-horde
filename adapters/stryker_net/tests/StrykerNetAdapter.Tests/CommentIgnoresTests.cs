@@ -123,4 +123,31 @@ public class CommentIgnoresTests
         CommentIgnores.Apply(report, "/ws", ["src/Other.cs"], warnings.Add);
         Assert.Empty(warnings);
     }
+
+    [Theory]
+    [InlineData("Arithmetic mutation", "Arithmetic")]
+    [InlineData("Equality mutation", "Equality")]
+    [InlineData("Conditional (true) mutation", "Conditional")]
+    [InlineData("Conditional (false) mutation", "Conditional")]
+    [InlineData("Block removal mutation", "Block")]
+    [InlineData("Statement mutation", "Statement")]
+    public void The_comment_the_ignore_action_writes_is_read_back_and_never_stale(string mutatorName, string type)
+    {
+        var source = string.Join("\n", "class C", "{", $"    // Stryker disable once {type} : reason", "    int F(int a) => a + 1;", "}", "");
+        var report = new JsonObject
+        {
+            ["files"] = new JsonObject
+            {
+                [System.IO.Path.GetFullPath("/ws/src/B.cs")] = new JsonObject
+                {
+                    ["source"] = source,
+                    ["mutants"] = new JsonArray(Mutant("1", "Ignored", "reason", 4, 22, mutatorName)),
+                },
+            },
+        };
+        var warnings = new List<string>();
+        Assert.Equal(1, CommentIgnores.Apply(report, "/ws", ["src/B.cs"], warnings.Add));
+        Assert.Empty(warnings);
+        Assert.Equal(type, MutatorTypes.Of(mutatorName));
+    }
 }

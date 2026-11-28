@@ -301,6 +301,24 @@ class MutationRunControllerTest {
     }
 
     @Test
+    fun `flakyTests events are stored sorted and unioned with the legacy warning, and never make the run partial`() {
+        val extra = "$prefix${ProtocolFixtures.flakyTests("b", "a")}\n$prefix${ProtocolFixtures.flakyTests("a", "c")}\n$prefix${ProtocolFixtures.warning("flaky test: d")}\n"
+        val scripts = mapOf("prepare" to Script(), "run" to runScript(extra = extra), "cleanup" to Script())
+        val stored = (controller(scripts).run(workspace(), "lib", context, RecordingObserver(), history).record as RecordResult.Stored).entry
+        assertEquals(listOf("a", "b", "c", "d"), stored.flakyTests)
+        assertEquals(stored.flakyTests, history.load().entries.single().flakyTests)
+        assertFalse(stored.partialRun)
+    }
+
+    @Test
+    fun `an empty flakyTests event stores no names`() {
+        val extra = "$prefix${ProtocolFixtures.flakyTests()}\n"
+        val scripts = mapOf("prepare" to Script(), "run" to runScript(extra = extra), "cleanup" to Script())
+        val stored = (controller(scripts).run(workspace(), "lib", context, RecordingObserver(), history).record as RecordResult.Stored).entry
+        assertEquals(emptyList<String>(), stored.flakyTests)
+    }
+
+    @Test
     fun `a run with no warning events stores an empty warning list`() {
         val scripts = mapOf("prepare" to Script(), "run" to runScript(), "cleanup" to Script())
         val stored = (controller(scripts).run(workspace(), "lib", context, RecordingObserver(), history).record as RecordResult.Stored).entry

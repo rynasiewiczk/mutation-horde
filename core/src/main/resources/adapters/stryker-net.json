@@ -60,6 +60,7 @@
       "cleanup": ["dotnet", "${adapterDir}/src/StrykerNetAdapter/bin/Release/net8.0/stryker-net-adapter.dll", "cleanup", "--workspace", "${workspaceRoot}"],
       "events": "file",
       "mutatesInPlace": false,
+      "ignoreMarkerDialect": "stryker",
       "capabilities": ["fileTarget", "testSelection", "parallelJobs", "mutatorSelection"]
     },
     "storage": { "reports": "mutation-reports/runs" }

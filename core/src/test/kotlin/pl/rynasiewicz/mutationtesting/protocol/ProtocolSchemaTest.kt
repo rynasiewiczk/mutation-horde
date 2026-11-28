@@ -14,6 +14,7 @@ import pl.rynasiewicz.mutationtesting.protocol.ProtocolFixtures.mutantTested
 import pl.rynasiewicz.mutationtesting.protocol.ProtocolFixtures.planReady
 import pl.rynasiewicz.mutationtesting.protocol.ProtocolFixtures.report
 import pl.rynasiewicz.mutationtesting.protocol.ProtocolFixtures.runFinished
+import pl.rynasiewicz.mutationtesting.protocol.ProtocolFixtures.flakyTests
 import pl.rynasiewicz.mutationtesting.protocol.ProtocolFixtures.warning
 
 class ProtocolSchemaTest {
@@ -22,16 +23,26 @@ class ProtocolSchemaTest {
     @Test
     fun `one resource carries the protocol version, every event type, the report and the listTargets shape`() {
         assertEquals(schemaTree["protocolVersion"].asInt(), ProtocolSchema.protocolVersion)
-        assertEquals(setOf("planReady", "mutantStarted", "mutantTested", "warning", "runFinished"), ProtocolSchema.eventTypes)
-        listOf("planReady", "mutantStarted", "mutantTested", "warning", "runFinished", "adapterReport", "targets").forEach {
+        assertEquals(setOf("planReady", "mutantStarted", "mutantTested", "warning", "flakyTests", "runFinished"), ProtocolSchema.eventTypes)
+        listOf("planReady", "mutantStarted", "mutantTested", "warning", "flakyTests", "runFinished", "adapterReport", "targets").forEach {
             assertTrue(schemaTree.path("\$defs").has(it), it)
         }
     }
 
     @Test
     fun `a minimal valid example of each event is accepted`() {
-        listOf(planReady(mutant("1", 1, "Killed")), mutantStarted("1"), mutantTested(mutant("1", 1, "Killed")), warning("w"), warning("w", "f.json#0"), runFinished("r.json"))
+        listOf(planReady(mutant("1", 1, "Killed")), mutantStarted("1"), mutantTested(mutant("1", 1, "Killed")), warning("w"), warning("w", "f.json#0"), flakyTests("a", "b"), flakyTests(), runFinished("r.json"))
             .forEach { assertEquals(emptyList<ProtocolError>(), ProtocolSchema.validateEvent(it), it.toString()) }
+    }
+
+    @Test
+    fun `a flakyTests event without names, with a non-array or a non-string or empty name is rejected`() {
+        listOf(
+            """{"type":"flakyTests"}""",
+            """{"type":"flakyTests","names":"a"}""",
+            """{"type":"flakyTests","names":[1]}""",
+            """{"type":"flakyTests","names":[""]}""",
+        ).forEach { assertTrue(ProtocolSchema.validateEvent(ConfigJson.read(it)).isNotEmpty(), it) }
     }
 
     @ParameterizedTest

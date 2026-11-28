@@ -1,5 +1,6 @@
 package pl.rynasiewicz.mutationtesting.toolwindow.explorer
 
+import pl.rynasiewicz.mutationtesting.controller.FlakyNames
 import pl.rynasiewicz.mutationtesting.controller.StaleReason
 import pl.rynasiewicz.mutationtesting.controller.Staleness
 
@@ -115,16 +116,17 @@ object ExplorerBadges {
 
     private const val MAX_LISTED = 10
 
-    /** The flaky-test note for a run's warning lines (`flaky test: <name>`, any prefix); null when none. Flaky tests only warn, they never change a status. */
-    fun flaky(warnings: List<String>): FlakyNote? {
-        val parsed = warnings.map { it to FLAKY.find(it)?.groupValues?.get(1)?.trim() }
-        val names = parsed.mapNotNull { it.second }.distinct().sorted()
+    /**
+     * The flaky-test note for a run: the [eventNames] of its `flakyTests` events merged with the legacy
+     * `flaky test: <name>` lines among [warnings]; null when there are none. Flaky tests only warn, they never change a status.
+     */
+    fun flaky(warnings: List<String>, eventNames: List<String> = emptyList()): FlakyNote? {
+        val parsed = warnings.map { it to FlakyNames.legacyName(it) }
+        val names = (eventNames + parsed.mapNotNull { it.second }).distinct().sorted()
         if (names.isEmpty()) return null
         val label = if (names.size == 1) "1 flaky test" else "${names.size} flaky tests"
         return FlakyNote(label, names, parsed.filter { it.second == null }.map { it.first })
     }
-
-    private val FLAKY = Regex("""flaky test: (.+)$""")
 
     private const val TARGET_SEPARATOR = ","
     private const val CANNOT_RUN = "No related tests, cannot run"

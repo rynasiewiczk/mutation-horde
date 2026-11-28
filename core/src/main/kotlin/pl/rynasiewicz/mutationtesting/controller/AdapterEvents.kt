@@ -46,6 +46,10 @@ sealed interface AdapterEvent {
     data class Warning(val message: String, val source: String?) : AdapterEvent {
         fun toRunWarning() = RunWarning(message, source)
     }
+
+    /** The tests the adapter found flaky, by `killedBy` id; flaky tests only warn, they never change a status or make a run partial. */
+    data class FlakyTests(val names: List<String>) : AdapterEvent
+
     /** [partial] is the adapter saying the run did not test everything it claims; [partialReason] says why. [unaudited] is how many ignores an audit run could not test. */
     data class RunFinished(val report: String, val partial: Boolean = false, val partialReason: String? = null, val unaudited: Int? = null) : AdapterEvent
 }
@@ -79,6 +83,7 @@ class EventDecoder(private val listener: EventListener) {
             "mutantStarted" -> AdapterEvent.MutantStarted(node["id"].asText())
             "mutantTested" -> AdapterEvent.MutantTested(fileMutant(node))
             "warning" -> AdapterEvent.Warning(node["message"].asText(), node["source"]?.asText())
+            "flakyTests" -> AdapterEvent.FlakyTests(node["names"].map { it.asText() })
             else -> AdapterEvent.RunFinished(node["report"].asText(), node["partial"]?.asBoolean() == true, node["partialReason"]?.asText(), node["unaudited"]?.asInt()).also { finished = true }
         }
         listener.event(event)

@@ -233,6 +233,15 @@ class ExplorerSurvivorsTest {
     }
 
     @Test
+    fun `the resolved run's flaky test names are carried, none for an older entry`() {
+        val e = entry("r1", "lib/a.dart").copy(flakyTests = listOf("a", "b"))
+        assertEquals(listOf("a", "b"), rows("lib/a.dart", e to report("lib/a.dart" to listOf(mutant("1", 1, "Killed")))).flakyNames)
+        val old = entry("r1", "lib/a.dart")
+        assertNull(old.flakyTests)
+        assertTrue(rows("lib/a.dart", old to report("lib/a.dart" to listOf(mutant("1", 1, "Killed")))).flakyNames.isEmpty())
+    }
+
+    @Test
     fun `a run with no warnings, or one stored before warnings were recorded, lists none`() {
         val none = entry("r1", "lib/a.dart").copy(warnings = emptyList())
         assertTrue(rows("lib/a.dart", none to report("lib/a.dart" to listOf(mutant("1", 1, "Killed")))).warnings.isEmpty())

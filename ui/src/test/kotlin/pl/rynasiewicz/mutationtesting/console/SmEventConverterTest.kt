@@ -170,6 +170,13 @@ class SmEventConverterTest {
     }
 
     @Test
+    fun `a flakyTests event is printed once, and an empty one prints nothing`() {
+        converter().event(AdapterEvent.FlakyTests(listOf("b", "a")))
+        converter().event(AdapterEvent.FlakyTests(emptyList()))
+        assertEquals(listOf("Flaky tests: a, b"), outputs())
+    }
+
+    @Test
     fun `an empty denominator prints no score`() {
         val report = report(ProtocolFixtures.mutant("1", 1, "CompileError"))
         converter().finish(RunEnd.Reconciled(Reconciler.reconcile(emptyList(), report, false), invalid = false, sampleSize = null))

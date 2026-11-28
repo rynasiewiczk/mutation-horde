@@ -43,6 +43,9 @@ object ProtocolFixtures {
     fun warning(message: String, source: String? = null): ObjectNode =
         (ConfigJson.read("{\"type\":\"warning\"}") as ObjectNode).put("message", message).also { if (source != null) it.put("source", source) }
 
+    fun flakyTests(vararg names: String): ObjectNode =
+        (ConfigJson.read("{\"type\":\"flakyTests\"}") as ObjectNode).also { node -> node.putArray("names").also { a -> names.forEach(a::add) } }
+
     fun runFinished(report: String): ObjectNode = ConfigJson.read("""{"type":"runFinished","report":"$report"}""") as ObjectNode
 
     fun partialRunFinished(report: String, partial: Any, reason: String? = null): ObjectNode =

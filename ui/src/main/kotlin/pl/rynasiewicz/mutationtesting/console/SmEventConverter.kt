@@ -124,6 +124,7 @@ class SmEventConverter(workspace: Workspace, private val sink: (SmEvent) -> Unit
             results[event.mutant.mutant.id] = event.mutant.mutant.status
         }
         is AdapterEvent.Warning -> sink(SmEvent.Output("Warning: " + listOfNotNull(event.source, event.message).joinToString(": ")))
+        is AdapterEvent.FlakyTests -> if (event.names.isNotEmpty()) sink(SmEvent.Output("Flaky tests: " + event.names.distinct().sorted().joinToString(", "))) else Unit
         is AdapterEvent.RunFinished -> Unit
     }
 

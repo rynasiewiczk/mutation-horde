@@ -97,6 +97,14 @@ class EventReadersTest {
     }
 
     @Test
+    fun `a flakyTests event is parsed with its names in order`() {
+        val observer = RecordingObserver()
+        StdoutEventReader(prefix, emptyList(), observer).feed("$prefix${ProtocolFixtures.flakyTests("b", "a")}\n$prefix$finished\n")
+        assertEquals(AdapterEvent.FlakyTests(listOf("b", "a")), observer.events.first())
+        assertTrue(observer.warnings.isEmpty())
+    }
+
+    @Test
     fun `an adapter that sends no warning events still finishes cleanly`() {
         val observer = RecordingObserver()
         StdoutEventReader(prefix, emptyList(), observer).feed("$prefix$tested\n$prefix$finished\n")

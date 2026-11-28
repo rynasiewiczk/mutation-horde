@@ -23,12 +23,18 @@ object StrykerMutatorTypes {
         "string method mutation" to "StringMethod",
         "block removal mutation" to "Block",
         "collection expression mutation" to "CollectionExpression",
+        "conditional (true) mutation" to "Conditional",
+        "conditional (false) mutation" to "Conditional",
     )
+
+    /** `AddAssignmentExpression to SubtractAssignmentExpression mutation`, one per compound operator. */
+    private val ASSIGNMENT = Regex("""^\w*assignmentexpression to \w*assignmentexpression mutation$""")
 
     /** The type token for [displayName], or null when none is known, so no marker is offered. */
     fun token(displayName: String): String? {
         val name = displayName.trim().lowercase()
         DISPLAY[name]?.let { return it }
+        if (ASSIGNMENT.matches(name)) return "Assignment"
         val bare = name.removeSuffix(" mutation").trim()
         return TYPES.firstOrNull { it.lowercase() == bare }
     }
