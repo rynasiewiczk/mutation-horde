@@ -55,9 +55,9 @@ What it compensates for (spec decision 12 of track `mobile_mutationcontroller_20
   `lib/` file and folder, with the `test/**_test.dart` files that import it directly or
   transitively, traced by the app's related-tests tracer (`tool/related_tests.dart`). A folder
   is the union over its files; a target no test imports gets an empty list. The merged report
-  carries the `testFiles` map and each tested mutant's `coveredBy` lists the selected tests (all
-  run against every mutant), so the controller's learned discovery forms `covered` links. No
-  `killedBy` is emitted.
+  carries the `testFiles` map and each Killed mutant's `killedBy` lists the tests that failed
+  (`classify.dart`, `report_merge.dart`: `coveredBy` is never emitted, since the selected test files all
+  run against every mutant), so the report names the killing tests.
 - **Import graph.** `bin/list_imports.dart` is the protocol's `listImports`: a JSON object of each `lib/`
   and `test/` file to the in-package files it imports, exports or `part`s (workspace-relative `/`
   paths). The controller hashes each file's import closure from it, so an unchanged file is reused.

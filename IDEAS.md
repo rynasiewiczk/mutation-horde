@@ -78,3 +78,6 @@ Tracked work from the same review is ordered in [ROADMAP.md](ROADMAP.md).
 
 ## Automated dynamic-unload smoke (from "CI release gates", 2026-11-23)
 - Replace the manual install → run → unload → reinstall release-checklist step with a Starter/Driver job (`testIdeUi`, `xvfb-run`) on IU newest: `ide.plugins.snapshot.on.unload.fail=true`, DEBUG on `#com.intellij.ide.plugins.DynamicPlugins`, assert no "unload failed". Weekly and non-gating first; gate once stable.
+
+## Headless Audit run (from the validation track, 2026-11-28)
+- `mutation-controller run` has no flag for an Audit run (`HeadlessRun.kt` parses `--break`, `--since`, `--reuse`, `--ratchet` and their companions, nothing for Audit), so the validation fixtures cannot script Audit Ignores; it is walked by hand in `validation/IDE-CHECKLIST.md`. A headless flag would let a scenario assert that an Audit run reports `Killed` mutants as no longer needed.

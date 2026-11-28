@@ -234,8 +234,8 @@ mutation-controller run --workspace app --target lib --since origin/main --max-s
   tests changed, no source file found" (the mapping worked and found no source in scope, or the changed file was
   a deleted test or a helper that is no test itself), or "only tests changed, cannot map tests to sources" (the
   adapter has no `listTargets`, or it failed or printed output that was rejected). A pipeline should read exit 3 as
-  "no score", not as a pass. Workspaces without `listTargets` (PIT, Stryker.NET) therefore exit 3 on a test-only
-  change. A run whose mutants are all CompileError or Ignored also
+  "no score", not as a pass. Workspaces without `listTargets` (PIT) therefore exit 3 on a test-only
+  change; Stryker.NET declares `listTargets` (`stryker-net.json`, `Program.cs`) and maps it like Dart. A run whose mutants are all CompileError or Ignored also
   exits 0 and names that; a run whose only mutants are RuntimeErrors has no score and exits 3, as a full run does.
 - Gate: a diff run is stored as a subset and is never the shown score. It has no percentage: with
   `--max-survivors N`, the run fails (exit 2) when Survived plus NoCoverage mutants on the changed lines exceed
