@@ -97,6 +97,7 @@ public static class Run
             if (!audit)
                 RuleAttribution.Apply(stryker, root, targets, Resolution.Folder(target.Source), ignore,
                     ConfigMerge.ReadUser(Resolution.WorkingDirectory(target, root)), warnings.Add);
+            var commentIgnored = CommentIgnores.Apply(stryker, root, targets, warnings.Add);
             var planned = Mapping.Map(stryker, root, targets, filtered: target.TestCaseFilter is not null, warn: warnings.Add,
                 droppedTestFolders: target.SkippedMtp.Select(p => p.Path[..Math.Max(0, p.Path.LastIndexOf('/'))]).ToList());
             foreach (var w in warnings) log.WriteLine($"stryker-net adapter: warning: {w}");

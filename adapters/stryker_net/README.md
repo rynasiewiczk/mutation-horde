@@ -29,6 +29,10 @@ the mutation controller. Commands: `describe`, `listTargets`, `run`, `cleanup` (
     #3007); mutants it ignores that no rule here explains are counted in one warning and left as reported.
   - A `path` or `call` rule to which no mutant in the target is attributed gets a stale warning. A mutator display name
     the adapter does not know (`MutatorTypes`) never matches a `mutators` filter.
+- **`// Stryker disable` comments** are Stryker.NET's own ignores and are honoured as written. The adapter names the
+  comment on each ignored mutant (`<path>:<line>`; a `disable` block by its opening line, found by a source scan) and
+  warns about a comment that ignores nothing in the target. A `// mutation-ignore` comment in C# is not read: one warning.
+  Comment ignores cannot be audited (see the Audit run).
 - **Microsoft.Testing.Platform test projects** (xUnit v3, TUnit) are not run. A target that only
   MTP projects reach fails the run.
 

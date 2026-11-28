@@ -21,7 +21,17 @@ public static partial class CallMatcher
     };
 
     /// <summary>The text with every string, char and comment character replaced by a space (newlines kept), so offsets are unchanged.</summary>
-    public static string Mask(string text)
+    public static string Mask(string text) => Scan(text, null);
+
+    /// <summary>The (start, end) span of every comment in <paramref name="text"/>, strings and chars excluded.</summary>
+    public static IReadOnlyList<(int Start, int End)> Comments(string text)
+    {
+        var spans = new List<(int, int)>();
+        Scan(text, spans);
+        return spans;
+    }
+
+    private static string Scan(string text, List<(int, int)>? comments)
     {
         var sb = new StringBuilder(text.Length);
         var i = 0;
@@ -31,12 +41,18 @@ public static partial class CallMatcher
             var c = text[i];
             var next = i + 1 < text.Length ? text[i + 1] : '\0';
             if (c == '/' && next == '/')
+            {
+                var start = i;
                 while (i < text.Length && text[i] != '\n') Blank(1);
+                comments?.Add((start, i));
+            }
             else if (c == '/' && next == '*')
             {
+                var start = i;
                 Blank(2);
                 while (i < text.Length && !(text[i] == '*' && i + 1 < text.Length && text[i + 1] == '/')) Blank(1);
                 Blank(2);
+                comments?.Add((start, i));
             }
             else if (c == '"' && text.AsSpan(i).StartsWith("\"\"\""))
             {
