@@ -23,6 +23,7 @@ public sealed record RunOptions(
 public static class Run
 {
     public const string FilteredNoCoverageReason = "not covered by the selected tests";
+    public const string AuditEnvName = "MUTATION_AUDIT";
     private const string ReportRelative = "reports/mutation-report.json";
 
     public static int Execute(RunOptions options, IProcessRunner runner, TextWriter log)
@@ -46,6 +47,10 @@ public static class Run
             if (target.SkippedMtp.Count > 0)
                 warnings.Add($"not run: Stryker.NET does not run Microsoft.Testing.Platform test projects {string.Join(", ", target.SkippedMtp.Select(p => p.Path))}");
 
+            var audit = Environment.GetEnvironmentVariable(AuditEnvName) == "1";
+            var ignore = IgnoreRules.Read(root);
+            warnings.AddRange(ignore.Warnings);
+
             var output = OutputDirectory(options.ReportPath);
             if (Directory.Exists(output)) Directory.Delete(output, recursive: true);
             var args = new List<string> { "stryker", "--output", output, "-r", "json" };
@@ -54,7 +59,8 @@ public static class Run
             if (options.Jobs is { Length: > 0 } jobs) args.AddRange(["--concurrency", jobs]);
             var baselineDir = options.BaselineDir is { Length: > 0 } dir ? Path.GetFullPath(dir) : null;
             var withBaseline = false;
-            if (baselineDir is not null)
+            // An audit run tests what the rules would hide, and a run with a malformed ignore file is partial: neither may feed the kept baseline.
+            if (baselineDir is not null && !audit && !ignore.Malformed)
             {
                 if (Baseline.FullRunReason(root, runner) is { } reason)
                     warnings.Add($"stryker-net: full run, no baseline used: {reason}");
@@ -98,7 +104,7 @@ public static class Run
             events.Plan(planned);
             events.Results(report);
             events.Finished(options.ReportPath, error: null, [.. warnings, .. cleanupWarnings],
-                partialReason: pending > 0 ? $"{pending} mutant(s) left Pending by Stryker.NET: the run ended before they were tested" : null);
+                partialReason: PartialReason(pending, ignore.Malformed));
             return 0;
         }
         // Any failure, a malformed report or a locked output folder included, still ends in runFinished.
@@ -109,6 +115,14 @@ public static class Run
             events.Finished(options.ReportPath, error: e.Message, [.. warnings, .. cleanupWarnings]);
             return 1;
         }
+    }
+
+    private static string? PartialReason(int pending, bool ignoreFileMalformed)
+    {
+        var reasons = new List<string>();
+        if (pending > 0) reasons.Add($"{pending} mutant(s) left Pending by Stryker.NET: the run ended before they were tested");
+        if (ignoreFileMalformed) reasons.Add($"{IgnoreRules.FileName} is malformed: no ignore rule was applied");
+        return reasons.Count == 0 ? null : string.Join("; ", reasons);
     }
 
     /// <summary>The per-run Stryker output, beside the controller's report, so a stale `StrykerOutput/` is never read.</summary>

@@ -134,7 +134,7 @@ public class DescribeTests
     {
         using var solution = TempSolution.Fixture();
         Assert.Equal(
-            ["{*.sln,**/*.sln}", "{*.slnx,**/*.slnx}", "{*.csproj,**/*.csproj}", "{Directory.Build.props,**/Directory.Build.props}"],
+            ["{*.sln,**/*.sln}", "{*.slnx,**/*.slnx}", "{*.csproj,**/*.csproj}", "{Directory.Build.props,**/Directory.Build.props}", "mutation-ignore.json", "{stryker-config.json,**/stryker-config.json}"],
             Describe(solution, FakeRunner.WithStryker())["inputGlobs"]!.AsArray().Select(n => (string)n!));
     }
 
@@ -220,4 +220,48 @@ public class StrykerVersionTests
 
     [Fact]
     public void A_supported_banner_passes() => StrykerVersion.RequireSupportedBanner("Version: 5.0.0");
+
+    private static JsonObject Fingerprint(TempSolution s) => StrykerNetAdapter.Describe.Build(s.Root, null, FakeRunner.WithStryker())["fingerprint"]!.AsObject();
+
+    [Fact]
+    public void Editing_only_the_ignore_file_changes_the_fingerprint_and_the_globs_name_both_files()
+    {
+        using var solution = TempSolution.Fixture();
+        var none = Fingerprint(solution);
+        Assert.Equal("none", (string?)none["ignoreFile"]);
+        solution.File("mutation-ignore.json", "{\"rules\":[]}");
+        var one = Fingerprint(solution);
+        solution.File("mutation-ignore.json", "{\"rules\":[ ]}");
+        var two = Fingerprint(solution);
+        Assert.NotEqual((string?)none["ignoreFile"], (string?)one["ignoreFile"]);
+        Assert.NotEqual((string?)one["ignoreFile"], (string?)two["ignoreFile"]);
+        Assert.Equal((string?)two["ignoreFile"], (string?)Fingerprint(solution)["ignoreFile"]);
+        var globs = StrykerNetAdapter.Describe.Build(solution.Root, null, FakeRunner.WithStryker())["inputGlobs"]!.AsArray().Select(n => (string)n!).ToList();
+        Assert.Contains(globs, g => g.Contains("mutation-ignore.json"));
+        Assert.Contains(globs, g => g.Contains("stryker-config.json"));
+    }
+
+    [Fact]
+    public void Merged_config_keys_and_user_exclusions_change_the_fingerprint_but_dropped_keys_do_not()
+    {
+        using var solution = TempSolution.Fixture();
+        var baseline = (string?)Fingerprint(solution)["strykerConfig"];
+        string Hash(string json) { solution.File("tests/Core.Tests/stryker-config.json", json); return (string)Fingerprint(solution)["strykerConfig"]!; }
+        var level = Hash("{\"stryker-config\":{\"mutation-level\":\"Advanced\"}}");
+        Assert.NotEqual(baseline, level);
+        Assert.Equal(level, Hash("{\"stryker-config\":{\"mutation-level\":\"Advanced\",\"concurrency\":3,\"thresholds\":{\"high\":99}}}"));
+        var methods = Hash("{\"stryker-config\":{\"mutation-level\":\"Advanced\",\"ignore-methods\":[\"*Log*\"]}}");
+        Assert.NotEqual(level, methods);
+        Assert.NotEqual(methods, Hash("{\"stryker-config\":{\"mutation-level\":\"Advanced\",\"ignore-methods\":[\"*Log*\"],\"mutate\":[\"!**/Gen/**\"]}}"));
+        Assert.NotEqual(level, Hash("{\"stryker-config\":{\"additional-timeout\":9000}}"));
+    }
+
+    [Fact]
+    public void An_invalid_user_config_still_describes_with_a_distinct_fingerprint()
+    {
+        using var solution = TempSolution.Fixture();
+        var valid = (string?)Fingerprint(solution)["strykerConfig"];
+        solution.File("tests/Core.Tests/stryker-config.json", "{ nope");
+        Assert.NotEqual(valid, (string?)Fingerprint(solution)["strykerConfig"]);
+    }
 }

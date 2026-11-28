@@ -59,6 +59,30 @@ public static class ConfigMerge
         settings["thresholds"] = new JsonObject { ["break"] = 0 };
     }
 
+    /// <summary>
+    /// A stable text of what the merge takes from the user file in <paramref name="workingDirectory"/> (merged keys and
+    /// `mutate` exclusions, not dropped keys), for `describe`'s fingerprint. An unusable file reads as its error.
+    /// </summary>
+    public static string Subset(string workingDirectory)
+    {
+        try
+        {
+            var user = ReadUser(workingDirectory);
+            var settings = new JsonObject();
+            Apply(settings, user, _ => { });
+            return Canonical(settings) + "|" + string.Join("\n", ExcludePatterns(user));
+        }
+        catch (AdapterException e) { return "invalid: " + e.Message; }
+    }
+
+    private static string Canonical(JsonNode? node) => node switch
+    {
+        JsonObject o => "{" + string.Join(",", o.OrderBy(p => p.Key, StringComparer.Ordinal).Select(p => $"\"{p.Key}\":{Canonical(p.Value)}")) + "}",
+        JsonArray a => "[" + string.Join(",", a.Select(Canonical)) + "]",
+        null => "null",
+        _ => node.ToJsonString(),
+    };
+
     /// <summary>The user's negated `mutate` patterns (`!glob`). They go on the command line: a `-m` there replaces the config's `mutate`.</summary>
     public static IReadOnlyList<string> ExcludePatterns(JsonObject? user) =>
         (user?["mutate"] as JsonArray ?? []).Select(n => (string?)n?.GetValue<string>()).OfType<string>()

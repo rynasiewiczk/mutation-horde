@@ -40,17 +40,20 @@ public static class MutatorSelection
     }
 
     /// <summary>The known types matched by the glob patterns of <paramref name="list"/>; a pattern matching none warns.</summary>
-    private static HashSet<string> Names(JsonNode? list, string key, Action<string> warn)
+    private static HashSet<string> Names(JsonNode? list, string key, Action<string> warn) =>
+        Resolve((list?.AsArray() ?? []).Select(n => (string?)n).OfType<string>(), $"mutators.{key}", warn);
+
+    /// <summary>The known types matched by <paramref name="patterns"/> (case-insensitive globs); a pattern matching none warns, naming <paramref name="where"/>.</summary>
+    public static HashSet<string> Resolve(IEnumerable<string> patterns, string where, Action<string> warn)
     {
         var found = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        foreach (var node in list?.AsArray() ?? [])
+        foreach (var pattern in patterns)
         {
-            var pattern = (string?)node;
             if (string.IsNullOrWhiteSpace(pattern)) continue;
             var regex = new Regex("^" + string.Join(".*", pattern.Trim().Split('*').Select(part => string.Join(".", part.Split('?').Select(Regex.Escape)))) + "$", RegexOptions.IgnoreCase);
             var matched = KnownTypes.Where(t => regex.IsMatch(t)).ToList();
             if (matched.Count == 0)
-                warn($"stryker-net: unknown mutator '{pattern}' in mutators.{key} (known: {string.Join(", ", KnownTypes)}); ignored");
+                warn($"stryker-net: unknown mutator '{pattern}' in {where} (known: {string.Join(", ", KnownTypes)}); ignored");
             found.UnionWith(matched);
         }
         return found;

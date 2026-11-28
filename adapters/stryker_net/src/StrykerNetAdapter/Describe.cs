@@ -19,12 +19,18 @@ public static class Describe
         var sdk = runner.Run("dotnet", ["--version"], model.Root);
 
         var fingerprint = new JsonObject { ["targetFramework"] = targetFramework ?? "" };
+        var configs = new List<string>();
         foreach (var source in model.SourceProjects)
         {
             var tests = model.TestProjectsReaching(source);
             if (tests.Count == 0) continue;
             fingerprint[$"testProjects:{source.Path}"] = string.Join(';', tests.Select(t => t.IsMtp ? $"{t.Path} (mtp)" : t.Path));
+            var workingProject = tests.FirstOrDefault(t => !t.IsMtp) ?? source;
+            configs.Add($"{source.Path}\0{ConfigMerge.Subset(Path.Combine(model.Root, Resolution.Folder(workingProject)))}");
         }
+        fingerprint["ignoreFile"] = IgnoreRules.Fingerprint(model.Root);
+        fingerprint["strykerConfig"] = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(
+            System.Text.Encoding.UTF8.GetBytes(string.Join("\n", configs)))).ToLowerInvariant();
 
         var description = new JsonObject
         {
@@ -42,7 +48,10 @@ public static class Describe
 
     /// <summary>A project or solution added without editing a listed input (a solution-less Workspace) still re-describes.</summary>
     public static readonly string[] InputGlobs =
-        ["{*.sln,**/*.sln}", "{*.slnx,**/*.slnx}", "{*.csproj,**/*.csproj}", "{Directory.Build.props,**/Directory.Build.props}"];
+        [
+            "{*.sln,**/*.sln}", "{*.slnx,**/*.slnx}", "{*.csproj,**/*.csproj}", "{Directory.Build.props,**/Directory.Build.props}",
+            IgnoreRules.FileName, "{stryker-config.json,**/stryker-config.json}",
+        ];
 
     private static IEnumerable<string> Inputs(SolutionModel model) =>
         SolutionModel.Files(model.Root, "*.sln", "*.slnx", "*.csproj", "Directory.Build.props")

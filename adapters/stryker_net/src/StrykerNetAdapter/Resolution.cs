@@ -115,7 +115,7 @@ public static partial class Resolution
         return classes.Select(c => ns.Success ? $"{ns.Groups[1].Value}.{c}" : c);
     }
 
-    private static string Folder(ProjectInfo project) =>
+    public static string Folder(ProjectInfo project) =>
         project.Path.Contains('/') ? project.Path[..project.Path.LastIndexOf('/')] : "";
 
     [GeneratedRegex(@"\bnamespace\s+([\w.]+)")]

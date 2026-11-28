@@ -72,7 +72,7 @@ public class RunTests
 
     private sealed record Outcome(int Code, List<JsonNode> Events, JsonNode? Report, string Stderr, FakeStryker Stryker);
 
-    private static Outcome Execute(TempSolution s, FakeStryker stryker, string target = "src/Core/Calculator.cs", string tests = "", string jobs = "3", string? tfm = null, string? baselineDir = null, string? mutators = null)
+    private static Outcome Execute(TempSolution s, FakeStryker stryker, string target = "src/Core/Calculator.cs", string tests = "", string jobs = "3", string? tfm = null, string? baselineDir = null, string? mutators = null, bool audit = false)
     {
         var events = Path.Combine(s.Root, "run", "events.jsonl");
         var report = Path.Combine(s.Root, "run", "report.json");
@@ -83,9 +83,14 @@ public class RunTests
         var stderr = new StringWriter();
         var previous = Environment.GetEnvironmentVariable(MutatorSelection.EnvName);
         Environment.SetEnvironmentVariable(MutatorSelection.EnvName, mutators);
+        Environment.SetEnvironmentVariable(Run.AuditEnvName, audit ? "1" : null);
         int code;
         try { code = Program.Run([.. args], stryker, stdout, stderr); }
-        finally { Environment.SetEnvironmentVariable(MutatorSelection.EnvName, previous); }
+        finally
+        {
+            Environment.SetEnvironmentVariable(MutatorSelection.EnvName, previous);
+            Environment.SetEnvironmentVariable(Run.AuditEnvName, null);
+        }
         Assert.DoesNotContain("\"type\"", stdout.ToString());
         var lines = File.Exists(events) ? File.ReadAllLines(events).Where(l => l.Length > 0).Select(l => JsonNode.Parse(l)!).ToList() : [];
         return new Outcome(code, lines, File.Exists(report) ? JsonNode.Parse(File.ReadAllText(report)) : null, stderr.ToString(), stryker);
@@ -429,6 +434,40 @@ public class RunTests
         Assert.Contains(args.Zip(args.Skip(1)), p => p is ("-m", "!**/Generated/**"));
         Assert.Contains(args.Zip(args.Skip(1)), p => p is ("-m", "Calculator.cs") || p.First == "-m" && p.Second.EndsWith("Calculator.cs"));
         Assert.Null(JsonNode.Parse(ConfigFile(o))!["stryker-config"]!["mutate"]);
+    }
+
+    private static string KeptBaselineFile(TempSolution s) => Path.Combine(BaselineDir(s), "main", "stryker-report.json");
+
+    private static void SeedKeptBaseline(TempSolution s)
+    {
+        Directory.CreateDirectory(Path.GetDirectoryName(KeptBaselineFile(s))!);
+        File.WriteAllText(KeptBaselineFile(s), "{\"old\":true}");
+    }
+
+    [Fact]
+    public void An_audit_run_neither_uses_nor_writes_the_baseline()
+    {
+        using var s = Solution();
+        SeedKeptBaseline(s);
+        var o = Execute(s, new FakeStryker(() => Report((Abs(s, "src/Core/Calculator.cs"), [Mutant("0", "Killed")])), onStryker: WriteBaselineFrom), baselineDir: BaselineDir(s), audit: true);
+        Assert.Equal(0, o.Code);
+        Assert.DoesNotContain("--with-baseline", o.Stryker.Args);
+        Assert.Equal("{\"old\":true}", File.ReadAllText(KeptBaselineFile(s)));
+    }
+
+    [Fact]
+    public void A_run_with_a_malformed_ignore_file_is_partial_and_neither_uses_nor_writes_the_baseline()
+    {
+        using var s = Solution().File("mutation-ignore.json", "{ nope");
+        SeedKeptBaseline(s);
+        var o = Execute(s, new FakeStryker(() => Report((Abs(s, "src/Core/Calculator.cs"), [Mutant("0", "Killed")])), onStryker: WriteBaselineFrom), baselineDir: BaselineDir(s));
+        Assert.Equal(0, o.Code);
+        Assert.DoesNotContain("--with-baseline", o.Stryker.Args);
+        Assert.Equal("{\"old\":true}", File.ReadAllText(KeptBaselineFile(s)));
+        var finished = o.Events.Last();
+        Assert.True((bool?)finished["partial"]);
+        var warnings = finished["warnings"]!.AsArray().Select(w => (string?)w).ToList();
+        Assert.Single(warnings, w => w!.Contains("mutation-ignore.json"));
     }
 
     [Fact]
