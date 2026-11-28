@@ -118,15 +118,16 @@ configuration (`runconfig/RunConfigCheck.kt`).
 | `mutantTarget` | Accepts mutant ids as `${mutants}`. | Rerun by id (with `stableIds`) and Re-run this mutant. `ArgvRules` rejects `${mutants}` without it. See the rerun argv below. |
 | `mutantTimeout` | Enforces a per-mutant timeout of `${timeout}` seconds. | The timeout field. `${timeout}` has a value only with it; the descriptor schema then requires `workspace.defaults.timeout`. |
 | `stableIds` | Gives a mutant the same id on unchanged input. | Mutant keys by `id:<id>`, rerun by id. The contract suite runs twice and compares ids. |
+| `ignores` | Honours ignore markers in source (`// mutation-ignore ...`, or the dialect its descriptor names in `ignoreMarkerDialect`). | Ignore... on a Survived or NoCoverage mutant, and Audit Ignores. `audit` without `ignores` is a descriptor error. |
 | `audit` | With `MUTATION_AUDIT=1`, tests ignored mutants and reports which ignores are no longer needed. | Audit Ignores. |
 | `parallelJobs` | Runs `${jobs}` mutants at once without them disturbing each other. | The jobs field. Without it the controller removes every argv element using `${jobs}`, with the flag before it, and rejects `${jobs}` in `env`. |
 | `changedLines` | With `MUTATION_CHANGED_LINES`, drops mutants outside the changed lines before testing. | Cheaper diff runs. Without it a diff run tests every mutant in the changed files, and the controller cuts the report afterwards. |
 | `mutatorSelection` | With `MUTATION_MUTATORS`, applies the workspace's include/exclude globs over mutator names. | Mutator selection. The descriptor must then declare `mutatorSelection` as `generation` or `pre-test-filter` (section 5). |
 
-**Rerun argv (contract).** For Re-run this mutant, the ui appends the literal arguments
-`--mutant <id> --original <text>` to the `run` argv (`RerunPlan.Mutant` in ui `console/RerunPlan.kt`), where
-`<text>` is the source text the mutant's span must still hold. An adapter declaring `mutantTarget` must accept
-those two flags. The shape comes from dart_mutant and is not configurable yet; see the findings log.
+**Rerun signal (contract).** For Re-run this mutant, an adapter declaring `mutantTarget` finds the mutant in the
+file named by the `MUTATION_RERUN` environment variable (section 4): JSON `{"id", "original", "flaky": [...]}`,
+where `original` is the source text the mutant's span must still hold. A missing, unreadable or malformed file
+is an error, never a whole-file run. The run argv no longer carries `--mutant`/`--original`/`--flaky`.
 
 ## 4. Variables and environment
 
@@ -165,6 +166,7 @@ stripped from the inherited environment first, so a stale copy never reaches a c
 | `MUTATION_AUDIT` | audit run, adapter declares `audit` | `1`. |
 | `MUTATION_CHANGED_LINES` | diff run, adapter declares `changedLines` | Absolute path of a JSON file `{"<path>": [[start, end], ...]}`, 1-based inclusive lines (`ChangedLines.kt`). |
 | `MUTATION_MUTATORS` | a selection is configured, adapter declares `mutatorSelection` | JSON `{"include": [globs], "exclude": [globs]}`; exclude wins. |
+| `MUTATION_RERUN` | single-mutant run, adapter declares `mutantTarget` | Absolute path of a temp JSON file `{"id", "original", "flaky": []}` naming the mutant to run; deleted when the run ends. |
 | `MUTATION_BASELINE_RUNS` | the workspace sets `baselineRuns` | Unmutated test runs per shard (dart_mutant honours it; others may ignore it). |
 
 ## 5. The final report
@@ -231,6 +233,17 @@ A descriptor tells the Configuration wizard how to detect, check, extract and co
 | `prerequisites` | yes | What must be present before a run (below). |
 | `questions` | yes | Extra answers the template needs (below); may be empty. |
 | `workspace` | yes | The workspace config template (below). |
+
+### Adapter properties in `workspace.adapter`
+
+Optional keys besides `run`, `mutatesInPlace` and `capabilities`:
+
+| Key | Meaning |
+|---|---|
+| `mutantRunMutatesInPlace` | Boolean. Whether a single-mutant run edits source in place, so it is journalled, locks the editor and is restored. Absent = the value of `mutatesInPlace`. dart_mutant sets `true` with `mutatesInPlace: false`. |
+| `exclusiveRun` | Boolean. Only one run of the workspace at a time (PIT's shared build output). Any in-place or single-mutant run is exclusive anyway; a second run is refused as Busy. |
+| `ignoreMarkerDialect` | `mutation-ignore` (default), `pit` or `stryker`: the comment Ignore... writes. `pit` uses the PIT mutator id; `stryker` writes `// Stryker disable once <Type>`. Shared cases: `adapters/ignore_marker_dialect_cases.json`. |
+| `minAdapterVersion` | Dotted numeric string. The run is refused (config problem, CLI exit 1) when `describe`'s `adapterVersion` is older or unreported; compared per segment as numbers, `-SNAPSHOT` ignored. |
 
 ### Prerequisites
 
