@@ -20,7 +20,7 @@ import java.nio.file.StandardCopyOption
 class PitPresetConfigTest {
     @ParameterizedTest
     @ValueSource(strings = [".", "../validation/jvm"])
-    fun `a committed PIT config validates and declares liveEvents, not stableIds, mutantTimeout or mutantTarget`(
+    fun `a committed PIT config validates and declares liveEvents, not stableIds or mutantTimeout, and mutantTarget only in the fixture`(
         root: String,
         @TempDir scratch: Path,
     ) {
@@ -35,7 +35,9 @@ class PitPresetConfigTest {
             val adapter = workspace.adapter!!
             val capabilities = adapter.capabilities.orEmpty()
             assertTrue(Capability.LIVE_EVENTS in capabilities)
-            assertFalse(Capability.STABLE_IDS in capabilities || Capability.MUTANT_TIMEOUT in capabilities || Capability.MUTANT_TARGET in capabilities)
+            assertFalse(Capability.STABLE_IDS in capabilities || Capability.MUTANT_TIMEOUT in capabilities)
+            // The fixture config mirrors the shipped PIT descriptor; the project's own configs predate mutantTarget.
+            assertEquals(root.endsWith("validation/jvm"), Capability.MUTANT_TARGET in capabilities)
             assertFalse(adapter.mutatesInPlace == true)
         }
     }
