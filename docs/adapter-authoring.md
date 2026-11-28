@@ -90,7 +90,7 @@ invalid event is logged and the run goes on; anything after `runFinished` is ign
 | `planReady` | no | The mutants about to be tested, every one with status `Pending`, so the tree is built before any result. |
 | `mutantStarted` | no | `{id}`: one mutant's test run started. Only for tools that test one mutant at a time. Never fabricate it. |
 | `mutantTested` | no | `{file, mutant}`: one result as a full report-schema MutantResult, never `Pending`. Its `location`, `mutatorName`, `replacement` and `status` must match the final report. |
-| `flakyTests` | no | `{names: [...]}`: the tests found flaky in the Unmutated test runs, in the form of `killedBy`. Several events are unioned; it changes no status and never makes the run partial. Older adapters send `warning` events reading `flaky test: <name>`, which are still parsed. |
+| `flakyTests` | no | `{names: [...]}`: the tests found flaky in the Unmutated test runs, each a `killedBy` id or that test's `testFiles` `name`. Several events are unioned; it changes no status and never makes the run partial. Older adapters send `warning` events reading `flaky test: <name>`, which are still parsed. |
 | `warning` | no | `{message, source?}`: a problem that does not fail the run (an unknown mutator name, a stale ignore). |
 | `runFinished` | **yes** | `{report}`: the path of the final report, relative to the workspace root or absolute. |
 

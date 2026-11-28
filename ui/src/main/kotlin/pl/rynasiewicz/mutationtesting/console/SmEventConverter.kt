@@ -7,6 +7,7 @@ import pl.rynasiewicz.mutationtesting.config.ReportStatus
 import pl.rynasiewicz.mutationtesting.config.Workspace
 import pl.rynasiewicz.mutationtesting.controller.AdapterEvent
 import pl.rynasiewicz.mutationtesting.controller.FileMutant
+import pl.rynasiewicz.mutationtesting.controller.FlakyNames
 import pl.rynasiewicz.mutationtesting.controller.MutantStatus
 import pl.rynasiewicz.mutationtesting.controller.PartialReason
 import pl.rynasiewicz.mutationtesting.controller.RunOutcome
@@ -95,6 +96,8 @@ class SmEventConverter(workspace: Workspace, private val sink: (SmEvent) -> Unit
     private val grouping = workspace.tree?.grouping ?: BuiltInDefaults.workspace.tree?.grouping ?: Grouping.FILE
     private val suites = linkedSetOf<String>()
     private val planned = mutableMapOf<String, FileMutant>()
+    /** Flaky tests already shown, so one that arrives as an event and a legacy warning prints once. */
+    private val flakyShown = mutableSetOf<String>()
     private val started = mutableSetOf<String>()
     private val results = mutableMapOf<String, MutantStatus>()
     private var testCount = 0
@@ -123,8 +126,16 @@ class SmEventConverter(workspace: Workspace, private val sink: (SmEvent) -> Unit
             sink(finished(event.mutant, lost = false))
             results[event.mutant.mutant.id] = event.mutant.mutant.status
         }
-        is AdapterEvent.Warning -> sink(SmEvent.Output("Warning: " + listOfNotNull(event.source, event.message).joinToString(": ")))
-        is AdapterEvent.FlakyTests -> if (event.names.isNotEmpty()) sink(SmEvent.Output("Flaky tests: " + event.names.distinct().sorted().joinToString(", "))) else Unit
+        is AdapterEvent.Warning -> {
+            val flaky = FlakyNames.legacyName(event.message)
+            if (flaky == null || flakyShown.add(flaky)) sink(SmEvent.Output("Warning: " + listOfNotNull(event.source, event.message).joinToString(": ")))
+            else Unit
+        }
+        is AdapterEvent.FlakyTests -> {
+            val fresh = FlakyNames.clean(event.names).filter(flakyShown::add)
+            if (fresh.isNotEmpty()) sink(SmEvent.Output("Flaky tests: " + fresh.joinToString(", ")))
+            else Unit
+        }
         is AdapterEvent.RunFinished -> Unit
     }
 

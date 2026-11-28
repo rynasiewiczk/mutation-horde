@@ -1,0 +1,8 @@
+{
+  "rules": [
+    {
+      "path": "src/Shop/Constants.cs",
+      "reason": "constants have no mutable code"
+    }
+  ]
+}

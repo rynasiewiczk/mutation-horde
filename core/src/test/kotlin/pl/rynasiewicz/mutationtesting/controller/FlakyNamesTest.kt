@@ -35,6 +35,12 @@ class FlakyNamesTest {
     }
 
     @Test
+    fun `event names are trimmed and blanks dropped, so a padded name is the bare one`() {
+        assertEquals(listOf("a"), FlakyNames.of(listOf(AdapterEvent.FlakyTests(listOf(" a ", "a", "  ")), AdapterEvent.Warning("flaky test: a", null))))
+        assertEquals(listOf("a", "b"), FlakyNames.clean(listOf("b ", " a", "", "a")))
+    }
+
+    @Test
     fun `names parse from warning lines of a stored run too`() {
         assertEquals(listOf("a"), FlakyNames.fromWarningLines(listOf("flaky test: a", "other")))
     }

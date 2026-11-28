@@ -67,7 +67,7 @@ class ConfigLabelsTest {
     fun `baselineRuns is labelled as unmutated test runs and states the per-adapter default`() {
         val entry = ConfigLabels.forPointer("/workspaces/0/baselineRuns")!!
         assertEquals("Unmutated test runs", entry.label)
-        assertTrue("dart_mutant 2, other adapters 1" in entry.help, entry.help)
+        assertTrue("dart_mutant 2, PIT and Stryker.NET 1" in entry.help, entry.help)
     }
 
     @Test

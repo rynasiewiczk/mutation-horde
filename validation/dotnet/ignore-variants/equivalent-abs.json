@@ -1,0 +1,9 @@
+{
+  "rules": [
+    {
+      "path": "src/Shop/MathUtil.cs",
+      "mutators": ["Equality"],
+      "reason": "equivalent: x == 0 returns 0 either way"
+    }
+  ]
+}

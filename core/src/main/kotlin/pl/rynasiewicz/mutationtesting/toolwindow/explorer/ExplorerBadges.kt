@@ -122,7 +122,7 @@ object ExplorerBadges {
      */
     fun flaky(warnings: List<String>, eventNames: List<String> = emptyList()): FlakyNote? {
         val parsed = warnings.map { it to FlakyNames.legacyName(it) }
-        val names = (eventNames + parsed.mapNotNull { it.second }).distinct().sorted()
+        val names = (FlakyNames.clean(eventNames) + parsed.mapNotNull { it.second }).distinct().sorted()
         if (names.isEmpty()) return null
         val label = if (names.size == 1) "1 flaky test" else "${names.size} flaky tests"
         return FlakyNote(label, names, parsed.filter { it.second == null }.map { it.first })

@@ -177,6 +177,17 @@ class SmEventConverterTest {
     }
 
     @Test
+    fun `a flaky test sent as an event and a legacy warning prints once, in either order`() {
+        val c = converter()
+        c.event(AdapterEvent.FlakyTests(listOf("t: a")))
+        c.event(AdapterEvent.Warning("flaky test: t: a", null))
+        c.event(AdapterEvent.Warning("flaky test: t: b", null))
+        c.event(AdapterEvent.FlakyTests(listOf("t: b", "t: c")))
+        c.event(AdapterEvent.FlakyTests(listOf("t: c")))
+        assertEquals(listOf("Flaky tests: t: a", "Warning: flaky test: t: b", "Flaky tests: t: c"), outputs())
+    }
+
+    @Test
     fun `an empty denominator prints no score`() {
         val report = report(ProtocolFixtures.mutant("1", 1, "CompileError"))
         converter().finish(RunEnd.Reconciled(Reconciler.reconcile(emptyList(), report, false), invalid = false, sampleSize = null))

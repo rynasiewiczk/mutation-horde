@@ -834,6 +834,18 @@ class HeadlessRunTest {
         assertEquals(1, Regex("flaky test: t: a").findAll(err.toString()).count(), err.toString())
     }
 
+    @Test
+    fun `a flaky test named by its bare testFiles name, not the killedBy id, still keeps the re-run a regression`() {
+        writeConfig(capabilities = rerunnable)
+        assertEquals(0, run("--workspace", "app", "--target", "lib", scripts = mapOf("run" to ratchetRun("Killed"))), err.toString())
+        val baseline = history().load().entries.single().runId
+        val flakyEvent = """$prefix{"type":"flakyTests","names":["a"]}""" + "\n"
+        val full = finishedWith(finishPlain, report = dartReport("Survived"), extraEvents = flakyEvent)
+        fun killer(vararg ids: String) = Script(stdout = """$prefix{"type":"mutantTested","file":"lib/a.dart","mutant":${killedBy("2", 2, *ids)}}""" + "\n$prefix$finishPlain\n")
+        assertEquals(5, run("--workspace", "app", "--target", "lib", "--ratchet", baseline, scripts = mapOf("run" to full), again = mapOf("run" to listOf(killer("t1")))), err.toString())
+        assertTrue(err.toString().contains("killed only by flaky"), err.toString())
+    }
+
     private fun dartReport(second: String) = reportOf(mutant("1", 1, "Killed"), mutant("2", 2, second))
         .removeSuffix("}") + ""","testFiles":{"test/a_test.dart":{"tests":[{"id":"t1","name":"a"}]}}}"""
 

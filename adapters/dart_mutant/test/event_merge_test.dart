@@ -86,6 +86,13 @@ void main() {
     },
   );
 
+  test('a flakyTests line passes through the merge unchanged', () {
+    final flaky = flakyTestsEvent(['a', 'b'])!;
+    final finished = jsonEncode({'type': 'runFinished', 'report': 'r'});
+    merge.finish(finished, warnings: [flaky]);
+    expect(out, [flaky, finished]);
+  });
+
   test('a warning without a source omits it', () {
     expect(jsonDecode(warningEvent('m')), {'type': 'warning', 'message': 'm'});
   });

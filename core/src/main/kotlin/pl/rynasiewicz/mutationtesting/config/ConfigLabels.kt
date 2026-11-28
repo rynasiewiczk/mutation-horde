@@ -108,7 +108,7 @@ object ConfigLabels {
         add("staleness/transitiveDepth", "Import depth for stale results", "How many import levels are followed to find results that may be out of date.", ConfigGroup.MUTATION_TOOL, "levels")
         add("mutators/include", "Mutators to use", "Glob patterns over mutator names; empty means all. Needs a tool that supports mutator selection.", ConfigGroup.MUTATION_TOOL)
         add("mutators/exclude", "Mutators to skip", "Glob patterns over mutator names that are never used, even when included.", ConfigGroup.MUTATION_TOOL)
-        add("baselineRuns", "Unmutated test runs", "How many times each shard runs its tests unmutated before mutants are tested; more than one shows flaky tests. Absent leaves the adapter default (dart_mutant 2, other adapters 1). Only an adapter that declares the baselineRuns capability honours it; the others ignore it.", ConfigGroup.MUTATION_TOOL, "runs")
+        add("baselineRuns", "Unmutated test runs", "How many times each shard runs its tests unmutated before mutants are tested; more than one shows flaky tests. Absent leaves the adapter default (dart_mutant 2, PIT and Stryker.NET 1, otherwise the adapter's own default). Only an adapter that declares the baselineRuns capability honours it; the others ignore it.", ConfigGroup.MUTATION_TOOL, "runs")
         add("tree/grouping", "Group mutants by", "How the results tree groups mutants.", ConfigGroup.MUTATION_TOOL)
         add("tree/defaultFilter", "Show mutants", "Which mutants the results tree shows first.", ConfigGroup.MUTATION_TOOL)
 

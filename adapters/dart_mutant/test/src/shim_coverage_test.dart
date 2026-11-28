@@ -121,13 +121,16 @@ void main() {
       File('${dir.path}/coverage/lcov.info').writeAsStringSync(text);
     }
 
-    test('creates a missing scratch dir, moves the report, returns its text', () {
-      writeLcov('DA:1,1');
-      final to = '${dir.path}/scratch/shard0/baseline_0.0.lcov';
-      expect(stashLcov(dir.path, to), 'DA:1,1');
-      expect(File(to).readAsStringSync(), 'DA:1,1');
-      expect(File('${dir.path}/coverage/lcov.info').existsSync(), isFalse);
-    });
+    test(
+      'creates a missing scratch dir, moves the report, returns its text',
+      () {
+        writeLcov('DA:1,1');
+        final to = '${dir.path}/scratch/shard0/baseline_0.0.lcov';
+        expect(stashLcov(dir.path, to), 'DA:1,1');
+        expect(File(to).readAsStringSync(), 'DA:1,1');
+        expect(File('${dir.path}/coverage/lcov.info').existsSync(), isFalse);
+      },
+    );
 
     test('returns null and writes nothing when the run left no report', () {
       final to = '${dir.path}/scratch/shard0/baseline_0.0.lcov';

@@ -1,0 +1,8 @@
+--- a/src/Shop/MathUtil.cs
++++ b/src/Shop/MathUtil.cs
+@@ -5,4 +5,5 @@
+     public static int Abs(int x)
+     {
++        // Stryker disable once Equality : equivalent at x == 0
+         return x >= 0 ? x : -x;
+     }

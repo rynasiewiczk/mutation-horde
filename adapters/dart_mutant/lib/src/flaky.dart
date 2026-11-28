@@ -1,6 +1,8 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'event_merge.dart' show flakyTestsEvent;
+
 /// Outcome of one test in a baseline run.
 enum TestOutcome { passed, failed }
 
@@ -171,6 +173,17 @@ class FlakyRegistry {
     for (final n in names)
       if (_seen.add(n)) n,
   ];
+}
+
+/// What a shard reports for its baseline's flaky tests: [names], those no
+/// shard of the run has reported yet, and the one `flakyTests` [event] line naming
+/// them (null when [names] is empty). Marks them reported in [registry].
+({List<String> names, String? event}) newlyFlakyReport(
+  FlakyRegistry registry,
+  Iterable<String> flaky,
+) {
+  final names = registry.unseen(flaky);
+  return (names: names, event: flakyTestsEvent(names));
 }
 
 /// Every test id the baselines of a run's shards saw, so the report lists

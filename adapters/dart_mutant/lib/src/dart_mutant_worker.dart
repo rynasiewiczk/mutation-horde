@@ -2,7 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'diff.dart';
-import 'event_merge.dart' show flakyTestsEvent, warningEvent;
+import 'event_merge.dart' show warningEvent;
 import 'file_queue.dart';
 import 'flaky.dart';
 import 'lcov.dart';
@@ -153,10 +153,9 @@ class DartMutantWorker implements ShardWorker {
       stdout.writeln('shard $index baseline ${clock.elapsed.inSeconds}s');
     }
     final verdict = combineBaselines(runs, reported: reported);
-    final newlyFlaky = flakyTests.unseen(verdict.flaky);
-    final flakyEvent = flakyTestsEvent(newlyFlaky);
-    if (flakyEvent != null) _appendEvent(flakyEvent);
-    for (final t in newlyFlaky) {
+    final newlyFlaky = newlyFlakyReport(flakyTests, verdict.flaky);
+    if (newlyFlaky.event != null) _appendEvent(newlyFlaky.event!);
+    for (final t in newlyFlaky.names) {
       _warn('flaky test: $t');
     }
     verdict.warnings.forEach(_warn);

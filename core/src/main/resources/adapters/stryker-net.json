@@ -61,7 +61,7 @@
       "events": "file",
       "mutatesInPlace": false,
       "ignoreMarkerDialect": "stryker",
-      "capabilities": ["fileTarget", "testSelection", "parallelJobs", "mutatorSelection"]
+      "capabilities": ["fileTarget", "testSelection", "parallelJobs", "mutatorSelection", "ignores", "audit"]
     },
     "storage": { "reports": "mutation-reports/runs" }
   }

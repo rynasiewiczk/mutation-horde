@@ -201,7 +201,7 @@
             "transitiveDepth": { "$ref": "#/$defs/positiveInt", "description": "Opt-in: mark a target DEPS_MAYBE when a file up to this many imports away (from listImports) changed after its run. Absent means off." }
           }
         },
-        "baselineRuns": { "$ref": "#/$defs/positiveInt", "description": "Unmutated test runs per shard before mutants are tested, to flag flaky tests; passed as MUTATION_BASELINE_RUNS. Honoured by an adapter that declares the baselineRuns capability; the others ignore it. Absent leaves the adapter default (dart_mutant 2, other adapters 1, so detection is opt-in there)." },
+        "baselineRuns": { "$ref": "#/$defs/positiveInt", "description": "Unmutated test runs per shard before mutants are tested, to flag flaky tests; passed as MUTATION_BASELINE_RUNS. Honoured by an adapter that declares the baselineRuns capability; the others ignore it. Absent leaves the adapter default (dart_mutant 2, PIT and Stryker.NET 1 so detection is opt-in there, otherwise the adapter's own default)." },
         "mutators": {
           "type": "object",
           "additionalProperties": false,

@@ -205,6 +205,12 @@ class ExplorerBadgesTest {
     }
 
     @Test
+    fun `padded event names merge with the bare name and a blank one is ignored`() {
+        assertEquals(listOf("a"), ExplorerBadges.flaky(listOf("flaky test: a"), listOf(" a", " "))!!.names)
+        assertNull(ExplorerBadges.flaky(emptyList(), listOf(" ")))
+    }
+
+    @Test
     fun `an empty names list and no warning shows no badge`() {
         assertNull(ExplorerBadges.flaky(emptyList(), emptyList()))
         assertNull(ExplorerBadges.flaky(listOf("other"), emptyList()))

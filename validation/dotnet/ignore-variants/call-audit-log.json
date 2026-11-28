@@ -1,0 +1,8 @@
+{
+  "rules": [
+    {
+      "call": "Audit.Log",
+      "reason": "audit logging has no observable effect"
+    }
+  ]
+}

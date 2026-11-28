@@ -420,7 +420,7 @@ class HeadlessRun(
                 MutantStatus.Killed -> {
                     val killers = tested.mutant.mutant.raw["killedBy"]?.map { it.asText() }.orEmpty()
                     val names = testNames(report)
-                    val stable = killers.filterNot { it in flaky || names[it]?.let { name -> name in flaky } == true }
+                    val stable = killers.filterNot { it in flaky || names[it].orEmpty().any { name -> name in flaky } }
                     if (killers.isNotEmpty() && stable.isEmpty()) Rerun.Unable("it was killed only by flaky tests (${killers.joinToString()})") else Rerun.NotReproduced()
                 }
                 MutantStatus.Timeout -> Rerun.NotReproduced("the re-run timed the mutant out, which counts as detected")
@@ -432,9 +432,11 @@ class HeadlessRun(
         }
     }
 
-    /** Report test id to `file: name`, the form a flaky-test warning carries. */
-    private fun testNames(report: MutationReport): Map<String, String> =
-        report.testFiles?.properties().orEmpty().flatMap { (file, node) -> node.path("tests").map { it.path("id").asText() to "$file: ${it.path("name").asText()}" } }.toMap()
+    /** Report test id to the names a flaky test may carry: its bare `testFiles` name and the `file: name` form. */
+    private fun testNames(report: MutationReport): Map<String, List<String>> =
+        report.testFiles?.properties().orEmpty().flatMap { (file, node) ->
+            node.path("tests").map { it.path("id").asText() to listOf(it.path("name").asText(), "$file: ${it.path("name").asText()}") }
+        }.toMap()
 
     /** The test files the baseline's `killedBy` named for the mutant under [key]; null when the baseline or its mutant cannot be read. */
     private fun baselineKillers(history: HistoryStore, baseline: HistoryEntry?, key: String): List<String>? {

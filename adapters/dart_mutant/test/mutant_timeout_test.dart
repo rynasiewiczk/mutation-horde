@@ -203,6 +203,21 @@ void main() {
     });
 
     test(
+      'two shards finding the same flaky test send one event between them',
+      () {
+        final registry = FlakyRegistry();
+        final first = newlyFlakyReport(registry, ['t', 'u']);
+        final second = newlyFlakyReport(registry, ['u', 't']);
+        expect(jsonDecode(first.event!)['names'], ['t', 'u']);
+        expect(first.names, ['t', 'u']);
+        expect(second.names, isEmpty);
+        expect(second.event, isNull);
+        final third = newlyFlakyReport(registry, ['t', 'v']);
+        expect(jsonDecode(third.event!)['names'], ['v']);
+      },
+    );
+
+    test(
       'a test red in both runs is a red baseline with no flakyTests event',
       () {
         final v = combineBaselines([
