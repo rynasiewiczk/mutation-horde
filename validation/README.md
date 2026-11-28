@@ -1,7 +1,7 @@
 # Validation fixtures
 
 Real-tool validation of the mutation controller on a small "Shop" project (Dart, Java, C#).
-Spec and plan: `docs/conductor_tracks/mobile_mutationvalidation_20261122/`.
+Spec and plan: `docs/conductor_tracks/mutation-controller/mobile_mutationvalidation_20261122/`.
 
 - `catalogue.json`: the single, language-neutral list of scenarios. A new scenario is added here first.
 - `scenarios.schema.json`: shape of each fixture's `scenarios.json` manifest.

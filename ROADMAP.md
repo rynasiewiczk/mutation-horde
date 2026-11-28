@@ -18,13 +18,13 @@ When a track finishes, tick it in Status below. The track's close has already mo
 
 | Step | Track | Items | Starts after | Why this position |
 |---|---|---|---|---|
-| 1 | [`mobile_mutationdartfidelity_20261115`](../../docs/conductor_tracks_completed/mobile_mutationdartfidelity_20261115/spec.md) | 1.1, 1.2, 1.3, 1.6, 1.8 | none | Every Dart score and survivor list is unreliable until it lands; all later Dart work builds on it |
-| 2 | [`mobile_mutationrunsemantics_20261115`](../../docs/conductor_tracks_completed/mobile_mutationrunsemantics_20261115/spec.md) | 1.4, 1.5, 1.7 | 1 | The stable mutant key and "newly survived" are what 3 (ratchet) and 4 (reuse) compare against |
-| 3 | [`mobile_mutationci_20261115`](../../docs/conductor_tracks_completed/mobile_mutationci_20261115/spec.md) | 3.1, 3.3, 3.4 | 2 | Ratchet gating needs the stable key; diff mode in 4 is only useful once CI can gate on it |
-| 4 | [`mobile_mutationincremental_20261115`](../../docs/conductor_tracks_completed/mobile_mutationincremental_20261115/spec.md) | 2.2, 2.3, 3.2 | 2, 3 | Reuse keys on the stable mutant key; diff/PR mode is run from the CI front-end |
-| 5 | [`mobile_mutationmutantloop_20261115`](../../docs/conductor_tracks_completed/mobile_mutationmutantloop_20261115/spec.md) | 2.1, 2.6, 2.7 | 1 | Re-running one Dart mutant is only meaningful once Dart classification and test selection are right |
-| 6 | [`mobile_mutationrobustness_20261115`](../../docs/conductor_tracks_completed/mobile_mutationrobustness_20261115/spec.md) | 2.4, 2.5 | 1 | Independent of 2–5; can run in parallel with any of them |
-| 7 | [`mobile_mutationreviewfollowups_20261121`](../../docs/conductor_tracks_completed/mobile_mutationreviewfollowups_20261121/spec.md) | review findings B1, M1–M7, m1–m10 | 2, 3, 5, 6 | Fixes what the 2026-11-21 roadmap review found in the code those tracks shipped: the partial-run contract, Dart per-test killedBy, ratchet comparability, diff mode for test-only changes |
+| 1 | [`mobile_mutationdartfidelity_20261115`](../../docs/conductor_tracks_completed/mutation-controller/mobile_mutationdartfidelity_20261115/spec.md) | 1.1, 1.2, 1.3, 1.6, 1.8 | none | Every Dart score and survivor list is unreliable until it lands; all later Dart work builds on it |
+| 2 | [`mobile_mutationrunsemantics_20261115`](../../docs/conductor_tracks_completed/mutation-controller/mobile_mutationrunsemantics_20261115/spec.md) | 1.4, 1.5, 1.7 | 1 | The stable mutant key and "newly survived" are what 3 (ratchet) and 4 (reuse) compare against |
+| 3 | [`mobile_mutationci_20261115`](../../docs/conductor_tracks_completed/mutation-controller/mobile_mutationci_20261115/spec.md) | 3.1, 3.3, 3.4 | 2 | Ratchet gating needs the stable key; diff mode in 4 is only useful once CI can gate on it |
+| 4 | [`mobile_mutationincremental_20261115`](../../docs/conductor_tracks_completed/mutation-controller/mobile_mutationincremental_20261115/spec.md) | 2.2, 2.3, 3.2 | 2, 3 | Reuse keys on the stable mutant key; diff/PR mode is run from the CI front-end |
+| 5 | [`mobile_mutationmutantloop_20261115`](../../docs/conductor_tracks_completed/mutation-controller/mobile_mutationmutantloop_20261115/spec.md) | 2.1, 2.6, 2.7 | 1 | Re-running one Dart mutant is only meaningful once Dart classification and test selection are right |
+| 6 | [`mobile_mutationrobustness_20261115`](../../docs/conductor_tracks_completed/mutation-controller/mobile_mutationrobustness_20261115/spec.md) | 2.4, 2.5 | 1 | Independent of 2–5; can run in parallel with any of them |
+| 7 | [`mobile_mutationreviewfollowups_20261121`](../../docs/conductor_tracks_completed/mutation-controller/mobile_mutationreviewfollowups_20261121/spec.md) | review findings B1, M1–M7, m1–m10 | 2, 3, 5, 6 | Fixes what the 2026-11-21 roadmap review found in the code those tracks shipped: the partial-run contract, Dart per-test killedBy, ratchet comparability, diff mode for test-only changes |
 
 Default sequence for a single developer: **1 → 2 → 3 → 4 → 5 → 6 → 7**. Tracks 5 and 6 may be pulled
 forward to run in parallel with 2–4 once track 1 is done; nothing in 2–4 depends on them.
