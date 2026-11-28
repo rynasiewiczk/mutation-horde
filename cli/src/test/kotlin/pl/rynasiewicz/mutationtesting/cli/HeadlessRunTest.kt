@@ -405,11 +405,20 @@ class HeadlessRunTest {
     private val withListing = ""","listTargets":["lt"]"""
 
     @Test
-    fun `since with only a test file changed and no way to map it exits 3`() {
+    fun `since with a test that no naming or learned link maps exits 3`() {
         writeConfig()
-        assertEquals(3, runSince(*sinceArgs, "--max-survivors", "0", git = FakeGit(root, diff = changeToTest)), err.toString())
+        val diff = changeToTest.replace("a_test", "zzz_test")
+        assertEquals(3, runSince(*sinceArgs, "--max-survivors", "0", git = FakeGit(root, diff = diff)), err.toString())
         assertTrue(out.toString().contains("cannot map tests to sources"), out.toString())
         assertFalse("run" in steps)
+    }
+
+    @Test
+    fun `since without listTargets maps a test by naming and says mapping from history`() {
+        writeConfig()
+        assertEquals(0, runSince(*sinceArgs, "--max-survivors", "1", git = FakeGit(root, diff = changeToTest), scripts = mapOf("run" to finishingRun())), err.toString())
+        assertTrue(argvs.any { it.first() == "run" }, argvs.toString())
+        assertTrue(out.toString().contains("mapping from history"), out.toString())
     }
 
     private val withLines = ""","capabilities":["changedLines"],"listTargets":["lt"]"""

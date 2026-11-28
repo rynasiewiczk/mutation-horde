@@ -340,6 +340,53 @@ class DiffRunTest {
         assertTrue(observer.warnings.any { "test/helpers/fake_backend.dart" in it }, observer.warnings.toString())
     }
 
+    private fun fromHistory(map: (List<String>) -> List<String>?) = object : RelatedSources {
+        override val fromHistory = true
+        override fun of(tests: List<String>) = map(tests)
+    }
+
+    @Test
+    fun `a history mapping mutates the mapped source in full and labels the run`() {
+        writeLib("a.dart")
+        val observer = RecordingObserver()
+        run(testsWorkspace(), ChangedLines(mapOf("test/a_test.dart" to listOf(1..2))), observer, related = fromHistory { listOf("lib/a.dart") })
+        assertEquals("""{"lib/a.dart":[[1,5]]}""", envFileBody)
+        assertTrue(observer.output.any { "mapping from history" in it }, observer.output.toString())
+    }
+
+    @Test
+    fun `a listTargets mapping carries no history label`() {
+        writeLib("a.dart")
+        val observer = RecordingObserver()
+        run(testsWorkspace(), ChangedLines(mapOf("test/a_test.dart" to listOf(1..2))), observer, related = RelatedSources { listOf("lib/a.dart") })
+        assertTrue(observer.output.none { "mapping from history" in it }, observer.output.toString())
+    }
+
+    @Test
+    fun `a history mapping that finds nothing skips with cannot map`() {
+        val result = run(testsWorkspace(), ChangedLines(mapOf("test/a_test.dart" to listOf(1..2))), related = fromHistory { emptyList() })
+        assertFalse(started)
+        assertEquals(ChangedLines.CANNOT_MAP, result.skipped)
+    }
+
+    @Test
+    fun `a history mapping warns naming each changed test that maps to no source`() {
+        writeLib("a.dart")
+        val observer = RecordingObserver()
+        val lines = ChangedLines(mapOf("test/a_test.dart" to listOf(1..2), "test/b_test.dart" to listOf(1..2)))
+        run(testsWorkspace(), lines, observer, related = fromHistory { tests -> if (tests == listOf("test/a_test.dart")) listOf("lib/a.dart") else if (tests.size > 1) listOf("lib/a.dart") else emptyList() })
+        assertEquals(listOf("run", "lib/a.dart"), argv)
+        assertTrue(observer.warnings.any { "test/b_test.dart" in it && "test/a_test.dart" !in it }, observer.warnings.toString())
+    }
+
+    @Test
+    fun `a deleted test is mapped through history, not through listTargets`() {
+        writeLib("a.dart")
+        val lines = ChangedLines(emptyMap(), 0, setOf("test/a_test.dart"), setOf("test/a_test.dart"))
+        run(testsWorkspace(), lines, related = fromHistory { listOf("lib/a.dart") })
+        assertEquals(listOf("run", "lib/a.dart"), argv)
+    }
+
     @Test
     fun `a deletion-only edit of a source is still nothing to mutate`() {
         val result = run(testsWorkspace(), ChangedLines(emptyMap(), 0, setOf("lib/a.dart")), related = RelatedSources { listOf("lib/a.dart") })

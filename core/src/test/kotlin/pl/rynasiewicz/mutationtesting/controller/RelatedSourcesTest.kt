@@ -45,9 +45,25 @@ class RelatedSourcesTest {
     }
 
     @Test
-    fun `an adapter without listTargets cannot map`() {
-        val found = discovery(target("lib/a.dart", test("test/a_test.dart", "naming:x")))
-        assertNull(RelatedSources.fromDiscovery(workspace(listTargets = false)) { found }.of(listOf("test/a_test.dart")))
+    fun `an adapter without listTargets maps by naming and learned links and says so`() {
+        val found = discovery(
+            target("lib/a.dart", test("test/a_test.dart", "naming:x")),
+            target("lib/b.dart", test("test/a_test.dart", "learned")),
+            target("lib/c.dart", test("test/a_test.dart", Discovery.ALWAYS)),
+        )
+        val sources = RelatedSources.fromDiscovery(workspace(listTargets = false)) { found }
+        assertEquals(listOf("lib/a.dart", "lib/b.dart"), sources.of(listOf("test/a_test.dart")))
+        assertTrue(sources.fromHistory)
+    }
+
+    @Test
+    fun `an adapter with listTargets is not a history mapping`() {
+        assertFalse(RelatedSources.fromDiscovery(workspace()) { null }.fromHistory)
+    }
+
+    @Test
+    fun `without listTargets nothing maps when discovery is missing or rejected`() {
+        assertNull(RelatedSources.fromDiscovery(workspace(listTargets = false)) { null }.of(listOf("test/a_test.dart")))
     }
 
     @Test
