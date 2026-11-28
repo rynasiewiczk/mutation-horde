@@ -53,7 +53,7 @@ public static partial class Resolution
         Path.Combine(root, Folder(target.TestProjects.Count > 0 ? target.TestProjects[0] : target.Source));
 
     /// <summary>Stryker.NET arguments; writes the `-f` config file into <paramref name="outputDir"/> when a filter, an ignore list or a user config applies.</summary>
-    public static List<string> Arguments(StrykerTarget target, string root, string outputDir, IReadOnlyList<string>? ignoreMutations = null, Action<string>? warn = null)
+    public static List<string> Arguments(StrykerTarget target, string root, string outputDir, IReadOnlyList<string>? ignoreMutations = null, Action<string>? warn = null, IgnoreRules? rules = null)
     {
         var args = new List<string> { "-p", target.Source.FileName };
         foreach (var test in target.TestProjects) args.AddRange(["-tp", Path.GetFullPath(Path.Combine(root, test.Path))]);
@@ -61,13 +61,18 @@ public static partial class Resolution
         var ignore = ignoreMutations ?? [];
         var user = ConfigMerge.ReadUser(WorkingDirectory(target, root));
         foreach (var exclude in ConfigMerge.ExcludePatterns(user)) args.AddRange(["-m", exclude]);
-        if (target.TestCaseFilter is not null || ignore.Count > 0 || user is not null)
+        // Mutator-filtered rules are not given to Stryker.NET (it cannot filter by mutator here); see RuleAttribution.
+        var excludeGlobs = rules is null ? [] : RuleAttribution.ExcludeGlobs(rules, Folder(target.Source));
+        var ignoreMethods = rules is null ? [] : RuleAttribution.IgnoreMethods(rules);
+        foreach (var glob in excludeGlobs) args.AddRange(["-m", "!" + glob]);
+        if (target.TestCaseFilter is not null || ignore.Count > 0 || user is not null || ignoreMethods.Count > 0)
         {
             Directory.CreateDirectory(outputDir);
             var config = Path.GetFullPath(Path.Combine(outputDir, ConfigFileName));
             var settings = new JsonObject();
             if (target.TestCaseFilter is { } filter) settings["test-case-filter"] = filter;
             if (ignore.Count > 0) settings["ignore-mutations"] = new JsonArray(ignore.Select(i => (JsonNode)i!).ToArray());
+            if (ignoreMethods.Count > 0) settings["ignore-methods"] = new JsonArray(ignoreMethods.Select(m => (JsonNode)m!).ToArray());
             ConfigMerge.Apply(settings, user, warn ?? (_ => { }));
             var json = new JsonObject { ["stryker-config"] = settings };
             File.WriteAllText(config, json.ToJsonString(), new System.Text.UTF8Encoding(false));

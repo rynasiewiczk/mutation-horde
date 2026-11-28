@@ -471,6 +471,28 @@ public class RunTests
     }
 
     [Fact]
+    public void Unfiltered_rules_become_a_negated_mutate_glob_and_ignore_methods_and_filtered_ones_do_not()
+    {
+        using var s = Solution().File("mutation-ignore.json",
+            "{\"rules\":[{\"path\":\"src/Core/Gen/*.cs\",\"reason\":\"a\"},{\"call\":\"Audit.Log\",\"reason\":\"b\"},{\"path\":\"src/Core/X.cs\",\"mutators\":[\"String\"],\"reason\":\"c\"},{\"call\":\"Skip.Me\",\"mutators\":[\"String\"],\"reason\":\"d\"}]}");
+        var o = Execute(s, new FakeStryker(() => Report((Abs(s, "src/Core/Calculator.cs"), [Mutant("0", "Killed")]))));
+        Assert.Equal(0, o.Code);
+        var args = o.Stryker.Args.ToList();
+        Assert.Contains(args.Zip(args.Skip(1)), p => p is ("-m", "!Gen/*.cs"));
+        Assert.DoesNotContain(args, a => a.Contains("X.cs") && a.StartsWith('!'));
+        var config = JsonNode.Parse(ConfigFile(o))!["stryker-config"]!;
+        Assert.Equal(["Audit.Log"], config["ignore-methods"]!.AsArray().Select(n => (string?)n));
+    }
+
+    [Fact]
+    public void A_path_rule_run_reports_the_rule_as_the_ignore_source()
+    {
+        using var s = Solution().File("mutation-ignore.json", "{\"rules\":[{\"path\":\"src/Core/Calculator.cs\",\"reason\":\"generated\"}]}");
+        var o = Execute(s, new FakeStryker(() => Report((Abs(s, "src/Core/Calculator.cs"), [Mutant("0", "Ignored", RuleAttribution.MutateFilterReason)]))));
+        Assert.Equal("generated (ignored by mutation-ignore.json#0)", (string?)Mutants(o.Report!, "src/Core/Calculator.cs")[0]!["statusReason"]);
+    }
+
+    [Fact]
     public void A_banner_below_the_floor_fails_the_run()
     {
         using var s = Solution();

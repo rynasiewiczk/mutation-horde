@@ -54,7 +54,7 @@ public static class Run
             var output = OutputDirectory(options.ReportPath);
             if (Directory.Exists(output)) Directory.Delete(output, recursive: true);
             var args = new List<string> { "stryker", "--output", output, "-r", "json" };
-            args.AddRange(Resolution.Arguments(target, root, output, MutatorSelection.IgnoreList(options.Mutators, warnings.Add), warnings.Add));
+            args.AddRange(Resolution.Arguments(target, root, output, MutatorSelection.IgnoreList(options.Mutators, warnings.Add), warnings.Add, audit ? null : ignore));
             foreach (var t in targets) args.AddRange(["-m", MutateGlob(target.Source, t)]);
             if (options.Jobs is { Length: > 0 } jobs) args.AddRange(["--concurrency", jobs]);
             var baselineDir = options.BaselineDir is { Length: > 0 } dir ? Path.GetFullPath(dir) : null;
@@ -94,6 +94,9 @@ public static class Run
                 : Failure.NoMutants(result.Stdout) ? new JsonObject { ["schemaVersion"] = "2", ["files"] = new JsonObject() }
                 : throw new AdapterException($"Stryker.NET wrote no report to {reportFile} (exit code {result.ExitCode})");
             if (withBaseline && baselineDir is not null) Baseline.Keep(output, baselineDir);
+            if (!audit)
+                RuleAttribution.Apply(stryker, root, targets, Resolution.Folder(target.Source), ignore,
+                    ConfigMerge.ReadUser(Resolution.WorkingDirectory(target, root)), warnings.Add);
             var planned = Mapping.Map(stryker, root, targets, filtered: target.TestCaseFilter is not null, warn: warnings.Add,
                 droppedTestFolders: target.SkippedMtp.Select(p => p.Path[..Math.Max(0, p.Path.LastIndexOf('/'))]).ToList());
             foreach (var w in warnings) log.WriteLine($"stryker-net adapter: warning: {w}");

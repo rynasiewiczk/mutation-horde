@@ -14,6 +14,21 @@ the mutation controller. Commands: `describe`, `listTargets`, `run`, `cleanup` (
 - **Statuses.** CompileError is excluded from the score. In a run filtered to selected tests,
   NoCoverage stays NoCoverage with the reason "not covered by the selected tests". A leftover
   Pending stays in `planReady` only: it is left out of the written report (the schema allows none), sends no `mutantTested`, and makes the run partial (`partial: true`, counted in `partialReason`). Ignored keeps Stryker's reason.
+- **Ignore rules (`mutation-ignore.json`).** Support is partial.
+  - A `path` rule without `mutators` becomes `-m "!<glob>"` (rebased to the source project); a `call` rule without
+    `mutators` becomes an `ignore-methods` entry. Stryker.NET reports those mutants Ignored, and the adapter re-matches
+    each one with its own matcher to name the rule: `<reason> (ignored by mutation-ignore.json#<index>)`.
+    A mutant removed by the user's own `!` pattern or `ignore-methods` entry shows `stryker-config.json ...` as its source.
+  - A rule with `mutators` is not given to Stryker.NET: its mutants are tested, then relabelled Ignored with the tested
+    status in the reason, and one warning per rule says so. Mutants still cost build and test time.
+  - The `call` match is a lexical heuristic over the file's source text (strings, chars and comments blanked): a
+    mutant belongs to a call when it starts inside `receiver.Method(...)`. It cannot resolve types or overloads, so a
+    receiver is compared by spelling only (case-insensitive, whole chain or last name), a qualified rule never matches
+    an unqualified call, and a rule matches every overload. When several rules could match, the reason says
+    "approximate". Stryker.NET's own `ignore-methods` also matches more than the call (see stryker-net#4026, #3945,
+    #3007); mutants it ignores that no rule here explains are counted in one warning and left as reported.
+  - A `path` or `call` rule to which no mutant in the target is attributed gets a stale warning. A mutator display name
+    the adapter does not know (`MutatorTypes`) never matches a `mutators` filter.
 - **Microsoft.Testing.Platform test projects** (xUnit v3, TUnit) are not run. A target that only
   MTP projects reach fails the run.
 
