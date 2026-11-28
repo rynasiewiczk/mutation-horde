@@ -55,6 +55,12 @@ With the `ignores` capability the listener reads `${workspaceRoot}/mutation-igno
 
 The validation fixture covers the rule, marker, `call` rule and stale ignore scenarios; the Audit run is covered by the listener's unit tests only, because the CLI cannot start one.
 
+## Re-run this mutant
+
+With the `mutantTarget` capability, `MUTATION_RERUN` names a JSON file `{"id", "original", "flaky": []}`. The listener keeps only the mutant with that id: it is planned, tested and reported with its real status (an ignore rule that still matches reports `Ignored`). The line the mutant is reported on (SMAP-mapped, CR removed) must still equal `original`; if it changed, no result is produced and a `warning` names the line. An edit above the method only shifts the line and does not matter, because the id has no line in it. An id that is not found produces no `mutantTested` event. A missing or malformed file is an adapter error, never a whole-file run; `flaky` is ignored, since PIT reuses no results.
+
+The coverage stage is not narrowed: a PIT mutant re-run pays the full coverage stage of the run's selected tests before the one mutant is tested.
+
 ## Mutator selection
 
 With the `mutatorSelection` capability the controller sets `MUTATION_MUTATORS` (`{"include":[...],"exclude":[...]}`, case-insensitive globs over PIT mutator ids and groups such as `DEFAULTS`). The controller engine (`mutationEngine = "controller"` in Gradle, `<mutationEngine>controller</mutationEngine>` in Maven) applies it when PIT builds its mutators, so an excluded mutant is never generated and no listener drop is involved. An include replaces the build's `mutators` (`DEFAULTS` when unset), so it can name ids the build does not list, such as `NON_VOID_METHOD_CALLS`; an exclude is appended as `-ID`, and exclude wins. An unknown name is a `warning` event. An include that names no known id or group leaves an empty mutator list, so the presets and snippets set `failWhenNoMutations = false` (`<failWhenNoMutations>false</failWhenNoMutations>`); otherwise pitest fails with no mutations. `describe` reports the build's own `mutators`, before any selection.

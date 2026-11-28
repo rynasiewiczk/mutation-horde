@@ -187,6 +187,7 @@ class StaleIgnoresTest {
 
   @Test
   void noStaleWarningsOnAMutantRun() throws Exception {
+    Files.writeString(root.resolve("rerun.json"), "{\"id\":\"p.J#none()I@0:MathMutator\",\"original\":\"x\",\"flaky\":[]}");
     ControllerRun run = run(rules(rule("path", "src/main/java/p/*.java", "r", "INCREMENTS")), null,
         Map.of("MUTATION_RERUN", root.resolve("rerun.json").toString()), SOURCE);
     plan(run, mutant("p.J", "J.java", 1, 3, MATH));

@@ -54,6 +54,7 @@ final class ControllerRun {
 
   private final CallSlices calls;
   private final boolean mutantRun;
+  private final Rerun rerun;
   private final boolean audit;
   private Set<String> extraClasses = Set.of();
   private boolean unionDecided;
@@ -103,7 +104,40 @@ final class ControllerRun {
     this.calls = new CallSlices(this.classBytes);
     String rerun = env.get(RERUN_ENV);
     this.mutantRun = rerun != null && !rerun.isBlank();
+    this.rerun = mutantRun ? readRerun(rerun) : null;
     this.audit = "1".equals(env.get(AUDIT_ENV));
+  }
+
+  /** The mutant a re-run names: its id and the source line text it must still sit on. */
+  private static final class Rerun {
+    final String id;
+    final String original;
+
+    Rerun(String id, String original) {
+      this.id = id;
+      this.original = original;
+    }
+  }
+
+  /**
+   * Reads the `MUTATION_RERUN` file `{"id", "original", "flaky": [...]}`. A missing, unreadable or
+   * malformed file is an error, never a whole-file run. `flaky` is ignored: PIT has no reused result
+   * to confirm.
+   */
+  private static Rerun readRerun(String file) {
+    Object json;
+    try {
+      json = MiniJson.parse(Files.readString(Path.of(file), StandardCharsets.UTF_8));
+    } catch (IOException | RuntimeException e) {
+      throw new IllegalStateException("pit: the re-run file " + file + " cannot be read: " + e.getMessage(), e);
+    }
+    Object id = json instanceof Map ? ((Map<?, ?>) json).get("id") : null;
+    Object original = json instanceof Map ? ((Map<?, ?>) json).get("original") : null;
+    if (!(id instanceof String) || ((String) id).isEmpty() || !(original instanceof String)) {
+      throw new IllegalStateException("pit: the re-run file " + file
+          + " must be {\"id\": string, \"original\": string, \"flaky\": [...]}");
+    }
+    return new Rerun((String) id, ((String) original).replace("\r", ""));
   }
 
   /** Warnings about `mutation-ignore.json`: a malformed file, a rejected rule, an unknown mutator. */
@@ -393,6 +427,7 @@ final class ControllerRun {
    * selection leaves active when extra mutators were generated for ignore rules.
    */
   synchronized boolean selected(MutationDetails d) {
+    if (rerun != null && !isRerunTarget(d)) return false;
     if (changedLines != null && !onChangedLine(d, path(d))) return false;
     // Only the mutators generated for the ignore rules are dropped, so a mutator this class does not
     // know (a third-party one, or `RemoveSwitchMutator_3`) is never lost.
@@ -416,6 +451,23 @@ final class ControllerRun {
       line = smap.callSite(line);
     }
     return changedLines.contains(path, line);
+  }
+
+  /**
+   * Whether [d] is the re-run's mutant: the id matches, and the whole source line it is reported on
+   * (SMAP-mapped, CR removed) still equals `original`. A changed line yields no result, with a
+   * warning naming it; an edit that only shifts the line does not.
+   */
+  private boolean isRerunTarget(MutationDetails d) {
+    if (!rerun.id.equals(Mutants.id(d.getId()))) return false;
+    String path = path(d);
+    int line = reportLine(d);
+    List<String> source = lines(path);
+    String text = line >= 1 && line <= source.size() ? source.get(line - 1).replace("\r", "") : null;
+    if (rerun.original.equals(text)) return true;
+    markerWarnings.add("pit: re-run of " + rerun.id + " skipped: " + path + ":" + line
+        + " changed since the mutant was recorded");
+    return false;
   }
 
   /** The number of mutants [keeps] dropped because their line could not be mapped to a source line. */
