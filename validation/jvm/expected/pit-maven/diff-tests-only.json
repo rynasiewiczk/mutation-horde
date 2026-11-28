@@ -6,5 +6,8 @@
       "NoCoverage": 1,
       "detected": 2
     }
-  }
+  },
+  "stdoutContains": [
+    "mapping from history"
+  ]
 }

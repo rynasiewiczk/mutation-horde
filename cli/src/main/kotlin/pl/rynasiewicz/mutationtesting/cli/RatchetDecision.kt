@@ -104,3 +104,16 @@ object RatchetDecision {
 
     private fun points(value: Double) = String.format(Locale.ROOT, "%.2f", value)
 }
+
+/**
+ * How many newly survived mutants a ratchet re-runs before it stops: each re-run can be a whole build on an adapter
+ * that tests out of process. The keys past the cap are not re-run and stay regressions, with one warning.
+ */
+object ConfirmCap {
+    const val MAX = 25
+
+    /** The first [max] of [keys] to re-run, and the rest. */
+    fun split(keys: List<String>, max: Int = MAX): Pair<List<String>, List<String>> = keys.take(max) to keys.drop(max)
+
+    fun warning(skipped: Int, max: Int = MAX) = "$skipped newly survived mutants were not re-run: only the first $max are re-run"
+}

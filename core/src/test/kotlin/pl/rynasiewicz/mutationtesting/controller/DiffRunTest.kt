@@ -380,11 +380,11 @@ class DiffRunTest {
     }
 
     @Test
-    fun `a deleted test is mapped through history, not through listTargets`() {
-        writeLib("a.dart")
+    fun `a deleted test is not mapped through history either, as no link outlives its file`() {
         val lines = ChangedLines(emptyMap(), 0, setOf("test/a_test.dart"), setOf("test/a_test.dart"))
-        run(testsWorkspace(), lines, related = fromHistory { listOf("lib/a.dart") })
-        assertEquals(listOf("run", "lib/a.dart"), argv)
+        val result = run(testsWorkspace(), lines, related = fromHistory { listOf("lib/a.dart") })
+        assertFalse(started)
+        assertEquals(ChangedLines.CANNOT_MAP, result.skipped)
     }
 
     @Test

@@ -48,12 +48,21 @@ class RelatedSourcesTest {
     fun `an adapter without listTargets maps by naming and learned links and says so`() {
         val found = discovery(
             target("lib/a.dart", test("test/a_test.dart", "naming:x")),
-            target("lib/b.dart", test("test/a_test.dart", "learned")),
+            target("lib/b.dart", test("test/a_test.dart", "learned:killed")),
             target("lib/c.dart", test("test/a_test.dart", Discovery.ALWAYS)),
         )
         val sources = RelatedSources.fromDiscovery(workspace(listTargets = false)) { found }
         assertEquals(listOf("lib/a.dart", "lib/b.dart"), sources.of(listOf("test/a_test.dart")))
         assertTrue(sources.fromHistory)
+    }
+
+    @Test
+    fun `a stale learned link alone is no evidence, a stale one beside naming is`() {
+        val found = discovery(
+            target("lib/a.dart", RelatedTest("test/a_test.dart", listOf("learned:killed"), stale = true)),
+            target("lib/b.dart", RelatedTest("test/a_test.dart", listOf("learned:killed", "naming:x"), stale = true)),
+        )
+        assertEquals(listOf("lib/b.dart"), RelatedSources.fromDiscovery(workspace(listTargets = false)) { found }.of(listOf("test/a_test.dart")))
     }
 
     @Test

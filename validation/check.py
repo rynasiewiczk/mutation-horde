@@ -230,6 +230,9 @@ def compare(report_path, expected_path, exit_code, stderr_path=None, stdout_path
     for sub in expected.get("stdoutContains", []):
         if sub not in stdout:
             failures.append(f"stdout lacks {sub!r}")
+    for sub in expected.get("stdoutLacks", []):
+        if sub in stdout:
+            failures.append(f"stdout has {sub!r}")
     if "newlySurvived" in expected:
         got = _count("newly survived:", stderr)
         if got != expected["newlySurvived"]:

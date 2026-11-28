@@ -8,5 +8,9 @@
     }
   },
   "newSurvivors": 0,
-  "newlySurvived": 2
+  "newlySurvived": 2,
+  "warningsAbsent": [
+    "was not re-run",
+    "were not re-run"
+  ]
 }

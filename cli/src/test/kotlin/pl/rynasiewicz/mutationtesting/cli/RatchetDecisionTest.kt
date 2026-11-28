@@ -283,4 +283,13 @@ class RatchetDecisionTest {
         assertEquals(5, out.decision.exitCode)
         assertEquals(listOf("not re-run"), out.warnings)
     }
+
+    @Test
+    fun `a confirm cap re-runs the first keys and leaves the rest as regressions`() {
+        val (run, over) = ConfirmCap.split(listOf("a", "b", "c"), max = 2)
+        assertEquals(listOf("a", "b"), run)
+        assertEquals(listOf("c"), over)
+        assertEquals(emptyList<String>(), ConfirmCap.split(listOf("a")).second)
+        assertTrue("1 newly survived mutants were not re-run" in ConfirmCap.warning(1))
+    }
 }

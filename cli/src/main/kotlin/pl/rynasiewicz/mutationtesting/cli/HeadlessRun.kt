@@ -348,7 +348,12 @@ class HeadlessRun(
         val byKey = MutantKeys.compute(report.mutants, report.files.mapValues { it.value.source }, entry.stableIds).map { it.key }.zip(report.mutants).toMap()
         val regressions = mutableListOf<String>()
         val warnings = mutableListOf<String>()
-        for (key in keys) {
+        val (toRun, over) = ConfirmCap.split(keys)
+        if (over.isNotEmpty()) {
+            regressions += over
+            warnings += ConfirmCap.warning(over.size)
+        }
+        for (key in toRun) {
             val found = byKey[key]
             val result = when {
                 cancel.cancelled -> Rerun.Unable("the run was interrupted")

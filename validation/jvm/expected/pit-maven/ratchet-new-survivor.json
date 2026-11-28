@@ -11,5 +11,9 @@
   "newlySurvived": 1,
   "stderrContains": [
     "new mutants survived (not in baseline) > max 0"
+  ],
+  "warningsAbsent": [
+    "was not re-run",
+    "were not re-run"
   ]
 }

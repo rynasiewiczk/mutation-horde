@@ -53,10 +53,10 @@ fun interface RelatedSources {
             val found by lazy { discovery()?.takeIf { it.problems.isEmpty() && it.targets.isNotEmpty() } }
             return object : RelatedSources {
                 override val fromHistory = history
-                override fun of(tests: List<String>) = found?.targets?.filter { target ->
+                override fun of(tests: List<String>) = found?.let { d -> d.targets.filter { target ->
                     DefaultDiscovery.isSource(workspace, target.path) &&
-                        target.tests.any { it.path in tests && it.provenance.any { source -> source != Discovery.ALWAYS } }
-                }?.map { it.path }
+                        target.tests.any { it.path in tests && d.stands(it) }
+                }.map { it.path } }
             }
         }
     }
@@ -250,9 +250,8 @@ class MutationRunController(private val runner: CommandRunner, private val clock
         val testSide = touched.filter { DefaultDiscovery.isTestSide(workspace, it) }.sorted()
         // With a related-tests mapping, a changed test is mapped to the sources it exercises instead of being a target itself.
         // A deleted test and a shared helper that is no test itself cannot be mapped, so they never count as covered.
-        // Learned links outlive a deleted file, so a history mapping may map it.
         val fromHistory = related?.fromHistory == true
-        val unmappable = testSide.filter { (it in changedAll.deleted && !fromHistory) || !DefaultDiscovery.isCandidateTest(workspace, it) }
+        val unmappable = testSide.filter { it in changedAll.deleted || !DefaultDiscovery.isCandidateTest(workspace, it) }
         val tests = if (related == null) emptyList() else testSide.filter { it !in unmappable }
         val mapped = if (tests.isEmpty()) emptyList() else related?.of(tests)
         val whole = mapped.orEmpty().filter(::inTarget).toSortedSet()
@@ -270,7 +269,7 @@ class MutationRunController(private val runner: CommandRunner, private val clock
         if (related != null && unmappable.isNotEmpty()) observer.warning("Not run, no source to map them to: ${unmappable.joinToString()}")
         if (tests.isNotEmpty() && mapped == null) observer.warning("Changed tests were not run: the adapter cannot map tests to sources")
         if (fromHistory && mapped != null && tests.isNotEmpty()) {
-            observer.output("Tests mapped to sources by mapping from history (naming and learned links); not a gate for removing tests.")
+            observer.output("Tests mapped to sources by mapping from history (naming, and learned links where the adapter reports them); not a gate for removing tests.")
             val unmapped = tests.filter { related?.of(listOf(it)).isNullOrEmpty() }
             if (unmapped.isNotEmpty()) observer.warning("Not run, no source to map them to: ${unmapped.joinToString()}")
         }

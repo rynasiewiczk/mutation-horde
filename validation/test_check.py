@@ -165,6 +165,13 @@ class CompareTest(unittest.TestCase):
         self.assertEqual(self.run_compare(r, e, stdout="x: deliberately red [E]").code, 0)
         self.assertEqual(self.run_compare(r, e, stdout="nothing").code, 1)
 
+    def test_stdout_lacks_fails_when_present(self):
+        e = exp({"a.dart": {"detected": 1}})
+        e["stdoutLacks"] = ["mapping from history"]
+        r = rep({"a.dart": ["Killed"]})
+        self.assertEqual(self.run_compare(r, e, stdout="nothing").code, 0)
+        self.assertEqual(self.run_compare(r, e, stdout="x mapping from history").code, 1)
+
     def test_intent_without_reason_matches_on_status_alone(self):
         e = exp({"a.dart": {"detected": 1}})
         e["intents"] = [{"file": "a.dart", "status": "Timeout"}]

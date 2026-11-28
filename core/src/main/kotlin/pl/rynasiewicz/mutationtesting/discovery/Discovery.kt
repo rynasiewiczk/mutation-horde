@@ -66,7 +66,7 @@ data class Discovery(
         .flatMap { it.tests }
 
     /** Whether [test] relates on evidence of its own: not only `always`, and not only stale learned links. */
-    private fun stands(test: RelatedTest): Boolean {
+    fun stands(test: RelatedTest): Boolean {
         val own = test.provenance.filter { it != ALWAYS }
         val learned = own.filter { it in LEARNED }
         return (own - learned.toSet()).isNotEmpty() || (learned.isNotEmpty() && !test.stale)

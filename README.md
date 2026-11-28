@@ -241,9 +241,10 @@ mutation-controller run --workspace app --target lib --since origin/main --max-s
   a deleted test or a helper that is no test itself), or "only tests changed, cannot map tests to sources" (the
   discovery failed or printed output that was rejected, or a workspace without `listTargets` found no link). A pipeline
   should read exit 3 as "no score", not as a pass. A workspace without `listTargets` (PIT) maps through naming and
-  learned links alone, and the run says "mapping from history"; a deleted test maps through its learned links too, and
-  a changed test that maps to nothing is named in a warning. Learned links can be stale for a test that newly covers a
-  source, so such a run can miss sources: it is not a gate for removing tests. Stryker.NET declares `listTargets`
+  learned links where the adapter reports any (PIT reports none today, so it maps by naming only), and the run says
+  "mapping from history"; a deleted test still cannot be mapped, and a changed test that maps to nothing is named in a
+  warning. A stale learned link alone is no evidence. Such a run can miss sources: it is not a gate for removing tests.
+  A ratchet re-runs at most 25 newly survived mutants; the rest stay regressions with a warning. Stryker.NET declares `listTargets`
   (`stryker-net.json`, `Program.cs`) and maps it like Dart. A run whose mutants are all CompileError or Ignored also
   exits 0 and names that; a run whose only mutants are RuntimeErrors has no score and exits 3, as a full run does.
 - Gate: a diff run is stored as a subset and is never the shown score. It has no percentage: with
