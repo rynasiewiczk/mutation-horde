@@ -14,12 +14,14 @@ public sealed record RunOptions(
     string? BaselineDir = null,
     string? Mutators = null,
     string? BaselineRuns = null,
-    bool Rerun = false);
+    bool Rerun = false,
+    bool Live = false);
 
 /// <summary>
 /// Runs Stryker.NET on one source project and turns its final report into the protocol's events and
-/// report. No live source exists (spike), so events are synthesised once the report is read:
-/// `planReady`, one `mutantTested` per mutant, then `runFinished`; `mutantStarted` is never sent.
+/// report. Without `--live`, events are synthesised once the report is read: `planReady`, one `mutantTested` per
+/// mutant, then `runFinished`; `mutantStarted` is never sent. With `--live`, a loopback endpoint receives Stryker.NET's
+/// real-time reporter and the same events go out as the mutants are tested (see `LiveEvents`).
 /// Any failure still ends with a `runFinished` carrying the error and a report with no mutants.
 /// </summary>
 public static class Run
@@ -58,7 +60,9 @@ public static class Run
             var output = OutputDirectory(options.ReportPath);
             if (Directory.Exists(output)) Directory.Delete(output, recursive: true);
             var args = new List<string> { "stryker", "--output", output, "-r", "json" };
-            args.AddRange(Resolution.Arguments(target, root, output, MutatorSelection.IgnoreList(options.Mutators, warnings.Add), warnings.Add, audit ? null : ignore));
+            using var live = options.Live ? StartLive(root, targets, target, ignore, audit, events) : null;
+            if (live is not null) args.AddRange(["-r", "RealTimeDashboard", "--dashboard-api-key", LiveApiKey]);
+            args.AddRange(Resolution.Arguments(target, root, output, MutatorSelection.IgnoreList(options.Mutators, warnings.Add), warnings.Add, audit ? null : ignore, live?.Endpoint.Url));
             foreach (var t in targets) args.AddRange(["-m", MutateGlob(target.Source, t)]);
             // Stryker.NET otherwise ignores the tests that fail its initial run and mutates against a red suite.
             args.Add("--break-on-initial-test-failure");
@@ -102,9 +106,11 @@ public static class Run
                 }
             }
 
-            var result = runner.Run("dotnet", args, Resolution.WorkingDirectory(target, root), Cleanup.StrykerEnvironment);
+            var result = runner.Run("dotnet", args, Resolution.WorkingDirectory(target, root), live is null ? Cleanup.StrykerEnvironment : Cleanup.LiveEnvironment);
             log.Write(result.Stdout);
             log.Write(result.Stderr);
+            live?.Endpoint.Complete();
+            if (live is not null) warnings.AddRange(live.Events.Warnings);
             // Logged here, before any run error, and joined to the run's warnings only once.
             if (Cleanup.Rebuild(root, runner) is { } cleanupWarning)
             {
@@ -120,7 +126,10 @@ public static class Run
                 var reason = Failure.Reason(result.Stdout + "\n" + result.Stderr, result.ExitCode);
                 // A red suite is the run's result, not a tool failure: no mutant was tested.
                 if (Failure.IsBaselineFailure(result.Stdout + "\n" + result.Stderr))
+                {
+                    if (live is not null) warnings.Add(LiveInitialRunWarning);
                     return FinishPartial(reason, targets, options, events, log, [.. warnings, .. cleanupWarnings]);
+                }
                 throw new AdapterException(reason);
             }
             var stryker = File.Exists(reportFile) ? JsonNode.Parse(File.ReadAllText(reportFile))!.AsObject()
@@ -135,13 +144,19 @@ public static class Run
             if (unaudited is { } n) warnings.Add($"stryker-net: {n} Stryker comment ignores were not audited");
             var planned = Mapping.Map(stryker, root, targets, filtered: target.TestCaseFilter is not null, warn: warnings.Add,
                 droppedTestFolders: target.SkippedMtp.Select(p => p.Path[..Math.Max(0, p.Path.LastIndexOf('/'))]).ToList());
+            if (live is not null && live.Events.Calls == 0)
+                warnings.Add("stryker-net: Live events: the real-time reporter sent nothing; events come from the final report");
             foreach (var w in warnings) log.WriteLine($"stryker-net adapter: warning: {w}");
 
             // The final report never holds a Pending mutant (protocol schema); the plan still lists it.
             var report = Mapping.WithoutPending(planned, out var pending);
             WriteReport(options.ReportPath, report);
-            events.Plan(planned);
-            events.Results(report);
+            if (live is { Events.PlanSent: true }) events.Results(report, live.Events.Emitted);
+            else
+            {
+                events.Plan(planned);
+                events.Results(report);
+            }
             events.Finished(options.ReportPath, error: null, [.. warnings, .. cleanupWarnings],
                 partialReason: PartialReason(pending, ignore.Malformed), unaudited: unaudited);
             return 0;
@@ -154,6 +169,22 @@ public static class Run
             events.Finished(options.ReportPath, error: e.Message, [.. warnings, .. cleanupWarnings]);
             return 1;
         }
+    }
+
+    public const string LiveApiKey = "mutation-loopback";
+    public const string LiveInitialRunWarning = "stryker-net: Live events force an environment proxy on a closed loopback port, so tests that call hosts other than localhost fail; this may be why the initial test run failed";
+
+    private sealed record LiveSource(LiveEndpoint Endpoint, LiveEvents Events) : IDisposable
+    {
+        public void Dispose() => Endpoint.Dispose();
+    }
+
+    private static LiveSource StartLive(string root, IReadOnlyList<string> targets, StrykerTarget target, IgnoreRules ignore, bool audit, EventWriter events)
+    {
+        var user = ConfigMerge.ReadUser(Resolution.WorkingDirectory(target, root));
+        var dropped = target.SkippedMtp.Select(p => p.Path[..Math.Max(0, p.Path.LastIndexOf('/'))]).ToList();
+        var liveEvents = new LiveEvents(root, targets, Resolution.Folder(target.Source), ignore, user, audit, target.TestCaseFilter is not null, dropped, events);
+        return new LiveSource(new LiveEndpoint(liveEvents.Consume), liveEvents);
     }
 
     /// <summary>Ends the run as a Partial run with no mutant tested: an empty report naming the targets, and `runFinished.partial`.</summary>
@@ -203,7 +234,14 @@ public static class Run
     /// <summary>Appends one JSON event per line to the controller's events file (`events: file`).</summary>
     internal sealed class EventWriter(string path)
     {
+        private readonly object _gate = new();
+
         private void Append(JsonObject e)
+        {
+            lock (_gate) AppendLocked(e);
+        }
+
+        private void AppendLocked(JsonObject e)
         {
             Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(path))!);
             File.AppendAllText(path, e.ToJsonString() + "\n", new System.Text.UTF8Encoding(false));
@@ -225,10 +263,14 @@ public static class Run
         public void Flaky(IEnumerable<string> names) =>
             Append(new JsonObject { ["type"] = "flakyTests", ["names"] = new JsonArray(names.Order(StringComparer.Ordinal).Distinct().Select(n => (JsonNode)n!).ToArray()) });
 
-        public void Results(JsonObject report)
+        public void Tested(string file, JsonObject mutant) =>
+            Append(new JsonObject { ["type"] = "mutantTested", ["file"] = file, ["mutant"] = mutant.DeepClone() });
+
+        /// <summary>One `mutantTested` per final mutant, except those `alreadySent` says went out live unchanged.</summary>
+        public void Results(JsonObject report, Func<string, JsonObject, bool>? alreadySent = null)
         {
             foreach (var (file, mutant) in Mapping.Mutants(report).Where(m => (string?)m.Mutant["status"] != "Pending"))
-                Append(new JsonObject { ["type"] = "mutantTested", ["file"] = file, ["mutant"] = mutant.DeepClone() });
+                if (alreadySent?.Invoke(file, mutant) != true) Tested(file, mutant);
         }
 
         public void Finished(string report, string? error, IReadOnlyList<string>? warnings = null, string? partialReason = null, int? unaudited = null)

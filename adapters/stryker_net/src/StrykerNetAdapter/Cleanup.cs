@@ -16,6 +16,26 @@ public static class Cleanup
     public static readonly IReadOnlyDictionary<string, string?> StrykerEnvironment =
         new Dictionary<string, string?> { ["MSBUILDDISABLENODEREUSE"] = "1", ["STRYKER_DASHBOARD_API_KEY"] = null };
 
+    public const string LoopbackNoProxy = "localhost,127.0.0.1,::1";
+    public const string ClosedProxy = "http://127.0.0.1:1";
+
+    /// <summary>
+    /// A Live events run's environment: every request goes through an environment proxy on a closed loopback port, with
+    /// loopback exempt, so the real-time reporter reaches the adapter's endpoint and any other outbound call fails. Forcing the
+    /// environment proxy also stops .NET from falling back to a Windows system or PAC proxy.
+    /// </summary>
+    public static IReadOnlyDictionary<string, string?> LiveEnvironment { get; } = BuildLiveEnvironment();
+
+    private static Dictionary<string, string?> BuildLiveEnvironment()
+    {
+        var env = new Dictionary<string, string?>(StrykerEnvironment);
+        foreach (var name in new[] { "HTTP_PROXY", "HTTPS_PROXY", "http_proxy", "https_proxy" }) env[name] = ClosedProxy;
+        foreach (var name in new[] { "ALL_PROXY", "all_proxy" }) env[name] = null;
+        env["NO_PROXY"] = LoopbackNoProxy;
+        env["no_proxy"] = LoopbackNoProxy;
+        return env;
+    }
+
     /// <summary>Builds the root solution, or each test project in a solution-less Workspace; null on success, else the warning.</summary>
     public static string? Rebuild(string root, IProcessRunner runner)
     {

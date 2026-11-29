@@ -53,7 +53,7 @@ public static partial class Resolution
         Path.Combine(root, Folder(target.TestProjects.Count > 0 ? target.TestProjects[0] : target.Source));
 
     /// <summary>Stryker.NET arguments; writes the `-f` config file into <paramref name="outputDir"/> when a filter, an ignore list or a user config applies.</summary>
-    public static List<string> Arguments(StrykerTarget target, string root, string outputDir, IReadOnlyList<string>? ignoreMutations = null, Action<string>? warn = null, IgnoreRules? rules = null)
+    public static List<string> Arguments(StrykerTarget target, string root, string outputDir, IReadOnlyList<string>? ignoreMutations = null, Action<string>? warn = null, IgnoreRules? rules = null, string? liveUrl = null)
     {
         var args = new List<string> { "-p", target.Source.FileName };
         foreach (var test in target.TestProjects) args.AddRange(["-tp", Path.GetFullPath(Path.Combine(root, test.Path))]);
@@ -65,7 +65,7 @@ public static partial class Resolution
         var excludeGlobs = rules is null ? [] : RuleAttribution.ExcludeGlobs(rules, Folder(target.Source));
         var ignoreMethods = rules is null ? [] : RuleAttribution.IgnoreMethods(rules);
         foreach (var glob in excludeGlobs) args.AddRange(["-m", "!" + glob]);
-        if (target.TestCaseFilter is not null || ignore.Count > 0 || user is not null || ignoreMethods.Count > 0)
+        if (target.TestCaseFilter is not null || ignore.Count > 0 || user is not null || ignoreMethods.Count > 0 || liveUrl is not null)
         {
             Directory.CreateDirectory(outputDir);
             var config = Path.GetFullPath(Path.Combine(outputDir, ConfigFileName));
@@ -74,6 +74,12 @@ public static partial class Resolution
             if (ignore.Count > 0) settings["ignore-mutations"] = new JsonArray(ignore.Select(i => (JsonNode)i!).ToArray());
             if (ignoreMethods.Count > 0) settings["ignore-methods"] = new JsonArray(ignoreMethods.Select(m => (JsonNode)m!).ToArray());
             ConfigMerge.Apply(settings, user, warn ?? (_ => { }));
+            // After the merge, which refuses a user dashboard-url: this one is the adapter's own loopback endpoint.
+            if (liveUrl is not null)
+            {
+                settings["dashboard-url"] = liveUrl;
+                settings["project-info"] = new JsonObject { ["name"] = "mutation", ["version"] = "live" };
+            }
             var json = new JsonObject { ["stryker-config"] = settings };
             File.WriteAllText(config, json.ToJsonString(), new System.Text.UTF8Encoding(false));
             args.AddRange(["-f", config]);

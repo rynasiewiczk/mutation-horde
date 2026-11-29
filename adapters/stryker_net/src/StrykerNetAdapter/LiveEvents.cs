@@ -1,0 +1,114 @@
+using System.Collections.Concurrent;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+
+namespace StrykerNetAdapter;
+
+/// <summary>
+/// Turns the `RealTimeDashboard` calls into protocol events. The first PUT is the whole plan (it already holds the
+/// Ignored, CompileError and NoCoverage mutants); each POST batch carries only the mutants just tested. A batch is folded
+/// into the report-shaped state and the state goes through the same translation as the final report (rule attribution,
+/// comment ignores, `Mapping.Map`), so a mutant reads the same live and at the end. Every mutant whose translated form
+/// changed is emitted; a repeated mutant emits nothing.
+/// </summary>
+internal sealed class LiveEvents(
+    string root, IReadOnlyList<string> targets, string projectFolder, IgnoreRules ignore, JsonObject? user, bool audit, bool filtered,
+    IReadOnlyList<string> droppedTestFolders, Run.EventWriter events)
+{
+    private readonly ConcurrentQueue<string> _warnings = new();
+    private readonly Dictionary<string, string> _emitted = new(StringComparer.Ordinal);
+    private JsonObject? _state;
+
+    public bool PlanSent { get; private set; }
+
+    /// <summary>Calls the endpoint consumed, of any kind.</summary>
+    public int Calls { get; private set; }
+
+    public IReadOnlyList<string> Warnings => [.. _warnings];
+
+    public void Consume(LiveRequest request)
+    {
+        Calls++;
+        var path = request.Path.Split('?')[0];
+        if (request.Method == "PUT" && path.StartsWith("/api/real-time", StringComparison.Ordinal)) Plan(request);
+        else if (request.Method == "POST" && path.StartsWith("/api/real-time", StringComparison.Ordinal)) Batch(request);
+        // DELETE /api/real-time and PUT /api/reports are only acknowledged: the final report is read from disk.
+    }
+
+    private void Plan(LiveRequest request)
+    {
+        if (Parse(request.Body) is not JsonObject report || report["files"] is not JsonObject)
+        {
+            _warnings.Enqueue($"stryker-net: Live events: ignored a malformed plan body ({request.Method} {request.Path})");
+            return;
+        }
+        _state = report;
+        var planned = Translate();
+        if (!PlanSent)
+        {
+            events.Plan(planned);
+            PlanSent = true;
+        }
+        EmitChanged(planned);
+    }
+
+    private void Batch(LiveRequest request)
+    {
+        if (Parse(request.Body) is not JsonArray batch)
+        {
+            _warnings.Enqueue($"stryker-net: Live events: ignored a malformed batch body ({request.Method} {request.Path})");
+            return;
+        }
+        if (_state is null)
+        {
+            _warnings.Enqueue("stryker-net: Live events: a batch arrived before the plan; the final report will carry it");
+            return;
+        }
+        var byId = new Dictionary<string, JsonObject>(StringComparer.Ordinal);
+        foreach (var (_, file) in _state["files"]!.AsObject())
+            foreach (var m in file!["mutants"]?.AsArray() ?? [])
+                if ((string?)m!["id"] is { } id) byId[id] = m.AsObject();
+        foreach (var node in batch)
+        {
+            if (node is not JsonObject incoming || (string?)incoming["id"] is not { } id || !byId.TryGetValue(id, out var known)) continue;
+            foreach (var key in new[] { "status", "statusReason", "killedBy", "coveredBy" })
+            {
+                if (incoming.ContainsKey(key)) known[key] = incoming[key]?.DeepClone();
+                else if (key == "statusReason") known.Remove(key);
+            }
+        }
+        EmitChanged(Translate());
+    }
+
+    /// <summary>The state through the final report's translation, on a copy, warnings discarded: staleness is judged on the final report.</summary>
+    private JsonObject Translate()
+    {
+        var copy = _state!.DeepClone().AsObject();
+        RuleAttribution.Apply(copy, root, targets, projectFolder, ignore, user, _ => { }, audit);
+        CommentIgnores.Apply(copy, root, targets, _ => { });
+        return Mapping.Map(copy, root, targets, filtered, _ => { }, droppedTestFolders);
+    }
+
+    private void EmitChanged(JsonObject planned)
+    {
+        foreach (var (file, mutant) in Mapping.Mutants(planned))
+        {
+            if ((string?)mutant["status"] == "Pending") continue;
+            var id = (string?)mutant["id"] ?? "";
+            var text = file + "\n" + mutant.ToJsonString();
+            if (_emitted.TryGetValue(id, out var before) && before == text) continue;
+            _emitted[id] = text;
+            events.Tested(file, mutant);
+        }
+    }
+
+    /// <summary>Whether this final mutant is exactly what was emitted live.</summary>
+    public bool Emitted(string file, JsonObject mutant) =>
+        (string?)mutant["id"] is { } id && _emitted.TryGetValue(id, out var text) && text == file + "\n" + mutant.ToJsonString();
+
+    private static JsonNode? Parse(string body)
+    {
+        try { return JsonNode.Parse(body); }
+        catch (JsonException) { return null; }
+    }
+}

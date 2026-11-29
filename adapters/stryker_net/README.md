@@ -207,3 +207,23 @@ dashboard; nothing left the machine (the dashboard URL was always loopback, the 
   local HTTP server under the forced proxy. The next tasks must cover them with tests; the environment proxy
   taking precedence over the system proxy is .NET's documented behaviour, not verified here.
 - **Upstream tracker (stryker-net, searched 2026-11-29 for "real-time dashboard", "custom reporter", "realtime", "reporter"):** #2517 (closed, crash when a client disconnects), #2820 (closed, spaces removed in real-time items), #2691 (closed, queueing of state updates), #3933 (open, reports not written when a run is interrupted: bears on cancel, so the final PUT may be missing). None blocks the loopback design.
+
+## Live events (`run --live true`)
+
+With `--live true` the adapter hosts a loopback endpoint (a `TcpListener` on `127.0.0.1`, free port, no URL ACL) and runs
+Stryker.NET with `-r json -r RealTimeDashboard`, a dummy `--dashboard-api-key` and `dashboard-url` / `project-info` in the
+generated `-f` file. No other reporter that sends data over the network is enabled, and a `dashboard-url` in the user's
+`stryker-config.json` is still an adapter error. The endpoint answers every call 2xx, malformed bodies included.
+
+- **Events:** the first PUT is the plan (`planReady`, plus `mutantTested` for the Ignored, CompileError and NoCoverage mutants
+  it already holds); each POST batch gives one `mutantTested` per mutant, joined to its file by id; a mutant repeated in a
+  later batch gives nothing. Live state goes through the same translation as the final report (rule attribution, comment
+  ignores, type filter), so relabelled and type-filtered mutants read the same live and at the end.
+- **The final report stays authoritative:** its `planReady` is not repeated, and a mutant is re-sent only when its final form
+  differs from what went out live. A cancelled run keeps the events it received.
+- **Fail closed:** Stryker.NET's environment always gets `HTTP_PROXY`/`HTTPS_PROXY` (both cases) on the closed port
+  `127.0.0.1:1` and `NO_PROXY=localhost,127.0.0.1,::1`, so .NET uses the environment proxy (not a Windows system or PAC proxy),
+  the reporter reaches the endpoint, and any other outbound call fails. **Suites that call hosts other than `localhost` are not
+  supported with Live events**; a red initial test run says so in one warning. A NuGet restore of uncached packages inside
+  Stryker's build also fails under it (not proven either way, see the spike).
+- **If the reporter sends nothing** (reporter absent or changed), the run still completes from the final report with one warning.
