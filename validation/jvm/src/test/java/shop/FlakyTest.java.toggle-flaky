@@ -1,0 +1,14 @@
+package shop;
+
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.nio.file.Path;
+import org.junit.jupiter.api.Test;
+
+class FlakyTest {
+  /** The counter sits in the project directory, so every test run of one checkout shares it. */
+  @Test
+  void alternatesAcrossRuns() {
+    assertTrue(Flaky.tick(Path.of("flaky.counter")));
+  }
+}

@@ -388,6 +388,46 @@
         "--max-new-survivors",
         "0"
       ]
+    },
+    {
+      "id": "flaky-test",
+      "workspace": "shop",
+      "target": "src/main/java/shop/Flaky.java",
+      "toggles": [
+        "flaky"
+      ],
+      "overlay": {
+        "workspaces": [
+          {
+            "name": "shop",
+            "baselineRuns": 2
+          }
+        ]
+      }
+    },
+    {
+      "id": "red-suite-single-run",
+      "workspace": "shop",
+      "target": "src/main/java/shop/Discount.java",
+      "toggles": [
+        "broken"
+      ]
+    },
+    {
+      "id": "red-unmutated-run",
+      "workspace": "shop",
+      "target": "src/main/java/shop/Discount.java",
+      "toggles": [
+        "broken"
+      ],
+      "overlay": {
+        "workspaces": [
+          {
+            "name": "shop",
+            "baselineRuns": 2
+          }
+        ]
+      }
     }
   ]
 }

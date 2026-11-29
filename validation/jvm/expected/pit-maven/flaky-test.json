@@ -1,0 +1,8 @@
+{
+  "exit": 0,
+  "report": "present",
+  "files": "*",
+  "warnings": [
+    "flaky test: [engine:junit-jupiter]/[class:shop.FlakyTest]/[method:alternatesAcrossRuns()]"
+  ]
+}
