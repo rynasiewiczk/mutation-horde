@@ -24,7 +24,7 @@ class MutationReport private constructor(val schemaVersion: String, val files: M
     /** The report's test files, by file key, when it has them. */
     val testFiles: JsonNode? get() = raw["testFiles"]
 
-    /** The adapter says `testFiles` lists only the tests that killed a mutant, not every test it ran. */
+    /** The adapter says `testFiles` is not every test it ran (for PIT: the tests named in `killedBy` or `coveredBy`; a test that covers nothing is absent). */
     val testFilesIncomplete: Boolean get() = raw["testFilesIncomplete"]?.asBoolean() == true
 
     /** The report without the mutants [keep] rejects (given the file key); a file left with none is dropped. */

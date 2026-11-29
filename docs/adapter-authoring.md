@@ -37,7 +37,7 @@ variables (section 4). Each argv element expands to exactly one argument.
 | `prepare` | no | Runs once before `run` (for example, building the adapter). A non-zero exit ends the run as "prepare failed". |
 | `describe` | no, but needed for reuse | Prints one JSON document (protocol schema `$defs/describe`) on stdout: what a run depends on. See below. |
 | `listTargets` | no | Prints `[{"target": ..., "tests": [...]}]` (protocol schema `$defs/targets`): targets and their related tests, workspace-relative `/` paths. Without it the controller discovers tests from `tests.include` and the naming preset. |
-| `listImports` | no, but needed for reuse | Prints a JSON object `{"<file>": ["<imported file>", ...]}` of workspace-relative `/` paths. The controller hashes each file's import closure from it (ADR 0030). |
+| `listImports` | no, but needed for reuse | Prints a JSON object `{"<file>": ["<imported file>", ...]}` of workspace-relative `/` paths. The controller hashes each file's import closure from it (ADR 0030). Every test the run uses must be a key of the graph, else reuse is off for every file (note "... is not in the import graph"), so list test files too. |
 | `run` | **yes** | Runs the tool and emits events (section 2). The only required command. |
 | `cleanup` | no | Runs **exactly once on every path**: after a normal end, a cancel, a crash or a timeout. It must never discard work it did not create (it may restore build output the tool overwrote; it must not `git checkout` the user's tree). |
 
@@ -114,7 +114,7 @@ configuration check (`runconfig/RunConfigCheck.kt`).
 |---|---|---|
 | `sample` | Mutates only `${sample}` mutants per target. | The sample field. `ArgvRules` rejects the config when `run` does not pass `${sample}`. |
 | `nested` | Can include or exclude a target's subfolders. | The Nested field in the run configuration. No variable carries the choice to the adapter yet; see the findings log. |
-| `testSelection` | Runs only `${tests}` against each mutant. | The tests field and narrowed runs. |
+| `testSelection` | Runs only `${tests}` against each mutant. Without it the controller takes the run to use every discovered test (`tests.include` minus excludes), records them as `tests` and seeds every closure with them. | The tests field and narrowed runs. |
 | `liveEvents` | Emits `mutantTested` while the run goes. | Live tree updates. The contract suite fails a run that declares it and emits no `mutantTested`. |
 | `fileTarget` | Accepts a comma-separated file list as `${target}`. | Reuse (with `describe` and `listImports`), diff runs on files, Rerun Failed and Re-run this mutant by file. |
 | `mutantTarget` | Accepts mutant ids as `${mutants}`. | Rerun by id (with `stableIds`) and Re-run this mutant. `ArgvRules` rejects `${mutants}` without it. See the rerun argv below. |
@@ -185,7 +185,7 @@ rules (`$defs/adapterReport`, `ContractSuite`):
 - `files[*].source` is required, and every mutant location lies within it.
 - Mutant ids are unique.
 
-Optional fields the controller uses: `testFiles` (feeds the Per-test view and learned discovery), `coveredBy`
+Optional fields the controller uses: `testFiles` (feeds the Per-test view, learned discovery and the Confirm re-run's covered set: when any `coveredBy` id of a mutant is unlisted, the re-run falls back to the related tests or the full test set), `coveredBy`
 and `killedBy` on each mutant (`report/TestMatrix.kt`), and `statusReason` (shown with the status).
 
 **Scoring** (`report/Score.kt`, as mutation-testing-metrics defines it): Killed and Timeout are detected,

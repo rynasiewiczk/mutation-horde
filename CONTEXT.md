@@ -174,7 +174,7 @@ _Avoid_: Cached result, skipped file
 
 **Closure seeds**:
 The paths a file's import closure starts from: the file itself and every test the run uses (the selection on a restricted run of an adapter with `testSelection`, otherwise every discovered test). The same test seeds are used for every file of a run, and the sorted seed list is part of the closure digest, so a test joining or leaving the run changes it.
-_Avoid_: Related tests (for the seeds), own tests
+_Avoid_: Related tests (for the seeds), own tests (`FileInputs.ownTests` keeps that name on purpose: it scopes staleness only)
 
 **Hop**:
 One carry-over of a Reused result from one run to the next without a fresh test. A file's hop count
