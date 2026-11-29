@@ -13,7 +13,8 @@ class ReuseTest {
     private val test = "test/a_test.dart"
     private val other = "test/b_test.dart"
     private val config = mapOf(Fingerprint.RUN_ARGV to "run", "describe.ignoreFile" to "i1")
-    private val closure = mapOf(file to "s1", test to "t1", "test/fake.dart" to "f1")
+    private val digest = "c1"
+    private val closure = Closure(setOf(file, test, "test/fake.dart"), digest)
 
     private fun entry(
         sources: Map<String, String> = mapOf(file to "s1"),
@@ -25,12 +26,12 @@ class ReuseTest {
         audit: Boolean = false,
         narrowed: Boolean = false,
     ) = HistoryEntry(
-        runId = "1", target = file, sources = sources, tests = tests, manifests = manifests,
+        runId = "1", target = file, sources = sources, tests = tests, manifests = manifests, closureVersion = Closures.VERSION,
         fingerprint = fingerprint?.let(::RunFingerprint), sampled = sampled, subset = subset, audit = audit,
         narrowed = narrowed, stableIds = true,
     )
 
-    private fun prior(vararg mutants: PriorMutant, closure: Map<String, String>? = this.closure) =
+    private fun prior(vararg mutants: PriorMutant, closure: String? = digest) =
         mapOf(file to PriorFile(mutants.toList().ifEmpty { listOf(PriorMutant(MutantStatus.Survived)) }, closure))
 
     private fun now(
@@ -39,7 +40,7 @@ class ReuseTest {
         manifests: Map<String, String> = mapOf("pubspec.lock" to "m1"),
     ) = CurrentInputs(fingerprint = fingerprint, manifests = manifests, hashFiles = { wanted -> hashes.filterKeys { it in wanted } })
 
-    private fun inputs(closure: Map<String, String>? = this.closure, tests: Set<String> = setOf(test)) = mapOf(file to FileInputs(tests, closure))
+    private fun inputs(closure: Closure? = this.closure, tests: Set<String> = setOf(test)) = mapOf(file to FileInputs(tests, closure))
 
     private fun plan(
         last: HistoryEntry? = entry(),
@@ -122,7 +123,13 @@ class ReuseTest {
 
     @Test
     fun `a changed import closure re-tests for deps`() {
-        assertRetest(RetestReason.DEPS, plan(files = inputs(closure = closure + ("test/fake.dart" to "f2"))))
+        assertRetest(RetestReason.DEPS, plan(files = inputs(closure = closure.copy(digest = "c2"))))
+    }
+
+    @Test
+    fun `an entry in another closure version reads as no entry`() {
+        assertRetest(RetestReason.NO_PRIOR, plan(last = entry().copy(closureVersion = "")))
+        assertRetest(RetestReason.NO_PRIOR, plan(last = entry().copy(closureVersion = "d0")))
     }
 
     @Test
@@ -147,7 +154,7 @@ class ReuseTest {
 
     @Test
     fun `a report with killedBy and no coveredBy reuses a killed file while an unrelated test changes`() {
-        val priorFiles = priorFilesOf(entry().copy(closures = mapOf(file to closure)), dartReport, null)
+        val priorFiles = priorFilesOf(entry().copy(closureDigests = mapOf(file to digest)), dartReport, null)
         assertEquals(setOf(test), priorFiles.getValue(file).mutants.single().killedBy)
         val unrelated = mapOf(file to "s1", test to "t1", other to "o2")
         assertEquals(listOf(file), plan(priorFiles = priorFiles, current = now(hashes = unrelated), files = inputs(tests = setOf(test, other))).reused)
@@ -227,7 +234,7 @@ class ReuseTest {
 
     @Test
     fun `a file reused five times is re-tested and one reused four times is not`() {
-        fun carried(hops: Int) = mapOf(file to PriorFile(listOf(PriorMutant(MutantStatus.Survived)), closure, ReusedFile("0", hops, 1)))
+        fun carried(hops: Int) = mapOf(file to PriorFile(listOf(PriorMutant(MutantStatus.Survived)), digest, ReusedFile("0", hops, 1)))
         assertRetest(RetestReason.HOPS, plan(priorFiles = carried(MAX_REUSE_HOPS)))
         assertEquals(listOf(file), plan(priorFiles = carried(MAX_REUSE_HOPS - 1)).reused)
     }

@@ -104,7 +104,7 @@ class MutationRunController(private val runner: CommandRunner, private val clock
         usedTests: Map<String, List<String>>? = null,
         narrowed: Boolean = testsRestricted,
         reuse: ReuseRequest? = null,
-        closures: Map<String, Map<String, String>>? = reuse?.let { ReuseWiring.closures(it.files) },
+        closures: Map<String, String>? = reuse?.let { ReuseWiring.closures(it.files) },
         changed: ChangedLines? = null,
         related: RelatedSources? = null,
         /** The version `describe` reported; defaults to the fingerprint's. A diff run that skipped `describe` passes it explicitly. */
@@ -134,7 +134,7 @@ class MutationRunController(private val runner: CommandRunner, private val clock
         usedTests: Map<String, List<String>>?,
         narrowed: Boolean,
         reuse: ReuseRequest?,
-        closures: Map<String, Map<String, String>>?,
+        closures: Map<String, String>?,
         scope: ChangedLines?,
     ): ControllerRun {
         val capabilities = workspace.adapter!!.capabilities.orEmpty()

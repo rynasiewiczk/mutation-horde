@@ -39,14 +39,20 @@ sealed interface ReuseDecision {
 data class PriorMutant(val status: MutantStatus, val killedBy: Set<String> = emptySet())
 
 /**
- * What the previous run recorded for one file. [closure] is the content hash of every file in the transitive
- * import closure of the file and its related tests; null when no import graph was available then. [reused] is set
+ * What the previous run recorded for one file. [closure] is the digest ([Closure.digest]) of the transitive import
+ * closure of the file and its related tests; null when no import graph was available then. [reused] is set
  * when that run itself carried the file's results over from an earlier one.
  */
-data class PriorFile(val mutants: List<PriorMutant>, val closure: Map<String, String>?, val reused: ReusedFile? = null)
+data class PriorFile(val mutants: List<PriorMutant>, val closure: String?, val reused: ReusedFile? = null)
 
-/** What is known now for one file: the tests discovery relates to it, and its import closure hashes (null: no import graph). */
-data class FileInputs(val ownTests: Set<String>, val closure: Map<String, String>?)
+/**
+ * A file's transitive import closure as it is now: the workspace [paths] of its members, and one [digest] over their
+ * content hashes. Reuse only compares closures for equality, so the digest is what a history entry stores.
+ */
+data class Closure(val paths: Set<String>, val digest: String)
+
+/** What is known now for one file: the tests discovery relates to it, and its import closure (null: no import graph). */
+data class FileInputs(val ownTests: Set<String>, val closure: Closure?)
 
 /** [decisions] by workspace path, in the order the files were given. */
 data class ReusePlan(val decisions: Map<String, ReuseDecision>) {
@@ -73,7 +79,7 @@ fun reusePlan(
     val global = prior?.let { globalReason(it, current) }
     return ReusePlan(files.mapValues { (path, inputs) ->
         val reason = when {
-            prior == null || prior.partial || prior.audit || !prior.comparable -> RetestReason.NO_PRIOR
+            prior == null || prior.partial || prior.audit || !prior.comparable || prior.closureVersion != Closures.VERSION -> RetestReason.NO_PRIOR
             global != null -> global
             else -> fileReason(prior, priorFiles[path], path, inputs, current, files.keys - path)
         }
@@ -101,10 +107,10 @@ private fun fileReason(prior: HistoryEntry, previous: PriorFile?, path: String, 
     val sourceNow = current.hashFiles(setOf(path))[path]
     if (sourceNow != recordedSource || (seen.reason == StaleReason.SOURCE_CHANGED && path in seen.changedPaths)) return RetestReason.SOURCE
     // A changed watched file that is neither another target file nor in this file's import closure has no judge below.
-    if (seen.reason == StaleReason.SOURCE_CHANGED && seen.changedPaths.any { it != path && it !in others && it !in now.closure.orEmpty() }) return RetestReason.DEPS
+    if (seen.reason == StaleReason.SOURCE_CHANGED && seen.changedPaths.any { it != path && it !in others && it !in now.closure?.paths.orEmpty() }) return RetestReason.DEPS
     if (testsChanged(prior, path, previous, now, current)) return RetestReason.TESTS
     val before = previous.closure
-    if (before == null || now.closure == null || before != now.closure) return RetestReason.DEPS
+    if (before == null || now.closure == null || before != now.closure.digest) return RetestReason.DEPS
     if (previous.mutants.any { it.status == MutantStatus.Timeout || it.status == MutantStatus.RuntimeError || it.status == MutantStatus.Pending }) {
         return RetestReason.STATUS
     }
@@ -186,7 +192,7 @@ fun priorFilesOf(entry: HistoryEntry, report: MutationReport, reportRoot: String
             file.mutants.map { mutant ->
                 PriorMutant(mutant.status, mutant.raw["killedBy"].items().map { testPaths[it.asText()] ?: UNRESOLVED_KILLER }.toSet())
             },
-            entry.closures?.get(path),
+            entry.closureDigests?.get(path),
             entry.reused?.get(path),
         )
     }

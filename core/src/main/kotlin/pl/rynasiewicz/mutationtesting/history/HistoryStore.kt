@@ -1,8 +1,10 @@
 package pl.rynasiewicz.mutationtesting.history
 
 import com.fasterxml.jackson.annotation.JsonIgnore
+import com.fasterxml.jackson.annotation.JsonIgnoreProperties
 import pl.rynasiewicz.mutationtesting.config.ConfigJson
 import pl.rynasiewicz.mutationtesting.config.Storage
+import pl.rynasiewicz.mutationtesting.controller.Closures
 import pl.rynasiewicz.mutationtesting.controller.FileMutant
 import pl.rynasiewicz.mutationtesting.controller.MutantStatus
 import pl.rynasiewicz.mutationtesting.controller.RunFingerprint
@@ -25,7 +27,11 @@ import java.time.format.DateTimeFormatter
  */
 data class ReusedFile(val from: String = "", val hops: Int = 0, val verifiedAtMillis: Long = 0)
 
-/** One stored run. [statuses] maps each mutant key to its final status. */
+/**
+ * One stored run. [statuses] maps each mutant key to its final status. `closures` is the retired map-per-file form of
+ * [closureDigests]: an entry that holds it still loads, and reads as written before [Closures.VERSION].
+ */
+@JsonIgnoreProperties("closures")
 data class HistoryEntry(
     val runId: String = "",
     val workspace: String = "",
@@ -64,8 +70,10 @@ data class HistoryEntry(
     val audit: Boolean = false,
     /** [MutantKeys.VERSION] the [statuses] keys are in; empty for an entry written before the composite key. */
     val keyVersion: String = "",
-    /** Content hashes of each file's import closure when the run started, by workspace path; null when none was known. */
-    val closures: Map<String, Map<String, String>>? = null,
+    /** One digest of each file's import closure when the run started, by workspace path; null when none was known. */
+    val closureDigests: Map<String, String>? = null,
+    /** [Closures.VERSION] the [closureDigests] are in; empty for an entry written before closures were digests. */
+    val closureVersion: String = "",
     /** The files whose results were carried over from an earlier run, by workspace path; null when the run reused nothing or predates reuse. */
     val reused: Map<String, ReusedFile>? = null,
     /** The run did not test everything it claims (the adapter said so, or it exited non-zero): stored for the record, never a full run. */
@@ -140,7 +148,7 @@ class HistoryStore(private val dir: Path, private val workspace: String, private
         warnings: List<RunWarning> = emptyList(),
         flakyTests: List<String> = emptyList(),
         audit: Boolean = false,
-        closures: Map<String, Map<String, String>>? = null,
+        closures: Map<String, String>? = null,
         reused: Map<String, ReusedFile>? = null,
         partialRun: Boolean = false,
         partialReason: String? = null,
@@ -180,7 +188,8 @@ class HistoryStore(private val dir: Path, private val workspace: String, private
             flakyTests = flakyTests,
             audit = audit,
             keyVersion = MutantKeys.VERSION,
-            closures = closures,
+            closureDigests = closures,
+            closureVersion = Closures.VERSION,
             reused = reused?.ifEmpty { null },
             partialRun = partialRun,
             partialReason = partialReason,

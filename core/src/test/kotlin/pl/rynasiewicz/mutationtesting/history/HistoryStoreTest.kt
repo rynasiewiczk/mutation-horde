@@ -11,6 +11,7 @@ import pl.rynasiewicz.mutationtesting.config.ConfigJson
 import pl.rynasiewicz.mutationtesting.config.ConfigSchema
 import pl.rynasiewicz.mutationtesting.config.Storage
 import pl.rynasiewicz.mutationtesting.controller.AdapterEvent
+import pl.rynasiewicz.mutationtesting.controller.Closures
 import pl.rynasiewicz.mutationtesting.controller.FileMutant
 import pl.rynasiewicz.mutationtesting.controller.MutantResult
 import pl.rynasiewicz.mutationtesting.controller.MutantStatus
@@ -53,13 +54,28 @@ class HistoryStoreTest {
             .also { now = now.plus(Duration.ofMinutes(1)) }
 
     @Test
-    fun `import closure hashes round-trip and an entry without them reads as none`() {
+    fun `import closure digests round-trip and an entry without them reads as none`() {
         val store = store()
         val report = report("Killed")
-        val closures = mapOf("lib/a.dart" to mapOf("lib/a.dart" to "h1", "lib/b.dart" to "h2"))
+        val closures = mapOf("lib/a.dart" to "d1", "lib/b.dart" to "d2")
         store.record(Reconciler.reconcile(emptyList(), report, false), report, invalid = false, stableIds = true, sampleSize = null, closures = closures)
-        assertEquals(closures, store.load().entries.single().closures)
-        assertEquals(null, HistoryEntry().closures)
+        val stored = store.load().entries.single()
+        assertEquals(closures, stored.closureDigests)
+        assertEquals(Closures.VERSION, stored.closureVersion)
+        assertEquals(null, HistoryEntry().closureDigests)
+        assertEquals("", HistoryEntry().closureVersion)
+    }
+
+    @Test
+    fun `an entry written with closure maps still loads and reads as an older closure version`() {
+        val mapper = pl.rynasiewicz.mutationtesting.config.ConfigJson.mapper
+        val old = mapper.readTree(mapper.writeValueAsString(HistoryEntry(runId = "old"))) as com.fasterxml.jackson.databind.node.ObjectNode
+        old.remove(listOf("closureDigests", "closureVersion"))
+        old.putObject("closures").putObject("lib/a.dart").put("lib/a.dart", "h1")
+        val loaded = mapper.readValue(mapper.writeValueAsString(old), HistoryEntry::class.java)
+        assertEquals("old", loaded.runId)
+        assertEquals(null, loaded.closureDigests)
+        assertEquals("", loaded.closureVersion)
     }
 
     @Test

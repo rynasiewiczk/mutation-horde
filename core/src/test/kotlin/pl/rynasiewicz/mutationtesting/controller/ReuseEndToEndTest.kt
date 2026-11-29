@@ -1,6 +1,7 @@
 package pl.rynasiewicz.mutationtesting.controller
 
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertNotNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Assumptions.assumeTrue
 import org.junit.jupiter.api.BeforeEach
@@ -130,9 +131,8 @@ class ReuseEndToEndTest {
         fixture()
         reports += report()
         val first = (run(reuse = false).record as RecordResult.Stored).entry
-        assertEquals(setOf("lib/a.dart", "lib/b.dart"), first.closures!!.keys)
-        assertTrue("lib/util.dart" in first.closures.getValue("lib/a.dart"))
-        assertTrue("test/helper.dart" in first.closures.getValue("lib/a.dart"))
+        assertEquals(setOf("lib/a.dart", "lib/b.dart"), first.closureDigests!!.keys)
+        assertTrue(first.closureDigests.getValue("lib/a.dart") != first.closureDigests.getValue("lib/b.dart"))
         launched.clear()
         val second = run(reuse = true)
         assertTrue(second.reuse!!.reused > 0, second.reuse.toString())
@@ -150,7 +150,7 @@ class ReuseEndToEndTest {
         writeAt("dep/lib/x.dart", "")
         reports += report()
         val first = (run(reuse = false).record as RecordResult.Stored).entry
-        assertTrue("../dep/lib/x.dart" in first.closures!!.getValue("lib/a.dart"), first.closures.toString())
+        assertNotNull(first.closureDigests!!["lib/a.dart"])
         writeAt("dep/lib/x.dart", "// edited\n")
         reports += report()
         launched.clear()

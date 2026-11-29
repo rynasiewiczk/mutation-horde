@@ -665,8 +665,7 @@ class HeadlessRunTest {
         val args = arrayOf("--workspace", "app", "--target", "lib")
         assertEquals(0, run(*args, scripts = reuseScripts()), err.toString())
         val first = history().load().entries.single()
-        assertEquals(setOf("lib/a.dart"), first.closures!!.keys)
-        assertTrue("test/a_test.dart" in first.closures!!.getValue("lib/a.dart"))
+        assertEquals(setOf("lib/a.dart"), first.closureDigests!!.keys)
 
         steps.clear()
         assertEquals(0, run(*args, scripts = reuseScripts()), err.toString())

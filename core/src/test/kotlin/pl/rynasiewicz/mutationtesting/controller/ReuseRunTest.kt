@@ -94,7 +94,7 @@ class ReuseRunTest {
 
     private fun inputs(vararg paths: String) = ReuseRequest(
         current = CurrentInputs(fingerprint = fingerprint, hashFiles = { Watch.hashFiles(root, it) }),
-        files = paths.associateWith { FileInputs(setOf(testPath), mapOf(it to Watch.hashFiles(root, setOf(it)).getValue(it))) },
+        files = paths.associateWith { FileInputs(setOf(testPath), Closure(setOf(it), Closures.digest(Watch.hashFiles(root, setOf(it))))) },
     )
 
     private fun run(workspace: Workspace, target: String, observer: RecordingObserver = RecordingObserver(), vararg paths: String = allFiles.toTypedArray()): ControllerRun {

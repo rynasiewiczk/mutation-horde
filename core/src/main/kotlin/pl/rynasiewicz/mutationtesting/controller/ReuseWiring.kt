@@ -82,15 +82,31 @@ object ReuseWiring {
         if (announce && outcome != null && graph.isEmpty() && files.isNotEmpty()) {
             observer.output(if (outcome is CaptureOutcome.Printed) NO_GRAPH_NOTE else IMPORTS_FAILED_NOTE)
         }
+        val hashes = HashMemo(hashFiles)
         return files.associateWith { file ->
             val tests = ownTests(file)
-            FileInputs(tests, closure(graph, file, tests, hashFiles))
+            FileInputs(tests, closure(graph, file, tests, hashes::of))
+        }
+    }
+
+    /** Reads each file once however many closures hold it. */
+    private class HashMemo(private val hashFiles: (Set<String>) -> Map<String, String>) {
+        private val known = HashMap<String, String?>()
+
+        fun of(paths: Set<String>): Map<String, String> {
+            val missing = paths.filter { it !in known }.toSet()
+            if (missing.isNotEmpty()) {
+                val hashed = hashFiles(missing)
+                missing.forEach { known[it] = hashed[it] }
+            }
+            return paths.mapNotNull { path -> known[path]?.let { path to it } }.toMap()
         }
     }
 
     /**
-     * Content hashes of [file], its [tests] and everything they import, transitively. Null when [graph] has no entry
-     * for [file], or when any file of the closure is missing or unreadable: an unknown input never counts as an
+     * The closure of [file], its [tests] and everything they import, transitively, with a [Closure.digest] over the
+     * content hashes of its members. Null when [graph] has no entry for [file] or for any of [tests] (every test file
+     * is a key of a graph), or when any member is missing or unreadable: an unknown input never counts as an
      * unchanged one. A path dependency's source is hashed like any other file once the graph has an edge to it
      * (a `..`-relative path when the package lies outside the workspace).
      */
@@ -99,16 +115,30 @@ object ReuseWiring {
         file: String,
         tests: Set<String>,
         hashFiles: (Set<String>) -> Map<String, String>,
-    ): Map<String, String>? {
-        if (file !in graph) return null
+    ): Closure? {
+        if (file !in graph || tests.any { it !in graph }) return null
         val seen = linkedSetOf(file).also { it += tests }
         val pending = ArrayDeque(seen)
         while (pending.isNotEmpty()) graph[pending.removeFirst()].orEmpty().filter(seen::add).forEach(pending::add)
         val hashed = hashFiles(seen)
-        return hashed.takeIf { seen.all { it in hashed } }
+        if (!seen.all { it in hashed }) return null
+        return Closure(seen, Closures.digest(hashed))
     }
 
-    /** The closures to store with a run, by file; null when none is known. */
-    fun closures(files: Map<String, FileInputs>): Map<String, Map<String, String>>? =
-        files.mapNotNull { (path, inputs) -> inputs.closure?.let { path to it } }.toMap().ifEmpty { null }
+    /** The closure digests to store with a run, by file; null when none is known. */
+    fun closures(files: Map<String, FileInputs>): Map<String, String>? =
+        files.mapNotNull { (path, inputs) -> inputs.closure?.let { path to it.digest } }.toMap().ifEmpty { null }
+}
+
+/** The digest of a closure, and the version of its form in a history entry. */
+object Closures {
+    /** Bumped when [digest] or its storage changes: an entry in another version is never a reuse source. */
+    const val VERSION = "d1"
+
+    /** SHA-256 over the `path<NUL>hash` pairs of [hashes], sorted by path, so equal closures give equal digests. */
+    fun digest(hashes: Map<String, String>): String {
+        val sha = java.security.MessageDigest.getInstance("SHA-256")
+        hashes.toSortedMap().forEach { (path, hash) -> sha.update("$path\u0000$hash\u0000".toByteArray(Charsets.UTF_8)) }
+        return sha.digest().joinToString("") { "%02x".format(it) }
+    }
 }

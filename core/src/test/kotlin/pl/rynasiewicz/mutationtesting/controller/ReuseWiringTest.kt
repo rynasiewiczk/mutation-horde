@@ -6,6 +6,7 @@ import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
+import pl.rynasiewicz.mutationtesting.history.HistoryEntry
 import pl.rynasiewicz.mutationtesting.config.Adapter
 import pl.rynasiewicz.mutationtesting.config.Capability
 import pl.rynasiewicz.mutationtesting.config.Concurrency
@@ -134,8 +135,8 @@ class ReuseWiringTest {
             testPath to listOf("test/helper.dart"),
         )
         val closure = ReuseWiring.closure(graph, "lib/a.dart", setOf(testPath), hash)!!
-        assertEquals(setOf("lib/a.dart", "lib/util.dart", "lib/deep.dart", testPath, "test/helper.dart"), closure.keys)
-        assertEquals(Watch.hashFiles(root, setOf("test/helper.dart")), closure.filterKeys { it == "test/helper.dart" })
+        assertEquals(setOf("lib/a.dart", "lib/util.dart", "lib/deep.dart", testPath, "test/helper.dart"), closure.paths)
+        assertEquals(Closures.digest(Watch.hashFiles(root, closure.paths)), closure.digest)
     }
 
     @Test
@@ -144,7 +145,7 @@ class ReuseWiringTest {
         val graph = mapOf("lib/a.dart" to listOf("lib/util.dart", "lib/gone.dart"), "lib/util.dart" to emptyList(), testPath to emptyList())
         assertNull(ReuseWiring.closure(graph, "lib/a.dart", setOf(testPath), hash))
         java.nio.file.Files.delete(root.resolve(testPath))
-        assertNull(ReuseWiring.closure(mapOf("lib/a.dart" to emptyList()), "lib/a.dart", setOf(testPath), hash))
+        assertNull(ReuseWiring.closure(mapOf("lib/a.dart" to emptyList(), testPath to emptyList()), "lib/a.dart", setOf(testPath), hash))
     }
 
     @Test
@@ -156,7 +157,7 @@ class ReuseWiringTest {
             val graph = mapOf("lib/a.dart" to listOf("../$dep/lib/core.dart"), testPath to emptyList())
             fun closure() = ReuseWiring.closure(graph, "lib/a.dart", setOf(testPath), hash)!!
             val before = closure()
-            assertTrue("../$dep/lib/core.dart" in before.keys)
+            assertTrue("../$dep/lib/core.dart" in before.paths)
             write("../$dep/lib/core.dart", "v2")
             assertTrue(before != closure())
         } finally {
@@ -180,6 +181,59 @@ class ReuseWiringTest {
     }
 
     @Test
+    fun `a seed test the graph does not know gives no closure`() {
+        sources()
+        val graph = mapOf("lib/a.dart" to listOf("lib/util.dart"), "lib/util.dart" to emptyList())
+        assertNull(ReuseWiring.closure(graph, "lib/a.dart", setOf(testPath), hash))
+        assertNotNull(ReuseWiring.closure(graph + (testPath to emptyList()), "lib/a.dart", setOf(testPath), hash))
+    }
+
+    @Test
+    fun `equal closures give equal digests and any changed member changes it`() {
+        sources()
+        val graph = mapOf("lib/a.dart" to listOf("lib/util.dart"), "lib/util.dart" to emptyList(), testPath to emptyList())
+        fun digest() = ReuseWiring.closure(graph, "lib/a.dart", setOf(testPath), hash)!!.digest
+        val before = digest()
+        assertEquals(before, digest())
+        write("lib/util.dart", "changed")
+        assertTrue(before != digest())
+        write("lib/util.dart", "u")
+        write(testPath, "changed test")
+        assertTrue(before != digest())
+    }
+
+    @Test
+    fun `the digest depends on paths as well as contents`() {
+        assertTrue(Closures.digest(mapOf("a" to "h1", "b" to "h2")) != Closures.digest(mapOf("a" to "h2", "b" to "h1")))
+        assertEquals(Closures.digest(mapOf("a" to "h1", "b" to "h2")), Closures.digest(mapOf("b" to "h2", "a" to "h1")))
+    }
+
+    @Test
+    fun `thousands of files in one package are each read once`() {
+        val names = (1..2000).map { "lib/f$it.dart" }
+        val graph = names.zip(names.drop(1) + names.first()).associate { (from, to) -> from to listOf(to) } + (testPath to listOf(names.first()))
+        val reads = HashMap<String, Int>()
+        val counting: (Set<String>) -> Map<String, String> = { paths ->
+            paths.forEach { reads.merge(it, 1, Int::plus) }
+            paths.associateWith { "h" }
+        }
+        imports = com.fasterxml.jackson.databind.ObjectMapper().writeValueAsString(graph)
+        val inputs = ReuseWiring.inputs(commands, workspace, context(), observer, names, { setOf(testPath) }, counting, announce = false)
+        assertEquals(2000, inputs.size)
+        assertTrue(inputs.values.all { it.closure != null && it.closure.paths.size == 2001 })
+        assertTrue(reads.values.all { it == 1 }, reads.filterValues { it != 1 }.toString())
+        assertEquals(2001, reads.size)
+    }
+
+    @Test
+    fun `a stored entry holds one short digest per file`() {
+        val digest = Closures.digest(mapOf("lib/a.dart" to "h"))
+        val entry = HistoryEntry(closureDigests = (1..2000).associate { "lib/f$it.dart" to digest }, closureVersion = Closures.VERSION)
+        val json = pl.rynasiewicz.mutationtesting.config.ConfigJson.mapper.writeValueAsString(entry)
+        assertTrue(json.length < 300_000, json.length.toString())
+    }
+
+    @Test
     fun `a file the graph does not know has no closure`() {
         sources()
         assertNull(ReuseWiring.closure(mapOf("lib/b.dart" to emptyList()), "lib/a.dart", emptySet(), hash))
@@ -189,8 +243,8 @@ class ReuseWiringTest {
     @Test
     fun `closures come from the adapter's listImports and are null without one`() {
         sources()
-        assertEquals(setOf("lib/a.dart", "lib/util.dart", testPath, "test/helper.dart"), inputs().getValue("lib/a.dart").closure!!.keys)
-        assertEquals(setOf("lib/b.dart", testPath, "test/helper.dart"), inputs().getValue("lib/b.dart").closure!!.keys)
+        assertEquals(setOf("lib/a.dart", "lib/util.dart", testPath, "test/helper.dart"), inputs().getValue("lib/a.dart").closure!!.paths)
+        assertEquals(setOf("lib/b.dart", testPath, "test/helper.dart"), inputs().getValue("lib/b.dart").closure!!.paths)
         val without = workspace.copy(adapter = workspace.adapter!!.copy(listImports = null))
         val none = ReuseWiring.inputs(commands, without, context(), observer, files, { setOf(testPath) }, hash)
         assertEquals(listOf(null, null), none.values.map { it.closure })
@@ -218,7 +272,7 @@ class ReuseWiringTest {
         sources()
         reports += report()
         val first = (run(reuse = false).record as RecordResult.Stored).entry
-        assertEquals(setOf("lib/a.dart", "lib/b.dart"), first.closures!!.keys)
+        assertEquals(setOf("lib/a.dart", "lib/b.dart"), first.closureDigests!!.keys)
         launched.clear()
         val second = run(reuse = true)
         assertEquals(ReuseSummary(reused = 2, total = 2), second.reuse)
@@ -232,7 +286,7 @@ class ReuseWiringTest {
         run(reuse = false)
         reports += report()
         val middle = (run(reuse = false).record as RecordResult.Stored).entry
-        assertNotNull(middle.closures)
+        assertNotNull(middle.closureDigests)
         launched.clear()
         assertEquals(ReuseSummary(reused = 2, total = 2), run(reuse = true).reuse)
     }
@@ -270,7 +324,7 @@ class ReuseWiringTest {
         assertEquals(listOf(ReuseWiring.NO_GRAPH_NOTE), observer.output)
         assertEquals("Reuse is off: List imports ran but printed no import graph, so every file is tested again", ReuseWiring.NO_GRAPH_NOTE)
         assertTrue(!ReuseWiring.known(fileInputs))
-        imports = """{"lib/a.dart":[],"lib/b.dart":[]}"""
+        imports = """{"lib/a.dart":[],"lib/b.dart":[],"test/a_test.dart":[]}"""
         assertTrue(ReuseWiring.known(inputs()))
         assertEquals(1, observer.output.size)
     }

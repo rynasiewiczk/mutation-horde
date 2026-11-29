@@ -172,7 +172,7 @@ class HeadlessRun(
     private val env: (String) -> String? = System::getenv,
     private val git: GitRunner? = null,
 ) {
-    private class Prepared(val fingerprint: RunFingerprint, val usedTests: Map<String, List<String>>?, val reuse: ReuseRequest?, val closures: Map<String, Map<String, String>>?)
+    private class Prepared(val fingerprint: RunFingerprint, val usedTests: Map<String, List<String>>?, val reuse: ReuseRequest?, val closures: Map<String, String>?)
 
     private object NoLock : EditorLock {
         override fun lock(files: List<Path>) = Unit
