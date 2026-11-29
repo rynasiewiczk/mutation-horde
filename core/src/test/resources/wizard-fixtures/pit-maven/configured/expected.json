@@ -14,7 +14,7 @@
       "name": "configured",
       "root": ".",
       "sources": { "include": ["src/main/java/**/*.java"] },
-      "tests": { "include": ["src/test/java/**/*Test.java"], "preset": "java" },
+      "tests": { "include": ["src/test/java/**/*Test.java"], "preset": "java", "manifests": ["pom.xml", ".mvn/wrapper/maven-wrapper.properties"] },
       "adapter": {
         "minAdapterVersion": "1.1.0",
         "prepare": ["${workspaceRoot}/.mutation/adapters/pit/listener/gradlew", "-q", "-p", "${workspaceRoot}/.mutation/adapters/pit/listener", "jar", "publishToMavenLocal"],

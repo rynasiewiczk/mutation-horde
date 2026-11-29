@@ -13,6 +13,8 @@ Semantics change (capability parity, 2026-11-22): `baselineRuns` is read only by
 
 Semantics change (flaky parity, 2026-11-29): a PIT run whose suite is red now ends Partial (exit 4) instead of an adapter error, and a Stryker.NET run whose initial test run is red is Partial instead of scored. The PIT descriptors' `run` and `prepare` changed (launcher), and both are in the fingerprint, so a PIT workspace that adopts the new descriptor reads Outdated once.
 
+Semantics change (reuse parity, 2026-11-29): history entries now store one closure digest per file (`closureDigests`, `closureVersion` `d1`) instead of a hash map per file, so every adapter's first `--reuse` run after the upgrade tests everything once (an entry in another closure version is never a reuse source); an older plugin or CLI reading the entry sees no closures and tests again. The PIT and Stryker.NET descriptors also list their build and dependency files as `tests.manifests` (`pom.xml`, `build.gradle*`, `*.csproj`, `Directory.Packages.props`, lock files, `global.json`, ...), so a workspace that adopts the new descriptor reads Outdated once, and an edit to one of those files marks its targets Outdated afterwards.
+
 Protocol change (flaky parity, 2026-11-28): dart_mutant now sends a `flakyTests` event naming its flaky tests. It still sends the `flaky test: <name>` warning lines for one release, then drops them; the controller reads both and counts a name once. No score or status changes.
 History entries now carry `flakyTests`; an older plugin or CLI reading a history directory written after this change skips those entries (unknown property), so upgrade them together.
 

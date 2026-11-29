@@ -50,7 +50,16 @@
     "tests": {
       "include": ["**/*Tests.cs", "**/*Test.cs"],
       "exclude": ["**/bin/**", "**/obj/**"],
-      "preset": "csharp"
+      "preset": "csharp",
+      "manifests": [
+        "{*.csproj,**/*.csproj}",
+        "Directory.Build.props",
+        "Directory.Build.targets",
+        "Directory.Packages.props",
+        "{packages.lock.json,**/packages.lock.json}",
+        "global.json",
+        ".config/dotnet-tools.json"
+      ]
     },
     "adapter": {
       "prepare": ["dotnet", "build", "${adapterDir}/src/StrykerNetAdapter/StrykerNetAdapter.csproj", "-c", "Release", "-nodeReuse:false", "-nologo", "-v", "quiet"],

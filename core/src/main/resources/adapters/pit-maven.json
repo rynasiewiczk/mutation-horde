@@ -87,7 +87,11 @@
       "include": [
         "src/test/java/**/*Test.java"
       ],
-      "preset": "java"
+      "preset": "java",
+      "manifests": [
+        "pom.xml",
+        ".mvn/wrapper/maven-wrapper.properties"
+      ]
     },
     "adapter": {
       "minAdapterVersion": "1.1.0",
