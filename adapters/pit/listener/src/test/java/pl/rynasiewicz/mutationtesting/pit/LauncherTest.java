@@ -109,12 +109,26 @@ class LauncherTest {
     Launcher.Config c = config("maven");
     Script a = new Script(0, pass("a"), pass("b"));
     Script b = new Script(1, pass("a"), fail("b"));
-    assertEquals(0, Launcher.run(c, Map.of(Launcher.BASELINE_ENV, "2"), processes(c, 0, false, a, b)));
+    String[] seen = new String[1];
+    Launcher.Processes inner = processes(c, 0, false, a, b);
+    Launcher.Processes spy = (argv, dir, env) -> {
+      if (argv.equals(c.pit)) {
+        try {
+          seen[0] = Files.readString(Path.of(env.get(Launcher.HANDOFF_ENV)));
+        } catch (IOException e) {
+          throw new RuntimeException(e);
+        }
+      }
+      return inner.run(argv, dir, env);
+    };
+    assertEquals(0, Launcher.run(c, Map.of(Launcher.BASELINE_ENV, "2"), spy));
     assertEquals(3, started.size());
-    String handoff = envs.get(2).get(Launcher.HANDOFF_ENV);
-    String text = Files.readString(Path.of(handoff));
-    assertTrue(text.contains(test("b")), text);
-    assertFalse(text.contains("\"a\""));
+    assertEquals(Map.of(Launcher.UNMUTATED_ENV, "1"), envs.get(0));
+    assertEquals(Map.of(Launcher.UNMUTATED_ENV, "1"), envs.get(1));
+    assertFalse(envs.get(2).containsKey(Launcher.UNMUTATED_ENV));
+    assertFalse(Files.exists(Path.of(envs.get(2).get(Launcher.HANDOFF_ENV))));
+    String handoff = null;
+    assertEquals("{\"flaky\":[\"" + test("b") + "\"],\"warnings\":[]}", seen[0]);
   }
 
   @Test
@@ -125,7 +139,7 @@ class LauncherTest {
     assertFalse(started.contains(c.pit));
     String last = events().get(events().size() - 1);
     assertTrue(last.contains("\"runFinished\"") && last.contains("\"partial\":true"), last);
-    assertTrue(last.contains(test("b").replace("\"", "\\\"")) || last.contains("p.FooTest"), last);
+    assertTrue(last.contains("1 failing test: " + test("b")), last);
     assertTrue(Files.readString(c.report).contains("\"files\":{}"));
   }
 
@@ -160,7 +174,7 @@ class LauncherTest {
       started.clear();
       assertEquals(0, Launcher.run(c, Map.of(Launcher.BASELINE_ENV, bad), processes(c, 0, false)));
       assertEquals(List.of(c.pit), started);
-      assertTrue(Files.readString(Path.of(envs.get(envs.size() - 1).get(Launcher.HANDOFF_ENV))).contains("not a positive number"));
+      assertTrue(envs.get(envs.size() - 1).containsKey(Launcher.HANDOFF_ENV));
     }
   }
 
@@ -187,14 +201,105 @@ class LauncherTest {
     Launcher.Config m = config("maven", "src/test/java/p/FooTest.java", "src/test/java/q/BarTest.java");
     assertEquals(List.of("wrapper", "-q", "test", "-Dtest=p.FooTest,q.BarTest"), Launcher.testArgv(m));
     Launcher.Config g = config("gradle", "src/test/java/p/FooTest.java");
-    assertEquals(List.of("wrapper", "-q", "cleanTest", "test", "--continue", "--tests", "p.FooTest"), Launcher.testArgv(g));
+    assertEquals(List.of("wrapper", "-q", "--continue", "--no-build-cache", "cleanTest", "test", "--tests", "p.FooTest"), Launcher.testArgv(g));
     assertEquals(List.of("wrapper", "-q", "test"), Launcher.testArgv(config("maven")));
+  }
+
+  @Test
+  void aKotlinTestFileMapsToItsClassName() {
+    assertEquals("p.FooTest", Launcher.className("core/src/test/kotlin/p/FooTest.kt"));
+  }
+
+  @Test
+  void aSemicolonSeparatedSelectionRunsEveryClass() {
+    Launcher.Config c = Launcher.parse(new String[] {"--build=maven", "--wrapper=w", "--workspace=/ws", "--events=e",
+        "--report=r", "--tests=src/test/java/p/FooTest.java;src/test/java/q/BarTest.java", "--", "x"});
+    assertEquals(List.of("w", "-q", "test", "-Dtest=p.FooTest,q.BarTest"), Launcher.testArgv(c));
+  }
+
+  @Test
+  void aFlakyTestThatFailsPitsOwnCheckAfterGreenRunsKeepsItsNames() throws Exception {
+    Launcher.Config c = config("maven");
+    Script a = new Script(0, pass("a"), pass("b"));
+    Script b = new Script(1, pass("a"), fail("b"));
+    assertEquals(0, Launcher.run(c, Map.of(Launcher.BASELINE_ENV, "2"), processes(c, 1, true, a, b)));
+    String all = String.join("\n", events());
+    assertTrue(all.contains("\"flakyTests\"") && all.contains("[class:p.FooTest]/[method:b()]"), all);
+    assertTrue(all.contains("PIT's own check failed after green Unmutated test runs"), all);
+    assertTrue(all.contains("\"partial\":true"), all);
+  }
+
+  @Test
+  void threeRunsMixCrashFlakyAndPass() throws Exception {
+    Launcher.Config c = config("maven");
+    Script ok = new Script(0, pass("a"), pass("b"));
+    Script crash = new Script(1, pass("a"));
+    Script flip = new Script(1, pass("a"), fail("b"));
+    String[] seen = new String[1];
+    Launcher.Processes inner = processes(c, 0, false, ok, crash, flip);
+    Launcher.Processes spy = (argv, dir, env) -> {
+      if (argv.equals(c.pit)) {
+        try {
+          seen[0] = Files.readString(Path.of(env.get(Launcher.HANDOFF_ENV)));
+        } catch (IOException e) {
+          throw new RuntimeException(e);
+        }
+      }
+      return inner.run(argv, dir, env);
+    };
+    assertEquals(0, Launcher.run(c, Map.of(Launcher.BASELINE_ENV, "3"), spy));
+    assertTrue(seen[0].contains(test("b")) && seen[0].contains("run 2 crashed"), seen[0]);
+  }
+
+  @Test
+  void aRetriedTestInsideOneRunIsFlaky() throws Exception {
+    Launcher.Config c = config("maven");
+    String[] seen = new String[1];
+    Path reports = root.resolve("target/surefire-reports");
+    Launcher.Processes xml = (argv, dir, env) -> {
+      if (argv.equals(c.pit)) {
+        try {
+          seen[0] = Files.readString(Path.of(env.get(Launcher.HANDOFF_ENV)));
+        } catch (IOException e) {
+          throw new RuntimeException(e);
+        }
+        return new Launcher.Result(0, false);
+      }
+      try {
+        Files.createDirectories(reports);
+        Files.writeString(reports.resolve("TEST-p.FooTest.xml"),
+            "<testsuite><testcase classname=\"p.FooTest\" name=\"r\"><flakyFailure/></testcase></testsuite>");
+      } catch (IOException e) {
+        throw new RuntimeException(e);
+      }
+      return new Launcher.Result(0, false);
+    };
+    assertEquals(0, Launcher.run(c, Map.of(Launcher.BASELINE_ENV, "2"), xml));
+    assertTrue(seen[0].contains(test("r")), seen[0]);
+  }
+
+  @Test
+  void aBuildThatRanNoTestIsASetupErrorNotAPartialRun() {
+    Launcher.Config c = config("maven", "src/test/java/p/NoSuchTest.java");
+    Launcher.Processes none = (argv, dir, env) -> new Launcher.Result(1, false, true);
+    IllegalStateException e = assertThrows(IllegalStateException.class,
+        () -> Launcher.run(c, Map.of(Launcher.BASELINE_ENV, "2"), none));
+    assertTrue(e.getMessage().contains("ran no test"), e.getMessage());
+  }
+
+  @Test
+  void aBlankRerunVariableDoesNotSkipTheTestRuns() {
+    Launcher.Config c = config("maven");
+    Script ok = new Script(0, pass("a"));
+    Map<String, String> env = Map.of(Launcher.BASELINE_ENV, "2", ControllerRun.RERUN_ENV, " ");
+    assertEquals(0, Launcher.run(c, env, processes(c, 0, false, ok, ok)));
+    assertEquals(3, started.size());
   }
 
   @Test
   void argumentsAreParsed() {
     Launcher.Config c = Launcher.parse(new String[] {"--build=gradle", "--wrapper=w", "--workspace=/ws", "--events=e", "--report=r",
-        "--tests=a.java,b.java", "--", "gradlew", "pitest"});
+        "--tests=a.java;b.java", "--", "gradlew", "pitest"});
     assertEquals(List.of("a.java", "b.java"), c.tests);
     assertEquals(List.of("gradlew", "pitest"), c.pit);
     assertThrows(IllegalArgumentException.class, () -> Launcher.parse(new String[] {"--build=maven"}));

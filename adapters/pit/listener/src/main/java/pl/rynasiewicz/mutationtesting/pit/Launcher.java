@@ -11,6 +11,8 @@ import java.nio.file.StandardOpenOption;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.TreeSet;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import pl.rynasiewicz.mutationtesting.pit.JUnitXml.Outcome;
@@ -28,6 +30,10 @@ import pl.rynasiewicz.mutationtesting.pit.JUnitXml.Outcome;
 public final class Launcher {
   static final String BASELINE_ENV = "MUTATION_BASELINE_RUNS";
   static final String HANDOFF_ENV = "MUTATION_BASELINE_HANDOFF";
+  /** Set for the Unmutated test runs only, so a test can behave differently there. */
+  static final String UNMUTATED_ENV = "MUTATION_UNMUTATED_RUN";
+  private static final List<String> NO_TESTS_LINES =
+      List.of("No tests were executed", "No tests found for given includes", "No tests matching");
   private static final String RED_SUITE_LINE = "did not pass without mutation";
 
   /** Starts a process in [dir] and returns its exit code and the lines it wrote (stdout and stderr). */
@@ -38,10 +44,16 @@ public final class Launcher {
   static final class Result {
     final int exitCode;
     final boolean sawRedSuite;
+    final boolean sawNoTests;
 
     Result(int exitCode, boolean sawRedSuite) {
+      this(exitCode, sawRedSuite, false);
+    }
+
+    Result(int exitCode, boolean sawRedSuite, boolean sawNoTests) {
       this.exitCode = exitCode;
       this.sawRedSuite = sawRedSuite;
+      this.sawNoTests = sawNoTests;
     }
   }
 
@@ -83,7 +95,7 @@ public final class Launcher {
         case "events": c.events = Path.of(v); break;
         case "report": c.report = Path.of(v); break;
         case "tests":
-          c.tests = Stream.of(v.split(",")).map(String::trim).filter(s -> !s.isEmpty()).collect(Collectors.toList());
+          c.tests = Stream.of(v.split("[;,]")).map(String::trim).filter(s -> !s.isEmpty()).collect(Collectors.toList());
           break;
         default: throw new IllegalArgumentException("unknown option " + a);
       }
@@ -106,38 +118,70 @@ public final class Launcher {
     List<String> flaky = List.of();
     if (runs >= 2 && !rerun) {
       List<FlakyBaseline.Run> results = new ArrayList<>();
+      Set<String> inRun = new TreeSet<>();
       Path reports = reportDir(c);
       for (int i = 0; i < runs; i++) {
         clear(reports);
-        int exit = processes.run(testArgv(c), c.workspace, Map.of()).exitCode;
+        Result test = processes.run(testArgv(c), c.workspace, Map.of(UNMUTATED_ENV, "1"));
+        int exit = test.exitCode;
+        if (test.sawNoTests) {
+          throw new IllegalStateException("Unmutated test run " + (i + 1) + ": the build ran no test; check the selected tests "
+              + c.tests);
+        }
         Map<String, Outcome> outcomes = null;
         try {
           outcomes = JUnitXml.readDirectory(reports);
         } catch (IllegalStateException e) {
           if (exit == 0) throw new IllegalStateException("Unmutated test run " + (i + 1) + ": " + e.getMessage(), e);
         }
+        if (outcomes != null) {
+          for (Map.Entry<String, Outcome> e : outcomes.entrySet()) {
+            if (e.getValue() == Outcome.FLAKY) {
+              inRun.add(e.getKey());
+              e.setValue(Outcome.PASSED);
+            }
+          }
+        }
         results.add(new FlakyBaseline.Run(exit, outcomes));
       }
       FlakyBaseline.Verdict v = FlakyBaseline.combine(results);
       warnings.addAll(v.warnings);
       if (v.allCrashed) {
-        return partial(c, warnings, "All " + runs + " Unmutated test runs crashed; no mutant was tested");
+        return partial(c, warnings, List.of(), "All " + runs + " Unmutated test runs crashed; no mutant was tested");
       }
       if (!v.green) {
-        return partial(c, warnings, "The suite fails without mutation (" + v.failures.size()
+        return partial(c, warnings, List.of(), "The suite fails without mutation (" + v.failures.size()
             + " failing test" + (v.failures.size() == 1 ? "" : "s") + ": " + String.join(", ", v.failures)
             + "); no mutant was tested");
       }
-      flaky = v.flaky;
+      Set<String> all = new TreeSet<>(v.flaky);
+      all.addAll(inRun);
+      flaky = new ArrayList<>(all);
     }
     if (!warnings.isEmpty() || !flaky.isEmpty()) {
       Path handoff = c.events.toAbsolutePath().resolveSibling(c.events.getFileName() + ".baseline.json");
       write(handoff, "{\"flaky\":" + Json.strs(flaky) + ",\"warnings\":" + Json.strs(warnings) + "}");
       pitEnv.put(HANDOFF_ENV, handoff.toString());
     }
-    Result pit = processes.run(c.pit, c.workspace, pitEnv);
+    Result pit;
+    try {
+      pit = processes.run(c.pit, c.workspace, pitEnv);
+    } finally {
+      String handoff = pitEnv.get(HANDOFF_ENV);
+      if (handoff != null) {
+        try {
+          Files.deleteIfExists(Path.of(handoff));
+        } catch (IOException ignored) {
+          // a stale hand-off file is rewritten by the next run
+        }
+      }
+    }
     if (pit.exitCode != 0 && pit.sawRedSuite && eventsEmpty(c.events)) {
-      return partial(c, warnings, "The suite fails without mutation (PIT's own check); no mutant was tested");
+      String reason = flaky.isEmpty()
+          ? "The suite fails without mutation (PIT's own check); no mutant was tested"
+          : "PIT's own check failed after green Unmutated test runs; these tests were flaky in them: "
+              + String.join(", ", flaky) + "; no mutant was tested";
+      return partial(c, warnings, flaky, reason);
     }
     return pit.exitCode;
   }
@@ -164,7 +208,7 @@ public final class Launcher {
       argv.add("test");
       if (!classes.isEmpty()) argv.add("-Dtest=" + String.join(",", classes));
     } else {
-      argv.addAll(List.of("cleanTest", "test", "--continue"));
+      argv.addAll(List.of("--continue", "--no-build-cache", "cleanTest", "test"));
       for (String cls : classes) {
         argv.add("--tests");
         argv.add(cls);
@@ -173,11 +217,13 @@ public final class Launcher {
     return argv;
   }
 
-  /** `src/test/java/p/FooTest.java` becomes `p.FooTest`. */
+  /** `src/test/java/p/FooTest.java` and `src/test/kotlin/p/FooTest.kt` become `p.FooTest`. */
   static String className(String file) {
     String f = file.replace('\\', '/');
-    int at = f.lastIndexOf("src/test/java/");
-    if (at >= 0) f = f.substring(at + "src/test/java/".length());
+    java.util.regex.Matcher m = java.util.regex.Pattern.compile("src/test/(?:java|kotlin)/").matcher(f);
+    int end = -1;
+    while (m.find()) end = m.end();
+    if (end >= 0) f = f.substring(end);
     else {
       int slash = f.lastIndexOf('/');
       f = f.substring(slash + 1);
@@ -201,7 +247,7 @@ public final class Launcher {
   }
 
   /** Writes the empty report and the events of a run that tested nothing. */
-  private static int partial(Config c, List<String> warnings, String reason) {
+  private static int partial(Config c, List<String> warnings, List<String> flaky, String reason) {
     try {
       Path report = c.report.toAbsolutePath();
       Files.createDirectories(report.getParent());
@@ -211,6 +257,9 @@ public final class Launcher {
       Files.writeString(events, "", StandardCharsets.UTF_8);
       for (String w : warnings) {
         append(events, "{\"type\":\"warning\",\"protocolVersion\":1,\"message\":" + Json.str(w) + "}");
+      }
+      if (!flaky.isEmpty()) {
+        append(events, "{\"type\":\"flakyTests\",\"protocolVersion\":1,\"names\":" + Json.strs(flaky) + "}");
       }
       append(events, "{\"type\":\"runFinished\",\"protocolVersion\":1,\"report\":"
           + Json.str(report.toString().replace('\\', '/')) + ",\"partial\":true,\"partialReason\":"
@@ -249,13 +298,15 @@ public final class Launcher {
     try {
       Process p = pb.start();
       boolean red = false;
+      boolean noTests = false;
       try (BufferedReader r = new BufferedReader(new InputStreamReader(p.getInputStream(), StandardCharsets.UTF_8))) {
         for (String line; (line = r.readLine()) != null; ) {
           System.out.println(line);
           if (line.contains(RED_SUITE_LINE)) red = true;
+          if (NO_TESTS_LINES.stream().anyMatch(line::contains)) noTests = true;
         }
       }
-      return new Result(p.waitFor(), red);
+      return new Result(p.waitFor(), red, noTests);
     } catch (IOException e) {
       throw new UncheckedIOException(e);
     } catch (InterruptedException e) {

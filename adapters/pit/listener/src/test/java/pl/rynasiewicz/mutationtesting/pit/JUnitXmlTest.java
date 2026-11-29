@@ -116,4 +116,25 @@ class JUnitXmlTest {
     Files.writeString(dir.resolve("TEST-b.xml"), suite());
     assertEquals(List.of(ENGINE + "[class:a.A]/[method:m()]"), List.copyOf(JUnitXml.readDirectory(dir).keySet()));
   }
+
+  @org.junit.jupiter.api.Test
+  void surefireRerunMarkersAndRepeatedEntriesAreFlaky() {
+    java.util.Map<String, JUnitXml.Outcome> out = JUnitXml.parse(
+        "<testsuite><testcase classname=\"p.T\" name=\"a\"><flakyFailure/></testcase>"
+            + "<testcase classname=\"p.T\" name=\"b\"><failure/></testcase>"
+            + "<testcase classname=\"p.T\" name=\"b\"/>"
+            + "<testcase classname=\"p.T\" name=\"c\"><failure/></testcase>"
+            + "<testcase classname=\"p.T\" name=\"c\"><failure/></testcase></testsuite>");
+    assertEquals(JUnitXml.Outcome.FLAKY, out.get(JUnitXml.killedBy("p.T", "a")));
+    assertEquals(JUnitXml.Outcome.FLAKY, out.get(JUnitXml.killedBy("p.T", "b")));
+    assertEquals(JUnitXml.Outcome.FAILED, out.get(JUnitXml.killedBy("p.T", "c")));
+  }
+
+  @org.junit.jupiter.api.Test
+  void aFailingInvocationOfAParameterizedTestStaysFailed() {
+    java.util.Map<String, JUnitXml.Outcome> out = JUnitXml.parse(
+        "<testsuite><testcase classname=\"p.T\" name=\"m[1]\"><failure/></testcase>"
+            + "<testcase classname=\"p.T\" name=\"m[2]\"/></testsuite>");
+    assertEquals(JUnitXml.Outcome.FAILED, out.get(JUnitXml.killedBy("p.T", "m")));
+  }
 }

@@ -1,7 +1,12 @@
 {
   "exit": 0,
   "report": "present",
-  "files": "*",
+  "files": {
+    "src/main/java/shop/Flaky.java": {
+      "NoCoverage": 7,
+      "detected": 2
+    }
+  },
   "warnings": [
     "flaky test: [engine:junit-jupiter]/[class:shop.FlakyTest]/[method:alternatesAcrossRuns()]"
   ]

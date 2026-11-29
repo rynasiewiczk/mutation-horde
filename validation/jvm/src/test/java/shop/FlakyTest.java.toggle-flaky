@@ -6,9 +6,10 @@ import java.nio.file.Path;
 import org.junit.jupiter.api.Test;
 
 class FlakyTest {
-  /** The counter sits in the project directory, so every test run of one checkout shares it. */
+  /** Only the adapter's Unmutated test runs set MUTATION_UNMUTATED_RUN; the counter shares them. */
   @Test
   void alternatesAcrossRuns() {
-    assertTrue(Flaky.tick(Path.of("flaky.counter")));
+    boolean unmutated = System.getenv("MUTATION_UNMUTATED_RUN") != null;
+    assertTrue(Flaky.tick(unmutated ? Path.of("flaky.counter").toAbsolutePath() : null));
   }
 }

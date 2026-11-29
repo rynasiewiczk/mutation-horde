@@ -33,10 +33,13 @@ final class JUnitXml {
   enum Outcome {
     PASSED,
     FAILED,
+    /** Passed after a retry within the run (surefire `flakyFailure`, or one test reported twice with both results). */
+    FLAKY,
     NOT_RUN;
 
     Outcome worst(Outcome other) {
       if (this == FAILED || other == FAILED) return FAILED;
+      if (this == FLAKY || other == FLAKY) return FLAKY;
       if (this == PASSED || other == PASSED) return PASSED;
       return NOT_RUN;
     }
@@ -85,19 +88,31 @@ final class JUnitXml {
     } catch (Exception e) {
       throw new IllegalStateException(e.getMessage(), e);
     }
-    Map<String, Outcome> out = new LinkedHashMap<>();
+    Map<String, Outcome> raw = new LinkedHashMap<>();
+    Map<String, String> ids = new LinkedHashMap<>();
     NodeList cases = doc.getElementsByTagName("testcase");
     for (int i = 0; i < cases.getLength(); i++) {
       Element c = (Element) cases.item(i);
-      String id = killedBy(c.getAttribute("classname"), c.getAttribute("name"));
+      String key = c.getAttribute("classname") + "#" + c.getAttribute("name");
+      ids.put(key, killedBy(c.getAttribute("classname"), c.getAttribute("name")));
       Outcome o = outcome(c);
-      out.merge(id, o, Outcome::worst);
+      Outcome before = raw.get(key);
+      // The same test reported twice with different results is a retry: it is flaky, not failed.
+      raw.put(key, before == null ? o : before == o ? o : mixed(before, o));
     }
+    Map<String, Outcome> out = new LinkedHashMap<>();
+    raw.forEach((key, o) -> out.merge(ids.get(key), o, Outcome::worst));
     return out;
+  }
+
+  private static Outcome mixed(Outcome a, Outcome b) {
+    boolean ran = a != Outcome.NOT_RUN && b != Outcome.NOT_RUN;
+    return ran ? Outcome.FLAKY : a.worst(b);
   }
 
   private static Outcome outcome(Element testcase) {
     if (has(testcase, "failure") || has(testcase, "error")) return Outcome.FAILED;
+    if (has(testcase, "flakyFailure") || has(testcase, "flakyError")) return Outcome.FLAKY;
     if (has(testcase, "skipped")) return Outcome.NOT_RUN;
     return Outcome.PASSED;
   }

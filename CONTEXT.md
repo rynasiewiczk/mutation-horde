@@ -200,9 +200,9 @@ generation.
 _Avoid_: Operator filter, mutator profile
 
 **Flaky test**:
-A test whose outcome differs between two Unmutated test runs of the same shard. It is only flagged: the
+A test whose outcome differs between two Unmutated test runs of the same shard, or that ran in only one of them. It is only flagged: the
 run's `flakyTests` event names it (adapters that predate the event send `flaky test: <name>` warnings, still read) and the Explorer shows "N flaky tests" with the names in an expandable list; the history entry keeps the sorted names. A flaky test never
-changes a mutant's status and nothing is re-run.
+changes a mutant's status and nothing is re-run; on PIT it can still end the run Partial when it fails PIT's own coverage run, because PIT cannot continue.
 _Avoid_: Unstable test, intermittent test. "Flaky kill" (re-running a Killed mutant whose only failing test
 is flaky and reporting it as a RuntimeError) is not used: the flag-only decision of 2026-11-19 rejected it.
 The status-preserving case is a Flaky-only kill.
