@@ -18,13 +18,13 @@
         "run": [
           "dotnet", "${workspaceRoot}/.mutation/adapters/stryker_net/src/StrykerNetAdapter/bin/Release/net8.0/stryker-net-adapter.dll", "run",
           "--workspace", "${workspaceRoot}", "--target", "${target}", "--tests", "${tests}", "--jobs", "${jobs}",
-          "--target-framework", "", "--events", "${eventsFile}", "--report", "${reportPath}"
+          "--target-framework", "", "--events", "${eventsFile}", "--report", "${reportPath}", "--live", "true"
         ],
         "cleanup": ["dotnet", "${workspaceRoot}/.mutation/adapters/stryker_net/src/StrykerNetAdapter/bin/Release/net8.0/stryker-net-adapter.dll", "cleanup", "--workspace", "${workspaceRoot}"],
         "events": "file",
         "mutatesInPlace": false,
         "ignoreMarkerDialect": "stryker",
-        "capabilities": ["fileTarget", "testSelection", "parallelJobs", "mutatorSelection", "ignores", "audit", "baselineRuns"]
+        "capabilities": ["fileTarget", "testSelection", "parallelJobs", "mutatorSelection", "liveEvents", "ignores", "audit", "baselineRuns"]
       },
       "storage": { "reports": "mutation-reports/runs" }
     }]

@@ -72,7 +72,9 @@
           "--events",
           "${eventsFile}",
           "--report",
-          "${reportPath}"
+          "${reportPath}",
+          "--live",
+          "true"
         ],
         "cleanup": [
           "dotnet",
@@ -88,6 +90,7 @@
           "testSelection",
           "parallelJobs",
           "mutatorSelection",
+          "liveEvents",
           "ignores",
           "audit",
           "baselineRuns"

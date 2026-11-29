@@ -114,6 +114,29 @@ public sealed class RealLiveEventsTests : IDisposable
         }
     }
 
+    [DotnetFact]
+    public void ARelabelledAndANoCoverageMutantOfTheShopFixtureAreSentOnceEachAndTheCountMatchesTheReport()
+    {
+        var shop = Path.Combine(_dir, "shop");
+        ProcessHygieneTests.Copy(Path.GetFullPath(Path.Combine(ProcessHygieneTests.Spike, "../../validation/dotnet")), shop);
+        File.Copy(Path.Combine(shop, "ignore-variants", "equivalent-abs.json"), Path.Combine(shop, "mutation-ignore.json"));
+        var run = Path.Combine(_dir, "shoprun");
+        var events = Path.Combine(run, "events.jsonl");
+        var report = Path.Combine(run, "report.json");
+        var (code, output) = ProcessHygieneTests.Run("dotnet",
+            $"\"{Path.Combine(AppContext.BaseDirectory, "stryker-net-adapter.dll")}\" run --workspace \"{shop}\" --target src/Shop/MathUtil.cs,src/Shop/Pricing.cs --jobs 2 --events \"{events}\" --report \"{report}\" --live true", shop);
+        Assert.True(code == 0, output);
+        var lines = File.ReadAllLines(events).Where(l => l.Length > 0).Select(l => JsonNode.Parse(l)!).ToList();
+        var tested = lines.Where(e => (string?)e["type"] == "mutantTested").ToList();
+        var final = JsonNode.Parse(File.ReadAllText(report))!["files"]!.AsObject().SelectMany(f => f.Value!["mutants"]!.AsArray()).ToList();
+        Assert.Equal(final.Count, tested.Count);
+        Assert.Equal(tested.Count, tested.Select(e => (string)e["mutant"]!["id"]!).Distinct().Count());
+        Assert.Contains(final, m => (string?)m!["status"] == "NoCoverage");
+        Assert.Contains(tested, e => (string?)e["mutant"]!["status"] == "Ignored" && ((string?)e["mutant"]!["statusReason"] ?? "").Contains("equivalent"));
+        Assert.Single(lines, e => (string?)e["type"] == "planReady");
+        Assert.DoesNotContain(lines.Last()["warnings"]?.AsArray().Select(w => (string)w!) ?? [], w => w.Contains("sent nothing") || w.Contains("differ between"));
+    }
+
     public void Dispose()
     {
         ProcessHygieneTests.Run("dotnet", "build-server shutdown", _dir);

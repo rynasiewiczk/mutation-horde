@@ -56,7 +56,7 @@ class StrykerNetAdapterContractTest {
         Files.createDirectories(scratch.resolve("run"))
         assertFalse(driver.mutatesInPlace)
         // Core is also referenced by an MTP test project, so test selection is not claimed.
-        assertEquals(setOf(Capability.FILE_TARGET), driver.capabilities)
+        assertEquals(setOf(Capability.FILE_TARGET, Capability.LIVE_EVENTS), driver.capabilities)
 
         val result = ContractSuite().check(driver)
         assertTrue(result.passed) { "${result.findings}\n${driver.output.joinToString("\n")}" }
@@ -65,7 +65,7 @@ class StrykerNetAdapterContractTest {
         assertEquals(listOf(target), report["files"].properties().map { it.key }, report.toString())
         val statuses = mutants(report).map { it["status"].asText() }.toSet()
         assertTrue("Killed" in statuses && "Survived" in statuses, statuses.toString())
-        // Report-only: no live progress events are fabricated.
+        // Live events come from Stryker.NET's real-time reporter, which never says when a mutant starts.
         val events = Files.readAllLines(scratch.resolve("run/events.ndjson")).map(ConfigJson::read)
         assertTrue(events.none { it["event"]?.asText() == "mutantStarted" }, events.toString())
         assertTrue(Files.notExists(workspace.resolve("StrykerOutput")), "a StrykerOutput/ appeared in the Workspace")
@@ -92,11 +92,11 @@ class StrykerNetAdapterContractTest {
                 "adapter": {
                   "prepare": [$prepare],
                   "describe": [${argv("describe", "--workspace", "\${workspaceRoot}")}],
-                  "run": [${argv("run", "--workspace", "\${workspaceRoot}", "--target", "\${target}", "--jobs", "\${jobs}", "--events", "\${eventsFile}", "--report", "\${reportPath}")}],
+                  "run": [${argv("run", "--workspace", "\${workspaceRoot}", "--target", "\${target}", "--jobs", "\${jobs}", "--events", "\${eventsFile}", "--report", "\${reportPath}", "--live", "true")}],
                   "cleanup": [${argv("cleanup", "--workspace", "\${workspaceRoot}")}],
                   "events": "file",
                   "mutatesInPlace": false,
-                  "capabilities": ["fileTarget"]
+                  "capabilities": ["fileTarget", "liveEvents"]
                 },
                 "storage": { "reports": "mutation-reports" }
               }]
