@@ -248,7 +248,7 @@ class HeadlessRun(
                 val fileKeys = targetFiles.map { root.relativize(it.toAbsolutePath()).joinToString("/") }
                 val discovery = discovery(workspace, root)
                 val allTests = DefaultDiscovery.testSet(workspace, root).second
-                val used = UsedTests.select(selection.restricted, selection.provenance, if (selection.restricted) emptyList() else allTests)
+                val used = UsedTests.ofRun(selection.restricted, Capability.TEST_SELECTION in adapter.capabilities.orEmpty(), selection.provenance, allTests)
                 val files = ReuseWiring.inputs(commands, workspace, context, printer, fileKeys, { discovery.select(it).tests.toSet() }, used?.keys, { Watch.hashFiles(root, it) }, announce = options.reuse)
                 Prepared(fingerprint, used, ReuseWiring.request(reuse && ReuseWiring.known(files), ReuseWiring.current(workspace, root, fingerprint.keys, allTests), files), ReuseWiring.closures(files))
             } else null

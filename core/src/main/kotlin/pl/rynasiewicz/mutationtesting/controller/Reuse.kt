@@ -52,8 +52,9 @@ data class PriorFile(val mutants: List<PriorMutant>, val closure: String?, val r
 data class Closure(val paths: Set<String>, val digest: String)
 
 /**
- * What is known now for one file: the tests discovery relates to it (the staleness scope), and its import closure seeded
- * with every test the run uses (null: no import graph or no known test set).
+ * What is known now for one file: the tests discovery relates to it, and its import closure seeded with every test the
+ * run uses (null: no import graph or no known test set). [ownTests] only scopes the staleness check; no reuse decision
+ * depends on it, because every test the run uses is a closure seed.
  */
 data class FileInputs(val ownTests: Set<String>, val closure: Closure?)
 

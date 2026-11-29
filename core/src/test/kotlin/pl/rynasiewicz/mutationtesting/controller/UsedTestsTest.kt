@@ -21,6 +21,15 @@ class UsedTestsTest {
     }
 
     @Test
+    fun `a run uses its selection only when the adapter selects tests, otherwise every test, and none known is null`() {
+        assertEquals(chosen, UsedTests.ofRun(restricted = true, selectsTests = true, chosen = chosen, allTests = all))
+        assertEquals(all.toSet(), UsedTests.ofRun(restricted = true, selectsTests = false, chosen = chosen, allTests = all)!!.keys)
+        assertEquals(all.toSet(), UsedTests.ofRun(restricted = false, selectsTests = true, chosen = chosen, allTests = all)!!.keys)
+        assertNull(UsedTests.ofRun(restricted = true, selectsTests = false, chosen = chosen, allTests = emptyList()))
+        assertNull(UsedTests.ofRun(restricted = true, selectsTests = true, chosen = emptyMap(), allTests = all))
+    }
+
+    @Test
     fun `an unrestricted run uses every test`() {
         val used = UsedTests.select(restricted = false, chosen = chosen, allTests = all)
         assertEquals(all.toSet(), used!!.keys)

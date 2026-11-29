@@ -19,6 +19,7 @@ import com.intellij.execution.runners.ProgramRunner
 import com.intellij.execution.testframework.sm.SMTestRunnerConnectionUtil
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.util.Disposer
+import pl.rynasiewicz.mutationtesting.config.Capability
 import pl.rynasiewicz.mutationtesting.config.ConfigLoader
 import pl.rynasiewicz.mutationtesting.controller.ChangedLines
 import pl.rynasiewicz.mutationtesting.controller.CancelToken
@@ -189,10 +190,11 @@ class MutationRunState(
         }
     }
 
-    /** The tests the run depends on: the selection for a restricted run, the full test set otherwise. */
+    /** The tests the run depends on ([UsedTests.ofRun]); the full test set is read only when the run uses it. */
     private fun usedTests(request: RunRequest): Map<String, List<String>>? {
-        val all = if (request.testsRestricted) emptyList() else DefaultDiscovery.testSet(request.workspace, request.workspaceRoot).second
-        return UsedTests.select(request.testsRestricted, request.testProvenance, all)
+        val selects = Capability.TEST_SELECTION in request.workspace.adapter?.capabilities.orEmpty()
+        val all = if (request.testsRestricted && selects) emptyList() else DefaultDiscovery.testSet(request.workspace, request.workspaceRoot).second
+        return UsedTests.ofRun(request.testsRestricted, selects, request.testProvenance, all)
     }
 
     companion object {

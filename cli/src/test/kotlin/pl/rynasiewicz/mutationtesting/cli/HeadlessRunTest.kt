@@ -651,7 +651,7 @@ class HeadlessRunTest {
         assertTrue("describe" in steps && "run" !in steps, steps.toString())
     }
 
-    private fun reuseConfig() = writeConfig(capabilities = ""","capabilities":["fileTarget"],"describe":["describe"],"listImports":["imports"]""")
+    private fun reuseConfig() = writeConfig(capabilities = ""","capabilities":["fileTarget","testSelection"],"describe":["describe"],"listImports":["imports"]""")
 
     private fun reuseScripts() = mapOf(
         "run" to finishingRun(),

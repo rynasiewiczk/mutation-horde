@@ -101,8 +101,18 @@ class ReuseTestRulesTest {
     }
 
     @Test
-    fun `a killer's base class in another file is a closure member, so editing it retests`() {
-        assertEquals(ReuseDecision.Retest(RetestReason.DEPS), decide(MutantStatus.Killed, setOf(test), setOf(test), before + (base to "b2")))
+    fun `the base class of a killer that is not the file's own test is a closure member, so editing it retests`() {
+        val otherBase = "test/other_base.ts"
+        val inherited = graph + (other to listOf(file, otherBase)) + (otherBase to emptyList())
+        val hashes = before + (otherBase to "ob1")
+        val seeds = setOf(test, other)
+        val last = entry(seeds)
+        val prior = mapOf(file to PriorFile(listOf(PriorMutant(MutantStatus.Killed)), closure(seeds, hashes, inherited)!!.digest))
+        fun reason(after: Map<String, String>) =
+            reusePlan(last, prior, now(after), mapOf(file to FileInputs(setOf(test), closure(seeds, after, inherited)))).reasonFor(file)
+        assertEquals(false, otherBase in closure(setOf(test), hashes, inherited)!!.paths)
+        assertEquals(null, reason(hashes))
+        assertEquals(RetestReason.DEPS, reason(hashes + (otherBase to "ob2")))
     }
 
     @Test

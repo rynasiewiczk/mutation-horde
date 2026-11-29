@@ -87,7 +87,22 @@ object ReuseWiring {
         val hashes = HashMemo(hashFiles)
         // The seeds are the same for every file of a run, so what they reach is walked once.
         val seeded = seeds?.let { SeedClosure.of(graph, it) }
-        return files.associateWith { file -> FileInputs(ownTests(file), seeded?.closure(graph, file, hashes::of)) }
+        val problem = if (graph.isEmpty()) null else seedProblem(graph, seeds, seeded, hashes::of)
+        if (announce && problem != null && files.isNotEmpty()) observer.output(problem)
+        val usable = seeded.takeIf { problem == null }
+        return files.associateWith { file -> FileInputs(ownTests(file), usable?.closure(graph, file, hashes::of)) }
+    }
+
+    /** Said once when the run's tests are not known, so no closure can be seeded. */
+    const val NO_TEST_SET_NOTE = "Reuse is off: the run's test set is unknown, so every file is tested again"
+
+    /** Why [seeds] give every file no closure, in the words of a reuse-off note; null when they give closures. */
+    private fun seedProblem(graph: Map<String, List<String>>, seeds: Set<String>?, seeded: SeedClosure?, hashFiles: (Set<String>) -> Map<String, String>): String? {
+        if (seeds.isNullOrEmpty()) return NO_TEST_SET_NOTE
+        seeds.sorted().firstOrNull { it !in graph }?.let { return "Reuse is off: $it is not in the import graph, so every file is tested again" }
+        val members = seeded?.members ?: return null
+        val hashed = hashFiles(members)
+        return members.sorted().firstOrNull { it !in hashed }?.let { "Reuse is off: $it, which the run's tests import, cannot be read, so every file is tested again" }
     }
 
     /** Reads each file once however many closures hold it. */
@@ -120,7 +135,7 @@ object ReuseWiring {
     ): Closure? = SeedClosure.of(graph, seeds)?.closure(graph, file, hashFiles)
 
     /** What the [seeds] of a run reach in an import graph, shared by every file's closure. */
-    private class SeedClosure(private val seeds: Set<String>, private val members: Set<String>) {
+    private class SeedClosure(private val seeds: Set<String>, val members: Set<String>) {
         fun closure(graph: Map<String, List<String>>, file: String, hashFiles: (Set<String>) -> Map<String, String>): Closure? {
             if (file !in graph) return null
             val seen = LinkedHashSet(members)

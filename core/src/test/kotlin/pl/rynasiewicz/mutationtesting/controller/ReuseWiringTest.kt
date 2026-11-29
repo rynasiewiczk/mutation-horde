@@ -238,6 +238,26 @@ class ReuseWiringTest {
     }
 
     @Test
+    fun `a test set that gives no closure says why once, and only when announcing`() {
+        sources()
+        fun notes(seeds: Set<String>?, announce: Boolean = true): List<String> {
+            val seen = RecordingObserver()
+            ReuseWiring.inputs(commands, workspace, context(), seen, files, { setOf(testPath) }, seeds, hash, announce)
+            return seen.output.filter { it.startsWith("Reuse is off") }
+        }
+        assertEquals(listOf(ReuseWiring.NO_TEST_SET_NOTE), notes(null))
+        assertEquals(listOf(ReuseWiring.NO_TEST_SET_NOTE), notes(emptySet()))
+        assertEquals("Reuse is off: the run's test set is unknown, so every file is tested again", ReuseWiring.NO_TEST_SET_NOTE)
+        assertEquals(listOf("Reuse is off: test/unknown_test.dart is not in the import graph, so every file is tested again"),
+            notes(setOf(testPath, "test/unknown_test.dart")))
+        java.nio.file.Files.delete(root.resolve("test/helper.dart"))
+        assertEquals(listOf("Reuse is off: test/helper.dart, which the run's tests import, cannot be read, so every file is tested again"),
+            notes(setOf(testPath)))
+        assertEquals(emptyList<String>(), notes(null, announce = false))
+        assertEquals(emptyList<String>(), notes(setOf(testPath), announce = false))
+    }
+
+    @Test
     fun `a PIT-shaped report without testFiles reuses its killed files on a second unchanged run`() {
         sources()
         val pitId = "shop.ATest.[engine:junit-jupiter]/[class:shop.ATest]/[method:kills()]"

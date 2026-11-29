@@ -18,6 +18,16 @@ object UsedTests {
     fun select(restricted: Boolean, chosen: Map<String, List<String>>, allTests: List<String>): Map<String, List<String>>? =
         (if (restricted) chosen else allTests.associateWith { listOf(ALL) }).ifEmpty { null }
 
+    /**
+     * The tests a run uses, as the entry points record them and seed reuse closures with. A [restricted] run uses its
+     * [chosen] tests only when the adapter [selectsTests] (declares `testSelection`); an adapter that does not runs its
+     * whole suite, so the run uses every test in [allTests]. Null when that set is empty, as in [select].
+     */
+    fun ofRun(restricted: Boolean, selectsTests: Boolean, chosen: Map<String, List<String>>, allTests: List<String>): Map<String, List<String>>? {
+        val selected = restricted && selectsTests
+        return select(selected, chosen, if (selected) emptyList() else allTests)
+    }
+
     /** Hashes each used test, null for an unknown set; a file that is gone is left out, never recorded as an empty file. */
     fun hash(root: Path, used: Map<String, List<String>>?): Map<String, UsedTest>? {
         if (used == null) return null
