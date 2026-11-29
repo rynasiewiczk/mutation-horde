@@ -62,10 +62,11 @@ object ReuseWiring {
     )
 
     /**
-     * Each of [files] with its related tests ([ownTests]) and import-closure hashes. The graph comes from the adapter's
-     * `listImports`; when the adapter declares none, or prints nothing usable, every closure is null so a reuse run
-     * tests the file again rather than guessing. A declared `listImports` that yields no graph, or fails, says so once
-     * when [announce] is set; a run that did not ask for reuse is not told reuse is off.
+     * Each of [files] with its related tests ([ownTests], for the staleness scope) and its import closure, seeded with
+     * the file and [seeds], every test the run uses (the keys of [UsedTests.select]; null when that set is unknown). The
+     * graph comes from the adapter's `listImports`; when the adapter declares none, or prints nothing usable, every
+     * closure is null so a reuse run tests the file again rather than guessing. A declared `listImports` that yields no
+     * graph, or fails, says so once when [announce] is set; a run that did not ask for reuse is not told reuse is off.
      */
     fun inputs(
         commands: CommandRunner,
@@ -74,6 +75,7 @@ object ReuseWiring {
         observer: RunObserver,
         files: Collection<String>,
         ownTests: (String) -> Set<String>,
+        seeds: Set<String>?,
         hashFiles: (Set<String>) -> Map<String, String>,
         announce: Boolean = true,
     ): Map<String, FileInputs> {
@@ -83,10 +85,9 @@ object ReuseWiring {
             observer.output(if (outcome is CaptureOutcome.Printed) NO_GRAPH_NOTE else IMPORTS_FAILED_NOTE)
         }
         val hashes = HashMemo(hashFiles)
-        return files.associateWith { file ->
-            val tests = ownTests(file)
-            FileInputs(tests, closure(graph, file, tests, hashes::of))
-        }
+        // The seeds are the same for every file of a run, so what they reach is walked once.
+        val seeded = seeds?.let { SeedClosure.of(graph, it) }
+        return files.associateWith { file -> FileInputs(ownTests(file), seeded?.closure(graph, file, hashes::of)) }
     }
 
     /** Reads each file once however many closures hold it. */
@@ -104,25 +105,45 @@ object ReuseWiring {
     }
 
     /**
-     * The closure of [file], its [tests] and everything they import, transitively, with a [Closure.digest] over the
-     * content hashes of its members. Null when [graph] has no entry for [file] or for any of [tests] (every test file
-     * is a key of a graph), or when any member is missing or unreadable: an unknown input never counts as an
-     * unchanged one. A path dependency's source is hashed like any other file once the graph has an edge to it
-     * (a `..`-relative path when the package lies outside the workspace).
+     * The closure of [file], the [seeds] (every test the run uses) and everything they import, transitively, with a
+     * [Closure.digest] over the content hashes of its members and the seed list. Null when [seeds] is empty (an unknown
+     * test set), when [graph] has no entry for [file] or for any seed (every test file is a key of a graph), or when any
+     * member is missing or unreadable: an unknown input never counts as an unchanged one. A path dependency's source is
+     * hashed like any other file once the graph has an edge to it (a `..`-relative path when the package lies outside
+     * the workspace).
      */
     fun closure(
         graph: Map<String, List<String>>,
         file: String,
-        tests: Set<String>,
+        seeds: Set<String>,
         hashFiles: (Set<String>) -> Map<String, String>,
-    ): Closure? {
-        if (file !in graph || tests.any { it !in graph }) return null
-        val seen = linkedSetOf(file).also { it += tests }
-        val pending = ArrayDeque(seen)
-        while (pending.isNotEmpty()) graph[pending.removeFirst()].orEmpty().filter(seen::add).forEach(pending::add)
-        val hashed = hashFiles(seen)
-        if (!seen.all { it in hashed }) return null
-        return Closure(seen, Closures.digest(hashed))
+    ): Closure? = SeedClosure.of(graph, seeds)?.closure(graph, file, hashFiles)
+
+    /** What the [seeds] of a run reach in an import graph, shared by every file's closure. */
+    private class SeedClosure(private val seeds: Set<String>, private val members: Set<String>) {
+        fun closure(graph: Map<String, List<String>>, file: String, hashFiles: (Set<String>) -> Map<String, String>): Closure? {
+            if (file !in graph) return null
+            val seen = LinkedHashSet(members)
+            if (seen.add(file)) reach(graph, seen, listOf(file))
+            val hashed = hashFiles(seen)
+            if (!seen.all { it in hashed }) return null
+            return Closure(seen, Closures.digest(hashed, seeds))
+        }
+
+        companion object {
+            fun of(graph: Map<String, List<String>>, seeds: Set<String>): SeedClosure? {
+                if (seeds.isEmpty() || seeds.any { it !in graph }) return null
+                val seen = LinkedHashSet(seeds)
+                reach(graph, seen, seeds)
+                return SeedClosure(seeds, seen)
+            }
+
+            /** Adds to [seen] everything [from] imports, transitively. */
+            private fun reach(graph: Map<String, List<String>>, seen: MutableSet<String>, from: Collection<String>) {
+                val pending = ArrayDeque(from)
+                while (pending.isNotEmpty()) graph[pending.removeFirst()].orEmpty().filter(seen::add).forEach(pending::add)
+            }
+        }
     }
 
     /** The closure digests to store with a run, by file; null when none is known. */
@@ -133,12 +154,17 @@ object ReuseWiring {
 /** The digest of a closure, and the version of its form in a history entry. */
 object Closures {
     /** Bumped when [digest] or its storage changes: an entry in another version is never a reuse source. */
-    const val VERSION = "d1"
+    const val VERSION = "d2"
 
-    /** SHA-256 over the `path<NUL>hash` pairs of [hashes], sorted by path, so equal closures give equal digests. */
-    fun digest(hashes: Map<String, String>): String {
+    /**
+     * SHA-256 over the `path<NUL>hash` pairs of [hashes], sorted by path, then the `seed<NUL>path` entries of [seeds],
+     * sorted, so equal closures seeded alike give equal digests, and a test joining or leaving the run's test set changes
+     * the digest even when the graph already made it a member.
+     */
+    fun digest(hashes: Map<String, String>, seeds: Set<String>): String {
         val sha = java.security.MessageDigest.getInstance("SHA-256")
         hashes.toSortedMap().forEach { (path, hash) -> sha.update("$path\u0000$hash\u0000".toByteArray(Charsets.UTF_8)) }
+        seeds.sorted().forEach { sha.update("seed\u0000$it\u0000".toByteArray(Charsets.UTF_8)) }
         return sha.digest().joinToString("") { "%02x".format(it) }
     }
 }

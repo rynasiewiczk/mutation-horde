@@ -15,9 +15,9 @@ enum class RetestReason {
     /** No usable previous run, or it holds nothing for this file. */
     NO_PRIOR,
     SOURCE,
-    TESTS,
     MANIFEST,
     SETTINGS,
+    /** The import closure changed: a member's content or the tests the run uses (its seeds), or it is unknown. */
     DEPS,
     /** A previous status that is never carried forward (Timeout, RuntimeError, or one that is not final). */
     STATUS,
@@ -35,12 +35,12 @@ sealed interface ReuseDecision {
     data class Retest(val reason: RetestReason) : ReuseDecision
 }
 
-/** One previous mutant result: its [status] and the workspace paths of the tests that killed it, when the report named them. */
-data class PriorMutant(val status: MutantStatus, val killedBy: Set<String> = emptySet())
+/** One previous mutant result. */
+data class PriorMutant(val status: MutantStatus)
 
 /**
  * What the previous run recorded for one file. [closure] is the digest ([Closure.digest]) of the transitive import
- * closure of the file and its related tests; null when no import graph was available then. [reused] is set
+ * closure of the file and every test that run used; null when no import graph was available then. [reused] is set
  * when that run itself carried the file's results over from an earlier one.
  */
 data class PriorFile(val mutants: List<PriorMutant>, val closure: String?, val reused: ReusedFile? = null)
@@ -51,7 +51,10 @@ data class PriorFile(val mutants: List<PriorMutant>, val closure: String?, val r
  */
 data class Closure(val paths: Set<String>, val digest: String)
 
-/** What is known now for one file: the tests discovery relates to it, and its import closure (null: no import graph). */
+/**
+ * What is known now for one file: the tests discovery relates to it (the staleness scope), and its import closure seeded
+ * with every test the run uses (null: no import graph or no known test set).
+ */
 data class FileInputs(val ownTests: Set<String>, val closure: Closure?)
 
 /** [decisions] by workspace path, in the order the files were given. */
@@ -62,13 +65,11 @@ data class ReusePlan(val decisions: Map<String, ReuseDecision>) {
 }
 
 /**
- * Decides per file in [files] whether [prior] results can be carried forward. A file is reused only when
- * its source, the tests that could change its results, the manifests, the fingerprint and the content
- * hashes of its import closure all match what [prior] recorded. A partial, audit or subset run, or one whose
- * mutant keys cannot be joined, is never a source. The decision is conservative: every missing input is a re-test.
- *
- * Killed results survive a change to unrelated tests as long as every killing test is unchanged; Survived and
- * NoCoverage results need every related test unchanged and none added.
+ * Decides per file in [files] whether [prior] results can be carried forward. A file is reused only when its source,
+ * the manifests, the fingerprint and its import closure all match what [prior] recorded. The closure is seeded with
+ * every test the run uses, so the tests are judged by closure equality alone, for every reusable status (ADR 0030).
+ * A partial, audit or subset run, or one whose mutant keys cannot be joined, is never a source. The decision is
+ * conservative: every missing input is a re-test.
  */
 fun reusePlan(
     prior: HistoryEntry?,
@@ -108,36 +109,12 @@ private fun fileReason(prior: HistoryEntry, previous: PriorFile?, path: String, 
     if (sourceNow != recordedSource || (seen.reason == StaleReason.SOURCE_CHANGED && path in seen.changedPaths)) return RetestReason.SOURCE
     // A changed watched file that is neither another target file nor in this file's import closure has no judge below.
     if (seen.reason == StaleReason.SOURCE_CHANGED && seen.changedPaths.any { it != path && it !in others && it !in now.closure?.paths.orEmpty() }) return RetestReason.DEPS
-    if (testsChanged(prior, path, previous, now, current)) return RetestReason.TESTS
     val before = previous.closure
     if (before == null || now.closure == null || before != now.closure.digest) return RetestReason.DEPS
     if (previous.mutants.any { it.status == MutantStatus.Timeout || it.status == MutantStatus.RuntimeError || it.status == MutantStatus.Pending }) {
         return RetestReason.STATUS
     }
     return null
-}
-
-/**
- * True when a related test changed, vanished or was added, unless every result is a Killed one whose killers are all
- * intact. A Killed result whose killing test changed or is gone is always tested again, whatever discovery returns now.
- * A run of this one file also relates every test it used, so a removed test counts as a change; for a run of several
- * files only the killers and unrestricted tests can be attributed to this file. Removing a test cannot turn a
- * Survived result into Killed, so nothing else is lost.
- */
-private fun testsChanged(prior: HistoryEntry, path: String, previous: PriorFile, now: FileInputs, current: CurrentInputs): Boolean {
-    val recorded = prior.tests.orEmpty().mapValues { it.value.hash }
-    // One test with unrestricted provenance is enough here, while staleness needs all of them: the stricter reading re-tests more.
-    val unrestricted = prior.tests.orEmpty().filterValues { UsedTests.ALL in it.provenance }.keys
-    val ownRun = prior.target.orEmpty().split(",").map { it.trim() }.filter { it.isNotEmpty() } == listOf(path)
-    val priorRelated = if (ownRun) recorded.keys else emptySet()
-    val related = now.ownTests + unrestricted + priorRelated + if (unrestricted.isNotEmpty()) current.allTests else emptyList()
-    val killers = previous.mutants.filter { it.status == MutantStatus.Killed }.flatMap { it.killedBy }
-    val hashes = current.hashFiles(related + killers)
-    fun intact(test: String) = recorded[test] != null && hashes[test] == recorded[test]
-    if (killers.any { !intact(it) }) return true
-    if (related.all(::intact)) return false
-    val killedOnly = previous.mutants.all { it.status == MutantStatus.Killed && it.killedBy.isNotEmpty() }
-    return !killedOnly
 }
 
 /** What a caller supplies to let a run reuse earlier results: the inputs as they are now, and what is known per target file. */
@@ -175,28 +152,12 @@ fun isSourceFile(workspace: Workspace, path: String): Boolean {
 
 private fun JsonNode?.items(): List<JsonNode> = this?.toList().orEmpty()
 
-/** Marks a killing test whose id the earlier report's `testFiles` did not list; never equal to a real, unchanged test. */
-private const val UNRESOLVED_KILLER = "?"
-
-/**
- * The per-file results [report] recorded, by workspace path, for [reusePlan]. A `killedBy` id is resolved to its
- * test file's workspace path through the report's `testFiles`; an id it cannot resolve stands for a test that is never intact.
- */
-fun priorFilesOf(entry: HistoryEntry, report: MutationReport, reportRoot: String?): Map<String, PriorFile> {
-    val testPaths = report.testFiles?.properties().orEmpty().flatMap { (key, file) ->
-        file["tests"].items().map { it["id"].asText() to ReportKeys.toWorkspace(key, reportRoot) }
-    }.toMap()
-    return report.files.entries.associate { (key, file) ->
+/** The per-file results [report] recorded, by workspace path, for [reusePlan]. */
+fun priorFilesOf(entry: HistoryEntry, report: MutationReport, reportRoot: String?): Map<String, PriorFile> =
+    report.files.entries.associate { (key, file) ->
         val path = ReportKeys.toWorkspace(key, reportRoot)
-        path to PriorFile(
-            file.mutants.map { mutant ->
-                PriorMutant(mutant.status, mutant.raw["killedBy"].items().map { testPaths[it.asText()] ?: UNRESOLVED_KILLER }.toSet())
-            },
-            entry.closureDigests?.get(path),
-            entry.reused?.get(path),
-        )
+        path to PriorFile(file.mutants.map { PriorMutant(it.status) }, entry.closureDigests?.get(path), entry.reused?.get(path))
     }
-}
 
 /** A final report built from a fresh one and the reused files of an earlier one; [reused] are the carried-over mutants as they stand in [report]. */
 class MergedReport(val report: MutationReport, val reused: List<FileMutant>, val warnings: List<String> = emptyList())

@@ -127,10 +127,11 @@ class MutationRunState(
             val described = ReuseWiring.described(describeCache, workspace, request.workspaceRoot, fresh = reuse) { commands.describe(it, context, converter) }
             described.problem?.let { converter.output("The run fingerprint is untracked: $it") }
             val fingerprint = Fingerprint.of(workspace, projectRoot, described.keys, ProtocolSchema.protocolVersion, Os.current(), request.workspaceRoot, audit = request.audit)
+            val used = usedTests(request)
             val files = if (reuse) {
                 val discovery = discovered ?: WorkspaceDiscovery.of(slots, workspace, request.workspaceRoot).also { discovered = it }
                 val fileKeys = targetFiles.map { request.workspaceRoot.relativize(it.toAbsolutePath()).joinToString("/") }
-                ReuseWiring.inputs(commands, workspace, context, converter, fileKeys, { discovery.select(it).tests.toSet() }, { Watch.hashFiles(request.workspaceRoot, it) })
+                ReuseWiring.inputs(commands, workspace, context, converter, fileKeys, { discovery.select(it).tests.toSet() }, used?.keys, { Watch.hashFiles(request.workspaceRoot, it) })
             } else {
                 emptyMap()
             }
@@ -150,7 +151,7 @@ class MutationRunState(
                 return LastRun(null, false)
             }
             val result = MutationRunController(commands).run(
-                workspace, request.target.orEmpty(), context, converter, history, cancel, request.sampleSize, request.subset, request.testsRestricted, fingerprint, usedTests(request), request.narrowed,
+                workspace, request.target.orEmpty(), context, converter, history, cancel, request.sampleSize, request.subset, request.testsRestricted, fingerprint, used, request.narrowed,
                 reuse = reuseRequest, closures = ReuseWiring.closures(files), changed = changed,
                 related = if (changed != null) RelatedSources.fromDiscovery(workspace) { discovered ?: WorkspaceDiscovery.of(slots, workspace, request.workspaceRoot).also { discovered = it } } else null,
             )

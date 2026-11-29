@@ -103,7 +103,7 @@ class ReuseEndToEndTest {
     private fun context() = RunContext(root, mapOf("target" to "lib"), { null }, targetFiles = files.map(root::resolve))
 
     private fun run(reuse: Boolean): ControllerRun {
-        val fileInputs = ReuseWiring.inputs(commands, workspace, context(), observer, files, { setOf(testPath) }, hash)
+        val fileInputs = ReuseWiring.inputs(commands, workspace, context(), observer, files, { setOf(testPath) }, setOf(testPath), hash)
         val current = CurrentInputs(fingerprint = fingerprint, hashFiles = hash)
         return MutationRunController(commands) { clock++ }.run(
             workspace, "lib", context(), observer, history,

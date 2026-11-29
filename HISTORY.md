@@ -15,6 +15,8 @@ Semantics change (flaky parity, 2026-11-29): a PIT run whose suite is red now en
 
 Semantics change (reuse parity, 2026-11-29): history entries now store one closure digest per file (`closureDigests`, `closureVersion` `d1`) instead of a hash map per file, so every adapter's first `--reuse` run after the upgrade tests everything once (an entry in another closure version is never a reuse source); an older plugin or CLI reading the entry sees no closures and tests again. The PIT and Stryker.NET descriptors also list their build and dependency files as `tests.manifests` (`pom.xml`, `build.gradle*`, `*.csproj`, `Directory.Packages.props`, lock files, `global.json`, ...), so a workspace that adopts the new descriptor reads Outdated once, and an edit to one of those files marks its targets Outdated afterwards.
 
+Semantics change (reuse tests, 2026-11-29): every file's closure is now seeded with every test the run uses, and its digest covers that seed list (`closureVersion` `d2`), so every adapter's first `--reuse` run after the upgrade tests everything once. Reuse no longer checks killing tests on their own: on a run of several files an edit to any test the run uses retests every file, and on an unrestricted run that is any test edit; a PIT run now reuses files with Killed mutants.
+
 Protocol change (flaky parity, 2026-11-28): dart_mutant now sends a `flakyTests` event naming its flaky tests. It still sends the `flaky test: <name>` warning lines for one release, then drops them; the controller reads both and counts a name once. No score or status changes.
 History entries now carry `flakyTests`; an older plugin or CLI reading a history directory written after this change skips those entries (unknown property), so upgrade them together.
 

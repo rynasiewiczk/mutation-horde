@@ -62,18 +62,6 @@ class ReuseTest {
     }
 
     @Test
-    fun `a changed related test is re-tested for tests`() {
-        assertRetest(RetestReason.TESTS, plan(current = now(hashes = mapOf(file to "s1", test to "t2", other to "o1"))))
-    }
-
-    @Test
-    fun `a newly related test is re-tested for tests`() {
-        val added = "test/new_test.dart"
-        val hashes = mapOf(file to "s1", test to "t1", added to "n1")
-        assertRetest(RetestReason.TESTS, plan(current = now(hashes = hashes), files = inputs(tests = setOf(test, added))))
-    }
-
-    @Test
     fun `a changed manifest re-tests every file`() {
         val two = inputs() + ("lib/b.dart" to FileInputs(setOf(test), closure))
         val result = plan(current = now(manifests = mapOf("pubspec.lock" to "m2")), files = two)
@@ -117,7 +105,7 @@ class ReuseTest {
     @Test
     fun `Timeout and RuntimeError results are never reused`() {
         listOf(MutantStatus.Timeout, MutantStatus.RuntimeError).forEach {
-            assertRetest(RetestReason.STATUS, plan(priorFiles = prior(PriorMutant(MutantStatus.Killed, setOf(test)), PriorMutant(it))))
+            assertRetest(RetestReason.STATUS, plan(priorFiles = prior(PriorMutant(MutantStatus.Killed), PriorMutant(it))))
         }
     }
 
@@ -136,72 +124,6 @@ class ReuseTest {
     fun `a missing import graph re-tests for deps`() {
         assertRetest(RetestReason.DEPS, plan(files = inputs(closure = null)))
         assertRetest(RetestReason.DEPS, plan(priorFiles = prior(closure = null)))
-    }
-
-    @Test
-    fun `Killed survives a change to a test that did not kill it`() {
-        val killed = prior(PriorMutant(MutantStatus.Killed, setOf(test)))
-        val hashes = mapOf(file to "s1", test to "t1", other to "o2")
-        assertEquals(listOf(file), plan(priorFiles = killed, current = now(hashes = hashes), files = inputs(tests = setOf(test, other))).reused)
-    }
-
-    private val dartReport = pl.rynasiewicz.mutationtesting.report.MutationReport.read(
-        """{"schemaVersion":"2","thresholds":{"high":80,"low":60},
-          "testFiles":{"$test":{"tests":[{"id":"t1","name":"a"}]},"$other":{"tests":[{"id":"t2","name":"b"}]}},
-          "files":{"$file":{"language":"dart","source":"x","mutants":[{"id":"1","mutatorName":"M","status":"Killed",
-            "location":{"start":{"line":1,"column":1},"end":{"line":1,"column":2}},"killedBy":["t1"]}]}}}""",
-    )
-
-    @Test
-    fun `a report with killedBy and no coveredBy reuses a killed file while an unrelated test changes`() {
-        val priorFiles = priorFilesOf(entry().copy(closureDigests = mapOf(file to digest)), dartReport, null)
-        assertEquals(setOf(test), priorFiles.getValue(file).mutants.single().killedBy)
-        val unrelated = mapOf(file to "s1", test to "t1", other to "o2")
-        assertEquals(listOf(file), plan(priorFiles = priorFiles, current = now(hashes = unrelated), files = inputs(tests = setOf(test, other))).reused)
-        val killerChanged = mapOf(file to "s1", test to "t2", other to "o1")
-        assertRetest(RetestReason.TESTS, plan(priorFiles = priorFiles, current = now(hashes = killerChanged)))
-    }
-
-    @Test
-    fun `Killed is re-tested when its killing test changed or is gone`() {
-        val killed = prior(PriorMutant(MutantStatus.Killed, setOf(test)))
-        assertRetest(RetestReason.TESTS, plan(priorFiles = killed, current = now(hashes = mapOf(file to "s1", test to "t2", other to "o1"))))
-        assertRetest(RetestReason.TESTS, plan(priorFiles = killed, current = now(hashes = mapOf(file to "s1", other to "o1"))))
-    }
-
-    @Test
-    fun `Killed without a recorded killing test is re-tested once a test changed`() {
-        val killed = prior(PriorMutant(MutantStatus.Killed))
-        val hashes = mapOf(file to "s1", test to "t1", other to "o2")
-        assertRetest(RetestReason.TESTS, plan(priorFiles = killed, current = now(hashes = hashes), files = inputs(tests = setOf(test, other))))
-    }
-
-    @Test
-    fun `Survived is re-tested when any related test changed`() {
-        val survived = prior(PriorMutant(MutantStatus.Survived), PriorMutant(MutantStatus.NoCoverage))
-        val hashes = mapOf(file to "s1", test to "t1", other to "o2")
-        assertRetest(RetestReason.TESTS, plan(priorFiles = survived, current = now(hashes = hashes), files = inputs(tests = setOf(test, other))))
-    }
-
-    @Test
-    fun `an unrestricted run depends on every test`() {
-        val all = mapOf(test to UsedTest("t1", listOf(UsedTests.ALL)), other to UsedTest("o1", listOf(UsedTests.ALL)))
-        assertEquals(listOf(file), plan(last = entry(tests = all)).reused)
-        val hashes = mapOf(file to "s1", test to "t1", other to "o2")
-        assertRetest(RetestReason.TESTS, plan(last = entry(tests = all), current = now(hashes = hashes)))
-    }
-
-    @Test
-    fun `Killed is re-tested when its killing test was deleted and discovery no longer returns it`() {
-        val killed = prior(PriorMutant(MutantStatus.Killed, setOf(test)))
-        val hashes = mapOf(file to "s1", other to "o1")
-        assertRetest(RetestReason.TESTS, plan(priorFiles = killed, current = now(hashes = hashes), files = inputs(tests = setOf(other))))
-    }
-
-    @Test
-    fun `a removed test of a single-file run is a change`() {
-        val hashes = mapOf(file to "s1", test to "t1")
-        assertRetest(RetestReason.TESTS, plan(current = now(hashes = hashes), files = inputs(tests = setOf(test))))
     }
 
     @Test
