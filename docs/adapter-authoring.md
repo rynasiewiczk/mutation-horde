@@ -107,8 +107,8 @@ when it does not declare `liveEvents`.
 
 `Capability` in core `config/MutationConfig.kt`; the same list is the `capabilities` enum in
 `mutation-controller.schema.json`. Declare a capability only if the adapter honours it. The gates live in
-`config/ArgvRules.kt`, `controller/CommandRunner.kt`, `controller/MutationRunController.kt` and the ui run
-configuration (`runconfig/RunConfigCheck.kt`).
+`config/ArgvRules.kt`, `controller/CommandRunner.kt`, `controller/MutationRunController.kt` and the run
+configuration check (`runconfig/RunConfigCheck.kt`).
 
 | Capability | What the adapter promises | What it unlocks |
 |---|---|---|

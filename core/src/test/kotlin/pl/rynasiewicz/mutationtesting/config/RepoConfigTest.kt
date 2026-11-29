@@ -21,7 +21,7 @@ class RepoConfigTest {
     private val appRoot: Path = repoRoot.resolve("mobile/app")
     private val committed = appRoot.resolve(ConfigFiles.COMMITTED)
     private val example = appRoot.resolve(ConfigFiles.LOCAL + ".example")
-    private val spec = repoRoot.resolve("mobile/app/docs/conductor_tracks/mutation-controller/mobile_mutationcontroller_20261026/spec.md")
+    private val spec = repoRoot.resolve("mobile/app/docs/conductor_tracks_completed/mutation-controller/mobile_mutationcontroller_20261026/spec.md")
 
     private fun tree(): JsonNode = ConfigJson.read(Files.readString(committed))
 

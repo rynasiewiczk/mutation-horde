@@ -13,6 +13,12 @@ class ExplorerThemeHygieneTest {
     }
 
     @Test
+    fun `both source roots are scanned`() {
+        val roots = sources.map { if ("core" in it.path) "core" else "ui" }.toSet()
+        assertEquals(setOf("core", "ui"), roots)
+    }
+
+    @Test
     fun `no hard-coded greys remain`() {
         assertEquals(emptyList<String>(), hits("color='gray'", "JBColor.GRAY"))
     }

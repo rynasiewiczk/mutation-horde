@@ -56,7 +56,7 @@ class FeatureNameTest {
 
     @Test
     fun `no user-visible string says Mutation Test Runner except the id constant`() {
-        val offenders = Files.walk(main).use { files ->
+        val offenders = listOf(main, Path.of("../core/src/main")).flatMap { root -> Files.walk(root).use { it.toList() } }.let { files ->
             files.filter { Files.isRegularFile(it) && it.extension in setOf("kt", "xml", "json", "properties") }
                 .filter { path ->
                     path.readText().lines().any { line ->
@@ -71,7 +71,7 @@ class FeatureNameTest {
 
     @Test
     fun `notification group ids come from the shared constant`() {
-        val offenders = Files.walk(main.resolve("kotlin")).use { files ->
+        val offenders = listOf(main, Path.of("../core/src/main")).flatMap { root -> Files.walk(root.resolve("kotlin")).use { it.toList() } }.let { files ->
             files.filter { it.extension == "kt" }
                 .filter { it.readText().contains("\"Mutation Test Runner\"") && it.fileName.toString() != "MutationTerms.kt" }
                 .toList()

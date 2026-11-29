@@ -6,7 +6,7 @@
     "mvnw.cmd": "../validation/jvm/mvnw.cmd",
     ".mvn": "../validation/jvm/.mvn"
   },
-  "targets": 9,
+  "targets": 11,
   "committed": {
     "configVersion": 1,
     "protocolVersion": 1,
