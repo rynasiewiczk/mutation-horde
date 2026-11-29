@@ -68,6 +68,31 @@ class PitDescriptorTest {
 
     @ParameterizedTest
     @ValueSource(strings = ["pit-gradle", "pit-maven"])
+    fun `listImports runs the listener jar's ListImports on the workspace, with no compile step and no windows variant`(id: String) {
+        val adapter = descriptor(id).workspace["adapter"]
+        val argv = adapter["listImports"].map { it.asText() }
+        assertEquals(
+            listOf(
+                "java", "-cp", "\${adapterDir}/listener/build/libs/pit-listener-1.1.0.jar",
+                "pl.rynasiewicz.mutationtesting.pit.ListImports", "--workspace", "\${workspaceRoot}",
+            ),
+            argv,
+        )
+        assertTrue(adapter["windows"]["listImports"] == null, "java and the jar path work the same on Windows")
+        assertTrue(argv.none { "pitest" in it || "mvnw" in it || "gradlew" in it }, "no build tool and no pitest classes: $argv")
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = ["pit-gradle", "pit-maven"])
+    fun `the listImports argv passes the argv rules and uses the same jar as run`(id: String) {
+        val adapter = descriptor(id).workspace["adapter"]
+        val argv = adapter["listImports"].map { it.asText() }
+        assertEquals(null, pl.rynasiewicz.mutationtesting.config.ArgvRules.problem(pl.rynasiewicz.mutationtesting.config.Adapter(), argv))
+        assertEquals(adapter["run"][2].asText(), argv[2], "listImports and run share the listener jar")
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = ["pit-gradle", "pit-maven"])
     fun `testSelection is claimed and the listener snippet forwards tests`(id: String) {
         val descriptor = descriptor(id)
         assertTrue(descriptor.workspace["adapter"]["capabilities"].any { it.asText() == "testSelection" })
@@ -122,7 +147,7 @@ class PitDescriptorTest {
         val descriptor = descriptor(id)
         assertEquals(false, descriptor.workspace["adapter"]["mutatesInPlace"].asBoolean())
         assertEquals(listOf("listener/**"), descriptor.extractInclude)
-        assertTrue(strings(descriptor.workspace).none { (it.contains("pl.rynasiewicz") && !it.endsWith(".pit.Launcher")) || it.contains("sample.") })
+        assertTrue(strings(descriptor.workspace).none { (it.contains("pl.rynasiewicz") && !it.endsWith(".pit.Launcher") && !it.endsWith(".pit.ListImports")) || it.contains("sample.") })
     }
 
     @ParameterizedTest

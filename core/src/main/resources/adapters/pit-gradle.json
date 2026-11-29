@@ -120,6 +120,14 @@
         "-q",
         "describe"
       ],
+      "listImports": [
+        "java",
+        "-cp",
+        "${adapterDir}/listener/build/libs/pit-listener-1.1.0.jar",
+        "pl.rynasiewicz.mutationtesting.pit.ListImports",
+        "--workspace",
+        "${workspaceRoot}"
+      ],
       "run": [
         "java",
         "-cp",

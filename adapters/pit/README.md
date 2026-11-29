@@ -14,6 +14,25 @@ and the rest are passed to PIT as `${target}`.
 The descriptors (`core/src/main/resources/adapters/pit-gradle.json`, `pit-maven.json`) are strict
 JSON with no comment syntax, so this note lives here rather than in them.
 
+## Reusing results
+
+`--reuse` needs the adapter's `listImports` command: `java -cp pit-listener-<v>.jar ...pit.ListImports --workspace DIR`
+prints the import graph of every `.java` and `.kt` file outside build output, from the sources alone (nothing is
+compiled and PIT does not run). Edges are at **package level**, so an edit to one file re-tests the whole package and
+every file that imports it:
+
+- a file depends on every file of its own package (the `package` declaration, not the folder) and of each package it
+  imports, names with a wildcard or a static import, or writes in full in code;
+- a package matches on the longest known-package prefix, on segment boundaries; the JDK and libraries give no edge;
+- a source it cannot read (not UTF-8, an unterminated comment) depends on every file and every file on it, and is named
+  on stderr.
+
+Limits: annotation-processor output is not scanned (generated sources are not in the tree). Maven `SNAPSHOT` and
+version-range drift is not hashed, because Maven has no lock file; Gradle lock files are. The build and dependency files
+the descriptors hash (`tests.manifests`) are `pom.xml` and `.mvn/wrapper/maven-wrapper.properties` for `pit-maven`, and
+`build.gradle[.kts]`, `settings.gradle[.kts]`, `gradle.properties`, `gradle/libs.versions.toml`, the wrapper properties
+and `*.lockfile` for `pit-gradle`.
+
 ## Diff mode
 
 A diff run gives the listener `MUTATION_CHANGED_LINES`, a JSON file of workspace-relative path to

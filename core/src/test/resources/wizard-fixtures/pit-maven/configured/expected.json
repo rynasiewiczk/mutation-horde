@@ -19,6 +19,7 @@
         "minAdapterVersion": "1.1.0",
         "prepare": ["${workspaceRoot}/.mutation/adapters/pit/listener/gradlew", "-q", "-p", "${workspaceRoot}/.mutation/adapters/pit/listener", "jar", "publishToMavenLocal"],
         "describe": ["${workspaceRoot}/mvnw", "-q", "exec:java@describe"],
+        "listImports": ["java", "-cp", "${workspaceRoot}/.mutation/adapters/pit/listener/build/libs/pit-listener-1.1.0.jar", "pl.rynasiewicz.mutationtesting.pit.ListImports", "--workspace", "${workspaceRoot}"],
         "run": ["java", "-cp", "${workspaceRoot}/.mutation/adapters/pit/listener/build/libs/pit-listener-1.1.0.jar", "pl.rynasiewicz.mutationtesting.pit.Launcher", "--build=maven", "--wrapper=${workspaceRoot}/mvnw", "--workspace=${workspaceRoot}", "--events=${eventsFile}", "--report=${reportPath}", "--tests=${tests}", "--", "${workspaceRoot}/mvnw", "-q", "test-compile", "org.pitest:pitest-maven:mutationCoverage", "-DeventsFile=${eventsFile}", "-DreportPath=${reportPath}", "-DworkspaceRoot=${workspaceRoot}", "-Dtarget=${target}", "-Dtests=${tests}"],
         "events": "file",
         "mutatesInPlace": false,
