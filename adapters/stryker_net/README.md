@@ -181,3 +181,29 @@ With the `baselineRuns` capability the controller sets `MUTATION_BASELINE_RUNS=N
 ## Mutator selection
 
 With the `mutatorSelection` capability the controller sets `MUTATION_MUTATORS` (`{"include":[...],"exclude":[...]}`, case-insensitive globs over Stryker.NET mutator types such as `String`, `Linq`). Stryker.NET has only an exclude option, so the adapter writes `ignore-mutations` into the generated `-f` config: include becomes every known type not matched, exclude is added on top (exclude wins). An unknown name is a run warning. An include that names no known type selects nothing: every type is ignored, so the run has zero mutants, with a warning. Mutants of an ignored type are dropped from the report (Stryker.NET creates them first and reports them as Ignored, "Removed by mutation type filter"), which is why the descriptor declares `mutatorSelection: "pre-test-filter"`. `ignore-mutations` accepts the type names in any letter case; the adapter writes them PascalCase.
+
+## Live events spike (RealTimeDashboard, dotnet-stryker 5.0.0, 2026-11-29)
+
+Verdict: **GO** for the loopback endpoint and the proxy guard. A Python recording server on `127.0.0.1` stood in for the
+dashboard; nothing left the machine (the dashboard URL was always loopback, the API key a dummy).
+
+- **Config:** `reporters: ["json","realtimedashboard"]` and `dashboard-url` are `-f` keys only (no CLI option for the
+  URL); `--dashboard-api-key` is a CLI option. No `project-info` is needed: without it the paths end in `//`, with it
+  they read `/api/real-time/<name>/<version>[?module=<module>]`. No browser opens (only a hint line).
+- **Calls observed (fixture, 45 mutants):** `PUT /api/real-time/<name>/<version>` (chunked body, the full report
+  schema: `files{path:{language,source,mutants[]}}`, `testFiles`, `thresholds`, `projectRoot`, `schemaVersion`), then
+  `POST` batches (JSON array of mutants, 10, 10, 4: batches of up to 10; no `files` wrapper, so a mutant joins its
+  file by id), `DELETE` at the end of testing, then `PUT /api/reports/<name>/<version>` (final report). Bodies use
+  `Transfer-Encoding: chunked`: a listener must decode it (without it the reporter logged "Failed to upload").
+- **Statuses:** the first PUT carries `Ignored` (12), `CompileError` (2), `NoCoverage` (7) and `Pending` (24); the
+  batches carry only Killed, Survived and Timeout. So Ignored, CompileError and NoCoverage come from the first PUT.
+- **Proxy:** `HTTP_PROXY`/`HTTPS_PROXY` at a closed port with `NO_PROXY=localhost,127.0.0.1,::1`: all calls reach the
+  listener and the run is fine. The same proxy without `NO_PROXY`: no call reaches the listener, one `ERR Failed to
+  upload` line, the run still exits 0 and scores the same. NuGet restore inside Stryker's build succeeded under the
+  forced proxy (packages were already cached, so an uncached restore is not proven).
+- **Results identical:** the fixture's per-mutant statuses are byte-identical plain, with the forced proxy and
+  `NO_PROXY`, and with the proxy alone.
+- **Not measured:** cancel mid-run, a Windows system proxy without loopback bypass, a PAC script, a test calling a
+  local HTTP server under the forced proxy. The next tasks must cover them with tests; the environment proxy
+  taking precedence over the system proxy is .NET's documented behaviour, not verified here.
+- **Upstream tracker (stryker-net, searched 2026-11-29 for "real-time dashboard", "custom reporter", "realtime", "reporter"):** #2517 (closed, crash when a client disconnects), #2820 (closed, spaces removed in real-time items), #2691 (closed, queueing of state updates), #3933 (open, reports not written when a run is interrupted: bears on cancel, so the final PUT may be missing). None blocks the loopback design.
