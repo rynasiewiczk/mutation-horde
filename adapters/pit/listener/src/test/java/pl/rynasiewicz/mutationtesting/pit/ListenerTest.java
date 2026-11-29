@@ -285,6 +285,15 @@ class ListenerTest {
     assertTrue(TestSelectionFactory.filter(() -> null).include(test("a.b.AnyTest"), mutant));
   }
 
+  /** The controller joins `${tests}` with ';' (RunSettings.TESTS_SEPARATOR); the leading ',' is the pom's. */
+  @Test
+  void testsJoinedWithSemicolonsKeepEveryNamedFile() {
+    ControllerRun run = runWithTests(",src/test/java/shop/PricingTest.java;src/test/java/shop/ShippingTest.java");
+    assertTrue(run.runsTest(test("shop.PricingTest")));
+    assertTrue(run.runsTest(test("shop.ShippingTest")));
+    assertFalse(run.runsTest(test("shop.OtherTest")));
+  }
+
   @Test
   void theTestFilterIsRegisteredAndOnByDefault() throws Exception {
     String services = new String(getClass().getResourceAsStream(

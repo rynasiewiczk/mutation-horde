@@ -28,8 +28,8 @@ import org.pitest.mutationtest.engine.MutationDetails;
 /**
  * The run's settings and shared state in PIT's main process, from PIT's free-form plugin
  * properties: `eventsFile`, `reportPath`, `workspaceRoot`, `target` (comma-separated
- * workspace-relative files or directories; empty means everything), `tests` (comma-separated
- * workspace-relative test files; empty means every test) and `excludeDescriptions` (a regex over
+ * workspace-relative files or directories; empty means everything), `tests` (workspace-relative
+ * test files separated by ',' or ';'; empty means every test) and `excludeDescriptions` (a regex over
  * mutant descriptions).
  */
 final class ControllerRun {
@@ -341,9 +341,12 @@ final class ControllerRun {
     return copy;
   }
 
-  /** The comma-separated entries of [value], trimmed, empty ones dropped. */
+  /**
+   * The entries of [value] separated by ',' or ';', trimmed, empty ones dropped. The controller joins
+   * `${tests}` with ';'; a pom's leading ',' keeps an empty value set.
+   */
   private static List<String> list(String value) {
-    return Arrays.stream(value.split(",")).map(String::trim).filter(t -> !t.isEmpty())
+    return Arrays.stream(value.split("[,;]")).map(String::trim).filter(t -> !t.isEmpty())
         .collect(Collectors.toList());
   }
 
