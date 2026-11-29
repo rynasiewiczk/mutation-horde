@@ -95,16 +95,19 @@ internal sealed class LiveEvents(
         {
             if ((string?)mutant["status"] == "Pending") continue;
             var id = (string?)mutant["id"] ?? "";
-            var text = file + "\n" + mutant.ToJsonString();
-            if (_emitted.TryGetValue(id, out var before) && before == text) continue;
-            _emitted[id] = text;
+            // One mutantTested per id (the protocol's DuplicateTested rule): a later change is left to the final report.
+            if (_emitted.ContainsKey(id)) continue;
+            _emitted[id] = file + "\n" + mutant.ToJsonString();
             events.Tested(file, mutant);
         }
     }
 
-    /// <summary>Whether this final mutant is exactly what was emitted live.</summary>
-    public bool Emitted(string file, JsonObject mutant) =>
-        (string?)mutant["id"] is { } id && _emitted.TryGetValue(id, out var text) && text == file + "\n" + mutant.ToJsonString();
+    /// <summary>Whether a `mutantTested` for this final mutant already went out live.</summary>
+    public bool Emitted(string file, JsonObject mutant) => (string?)mutant["id"] is { } id && _emitted.ContainsKey(id);
+
+    /// <summary>Whether this final mutant differs from the form emitted live (false when none was emitted).</summary>
+    public bool Differs(string file, JsonObject mutant) =>
+        (string?)mutant["id"] is { } id && _emitted.TryGetValue(id, out var text) && text != file + "\n" + mutant.ToJsonString();
 
     private static JsonNode? Parse(string body)
     {

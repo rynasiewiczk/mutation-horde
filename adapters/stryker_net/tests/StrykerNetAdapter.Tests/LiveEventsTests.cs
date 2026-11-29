@@ -236,6 +236,21 @@ public class LiveEventsTests
     }
 
     [Fact]
+    public void AMutantThatDiffersFromItsLiveEventIsNeverSentTwiceAndTheRunWarnsOnce()
+    {
+        using var s = RunTests.Solution();
+        var o = Live(s, new FakeStryker(() => Plan(s, RunTests.Mutant("0", "Killed")), onStryker: output =>
+        {
+            var url = LiveUrl(output);
+            Send(url, "PUT", "/api/real-time/mutation/live", PlanBody(s, Pending("0")));
+            Send(url, "POST", "/api/real-time/mutation/live", Batch(RunTests.Mutant("0", "Survived")));
+        }));
+        Assert.Equal(["0"], Ids(OfType(o, "mutantTested")));
+        var warnings = OfType(o, "runFinished").Single()["warnings"]!.AsArray().Select(w => (string)w!).ToList();
+        Assert.Single(warnings, w => w.Contains("differ between the live events and the final report"));
+    }
+
+    [Fact]
     public void AReporterThatNeverCallsTheEndpointStillCompletesFromTheFinalReportWithOneWarning()
     {
         using var s = RunTests.Solution();

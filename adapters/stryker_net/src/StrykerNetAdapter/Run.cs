@@ -151,7 +151,13 @@ public static class Run
             // The final report never holds a Pending mutant (protocol schema); the plan still lists it.
             var report = Mapping.WithoutPending(planned, out var pending);
             WriteReport(options.ReportPath, report);
-            if (live is { Events.PlanSent: true }) events.Results(report, live.Events.Emitted);
+            if (live is { Events.PlanSent: true })
+            {
+                var diverged = Mapping.Mutants(report).Count(m => (string?)m.Mutant["status"] != "Pending" && live.Events.Differs(m.File, m.Mutant));
+                if (diverged > 0)
+                    warnings.Add($"stryker-net: Live events: {diverged} mutant(s) differ between the live events and the final report; the final report is authoritative");
+                events.Results(report, live.Events.Emitted);
+            }
             else
             {
                 events.Plan(planned);
