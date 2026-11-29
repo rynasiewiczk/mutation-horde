@@ -71,6 +71,13 @@ final class PackageGraph {
     return sources;
   }
 
+  /** The package a file declares ("" for none), or null when [text] is null or cannot be parsed. */
+  static String packageOf(String path, String text) {
+    if (text == null) return null;
+    Parsed file = parse(path, text);
+    return file.problem == null ? file.pkg : null;
+  }
+
   private static String decode(byte[] bytes) {
     try {
       return StandardCharsets.UTF_8.newDecoder().onMalformedInput(CodingErrorAction.REPORT)
