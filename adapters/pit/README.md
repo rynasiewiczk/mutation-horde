@@ -66,3 +66,28 @@ The coverage stage is not narrowed (no `targetTests`): a PIT mutant re-run pays 
 With the `mutatorSelection` capability the controller sets `MUTATION_MUTATORS` (`{"include":[...],"exclude":[...]}`, case-insensitive globs over PIT mutator ids and groups such as `DEFAULTS`). The controller engine (`mutationEngine = "controller"` in Gradle, `<mutationEngine>controller</mutationEngine>` in Maven) applies it when PIT builds its mutators, so an excluded mutant is never generated and no listener drop is involved. An include replaces the build's `mutators` (`DEFAULTS` when unset), so it can name ids the build does not list, such as `NON_VOID_METHOD_CALLS`; an exclude is appended as `-ID`, and exclude wins. An unknown name is a `warning` event. An include that names no known id or group leaves an empty mutator list, so the presets and snippets set `failWhenNoMutations = false` (`<failWhenNoMutations>false</failWhenNoMutations>`); otherwise pitest fails with no mutations. `describe` reports the build's own `mutators`, before any selection.
 
 A build without the controller engine ignores the selection and tests and reports every mutant, so the wizard checks for it (the `controllerEngine` prerequisite) and shows the snippet when it is missing.
+
+## Unmutated test runs: spike (2026-11-29)
+
+Measured on `validation/jvm` (Shop, 15 tests, 21 mutants; Windows 11, JDK 21, Maven 3.9.11, offline).
+
+- **Cost.** `mvnw test` takes 12 s; one PIT run (`test-compile pitest:mutationCoverage`) takes 19-23 s. N = 2 therefore adds about 24 s,
+  roughly doubling the run on a suite this small; the cost is N full suite runs before PIT's own coverage run. Gradle was not timed (no Gradle fixture); it pays the same N runs.
+- **What a red suite does today.** PIT's own check fails the build: exit 1, `1 tests did not pass without mutation when calculating line coverage.
+  Mutation testing requires a green suite.`, and the events file is left empty (`CONTROLLER_EVENTS` never gets `planReady` or `runFinished`).
+  The controller therefore sees an adapter error, not a Partial run. PIT runs the suite once, so a flaky test that passes that once is not seen at all.
+- **Stale reports.** `mvnw test -Dtest=NoSuchTest` exits 1 and leaves the previous `target/surefire-reports/*.xml` in place, so a reader must clear the report directory before each run
+  (Maven: the surefire directory; Gradle: `cleanTest`, since the `test` task is up to date otherwise).
+- **Mechanisms.**
+  - (a) build template: N is not known when the build is configured (Maven cannot loop an execution, Gradle needs N static `Test` tasks), every user's build must carry them, and stale XML is the build's problem. Rejected.
+  - (c) JUnit Platform listener: it is loaded in PIT's coverage stage and in every minion as well, so it cannot tell an Unmutated run from the rest, it still needs the suite run N times, and it needs a user dependency on the test classpath. Rejected.
+  - (b) launcher: **chosen.** One run argv; N is read from `MUTATION_BASELINE_RUNS` at run time; the build needs nothing beyond the listener it already has (the launcher is a JDK-only main class in pit-listener, so the descriptor
+    runs it with `java -cp <pit-listener jar>`); it clears the report directory, runs the test task N times, reads the JUnit XML, and either writes `runFinished` with `partial` (red baseline, PIT not started) or starts PIT with the flaky names for the listener to emit as `flakyTests`.
+    The listener truncates the events file when PIT starts, so the launcher must hand names over (system property or file), not append them first.
+  - It needs the JUnit XML parser and id normalisation (next task). Surefire names are `classname` + `name`; Gradle XML uses the same attributes. Exit code 1 with no `<failure>`/`<error>` in the XML is a crash, as on Stryker.NET.
+- **Argv (to be wired).** Maven: `mvnw -q test [-Dtest=<classes from ${tests}>]`, XML in `target/surefire-reports`. Gradle: `gradlew -q cleanTest test --continue [--tests <class>...]`, XML in `build/test-results/test`. Test selection maps `${tests}` files (workspace-relative paths) to class names; a selection that matches no class makes Maven exit 1 with stale XML, so an empty XML set after clearing is a setup error. Not run on Gradle in this spike.
+- **`fullMutationMatrix`.** Technically works, no-go for Flaky-only kill. With `-DfullMutationMatrix=true` the listener's `MutationResult.getKillingTests()` returns every killer (a scratch copy with a duplicate test: 3 mutants with 2 killers, 0 without the flag), and the run time was unchanged on this fixture.
+  But (1) PIT 1.30.1 refuses it unless the XML output format is also configured (`Full mutation matrix is only supported in the output format XML`), so every build gains a format it does not use; (2) its cost grows with tests x mutants and was not measured on a large suite; (3) the tracker lists correctness bugs that
+  this fixture did not exercise: #1046 (parameterized test init failure gives a wrong matrix), #630 (TIMED_OUT in the matrix), #535 (methods missing from the matrix). So the adapter does not set `fullMutationMatrix` and does not set the Flaky-only kill reason on PIT; a Killed mutant keeps its status and reason.
+- **pitest tracker** (hcoles/pitest, searched 2026-11-29 for "flaky", "baseline", "full mutation matrix"): #969 JUnit test flaky when run in PIT (closed), #193 investigate flakey build (closed), #1430 slower after upgrade (closed, unrelated),
+  #630, #1046, #535 (open, matrix), #510 and #610 (closed, matrix feature and an empty `getSucceedingTests`). No issue asks for a baseline flakiness check or a flaky-test report.
