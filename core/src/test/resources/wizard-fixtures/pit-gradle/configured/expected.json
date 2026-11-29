@@ -15,19 +15,19 @@
       "tests": { "include": ["src/test/kotlin/**/*.kt", "src/test/java/**/*.java"], "preset": "kotlin" },
       "adapter": {
         "minAdapterVersion": "1.1.0",
-        "prepare": ["${workspaceRoot}/.mutation/adapters/pit/listener/gradlew", "-q", "-p", "${workspaceRoot}/.mutation/adapters/pit/listener", "publishToMavenLocal"],
+        "prepare": ["${workspaceRoot}/.mutation/adapters/pit/listener/gradlew", "-q", "-p", "${workspaceRoot}/.mutation/adapters/pit/listener", "jar", "publishToMavenLocal"],
         "describe": ["${workspaceRoot}/gradlew", "-q", "describe"],
-        "run": ["${workspaceRoot}/gradlew", "-q", "pitest", "-PeventsFile=${eventsFile}", "-PreportPath=${reportPath}", "-PworkspaceRoot=${workspaceRoot}", "-Ptarget=${target}", "-Ptests=${tests}"],
+        "run": ["java", "-cp", "${workspaceRoot}/.mutation/adapters/pit/listener/build/libs/pit-listener-1.1.0.jar", "pl.rynasiewicz.mutationtesting.pit.Launcher", "--build=gradle", "--wrapper=${workspaceRoot}/gradlew", "--workspace=${workspaceRoot}", "--events=${eventsFile}", "--report=${reportPath}", "--tests=${tests}", "--", "${workspaceRoot}/gradlew", "-q", "pitest", "-PeventsFile=${eventsFile}", "-PreportPath=${reportPath}", "-PworkspaceRoot=${workspaceRoot}", "-Ptarget=${target}", "-Ptests=${tests}"],
         "events": "file",
         "mutatesInPlace": false,
         "mutantRunMutatesInPlace": false,
         "exclusiveRun": true,
         "ignoreMarkerDialect": "pit",
-        "capabilities": ["testSelection", "liveEvents", "fileTarget", "changedLines", "mutatorSelection", "ignores", "audit", "mutantTarget"],
+        "capabilities": ["testSelection", "liveEvents", "fileTarget", "changedLines", "mutatorSelection", "ignores", "audit", "mutantTarget", "baselineRuns"],
         "windows": {
-          "prepare": ["${workspaceRoot}/.mutation/adapters/pit/listener/gradlew.bat", "-q", "-p", "${workspaceRoot}/.mutation/adapters/pit/listener", "publishToMavenLocal"],
+          "prepare": ["${workspaceRoot}/.mutation/adapters/pit/listener/gradlew.bat", "-q", "-p", "${workspaceRoot}/.mutation/adapters/pit/listener", "jar", "publishToMavenLocal"],
           "describe": ["${workspaceRoot}/gradlew.bat", "-q", "describe"],
-          "run": ["${workspaceRoot}/gradlew.bat", "-q", "pitest", "-PeventsFile=${eventsFile}", "-PreportPath=${reportPath}", "-PworkspaceRoot=${workspaceRoot}", "-Ptarget=${target}", "-Ptests=${tests}"]
+          "run": ["java", "-cp", "${workspaceRoot}/.mutation/adapters/pit/listener/build/libs/pit-listener-1.1.0.jar", "pl.rynasiewicz.mutationtesting.pit.Launcher", "--build=gradle", "--wrapper=${workspaceRoot}/gradlew.bat", "--workspace=${workspaceRoot}", "--events=${eventsFile}", "--report=${reportPath}", "--tests=${tests}", "--", "${workspaceRoot}/gradlew.bat", "-q", "pitest", "-PeventsFile=${eventsFile}", "-PreportPath=${reportPath}", "-PworkspaceRoot=${workspaceRoot}", "-Ptarget=${target}", "-Ptests=${tests}"]
         }
       },
       "storage": { "reports": "build/mutation-reports" }

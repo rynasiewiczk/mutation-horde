@@ -122,7 +122,7 @@ class PitDescriptorTest {
         val descriptor = descriptor(id)
         assertEquals(false, descriptor.workspace["adapter"]["mutatesInPlace"].asBoolean())
         assertEquals(listOf("listener/**"), descriptor.extractInclude)
-        assertTrue(strings(descriptor.workspace).none { it.contains("pl.rynasiewicz") || it.contains("sample.") })
+        assertTrue(strings(descriptor.workspace).none { (it.contains("pl.rynasiewicz") && !it.endsWith(".pit.Launcher")) || it.contains("sample.") })
     }
 
     @ParameterizedTest
@@ -264,7 +264,25 @@ class PitDescriptorTest {
         val descriptor = descriptor(id)
         val file = descriptor.prerequisites.filterIsInstance<Prerequisite.File>().single()
         assertEquals("\${workspaceRoot}/$wrapper", file.path)
-        assertEquals(file.path, descriptor.workspace["adapter"]["run"][0].asText())
+        assertEquals("--wrapper=${file.path}", descriptor.workspace["adapter"]["run"].map { it.asText() }.single { it.startsWith("--wrapper=") })
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = ["pit-gradle", "pit-maven"])
+    fun `baselineRuns is declared and the run goes through the launcher with PIT's own argv after the separator`(id: String) {
+        val adapter = descriptor(id).workspace["adapter"]
+        assertTrue(adapter["capabilities"].any { it.asText() == "baselineRuns" })
+        for (os in listOf(adapter["run"], adapter["windows"]["run"]).zip(listOf(adapter["prepare"], adapter["windows"]["prepare"]))) {
+            val argv = os.first.map { it.asText() }
+            assertEquals(listOf("java", "-cp"), argv.take(2))
+            assertEquals("pl.rynasiewicz.mutationtesting.pit.Launcher", argv[3])
+            assertTrue(argv[2].endsWith("/listener/build/libs/pit-listener-1.1.0.jar"), argv.toString())
+            assertTrue(argv.any { it == "--build=" + id.removePrefix("pit-") }, argv.toString())
+            assertTrue(argv.any { it == "--tests=\${tests}" }, argv.toString())
+            val pit = argv.drop(argv.indexOf("--") + 1)
+            assertTrue(pit.any { it == "pitest" || it == "org.pitest:pitest-maven:mutationCoverage" }, pit.toString())
+            assertTrue("jar" in os.second.map { it.asText() }, "prepare must build the launcher jar")
+        }
     }
 
     @org.junit.jupiter.api.Test

@@ -56,6 +56,7 @@ final class ControllerRun {
   private final boolean mutantRun;
   private final Rerun rerun;
   private final boolean audit;
+  private final String baselineHandoff;
   private Set<String> extraClasses = Set.of();
   private boolean unionDecided;
   private boolean namesMutators;
@@ -106,6 +107,7 @@ final class ControllerRun {
     this.mutantRun = rerun != null && !rerun.isBlank();
     this.rerun = mutantRun ? readRerun(rerun) : null;
     this.audit = "1".equals(env.get(AUDIT_ENV));
+    this.baselineHandoff = env.get(Launcher.HANDOFF_ENV);
   }
 
   /** The mutant a re-run names: its id and the source line text it must still sit on. */
@@ -376,8 +378,30 @@ final class ControllerRun {
       } catch (IOException e) {
         throw new UncheckedIOException(e);
       }
+      current.emitBaselineHandoff();
     }
     return current;
+  }
+
+  /**
+   * Emits what the launcher learned from the Unmutated test runs: its warnings and one `flakyTests`
+   * event. A missing or unreadable file is a warning, never a failed run.
+   */
+  void emitBaselineHandoff() {
+    if (baselineHandoff == null || baselineHandoff.isBlank()) return;
+    try {
+      Object json = MiniJson.parse(Files.readString(Path.of(baselineHandoff), StandardCharsets.UTF_8));
+      Map<?, ?> map = (Map<?, ?>) json;
+      for (Object w : (List<?>) map.get("warnings")) {
+        emit("{\"type\":\"warning\",\"protocolVersion\":1,\"message\":" + Json.str((String) w) + "}");
+      }
+      List<String> flaky = new ArrayList<>();
+      for (Object n : (List<?>) map.get("flaky")) flaky.add((String) n);
+      if (!flaky.isEmpty()) emit("{\"type\":\"flakyTests\",\"protocolVersion\":1,\"names\":" + Json.strs(flaky) + "}");
+    } catch (IOException | RuntimeException e) {
+      emit("{\"type\":\"warning\",\"protocolVersion\":1,\"message\":"
+          + Json.str("pit: the Unmutated test run result " + baselineHandoff + " cannot be read: " + e.getMessage()) + "}");
+    }
   }
 
   synchronized void emit(String json) {

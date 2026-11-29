@@ -97,6 +97,7 @@
         "-q",
         "-p",
         "${adapterDir}/listener",
+        "jar",
         "publishToMavenLocal"
       ],
       "describe": [
@@ -105,6 +106,17 @@
         "exec:java@describe"
       ],
       "run": [
+        "java",
+        "-cp",
+        "${adapterDir}/listener/build/libs/pit-listener-1.1.0.jar",
+        "pl.rynasiewicz.mutationtesting.pit.Launcher",
+        "--build=maven",
+        "--wrapper=${workspaceRoot}/mvnw",
+        "--workspace=${workspaceRoot}",
+        "--events=${eventsFile}",
+        "--report=${reportPath}",
+        "--tests=${tests}",
+        "--",
         "${workspaceRoot}/mvnw",
         "-q",
         "test-compile",
@@ -127,7 +139,8 @@
         "mutatorSelection",
         "ignores",
         "audit",
-        "mutantTarget"
+        "mutantTarget",
+        "baselineRuns"
       ],
       "windows": {
         "prepare": [
@@ -135,6 +148,7 @@
           "-q",
           "-p",
           "${adapterDir}/listener",
+          "jar",
           "publishToMavenLocal"
         ],
         "describe": [
@@ -143,6 +157,17 @@
           "exec:java@describe"
         ],
         "run": [
+          "java",
+          "-cp",
+          "${adapterDir}/listener/build/libs/pit-listener-1.1.0.jar",
+          "pl.rynasiewicz.mutationtesting.pit.Launcher",
+          "--build=maven",
+          "--wrapper=${workspaceRoot}/mvnw.cmd",
+          "--workspace=${workspaceRoot}",
+          "--events=${eventsFile}",
+          "--report=${reportPath}",
+          "--tests=${tests}",
+          "--",
           "${workspaceRoot}/mvnw.cmd",
           "-q",
           "test-compile",

@@ -17,19 +17,19 @@
       "tests": { "include": ["src/test/java/**/*Test.java"], "preset": "java" },
       "adapter": {
         "minAdapterVersion": "1.1.0",
-        "prepare": ["${workspaceRoot}/.mutation/adapters/pit/listener/gradlew", "-q", "-p", "${workspaceRoot}/.mutation/adapters/pit/listener", "publishToMavenLocal"],
+        "prepare": ["${workspaceRoot}/.mutation/adapters/pit/listener/gradlew", "-q", "-p", "${workspaceRoot}/.mutation/adapters/pit/listener", "jar", "publishToMavenLocal"],
         "describe": ["${workspaceRoot}/mvnw", "-q", "exec:java@describe"],
-        "run": ["${workspaceRoot}/mvnw", "-q", "test-compile", "org.pitest:pitest-maven:mutationCoverage", "-DeventsFile=${eventsFile}", "-DreportPath=${reportPath}", "-DworkspaceRoot=${workspaceRoot}", "-Dtarget=${target}", "-Dtests=${tests}"],
+        "run": ["java", "-cp", "${workspaceRoot}/.mutation/adapters/pit/listener/build/libs/pit-listener-1.1.0.jar", "pl.rynasiewicz.mutationtesting.pit.Launcher", "--build=maven", "--wrapper=${workspaceRoot}/mvnw", "--workspace=${workspaceRoot}", "--events=${eventsFile}", "--report=${reportPath}", "--tests=${tests}", "--", "${workspaceRoot}/mvnw", "-q", "test-compile", "org.pitest:pitest-maven:mutationCoverage", "-DeventsFile=${eventsFile}", "-DreportPath=${reportPath}", "-DworkspaceRoot=${workspaceRoot}", "-Dtarget=${target}", "-Dtests=${tests}"],
         "events": "file",
         "mutatesInPlace": false,
         "mutantRunMutatesInPlace": false,
         "exclusiveRun": true,
         "ignoreMarkerDialect": "pit",
-        "capabilities": ["testSelection", "liveEvents", "fileTarget", "changedLines", "mutatorSelection", "ignores", "audit", "mutantTarget"],
+        "capabilities": ["testSelection", "liveEvents", "fileTarget", "changedLines", "mutatorSelection", "ignores", "audit", "mutantTarget", "baselineRuns"],
         "windows": {
-          "prepare": ["${workspaceRoot}/.mutation/adapters/pit/listener/gradlew.bat", "-q", "-p", "${workspaceRoot}/.mutation/adapters/pit/listener", "publishToMavenLocal"],
+          "prepare": ["${workspaceRoot}/.mutation/adapters/pit/listener/gradlew.bat", "-q", "-p", "${workspaceRoot}/.mutation/adapters/pit/listener", "jar", "publishToMavenLocal"],
           "describe": ["${workspaceRoot}/mvnw.cmd", "-q", "exec:java@describe"],
-          "run": ["${workspaceRoot}/mvnw.cmd", "-q", "test-compile", "org.pitest:pitest-maven:mutationCoverage", "-DeventsFile=${eventsFile}", "-DreportPath=${reportPath}", "-DworkspaceRoot=${workspaceRoot}", "-Dtarget=${target}", "-Dtests=${tests}"]
+          "run": ["java", "-cp", "${workspaceRoot}/.mutation/adapters/pit/listener/build/libs/pit-listener-1.1.0.jar", "pl.rynasiewicz.mutationtesting.pit.Launcher", "--build=maven", "--wrapper=${workspaceRoot}/mvnw.cmd", "--workspace=${workspaceRoot}", "--events=${eventsFile}", "--report=${reportPath}", "--tests=${tests}", "--", "${workspaceRoot}/mvnw.cmd", "-q", "test-compile", "org.pitest:pitest-maven:mutationCoverage", "-DeventsFile=${eventsFile}", "-DreportPath=${reportPath}", "-DworkspaceRoot=${workspaceRoot}", "-Dtarget=${target}", "-Dtests=${tests}"]
         }
       },
       "storage": { "reports": "target/mutation-reports" }

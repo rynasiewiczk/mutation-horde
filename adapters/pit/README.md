@@ -67,6 +67,16 @@ With the `mutatorSelection` capability the controller sets `MUTATION_MUTATORS` (
 
 A build without the controller engine ignores the selection and tests and reports every mutant, so the wizard checks for it (the `controllerEngine` prerequisite) and shows the snippet when it is missing.
 
+## Unmutated test runs
+
+With the `baselineRuns` capability the controller sets `MUTATION_BASELINE_RUNS` (N). The descriptor's `run` is `java -cp <pit-listener jar> pl.rynasiewicz.mutationtesting.pit.Launcher <options> -- <the build's PIT command>`; `prepare` builds that jar next to publishing it. No build file change is needed: the launcher runs the build's own test task, so the wizard has no new prerequisite or hint.
+
+- **Absent or 1:** PIT starts directly. Its own check still catches a red suite: the launcher scans PIT's output for `did not pass without mutation`, and when PIT exits non-zero with an empty events file it ends the run as `runFinished.partial` instead of an adapter error.
+- **N >= 2:** the test task runs N times first (Maven `mvnw -q test [-Dtest=<classes>]`, Gradle `gradlew -q cleanTest test --continue [--tests <class>...]`). `${tests}` maps to class names; the report directory (`target/surefire-reports`, `build/test-results/test`) is cleared before each run, and an empty directory after a green run is a setup error. A test whose outcome differs between runs is flaky; the names go to the listener in a hand-off file (`MUTATION_BASELINE_HANDOFF`), which emits one `flakyTests` event and the warnings after it truncates the events file. A red or all-crashed baseline ends the run as partial with a reason and an empty report; PIT is not started. A non-zero exit with no failing test named is a crash, dropped from the comparison.
+- **`MUTATION_RERUN` set:** no Unmutated test runs. **0 or non-numeric:** a warning, treated as 1.
+- Mutant statuses are never changed by flakiness (PIT has no Flaky-only kill reason, see the spike below). Cost: N extra suite runs (about 12 s each on `validation/jvm`).
+- Known gap: a parameterized or dynamic test whose XML name has no method name maps to an id that matches no PIT killer; it is still counted as flaky by name.
+
 ## Unmutated test runs: spike (2026-11-29)
 
 Measured on `validation/jvm` (Shop, 15 tests, 21 mutants; Windows 11, JDK 21, Maven 3.9.11, offline).

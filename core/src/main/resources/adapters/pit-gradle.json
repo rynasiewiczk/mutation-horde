@@ -102,6 +102,7 @@
         "-q",
         "-p",
         "${adapterDir}/listener",
+        "jar",
         "publishToMavenLocal"
       ],
       "describe": [
@@ -110,6 +111,17 @@
         "describe"
       ],
       "run": [
+        "java",
+        "-cp",
+        "${adapterDir}/listener/build/libs/pit-listener-1.1.0.jar",
+        "pl.rynasiewicz.mutationtesting.pit.Launcher",
+        "--build=gradle",
+        "--wrapper=${workspaceRoot}/gradlew",
+        "--workspace=${workspaceRoot}",
+        "--events=${eventsFile}",
+        "--report=${reportPath}",
+        "--tests=${tests}",
+        "--",
         "${workspaceRoot}/gradlew",
         "-q",
         "pitest",
@@ -131,7 +143,8 @@
         "mutatorSelection",
         "ignores",
         "audit",
-        "mutantTarget"
+        "mutantTarget",
+        "baselineRuns"
       ],
       "windows": {
         "prepare": [
@@ -139,6 +152,7 @@
           "-q",
           "-p",
           "${adapterDir}/listener",
+          "jar",
           "publishToMavenLocal"
         ],
         "describe": [
@@ -147,6 +161,17 @@
           "describe"
         ],
         "run": [
+          "java",
+          "-cp",
+          "${adapterDir}/listener/build/libs/pit-listener-1.1.0.jar",
+          "pl.rynasiewicz.mutationtesting.pit.Launcher",
+          "--build=gradle",
+          "--wrapper=${workspaceRoot}/gradlew.bat",
+          "--workspace=${workspaceRoot}",
+          "--events=${eventsFile}",
+          "--report=${reportPath}",
+          "--tests=${tests}",
+          "--",
           "${workspaceRoot}/gradlew.bat",
           "-q",
           "pitest",
