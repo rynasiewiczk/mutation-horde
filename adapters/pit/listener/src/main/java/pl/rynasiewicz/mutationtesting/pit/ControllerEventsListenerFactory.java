@@ -69,6 +69,10 @@ public final class ControllerEventsListenerFactory implements MutationResultList
       throw new UncheckedIOException(e);
     }
     System.out.println(Statuses.pitScoreLine(statuses));
+    String testFilesProblem = run.takeTestFilesProblem();
+    if (testFilesProblem != null) {
+      run.emit("{\"type\":\"warning\",\"protocolVersion\":1,\"message\":" + Json.str("pit: " + testFilesProblem) + "}");
+    }
     for (String stale : run.staleWarnings()) {
       run.emit("{\"type\":\"warning\",\"protocolVersion\":1,\"message\":" + Json.str(stale) + "}");
     }

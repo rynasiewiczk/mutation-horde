@@ -69,15 +69,16 @@ class TestFilesTest {
   @Test
   void aJunit4IdUsesTheLongestDottedPrefixThatIsAClass() {
     cls("shop.FooTest", "FooTest.java").src(T + "FooTest.java", "shop");
-    assertEquals(T + "FooTest.java", files().pathOf("shop.FooTest.test"));
-    assertEquals(T + "FooTest.java", files().pathOf("shop.FooTest.test[0]"));
-    assertEquals("shop.FooTest", files().fqn("shop.FooTest.test[0]"));
+    assertEquals(T + "FooTest.java", files().pathOf("shop.FooTest.test(shop.FooTest)"));
+    assertEquals(T + "FooTest.java", files().pathOf("shop.FooTest.test[0](shop.FooTest)"));
+    assertEquals("shop.FooTest", files().fqn("shop.FooTest.test[0](shop.FooTest)"));
   }
 
   @Test
-  void aTestNgIdWithTheClassInParenthesesResolves() {
+  void aTestNgIdUsesItsOwnShapeAndResolves() {
     cls("shop.NgTest", "NgTest.java").src(T + "NgTest.java", "shop");
-    assertEquals(T + "NgTest.java", files().pathOf("shop.NgTest.method(shop.NgTest)"));
+    assertEquals(T + "NgTest.java", files().pathOf("shop.NgTest.method"));
+    assertEquals(T + "NgTest.java", files().pathOf("shop.NgTest.method(java.lang.String)"));
   }
 
   @Test
@@ -196,6 +197,30 @@ class TestFilesTest {
     String id = junit5("shop.ShippingTest", "[method:fee()]");
     assertEquals("[engine:junit-jupiter]/[class:shop.ShippingTest]/[method:fee()]", files().group(List.of(id))
         .get(T + "ShippingTest.java").get(id));
+  }
+
+  @Test
+  void collidingNamesFallBackToTheIdWithoutItsPackage() {
+    cls("shop.OT", "OT.java").cls("shop.OT$A", "OT.java").cls("shop.OT$B", "OT.java").src(T + "OT.java", "shop");
+    Map<String, String> names = files().group(List.of("shop.OT$A.t", "shop.OT$B.t", "shop.OT.t")).get(T + "OT.java");
+    assertEquals("OT$A.t", names.get("shop.OT$A.t"));
+    assertEquals("OT$B.t", names.get("shop.OT$B.t"));
+    assertEquals("OT.t", names.get("shop.OT.t"));
+  }
+
+  @Test
+  void aClassNameResolvesToItsSourceFileThroughSourceFile() {
+    cls("shop.KTest", "Tests.kt").cls("shop.KTest$Inner", "Tests.kt").src("m/src/test/kotlin/shop/Tests.kt", "shop");
+    assertEquals("m/src/test/kotlin/shop/Tests.kt", files().pathOfClass("shop.KTest"));
+    assertEquals("m/src/test/kotlin/shop/Tests.kt", files().pathOfClass("shop.KTest$Inner"));
+    assertNull(files().pathOfClass("shop.Unknown"));
+  }
+
+  @Test
+  void aNameInTestFilesIsTheFormTheFlakyBaselineUses() {
+    cls("shop.PTest", "PTest.java").src(T + "PTest.java", "shop");
+    String id = junit5("shop.PTest", "[method:t()]");
+    assertEquals(JUnitXml.killedBy("shop.PTest", "t"), files().group(List.of(id)).get(T + "PTest.java").get(id));
   }
 
   @Test

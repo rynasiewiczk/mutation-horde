@@ -52,6 +52,10 @@ class TestFilesReportTest {
   }
 
   private ControllerRun run() throws Exception {
+    return run(root.resolve("out/report.json"), null);
+  }
+
+  private ControllerRun run(Path reportPath, String testsProp) throws Exception {
     Path main = root.resolve("m/src/main/java");
     Files.createDirectories(main.resolve("a"));
     Files.writeString(main.resolve("a/C.java"), "package a;\nclass C {}\n");
@@ -59,12 +63,15 @@ class TestFilesReportTest {
     Files.createDirectories(tests);
     Files.writeString(tests.resolve("ATest.java"), "package a;\nclass ATest {}\n");
     Files.writeString(tests.resolve("BTest.java"), "package a;\nclass BTest {}\n");
+    Files.createDirectories(reportPath.getParent());
     Properties props = new Properties();
-    props.setProperty("eventsFile", root.resolve("events").toString());
-    props.setProperty("reportPath", root.resolve("out/report.json").toString());
+    props.setProperty("eventsFile", reportPath.resolveSibling("events").toString());
+    props.setProperty("reportPath", reportPath.toString());
+    if (testsProp != null) props.setProperty("tests", testsProp);
     props.setProperty("workspaceRoot", root.toString());
+    Files.writeString(tests.resolve("KTest.kt"), "package a\nclass Other\n");
     Map<String, byte[]> classes = Map.of("a.ATest", classFile("a.ATest", "ATest.java"),
-        "a.BTest", classFile("a.BTest", "BTest.java"));
+        "a.BTest", classFile("a.BTest", "BTest.java"), "a.Other", classFile("a.Other", "KTest.kt"));
     ControllerRun.ClassBytes bytes = classes::get;
     return new ControllerRun(props, List.of(main), bytes, Map.of());
   }
@@ -82,6 +89,10 @@ class TestFilesReportTest {
     byFile.put("m/src/main/java/a/C.java", mutants);
     ControllerEventsListenerFactory.endRun(run, byFile, statuses);
     return Files.readString(run.reportPath);
+  }
+
+  private static org.pitest.coverage.TestInfo test(String definingClass) {
+    return new org.pitest.coverage.TestInfo(definingClass, definingClass + ".works()", 1, Optional.empty(), 1);
   }
 
   private static int count(String text, String part) {
@@ -141,5 +152,58 @@ class TestFilesReportTest {
   void withoutAGroupingTheDocumentHasNeitherKey() {
     String doc = ReportDocument.json(root, new LinkedHashMap<>(), p -> List.of());
     assertFalse(doc.contains("testFiles"), doc);
+  }
+
+  @Test
+  void aKotlinClassInAFileWithAnotherNameIsSelectedThroughTests() throws Exception {
+    ControllerRun run = run(root.resolve("out/report.json"), "m/src/test/java/a/KTest.kt");
+    assertTrue(run.runsTest(test("a.Other")));
+    assertFalse(run.runsTest(test("a.ATest")));
+  }
+
+  @Test
+  void theClassNameRuleStillSelectsATestByItsFileName() throws Exception {
+    ControllerRun run = run(root.resolve("out/report.json"), "m/src/test/java/a/ATest.java");
+    assertTrue(run.runsTest(test("a.ATest")));
+    assertTrue(run.runsTest(test("a.ATest$Nested")));
+    assertFalse(run.runsTest(test("a.BTest")));
+  }
+
+  @Test
+  void anUnreadableWorkspaceWritesTheReportWithoutTestFilesAndWarnsOnce() throws Exception {
+    Path out = Files.createTempDirectory("pit-out");
+    ControllerRun run = run(out.resolve("report.json"), null);
+    Files.writeString(run.eventsFile, "");
+    MutationDetails d = details(1);
+    String mutant = run.mutant(d, Optional.of(result(d, List.of(KILLER), List.of())));
+    try (var walk = Files.walk(root)) {
+      walk.sorted(java.util.Comparator.reverseOrder()).forEach(p -> p.toFile().delete());
+    }
+    Map<String, List<String>> byFile = new LinkedHashMap<>();
+    byFile.put("m/src/main/java/a/C.java", List.of(mutant));
+    ControllerEventsListenerFactory.endRun(run, byFile, List.of(DetectionStatus.KILLED));
+    String doc = Files.readString(run.reportPath);
+    assertFalse(doc.contains("\"testFiles\""), doc);
+    String events = Files.readString(run.eventsFile);
+    assertEquals(1, count(events, "testFiles"), events);
+    assertTrue(events.contains("\"type\":\"warning\""), events);
+    assertTrue(events.contains("\"type\":\"runFinished\""), events);
+  }
+
+  @Test
+  void theTestFilesObjectMatchesTheReportSchema() throws Exception {
+    String doc = report(run(), List.of(result(details(1), List.of(KILLER), List.of(COVERER))));
+    Map<?, ?> top = (Map<?, ?>) MiniJson.parse(doc);
+    Map<?, ?> testFiles = (Map<?, ?>) top.get("testFiles");
+    assertFalse(testFiles.isEmpty());
+    for (Object file : testFiles.values()) {
+      List<?> tests = (List<?>) ((Map<?, ?>) file).get("tests");
+      assertFalse(tests.isEmpty());
+      for (Object test : tests) {
+        Map<?, ?> definition = (Map<?, ?>) test;
+        assertTrue(definition.get("id") instanceof String && definition.get("name") instanceof String, doc);
+      }
+    }
+    assertEquals(Boolean.TRUE, top.get("testFilesIncomplete"));
   }
 }

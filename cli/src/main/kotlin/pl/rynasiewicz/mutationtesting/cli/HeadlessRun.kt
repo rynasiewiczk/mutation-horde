@@ -393,8 +393,7 @@ class HeadlessRun(
         val source = report.files.getValue(mutant.file).source
         val file = ReportKeys.toWorkspace(mutant.file, workspace.adapter?.reportRoot)
         val covering = mutant.mutant.raw["coveredBy"]?.map { it.asText() }.orEmpty().toSet()
-        val covered = report.testFiles?.properties().orEmpty()
-            .filter { (_, node) -> node.path("tests").any { it.path("id").asText() in covering } }.map { it.key }
+        val covered = RerunTests.coveringFiles(covering, report.testFiles)
         val tests = RerunTests.forMutant(file, covered, entry.tests)
         if (tests.isEmpty()) return Rerun.Unable("no test is recorded for it")
         baselineKillers(history, baseline, key)?.let { killers ->

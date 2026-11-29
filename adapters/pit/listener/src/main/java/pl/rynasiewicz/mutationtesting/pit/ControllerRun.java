@@ -65,6 +65,9 @@ final class ControllerRun {
   private final Set<String> matchedMarkers = new HashSet<>();
   private final Set<String> coveredFiles = new TreeSet<>();
   private final Set<String> testIds = new TreeSet<>();
+  private final Map<String, Optional<String>> resolvedClasses = new HashMap<>();
+  private TestFiles testIndex;
+  private String testFilesProblem;
   private final Map<String, InlineMarkers> markers = new TreeMap<>();
   private final Set<String> unreadableClasses = new HashSet<>();
   private final List<String> markerWarnings = new ArrayList<>();
@@ -521,7 +524,27 @@ final class ControllerRun {
     String name = TestInfo.toDefiningClassName().apply(test).asJavaName();
     int nested = name.indexOf('$');
     String path = (nested < 0 ? name : name.substring(0, nested)).replace('.', '/');
-    return tests.stream().anyMatch(t -> t.equals(path) || t.endsWith("/" + path));
+    if (tests.stream().anyMatch(t -> t.equals(path) || t.endsWith("/" + path))) return true;
+    return testPathOf(name).map(p -> tests.contains(p)).orElse(false);
+  }
+
+  /** The workspace path (no extension) of the test source declaring class [name], by the `SourceFile` rule; cached. */
+  private synchronized Optional<String> testPathOf(String name) {
+    if (testIndex == null) testIndex = testFilesIndex();
+    return resolvedClasses.computeIfAbsent(name, n -> {
+      String path = testIndex.pathOfClass(n);
+      return path == null ? Optional.empty() : Optional.of(path.replaceAll("\\.[^./]+$", ""));
+    });
+  }
+
+  private TestFiles testFilesIndex() {
+    Map<String, String> sources;
+    try {
+      sources = PackageGraph.read(workspaceRoot);
+    } catch (IOException e) {
+      sources = Map.of();
+    }
+    return new TestFiles(sources, classBytes, TestFiles.moduleRoots(workspaceRoot, sourceDirs));
   }
 
   /** Workspace-relative `/` source path, found under one of PIT's source directories. */
@@ -567,17 +590,24 @@ final class ControllerRun {
   /**
    * The test ids named by any mutant's `killedBy`/`coveredBy` so far, grouped by test source path with a
    * file-unique name each (ids that resolve to no single file are left out); null when no mutant named a test.
-   * An unreadable workspace lists nothing.
+   * A failure to read the workspace gives null and a [takeTestFilesProblem].
    */
   synchronized Map<String, Map<String, String>> testFiles() {
     if (testIds.isEmpty()) return null;
-    Map<String, String> sources;
     try {
-      sources = PackageGraph.read(workspaceRoot);
-    } catch (IOException e) {
-      sources = Map.of();
+      Map<String, String> sources = PackageGraph.read(workspaceRoot);
+      return new TestFiles(sources, classBytes, TestFiles.moduleRoots(workspaceRoot, sourceDirs)).group(testIds);
+    } catch (IOException | RuntimeException e) {
+      testFilesProblem = "the report has no testFiles, so its tests are not tied to files: " + e;
+      return null;
     }
-    return new TestFiles(sources, classBytes, TestFiles.moduleRoots(workspaceRoot, sourceDirs)).group(testIds);
+  }
+
+  /** The reason [testFiles] gave up, once; null when it did not. */
+  synchronized String takeTestFilesProblem() {
+    String problem = testFilesProblem;
+    testFilesProblem = null;
+    return problem;
   }
 
   /**

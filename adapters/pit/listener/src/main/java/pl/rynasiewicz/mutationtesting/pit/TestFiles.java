@@ -96,8 +96,13 @@ final class TestFiles {
   /** The workspace-relative `/` path of the test source declaring [id], or null when it is not exactly one file. */
   String pathOf(String id) {
     String fqn = fqn(id);
-    if (fqn == null) return null;
-    String sourceFile = sourceFile(bytes(fqn));
+    return fqn == null ? null : pathOfClass(fqn);
+  }
+
+  /** The same for a class name: its outer class's package and the class's `SourceFile` pick the file. */
+  String pathOfClass(String fqn) {
+    byte[] bytes = bytes(fqn);
+    String sourceFile = bytes == null ? null : sourceFile(bytes);
     if (sourceFile == null) return null;
     String outer = fqn.indexOf('$') < 0 ? fqn : fqn.substring(0, fqn.indexOf('$'));
     String pkg = outer.contains(".") ? outer.substring(0, outer.lastIndexOf('.')) : "";
@@ -136,7 +141,8 @@ final class TestFiles {
 
   /**
    * The ids that resolve, by file path, each once with a name unique within its file: the id without its class name
-   * prefix, or, when two ids of a file would share that, the id without its package.
+   * prefix, or, when two ids of a file would share that, the id without its package. Every id of a file shares one
+   * package, so the second form is unique. A name depends on the other ids of the run, never on another run's.
    */
   Map<String, Map<String, String>> group(Collection<String> ids) {
     Map<String, Map<String, String>> byPath = new TreeMap<>();
@@ -153,12 +159,6 @@ final class TestFiles {
       names.values().forEach(n -> count.merge(n, 1, Integer::sum));
       for (Map.Entry<String, String> entry : names.entrySet()) {
         if (count.get(entry.getValue()) > 1) entry.setValue(withoutPackage(entry.getKey(), fqnOf.get(entry.getKey())));
-      }
-      Set<String> seen = new TreeSet<>();
-      for (Map.Entry<String, String> entry : names.entrySet()) {
-        String name = entry.getValue();
-        for (int n = 2; !seen.add(name); n++) name = entry.getValue() + " #" + n;
-        entry.setValue(name);
       }
     }
     return byPath;

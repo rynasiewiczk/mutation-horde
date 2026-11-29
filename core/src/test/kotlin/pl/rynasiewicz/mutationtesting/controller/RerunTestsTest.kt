@@ -48,4 +48,20 @@ class RerunTestsTest {
     fun `a baseline killer that was not run is reported once`() {
         assertEquals(listOf("t/b_test.dart"), RerunTests.missingKillers(listOf("t/a_test.dart", "t/b_test.dart", "t/b_test.dart"), listOf("t/a_test.dart")))
     }
+
+    private fun testFiles(json: String) = ObjectMapper().readTree(json)
+
+    @Test
+    fun `covering files are the files of the covering ids when every id is listed`() {
+        val files = testFiles("""{"t/a.java":{"tests":[{"id":"A1","name":"a"}]},"t/b.java":{"tests":[{"id":"B1","name":"b"}]}}""")
+        assertEquals(listOf("t/a.java", "t/b.java"), RerunTests.coveringFiles(setOf("A1", "B1"), files))
+    }
+
+    @Test
+    fun `an unlisted covering id gives no covering files so the re-run falls back to the file's own tests`() {
+        val files = testFiles("""{"t/a.java":{"tests":[{"id":"A1","name":"a"}]}}""")
+        assertEquals(emptyList<String>(), RerunTests.coveringFiles(setOf("A1", "Gone"), files))
+        assertEquals(emptyList<String>(), RerunTests.coveringFiles(setOf("A1"), null))
+        assertEquals(emptyList<String>(), RerunTests.coveringFiles(emptySet(), files))
+    }
 }

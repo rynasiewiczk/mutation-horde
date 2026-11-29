@@ -1,5 +1,6 @@
 package pl.rynasiewicz.mutationtesting.controller
 
+import com.fasterxml.jackson.databind.JsonNode
 import com.fasterxml.jackson.databind.ObjectMapper
 import com.fasterxml.jackson.databind.node.JsonNodeFactory
 import pl.rynasiewicz.mutationtesting.discovery.Discovery
@@ -16,6 +17,17 @@ object RerunTests {
         val tests = used.orEmpty()
         val own = tests.filterValues { test -> test.provenance.any { it == UsedTests.ALL || it == Discovery.ALWAYS || it == file || file.startsWith(it.trimEnd('/') + "/") } }.keys
         return own.ifEmpty { tests.keys }.sorted()
+    }
+
+    /**
+     * The `testFiles` files that hold the [covering] ids. Empty when any id is not listed (an adapter such as PIT lists only
+     * the tests it can resolve to a file), so [forMutant] falls back to a superset rather than running fewer tests than covered.
+     */
+    fun coveringFiles(covering: Set<String>, testFiles: JsonNode?): List<String> {
+        if (covering.isEmpty() || testFiles == null) return emptyList()
+        val byId = testFiles.properties().flatMap { (file, node) -> node.path("tests").map { it.path("id").asText() to file } }.toMap()
+        if (covering.any { it !in byId }) return emptyList()
+        return covering.map { byId.getValue(it) }.distinct().sorted()
     }
 
     /** The body of the `MUTATION_RERUN` file: `{"id", "original", "flaky": [...]}`; `flaky` is `[]` when empty, never absent. */
