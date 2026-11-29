@@ -5,7 +5,7 @@ import org.junit.jupiter.api.Test
 import java.io.File
 
 class ExplorerThemeHygieneTest {
-    private val sources = File("src/main/kotlin/pl/rynasiewicz/mutationtesting/toolwindow/explorer").walk().filter { it.extension == "kt" }.toList()
+    private val sources = listOf("src/main", "../core/src/main").map { File("$it/kotlin/pl/rynasiewicz/mutationtesting/toolwindow/explorer") }.flatMap { it.walk().toList() }.asSequence().filter { it.extension == "kt" }.toList()
 
     private fun hits(vararg banned: String) = sources.flatMap { f ->
         val text = f.readText()

@@ -49,7 +49,7 @@ class SmEventConverterTest {
 
     @Test
     fun `the converter imports no IDE class`() {
-        val source = Files.readString(Path.of("src/main/kotlin/pl/rynasiewicz/mutationtesting/console/SmEventConverter.kt"))
+        val source = Files.readString(Path.of("../core/src/main/kotlin/pl/rynasiewicz/mutationtesting/console/SmEventConverter.kt"))
         val imports = source.lines().filter { it.startsWith("import ") }
         assertTrue(imports.none { "com.intellij" in it || "jetbrains" in it }, imports.toString())
     }

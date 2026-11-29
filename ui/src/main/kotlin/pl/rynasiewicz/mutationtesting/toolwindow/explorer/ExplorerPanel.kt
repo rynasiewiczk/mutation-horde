@@ -731,7 +731,7 @@ class ExplorerPanel(private val project: Project) : SimpleToolWindowPanel(true, 
     private fun runSettings(): pl.rynasiewicz.mutationtesting.runconfig.RunSettings? {
         val selected = selected() ?: return null
         val discovery = loaded.discoveries[selected.workspace] ?: return null
-        return ExplorerLaunch.settings(selected.workspace, selected.target.path, discovery, unticked())
+        return ExplorerRunSettings.settings(selected.workspace, selected.target.path, discovery, unticked())
     }
 
     /** "Run Outdated" over the selected folder or file, or over the whole workspace when its root is selected. */
@@ -776,8 +776,8 @@ class ExplorerPanel(private val project: Project) : SimpleToolWindowPanel(true, 
 
     private fun staleSettings(): pl.rynasiewicz.mutationtesting.runconfig.RunSettings? =
         when (val item = (tree.lastSelectedPathComponent as? DefaultMutableTreeNode)?.userObject) {
-            is ExplorerRoot -> ExplorerLaunch.staleSettings(item.workspace, item.nodes)
-            is Selected -> ExplorerLaunch.staleSettings(item.workspace, listOf(item.target))
+            is ExplorerRoot -> ExplorerRunSettings.staleSettings(item.workspace, item.nodes)
+            is Selected -> ExplorerRunSettings.staleSettings(item.workspace, listOf(item.target))
             else -> null
         }
 

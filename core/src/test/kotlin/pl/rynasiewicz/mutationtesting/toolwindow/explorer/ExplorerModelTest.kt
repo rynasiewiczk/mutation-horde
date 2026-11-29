@@ -460,7 +460,7 @@ class ExplorerModelTest {
 
     @Test
     fun `unticking a test drops it from tests and keeps the run restricted`() {
-        val settings = ExplorerLaunch.settings("app", "lib/a.dart", ticked, unticked = setOf("test/b_test.dart"))
+        val settings = ExplorerRunSettings.settings("app", "lib/a.dart", ticked, unticked = setOf("test/b_test.dart"))
         val request = request(settings!!)
         assertEquals("test/a_test.dart", request.tests)
         assertTrue(request.testsRestricted)
@@ -468,7 +468,7 @@ class ExplorerModelTest {
 
     @Test
     fun `run survivors keeps Run's target and ticked tests and resolves to an unsampled subset`() {
-        val base = ExplorerLaunch.settings("app", "lib/a.dart", ticked, unticked = setOf("test/b_test.dart"))
+        val base = ExplorerRunSettings.settings("app", "lib/a.dart", ticked, unticked = setOf("test/b_test.dart"))
         val rows = listOf(SurvivorRow("lib/a.dart", "lib/a.dart", "5", 1, 1, "M", "a", "b", noCoverage = false, reason = null))
         val capabilities = setOf(
             pl.rynasiewicz.mutationtesting.config.Capability.MUTANT_TARGET,
@@ -485,13 +485,13 @@ class ExplorerModelTest {
 
     @Test
     fun `unticking every test, or a target without related tests, cannot run`() {
-        assertNull(ExplorerLaunch.settings("app", "lib/a.dart", ticked, unticked = setOf("test/a_test.dart", "test/b_test.dart")))
-        assertNull(ExplorerLaunch.settings("app", "lib/none.dart", ticked, unticked = emptySet()))
+        assertNull(ExplorerRunSettings.settings("app", "lib/a.dart", ticked, unticked = setOf("test/a_test.dart", "test/b_test.dart")))
+        assertNull(ExplorerRunSettings.settings("app", "lib/none.dart", ticked, unticked = emptySet()))
     }
 
     @Test
     fun `nothing unticked leaves the selection to discovery`() {
-        val request = request(ExplorerLaunch.settings("app", "lib/a.dart", ticked, unticked = emptySet())!!)
+        val request = request(ExplorerRunSettings.settings("app", "lib/a.dart", ticked, unticked = emptySet())!!)
         assertEquals("test/a_test.dart;test/b_test.dart", request.tests)
         assertTrue(request.testsRestricted)
     }
@@ -568,7 +568,7 @@ class ExplorerModelTest {
         val a = (nodes(view(discovery = nested)).single() as ExplorerFolder).children.first() as ExplorerFolder
         assertEquals(listOf("test/x_test.dart", "test/y_test.dart"), a.tests.map { it.path })
         assertNull(a.testsNote)
-        val settings = ExplorerLaunch.settings("app", a.path, nested, setOf("test/y_test.dart"))!!
+        val settings = ExplorerRunSettings.settings("app", a.path, nested, setOf("test/y_test.dart"))!!
         assertEquals("lib/a", settings.target)
         assertEquals("test/x_test.dart", settings.tests)
         assertEquals(true, settings.testsRestricted)
@@ -636,7 +636,7 @@ class ExplorerModelTest {
         val a = folderA(view(discovery = pair, runs = listOf(fresh), sourceHashes = unchangedTests))
         assertEquals("lib/a/y.dart", ExplorerBadges.staleTargets(listOf(a)))
         assertNull(ExplorerBadges.staleTargets(listOf(a.children.first { it.path == "lib/a/x.dart" })))
-        assertEquals(RunSettingsFor("app", "lib/a/y.dart"), ExplorerLaunch.staleSettings("app", listOf(a))?.let { RunSettingsFor(it.workspace!!, it.target!!) })
+        assertEquals(RunSettingsFor("app", "lib/a/y.dart"), ExplorerRunSettings.staleSettings("app", listOf(a))?.let { RunSettingsFor(it.workspace!!, it.target!!) })
     }
 
     @Test
@@ -666,7 +666,7 @@ class ExplorerModelTest {
     @Test
     fun `a Run stale run of discovery-selected tests is a full run, so its target goes FRESH`() {
         val stale = view(discovery = ticked)
-        val request = request(ExplorerLaunch.staleSettings("app", nodes(stale))!!)
+        val request = request(ExplorerRunSettings.staleSettings("app", nodes(stale))!!)
         assertEquals("lib/a.dart", request.target)
         val run = entry("1", request.target, tests = ran(*request.tests!!.split(RunRequest.TESTS_SEPARATOR).toTypedArray())).copy(testsRestricted = request.testsRestricted, narrowed = request.narrowed)
         assertFalse(run.partial)
@@ -676,7 +676,7 @@ class ExplorerModelTest {
 
     @Test
     fun `a run with unticked tests is partial`() {
-        val request = request(ExplorerLaunch.settings("app", "lib/a.dart", ticked, unticked = setOf("test/b_test.dart"))!!)
+        val request = request(ExplorerRunSettings.settings("app", "lib/a.dart", ticked, unticked = setOf("test/b_test.dart"))!!)
         val run = entry("1", request.target).copy(testsRestricted = request.testsRestricted, narrowed = request.narrowed)
         assertTrue(run.partial)
     }
