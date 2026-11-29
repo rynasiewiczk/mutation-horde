@@ -247,7 +247,7 @@ class ReuseWiringTest {
         }
         assertEquals(listOf(ReuseWiring.NO_TEST_SET_NOTE), notes(null))
         assertEquals(listOf(ReuseWiring.NO_TEST_SET_NOTE), notes(emptySet()))
-        assertEquals("Reuse is off: the run's test set is unknown, so every file is tested again", ReuseWiring.NO_TEST_SET_NOTE)
+        assertEquals("Reuse is off: the tests the run uses are unknown, so every file is tested again", ReuseWiring.NO_TEST_SET_NOTE)
         assertEquals(listOf("Reuse is off: test/unknown_test.dart is not in the import graph, so every file is tested again"),
             notes(setOf(testPath, "test/unknown_test.dart")))
         java.nio.file.Files.delete(root.resolve("test/helper.dart"))

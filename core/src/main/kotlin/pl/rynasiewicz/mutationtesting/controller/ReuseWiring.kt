@@ -94,7 +94,7 @@ object ReuseWiring {
     }
 
     /** Said once when the run's tests are not known, so no closure can be seeded. */
-    const val NO_TEST_SET_NOTE = "Reuse is off: the run's test set is unknown, so every file is tested again"
+    const val NO_TEST_SET_NOTE = "Reuse is off: the tests the run uses are unknown, so every file is tested again"
 
     /** Why [seeds] give every file no closure, in the words of a reuse-off note; null when they give closures. */
     private fun seedProblem(graph: Map<String, List<String>>, seeds: Set<String>?, seeded: SeedClosure?, hashFiles: (Set<String>) -> Map<String, String>): String? {
