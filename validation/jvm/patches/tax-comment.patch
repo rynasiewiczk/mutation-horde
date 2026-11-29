@@ -1,0 +1,11 @@
+diff --git a/src/main/java/shop/nested/deep/Tax.java b/src/main/java/shop/nested/deep/Tax.java
+--- a/src/main/java/shop/nested/deep/Tax.java
++++ b/src/main/java/shop/nested/deep/Tax.java
+@@ -3,6 +3,7 @@
+ public final class Tax {
+   private Tax() {}
+ 
++  // Reviewed: unrelated to shipping.
+   public static int rate(int amount) {
+     return amount * 25 / 100;
+   }

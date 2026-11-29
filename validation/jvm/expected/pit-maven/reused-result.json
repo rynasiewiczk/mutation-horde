@@ -1,0 +1,12 @@
+{
+  "exit": 0,
+  "report": "present",
+  "files": {
+    "src/main/java/shop/Shipping.java": {
+      "detected": 3
+    }
+  },
+  "stdoutContains": [
+    "Reused 1 of 2 files"
+  ]
+}

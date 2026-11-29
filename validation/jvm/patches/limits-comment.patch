@@ -1,0 +1,10 @@
+diff --git a/src/main/java/shop/Limits.java b/src/main/java/shop/Limits.java
+--- a/src/main/java/shop/Limits.java
++++ b/src/main/java/shop/Limits.java
+@@ -4,5 +4,6 @@
+   private Limits() {}
+ 
+   /** A compile-time constant: javac inlines it into every use, so the compiled Shipping has no reference to Limits. */
++  // Reviewed: the threshold is a flat amount.
+   public static final int THRESHOLD = 500;
+ }

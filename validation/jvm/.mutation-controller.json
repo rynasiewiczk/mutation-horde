@@ -14,7 +14,11 @@
         "include": [
           "src/test/java/**/*Test.java"
         ],
-        "preset": "java"
+        "preset": "java",
+        "manifests": [
+          "pom.xml",
+          ".mvn/wrapper/maven-wrapper.properties"
+        ]
       },
       "adapter": {
         "minAdapterVersion": "1.1.0",
@@ -31,6 +35,14 @@
           "${workspaceRoot}/mvnw",
           "-q",
           "exec:java@describe"
+        ],
+        "listImports": [
+          "java",
+          "-cp",
+          "${workspaceRoot}/.mutation/adapters/pit/listener/build/libs/pit-listener-1.1.0.jar",
+          "pl.rynasiewicz.mutationtesting.pit.ListImports",
+          "--workspace",
+          "${workspaceRoot}"
         ],
         "run": [
           "java",
