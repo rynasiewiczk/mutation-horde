@@ -57,7 +57,7 @@ object Watch {
     /**
      * The workspace-relative [paths] that are readable files under [root], with a content hash each.
      * A file that is gone or cannot be read is left out rather than failing the caller, and so is a path that is no
-     * valid file name on this OS (the placeholder for a killing test the report did not name is one on Windows).
+     * valid file name on this OS.
      */
     fun hashFiles(root: Path, paths: Set<String>, cache: HashCache? = null): Map<String, String> = paths.mapNotNull { path ->
         val file = runCatching { root.resolve(path) }.getOrNull() ?: return@mapNotNull null

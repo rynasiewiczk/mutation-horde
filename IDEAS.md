@@ -28,6 +28,11 @@ Entry format: `- **Name** (source, date): what and why.`
   run whose final report's mutant count differs from the live `mutantTested` events, so listener/PIT version
   skew that silently drops events cannot inflate a score.
 
+## Finer reuse on multi-file runs (from the reuse tests track, 2026-11-29)
+
+- **Per-test closure digests.** Reuse seeds every closure with every test the run uses, so on a run of several files an edit to any of them tests every file again. A closure digest per used test would let a file ignore tests that never reach it. Only worth it if measurement shows the coarse rule is costly.
+- **`coveredBy`-based attribution.** Attribute tests to files by the mutants' `coveredBy` instead of seeding all of them. Same condition.
+
 ## Considered and rejected
 
 - **MSP as *the* contract** (controller spec, StrykerJS spike): MSP returns no final report, so

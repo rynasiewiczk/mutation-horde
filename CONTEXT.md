@@ -172,6 +172,10 @@ reused. Reuse from a tool's own incremental state (planned; no adapter uses tool
 unless `--reuse` is given; a Diff run applies none.
 _Avoid_: Cached result, skipped file
 
+**Closure seeds**:
+The paths a file's import closure starts from: the file itself and every test the run uses (the selection on a restricted run of an adapter with `testSelection`, otherwise every discovered test). The same test seeds are used for every file of a run, and the sorted seed list is part of the closure digest, so a test joining or leaving the run changes it.
+_Avoid_: Related tests (for the seeds), own tests
+
 **Hop**:
 One carry-over of a Reused result from one run to the next without a fresh test. A file's hop count
 rises by one each time its results are carried over; at 5 hops (`MAX_REUSE_HOPS`) the file is tested again.
