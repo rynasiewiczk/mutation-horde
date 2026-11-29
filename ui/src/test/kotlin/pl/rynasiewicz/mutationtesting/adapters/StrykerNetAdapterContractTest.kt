@@ -92,7 +92,7 @@ class StrykerNetAdapterContractTest {
                 "adapter": {
                   "prepare": [$prepare],
                   "describe": [${argv("describe", "--workspace", "\${workspaceRoot}")}],
-                  "run": [${argv("run", "--workspace", "\${workspaceRoot}", "--target", "\${target}", "--jobs", "\${jobs}", "--events", "\${eventsFile}", "--report", "\${reportPath}", "--live", "true")}],
+                  "run": [${argv("run", "--workspace", "\${workspaceRoot}", "--target", "\${target}", "--jobs", "\${jobs}", "--events", "\${eventsFile}", "--report", "\${reportPath}", "--live", "on")}],
                   "cleanup": [${argv("cleanup", "--workspace", "\${workspaceRoot}")}],
                   "events": "file",
                   "mutatesInPlace": false,

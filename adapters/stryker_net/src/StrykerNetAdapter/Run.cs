@@ -42,6 +42,7 @@ public static class Run
             if (File.Exists(stale)) File.Delete(stale);
         var warnings = new List<string>();
         var cleanupWarnings = new List<string>();
+        LiveSource? live = null;
         try
         {
             if (targets.Count == 0) throw new AdapterException("run needs a --target");
@@ -60,7 +61,7 @@ public static class Run
             var output = OutputDirectory(options.ReportPath);
             if (Directory.Exists(output)) Directory.Delete(output, recursive: true);
             var args = new List<string> { "stryker", "--output", output, "-r", "json" };
-            using var live = options.Live ? StartLive(root, targets, target, ignore, audit, events) : null;
+            live = options.Live ? StartLive(root, targets, target, ignore, audit, events) : null;
             if (live is not null) args.AddRange(["-r", "RealTimeDashboard", "--dashboard-api-key", LiveApiKey]);
             args.AddRange(Resolution.Arguments(target, root, output, MutatorSelection.IgnoreList(options.Mutators, warnings.Add), warnings.Add, audit ? null : ignore, live?.Endpoint.Url));
             foreach (var t in targets) args.AddRange(["-m", MutateGlob(target.Source, t)]);
@@ -92,7 +93,7 @@ public static class Run
             {
                 var user = ConfigMerge.ReadUser(Resolution.WorkingDirectory(target, root));
                 var verdict = UnmutatedRuns.Execute(target, root, Path.Combine(Path.GetDirectoryName(Path.GetFullPath(options.ReportPath))!, "unmutated"),
-                    ConfigMerge.Combined(target.TestCaseFilter, (string?)user?["test-case-filter"]), (string?)user?["configuration"], runCount, runner, log);
+                    ConfigMerge.Combined(target.TestCaseFilter, (string?)user?["test-case-filter"]), (string?)user?["configuration"], runCount, runner, log, live: live is not null);
                 warnings.AddRange(verdict.Warnings);
                 if (!verdict.Green) return FinishPartial(verdict.AllCrashed
                     ? $"every one of the {runCount} Unmutated test runs crashed, so the tests were not run"
@@ -144,8 +145,11 @@ public static class Run
             if (unaudited is { } n) warnings.Add($"stryker-net: {n} Stryker comment ignores were not audited");
             var planned = Mapping.Map(stryker, root, targets, filtered: target.TestCaseFilter is not null, warn: warnings.Add,
                 droppedTestFolders: target.SkippedMtp.Select(p => p.Path[..Math.Max(0, p.Path.LastIndexOf('/'))]).ToList());
-            if (live is not null && live.Events.Calls == 0)
+            if (live is { Events.Calls: 0 })
                 warnings.Add("stryker-net: Live events: the real-time reporter sent nothing; events come from the final report");
+            else if (live is { Events.PlanSent: false })
+                warnings.Add("stryker-net: Live events: the real-time reporter's calls were unusable; events come from the final report");
+            if (live is not null) log.WriteLine($"stryker-net adapter: live events: {live.Events.LiveEmitted} mutantTested sent live");
             foreach (var w in warnings) log.WriteLine($"stryker-net adapter: warning: {w}");
 
             // The final report never holds a Pending mutant (protocol schema); the plan still lists it.
@@ -171,10 +175,15 @@ public static class Run
         catch (Exception e)
         {
             log.WriteLine($"stryker-net adapter: {e.Message}");
-            WriteReport(options.ReportPath, FailedReport(targets, e.Message));
-            events.Finished(options.ReportPath, error: e.Message, [.. warnings, .. cleanupWarnings]);
+            // Results already sent live stay in a Partial report, so the controller does not lose them; otherwise an empty one.
+            live?.Endpoint.Complete();
+            var kept = live?.Events.Snapshot();
+            WriteReport(options.ReportPath, kept ?? FailedReport(targets, e.Message));
+            events.Finished(options.ReportPath, error: e.Message, [.. warnings, .. cleanupWarnings],
+                partialReason: kept is null ? null : $"the run failed after live results were received: {e.Message}");
             return 1;
         }
+        finally { live?.Dispose(); }
     }
 
     public const string LiveApiKey = "mutation-loopback";

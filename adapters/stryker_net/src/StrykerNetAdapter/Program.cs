@@ -45,7 +45,7 @@ public static class Program
                         NullIfEmpty(Environment.GetEnvironmentVariable(MutatorSelection.EnvName)),
                         NullIfEmpty(Environment.GetEnvironmentVariable(StrykerNetAdapter.Run.BaselineRunsEnvName)),
                         NullIfEmpty(Environment.GetEnvironmentVariable(StrykerNetAdapter.Run.RerunEnvName)) is not null,
-                        options.GetValueOrDefault("--live") == "true"), runner, stderr);
+                        options.GetValueOrDefault("--live") is "on" or "true"), runner, stderr);
                 case "cleanup":
                     if (Cleanup.Rebuild(Path.GetFullPath(workspace), runner) is { } warning) stderr.WriteLine($"stryker-net adapter: warning: {warning}");
                     return 0;

@@ -102,6 +102,7 @@ public sealed class RealLiveEventsTests : IDisposable
             var finalMutants = JsonNode.Parse(File.ReadAllText(report))!["files"]!.AsObject().Sum(f => f.Value!["mutants"]!.AsArray().Count);
             Assert.NotEmpty(tested);
             Assert.Equal(finalMutants, tested.Count);
+            Assert.Contains($"live events: {finalMutants} mutantTested sent live", output);
             Assert.DoesNotContain(lines.Last()["warnings"]?.AsArray().Select(w => (string)w!) ?? [], w => w.Contains("sent nothing"));
             // The adapter's own `dotnet build` and NuGet use the parent's proxy; Stryker.NET's reporter must not.
             Assert.DoesNotContain(proxy.Requests, r => r.Contains("/api/", StringComparison.Ordinal));
@@ -130,6 +131,7 @@ public sealed class RealLiveEventsTests : IDisposable
         var tested = lines.Where(e => (string?)e["type"] == "mutantTested").ToList();
         var final = JsonNode.Parse(File.ReadAllText(report))!["files"]!.AsObject().SelectMany(f => f.Value!["mutants"]!.AsArray()).ToList();
         Assert.Equal(final.Count, tested.Count);
+        Assert.Contains($"live events: {final.Count} mutantTested sent live", output);
         Assert.Equal(tested.Count, tested.Select(e => (string)e["mutant"]!["id"]!).Distinct().Count());
         Assert.Contains(final, m => (string?)m!["status"] == "NoCoverage");
         Assert.Contains(tested, e => (string?)e["mutant"]!["status"] == "Ignored" && ((string?)e["mutant"]!["statusReason"] ?? "").Contains("equivalent"));

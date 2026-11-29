@@ -47,7 +47,7 @@ object AuditRun {
         val n = results.lines.size
         val unaudited = ((entry.unaudited ?: 0) + results.notAudited).takeIf { it > 0 }
         // With ignores the audit could not test, "every ignore" would claim more than it checked.
-        val verdict = if (entry.partialRun) "audit incomplete, ignores may be untested" else when (n) {
+        val verdict = if (entry.partialRun) "Partial run, some ignores may be untested" else when (n) {
             0 -> if (unaudited == null) "every ignore is still needed" else "every audited ignore is still needed"
             1 -> "1 ignore is no longer needed"
             else -> "$n ignores are no longer needed"

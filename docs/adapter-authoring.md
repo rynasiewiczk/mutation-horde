@@ -92,15 +92,16 @@ invalid event is logged and the run goes on; anything after `runFinished` is ign
 | `mutantTested` | no | `{file, mutant}`: one result as a full report-schema MutantResult, never `Pending`. Its `location`, `mutatorName`, `replacement` and `status` must match the final report. |
 | `flakyTests` | no | `{names: [...]}`: the tests found flaky in the Unmutated test runs, each a `killedBy` id or that test's `testFiles` `name`. Several events are unioned; it changes no status and never makes the run partial. Older adapters send `warning` events reading `flaky test: <name>`, which are still parsed. |
 | `warning` | no | `{message, source?}`: a problem that does not fail the run (an unknown mutator name, a stale ignore). |
-| `runFinished` | **yes** | `{report}`: the path of the final report, relative to the workspace root or absolute. |
+| `runFinished` | **yes** | `{report}`: the path of the final report, relative to the workspace root or absolute. Optional: `error`, `warnings`, `partial` and `partialReason`, and `unaudited` (a count of Stryker comment ignores an Audit run could not test). |
 
 A run that ends without `runFinished` is **partial**: the results built from events are kept, marked partial,
 and never become the shown score. Every failure path of `run` must therefore still emit `runFinished` when it
 has a report to give, and should emit a `warning` saying what went wrong.
 
-Declare `liveEvents` only if `mutantTested` arrives while the run goes. An adapter that reads the tool's report
-at the end (Stryker.NET) may still emit `planReady` and every `mutantTested` before `runFinished`; the
-contract suite warns but accepts it.
+Declare `liveEvents` only if `mutantTested` arrives while the run goes (Stryker.NET does, through a loopback endpoint
+for its real-time reporter, when the workspace turns the `liveEvents` answer on). An adapter that reads the tool's
+report at the end may still emit `planReady` and every `mutantTested` before `runFinished`; the contract suite warns
+when it does not declare `liveEvents`.
 
 ## 3. Capabilities
 
@@ -119,8 +120,9 @@ configuration (`runconfig/RunConfigCheck.kt`).
 | `mutantTarget` | Accepts mutant ids as `${mutants}`. | Rerun by id (with `stableIds`) and Re-run this mutant. `ArgvRules` rejects `${mutants}` without it. See the rerun argv below. |
 | `mutantTimeout` | Enforces a per-mutant timeout of `${timeout}` seconds. | The timeout field. `${timeout}` has a value only with it; the descriptor schema then requires `workspace.defaults.timeout`. |
 | `stableIds` | Gives a mutant the same id on unchanged input. | Mutant keys by `id:<id>`, rerun by id. The contract suite runs twice and compares ids. |
-| `ignores` | Honours ignore markers in source (`// mutation-ignore ...`, or the dialect its descriptor names in `ignoreMarkerDialect`). | Ignore... on a Survived or NoCoverage mutant, and Audit Ignores. `audit` without `ignores` is a descriptor error. |
+| `ignores` | Honours ignore markers in source (`// mutation-ignore ...`, or the dialect its descriptor names in `ignoreMarkerDialect`). | Ignore... on a Survived mutant, and Audit Ignores. `audit` without `ignores` is a descriptor error. |
 | `audit` | With `MUTATION_AUDIT=1`, tests ignored mutants and reports which ignores are no longer needed. | Audit Ignores. |
+| `baselineRuns` | Runs `MUTATION_BASELINE_RUNS` Unmutated test runs before the mutation run and reports flaky tests. | The baseline runs field, and `baselineRuns` in the fingerprint. Without it the controller sets no `MUTATION_BASELINE_RUNS`. |
 | `parallelJobs` | Runs `${jobs}` mutants at once without them disturbing each other. | The jobs field. Without it the controller removes every argv element using `${jobs}`, with the flag before it, and rejects `${jobs}` in `env`. |
 | `changedLines` | With `MUTATION_CHANGED_LINES`, drops mutants outside the changed lines before testing. | Cheaper diff runs. Without it a diff run tests every mutant in the changed files, and the controller cuts the report afterwards. |
 | `mutatorSelection` | With `MUTATION_MUTATORS`, applies the workspace's include/exclude globs over mutator names. | Mutator selection. The descriptor must then declare `mutatorSelection` as `generation` or `pre-test-filter` (section 5). |
@@ -168,7 +170,7 @@ stripped from the inherited environment first, so a stale copy never reaches a c
 | `MUTATION_CHANGED_LINES` | diff run, adapter declares `changedLines` | Absolute path of a JSON file `{"<path>": [[start, end], ...]}`, 1-based inclusive lines (`ChangedLines.kt`). |
 | `MUTATION_MUTATORS` | a selection is configured, adapter declares `mutatorSelection` | JSON `{"include": [globs], "exclude": [globs]}`; exclude wins. |
 | `MUTATION_RERUN` | single-mutant run, adapter declares `mutantTarget` | Absolute path of a temp JSON file `{"id", "original", "flaky": []}` naming the mutant to run; deleted when the run ends. |
-| `MUTATION_BASELINE_RUNS` | the workspace sets `baselineRuns` | Unmutated test runs per shard (dart_mutant honours it; others may ignore it). |
+| `MUTATION_BASELINE_RUNS` | the workspace sets `baselineRuns`, adapter declares `baselineRuns` | Unmutated test runs per shard or run (dart_mutant, PIT and Stryker.NET honour it). |
 
 ## 5. The final report
 

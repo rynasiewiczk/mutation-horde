@@ -74,7 +74,7 @@
           "--report",
           "${reportPath}",
           "--live",
-          "true"
+          "on"
         ],
         "cleanup": [
           "dotnet",

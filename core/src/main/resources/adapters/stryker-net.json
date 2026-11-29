@@ -36,6 +36,10 @@
       "id": "targetFramework", "type": "text", "label": "Target framework for multi-targeted projects",
       "defaultFrom": { "file": "**/*.csproj", "pattern": "<TargetFrameworks>\\s*([^;<\\s]+)" },
       "askOnlyIfFound": true
+    },
+    {
+      "id": "liveEvents", "type": "choice", "label": "Live events: show mutants as they are tested (forces a loopback-only network proxy for the test run, so tests that call hosts other than localhost fail)",
+      "choices": ["off", "on"], "default": "off"
     }
   ],
   "workspace": {
@@ -55,7 +59,7 @@
       "run": [
         "dotnet", "${adapterDir}/src/StrykerNetAdapter/bin/Release/net8.0/stryker-net-adapter.dll", "run",
         "--workspace", "${workspaceRoot}", "--target", "${target}", "--tests", "${tests}", "--jobs", "${jobs}",
-        "--target-framework", "${answer:targetFramework}", "--events", "${eventsFile}", "--report", "${reportPath}", "--live", "true"
+        "--target-framework", "${answer:targetFramework}", "--events", "${eventsFile}", "--report", "${reportPath}", "--live", "${answer:liveEvents}"
       ],
       "cleanup": ["dotnet", "${adapterDir}/src/StrykerNetAdapter/bin/Release/net8.0/stryker-net-adapter.dll", "cleanup", "--workspace", "${workspaceRoot}"],
       "events": "file",

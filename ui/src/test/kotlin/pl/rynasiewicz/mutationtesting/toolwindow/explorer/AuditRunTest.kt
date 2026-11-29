@@ -152,7 +152,7 @@ class AuditRunTest {
         val survived = mutant("1", 1, "Survived", "ignore $file:1 still needed")
         val partial = HistoryEntry(runId = "r8", target = file, finishedAtMillis = 8, audit = true, partialRun = true)
         val line = AuditRun.text(AuditRun.Results(partial, emptyList()))!![0]
-        assertTrue("incomplete" in line && "every" !in line, line)
+        assertTrue("Partial run" in line && "every" !in line, line)
     }
 
     @Test

@@ -22,8 +22,12 @@ public static class UnmutatedRuns
         return 1;
     }
 
+    private static readonly IReadOnlyDictionary<string, string?> LiveTestEnvironment =
+        new Dictionary<string, string?>(Cleanup.LiveEnvironment) { [MarkerEnvName] = "1" };
+
+    /// <param name="live">A Live events run: the tests run under the same forced proxy as the mutation run, so a test the proxy breaks fails here, where it stops the run, rather than being dropped by Stryker.NET's initial run.</param>
     public static UnmutatedVerdict Execute(StrykerTarget target, string root, string scratchDirectory, string? filter, string? configuration,
-        int count, IProcessRunner runner, TextWriter log)
+        int count, IProcessRunner runner, TextWriter log, bool live = false)
     {
         if (Directory.Exists(scratchDirectory)) Directory.Delete(scratchDirectory, recursive: true);
         Directory.CreateDirectory(scratchDirectory);
@@ -41,7 +45,7 @@ public static class UnmutatedRuns
                 if (target.TargetFramework is { } tfm) args.AddRange(["--framework", tfm]);
                 if (configuration is { Length: > 0 }) args.AddRange(["-c", configuration]);
                 if (filter is { Length: > 0 }) args.AddRange(["--filter", filter]);
-                var result = runner.Run("dotnet", args, Resolution.WorkingDirectory(target, root), TestEnvironment);
+                var result = runner.Run("dotnet", args, Resolution.WorkingDirectory(target, root), live ? LiveTestEnvironment : TestEnvironment);
                 log.Write(result.Stdout);
                 log.Write(result.Stderr);
                 exit = exit != 0 ? exit : result.ExitCode;

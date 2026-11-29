@@ -220,7 +220,7 @@ public class LiveEventsTests
     }
 
     [Fact]
-    public void ACancelledRunKeepsTheEventsItReceived()
+    public void ACancelledRunKeepsTheEventsItReceivedAndTheirResultsInAPartialReport()
     {
         using var s = RunTests.Solution();
         var o = Live(s, new FakeStryker(() => null, exitCode: 130, onStryker: output =>
@@ -232,7 +232,12 @@ public class LiveEventsTests
         Assert.NotEqual(0, o.Code);
         Assert.Equal(["0"], Ids(OfType(o, "mutantTested")));
         Assert.Single(OfType(o, "planReady"));
-        Assert.NotNull(OfType(o, "runFinished").Single()["error"]);
+        var finished = OfType(o, "runFinished").Single();
+        Assert.NotNull(finished["error"]);
+        Assert.True((bool?)finished["partial"]);
+        var kept = o.Report!["files"]![Target]!["mutants"]!.AsArray();
+        Assert.Equal(["0"], kept.Select(m => (string)m!["id"]!).ToArray());
+        Assert.Equal("Killed", (string?)kept[0]!["status"]);
     }
 
     [Fact]
@@ -287,5 +292,70 @@ public class LiveEventsTests
         Assert.Equal(["0"], Ids(OfType(o, "mutantTested")));
         Assert.DoesNotContain(OfType(o, "runFinished").Single()["warnings"]?.AsArray().Select(w => (string)w!) ?? [], w => w.Contains("override"));
         Assert.Single(JsonNode.Parse(File.ReadAllText(Path.Combine(s.Root, "run", "report.json")))!["files"]![Target]!["mutants"]!.AsArray());
+    }
+
+    [Fact]
+    public void TimeoutAndRuntimeErrorBatchStatusesAreSentLive()
+    {
+        using var s = RunTests.Solution();
+        var o = Live(s, new FakeStryker(() => Plan(s, RunTests.Mutant("0", "Timeout"), RunTests.Mutant("1", "RuntimeError")), onStryker: output =>
+        {
+            var url = LiveUrl(output);
+            Send(url, "PUT", "/api/real-time/mutation/live", PlanBody(s, Pending("0"), Pending("1")));
+            Send(url, "POST", "/api/real-time/mutation/live", Batch(RunTests.Mutant("0", "Timeout"), RunTests.Mutant("1", "RuntimeError")));
+        }));
+        Assert.Equal(["Timeout", "RuntimeError"], OfType(o, "mutantTested").Select(e => (string)e["mutant"]!["status"]!).ToArray());
+        Assert.Equal(["0", "1"], Ids(OfType(o, "mutantTested")));
+    }
+
+    [Fact]
+    public void AFaultInTheConsumerBecomesAWarningAndTheUnusableCallsAreSaid()
+    {
+        using var s = RunTests.Solution();
+        var noId = RunTests.Mutant("x", "Killed");
+        noId.Remove("id");
+        var o = Live(s, new FakeStryker(() => Plan(s, RunTests.Mutant("0", "Killed")), onStryker: output =>
+        {
+            Assert.Equal(200, Send(LiveUrl(output), "PUT", "/api/real-time/mutation/live", Plan(s, noId).ToJsonString()));
+        }));
+        Assert.Equal(0, o.Code);
+        var warnings = OfType(o, "runFinished").Single()["warnings"]!.AsArray().Select(w => (string)w!).ToList();
+        Assert.Contains(warnings, w => w.Contains("could not process PUT"));
+        Assert.Contains(warnings, w => w.Contains("calls were unusable"));
+        Assert.Equal(["0"], Ids(OfType(o, "mutantTested")));
+        Assert.Single(OfType(o, "planReady"));
+    }
+
+    [Fact]
+    public void TheUnmutatedTestRunsOfALiveRunUseTheSameForcedProxyAsTheMutationRun()
+    {
+        using var s = RunTests.Solution();
+        var stryker = new FakeStryker(() => Plan(s), test: _ => new ProcessResult(1, "", ""));
+        var events = Path.Combine(s.Root, "run", "events.jsonl");
+        var report = Path.Combine(s.Root, "run", "report.json");
+        Environment.SetEnvironmentVariable(Run.BaselineRunsEnvName, "2");
+        try { Program.Run(["run", "--workspace", s.Root, "--target", Target, "--tests", "", "--jobs", "1", "--events", events, "--report", report, "--live", "on"], stryker, new StringWriter(), new StringWriter()); }
+        finally { Environment.SetEnvironmentVariable(Run.BaselineRunsEnvName, null); }
+        var tests = stryker.Calls.Where(c => c.Args.Count > 0 && c.Args[0] == "test").ToList();
+        Assert.NotEmpty(tests);
+        Assert.All(tests, c =>
+        {
+            Assert.Equal("http://127.0.0.1:1", c.Env!["HTTP_PROXY"]);
+            Assert.Equal("localhost,127.0.0.1,::1", c.Env["NO_PROXY"]);
+            Assert.Equal("1", c.Env[UnmutatedRuns.MarkerEnvName]);
+        });
+    }
+
+    [Fact]
+    public void AllowsOnlyOnAndTrueToTurnLiveOn()
+    {
+        using var s = RunTests.Solution();
+        var o = RunTests.Execute(s, new FakeStryker(() => Plan(s, RunTests.Mutant("0", "Killed"))));
+        Assert.DoesNotContain("RealTimeDashboard", o.Stryker.Args);
+        var events = Path.Combine(s.Root, "run2", "events.jsonl");
+        var stryker = new FakeStryker(() => Plan(s, RunTests.Mutant("0", "Killed")));
+        Program.Run(["run", "--workspace", s.Root, "--target", Target, "--tests", "", "--jobs", "1", "--events", events, "--report", Path.Combine(s.Root, "run2", "report.json"), "--live", "off"], stryker, new StringWriter(), new StringWriter());
+        Assert.DoesNotContain("RealTimeDashboard", stryker.Args);
+        Assert.False(stryker.StrykerCall.Env!.ContainsKey("HTTP_PROXY"));
     }
 }

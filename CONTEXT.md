@@ -222,6 +222,10 @@ bites only when a mutant leaves the score without surviving (for example, killed
 regression and exit 6 is no baseline (ADR 0029). A narrowed current run, a narrowed or Partial run baseline, and `--max-drop` over a sampled or subset run on either side are not comparable (exit 6), and `--max-drop` with `--since` is a usage error (exit 64).
 _Avoid_: Regression gate, delta check
 
+**Live events**:
+The `mutantTested` events an adapter sends while a run goes, so the tree fills in as mutants are tested (capability `liveEvents`). An adapter without it may still send them all at the end. On Stryker.NET they come from a loopback endpoint the adapter hosts for the real-time reporter and are opt-in, because they force a loopback-only network proxy on the test run: a suite that calls other hosts fails. Each mutant is sent once; the final report stays authoritative.
+_Avoid_: streaming, progress events
+
 **Partial run**:
 A run that did not finish all its work: the adapter reported `runFinished` with `partial: true` (a file that failed, a red Unmutated test run, a retired shard), exited non-zero after `runFinished`, timed out, or ended without `runFinished`. The controller never stores it as a full run and the CLI exits 4. The adapter's `partialReason` shows in the console's end line ("Partial run: no score. The adapter said: ...") and in the CLI's exit-4 message, and a run cancelled, timed out or crashed has its own wording there. Not a Diff run or a sampled run, which finish and are stored as subsets.
 _Avoid_: Incomplete run, aborted run

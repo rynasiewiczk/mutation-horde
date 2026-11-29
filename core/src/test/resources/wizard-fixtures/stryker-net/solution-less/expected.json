@@ -18,7 +18,7 @@
         "run": [
           "dotnet", "${workspaceRoot}/.mutation/adapters/stryker_net/src/StrykerNetAdapter/bin/Release/net8.0/stryker-net-adapter.dll", "run",
           "--workspace", "${workspaceRoot}", "--target", "${target}", "--tests", "${tests}", "--jobs", "${jobs}",
-          "--target-framework", "", "--events", "${eventsFile}", "--report", "${reportPath}", "--live", "true"
+          "--target-framework", "", "--events", "${eventsFile}", "--report", "${reportPath}", "--live", "off"
         ],
         "cleanup": ["dotnet", "${workspaceRoot}/.mutation/adapters/stryker_net/src/StrykerNetAdapter/bin/Release/net8.0/stryker-net-adapter.dll", "cleanup", "--workspace", "${workspaceRoot}"],
         "events": "file",

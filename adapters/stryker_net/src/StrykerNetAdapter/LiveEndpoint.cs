@@ -47,7 +47,8 @@ public sealed class LiveEndpoint : IDisposable
         _listener.Stop();
         lock (_clients) foreach (var c in _clients) c.Dispose();
         _queue.CompleteAdding();
-        _consumer.Join(TimeSpan.FromSeconds(30));
+        // Stryker has exited, so the queue is finite; the caller reads the consumer's state next, so it must be done.
+        _consumer.Join();
     }
 
     public void Dispose() => Complete();

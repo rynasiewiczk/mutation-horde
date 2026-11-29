@@ -77,8 +77,8 @@ public static partial class Resolution
             // After the merge, which refuses a user dashboard-url: this one is the adapter's own loopback endpoint.
             if (liveUrl is not null)
             {
+                // No project-info: a project version would switch Stryker.NET's baseline mode on; the empty name only makes the paths end in `//`.
                 settings["dashboard-url"] = liveUrl;
-                settings["project-info"] = new JsonObject { ["name"] = "mutation", ["version"] = "live" };
             }
             var json = new JsonObject { ["stryker-config"] = settings };
             File.WriteAllText(config, json.ToJsonString(), new System.Text.UTF8Encoding(false));
