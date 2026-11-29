@@ -64,6 +64,7 @@ final class ControllerRun {
   private final Set<Integer> matchedRules = new HashSet<>();
   private final Set<String> matchedMarkers = new HashSet<>();
   private final Set<String> coveredFiles = new TreeSet<>();
+  private final Set<String> testIds = new TreeSet<>();
   private final Map<String, InlineMarkers> markers = new TreeMap<>();
   private final Set<String> unreadableClasses = new HashSet<>();
   private final List<String> markerWarnings = new ArrayList<>();
@@ -554,7 +555,29 @@ final class ControllerRun {
       Ignore ignore = ignoredBy(d);
       if (ignore != null) auditSource = ignore.source();
     }
+    result.ifPresent(r -> {
+      synchronized (this) {
+        testIds.addAll(r.getKillingTests());
+        testIds.addAll(r.getCoveringTests());
+      }
+    });
     return Mutants.json(d, result, lines(path(d)), () -> smap(d.getClassName().asJavaName()), auditSource);
+  }
+
+  /**
+   * The test ids named by any mutant's `killedBy`/`coveredBy` so far, grouped by test source path with a
+   * file-unique name each (ids that resolve to no single file are left out); null when no mutant named a test.
+   * An unreadable workspace lists nothing.
+   */
+  synchronized Map<String, Map<String, String>> testFiles() {
+    if (testIds.isEmpty()) return null;
+    Map<String, String> sources;
+    try {
+      sources = PackageGraph.read(workspaceRoot);
+    } catch (IOException e) {
+      sources = Map.of();
+    }
+    return new TestFiles(sources, classBytes, TestFiles.moduleRoots(workspaceRoot, sourceDirs)).group(testIds);
   }
 
   /**

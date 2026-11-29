@@ -16,6 +16,16 @@ final class ReportDocument {
    */
   static String json(Path workspaceRoot, Map<String, List<String>> mutants,
       Function<String, List<String>> source) {
+    return json(workspaceRoot, mutants, source, null);
+  }
+
+  /**
+   * With [testFiles] (test source path to test id to name), the document also carries `testFiles` and
+   * `testFilesIncomplete: true`: only tests that killed or covered a mutant are listed, and an id that
+   * resolves to no single file is absent. Null writes neither key.
+   */
+  static String json(Path workspaceRoot, Map<String, List<String>> mutants,
+      Function<String, List<String>> source, Map<String, Map<String, String>> testFiles) {
     String files = mutants.entrySet().stream()
         .map(e -> Json.str(e.getKey()) + ":{\"language\":" + Json.str(language(e.getKey()))
             + ",\"source\":" + Json.str(String.join("\n", source.apply(e.getKey())))
@@ -24,7 +34,17 @@ final class ReportDocument {
     return "{\"schemaVersion\":\"2\",\"thresholds\":{\"high\":80,\"low\":60},"
         + "\"projectRoot\":"
         + Json.str(workspaceRoot.toAbsolutePath().normalize().toString().replace('\\', '/'))
-        + ",\"files\":{" + files + "}}";
+        + ",\"files\":{" + files + "}"
+        + (testFiles == null ? "" : ",\"testFiles\":{" + testFilesJson(testFiles) + "},\"testFilesIncomplete\":true")
+        + "}";
+  }
+
+  private static String testFilesJson(Map<String, Map<String, String>> testFiles) {
+    return testFiles.entrySet().stream()
+        .map(e -> Json.str(e.getKey()) + ":{\"tests\":[" + e.getValue().entrySet().stream()
+            .map(t -> "{\"id\":" + Json.str(t.getKey()) + ",\"name\":" + Json.str(t.getValue()) + "}")
+            .collect(Collectors.joining(",")) + "]}")
+        .collect(Collectors.joining(","));
   }
 
   static String language(String path) {

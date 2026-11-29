@@ -63,7 +63,7 @@ public final class ControllerEventsListenerFactory implements MutationResultList
       byFile.forEach((file, mutants) -> reported.put(file, new ArrayList<>(mutants)));
       run.ignoredMutants().forEach((file, mutants) ->
           reported.computeIfAbsent(file, k -> new ArrayList<>()).addAll(mutants));
-      Files.writeString(run.reportPath, ReportDocument.json(run.workspaceRoot, reported, run::lines),
+      Files.writeString(run.reportPath, ReportDocument.json(run.workspaceRoot, reported, run::lines, run.testFiles()),
           StandardCharsets.UTF_8);
     } catch (IOException e) {
       throw new UncheckedIOException(e);

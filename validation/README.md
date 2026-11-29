@@ -88,8 +88,7 @@ Known gaps: the CLI prints no "newly killed" line, so the oracle has `newlySurvi
   never loaded; it still yields zero mutants (exit 3). Pricing/Discount/Tax use `int`, only Loops uses `long` (spec FR 1 says
   `long`; the goldens were recorded with this shape).
   Findings (see IDEAS.md): `per-test-view` targets `Discount.java` because a directory target `src/main/java/shop` gave
-  "No related tests ... nothing to run" on PIT, and PIT's `killedBy` holds raw junit5 ids since the listener writes no
-  `testFiles`; `unknown-mutator-glob` ends exit 4 with no report and no `warning:` line because PIT stops at the engine stage when
+  "No related tests ... nothing to run" on PIT, and the PIT report's `testFiles` maps each killer to its test source file (golden: `src/test/java/shop/DiscountTest.java`); `unknown-mutator-glob` ends exit 4 with no report and no `warning:` line because PIT stops at the engine stage when
   it generates zero mutants, before the listener is built (Constants differs: its mutants exist but none are generated for it
   by a filter). The goldens pin today's behaviour; the fixes will turn them into FAILs.
   The listener jar carries `Implementation-Title`/`-Vendor`, which PIT 1.30.1 requires of an engine plugin.
