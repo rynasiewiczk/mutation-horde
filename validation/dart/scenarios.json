@@ -46,7 +46,7 @@
           {
             "name": "shop",
             "defaults": {
-              "timeout": 10,
+              "timeout": 30,
               "jobs": 1
             },
             "sources": {
