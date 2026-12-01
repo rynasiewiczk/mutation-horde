@@ -89,7 +89,7 @@
       ],
       "preset": "java",
       "manifests": [
-        "pom.xml",
+        "{pom.xml,**/pom.xml}",
         ".mvn/wrapper/maven-wrapper.properties"
       ]
     },

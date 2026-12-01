@@ -2,13 +2,13 @@
   "exit": 0,
   "report": "present",
   "files": {
-    "lib/limits.dart": {},
+    "lib/rules/limits.dart": {},
     "lib/shipping.dart": {
       "detected": 2
     }
   },
   "stdoutContains": [
-    "Reused 1 of 2 files; 1 file has no mutants to reuse and is tested again every run: lib/limits.dart",
+    "Reused 1 of 2 files; 1 file has no mutants to reuse and is tested again every run: lib/rules/limits.dart",
     "adapter: 1 files over"
   ]
 }

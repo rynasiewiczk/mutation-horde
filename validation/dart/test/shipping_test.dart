@@ -1,5 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:shop/limits.dart';
+import 'package:shop/rules/limits.dart';
 import 'package:shop/shipping.dart';
 
 void main() {

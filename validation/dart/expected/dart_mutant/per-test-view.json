@@ -16,7 +16,7 @@
     "lib/flaky.dart": {
       "Survived": 2
     },
-    "lib/limits.dart": {},
+    "lib/rules/limits.dart": {},
     "lib/loops.dart": {
       "detected": 4
     },

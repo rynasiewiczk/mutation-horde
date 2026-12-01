@@ -432,7 +432,7 @@
     {
       "id": "reused-result",
       "workspace": "shop",
-      "target": "src/main/java/shop/Shipping.java,src/main/java/shop/Limits.java",
+      "target": "src/main/java/shop/Shipping.java,src/main/java/shop/rules/Limits.java",
       "steps": [
         {
           "run": true,
@@ -457,7 +457,7 @@
     {
       "id": "cross-file-outdated",
       "workspace": "shop",
-      "target": "src/main/java/shop/Shipping.java,src/main/java/shop/Limits.java",
+      "target": "src/main/java/shop/Shipping.java,src/main/java/shop/rules/Limits.java",
       "steps": [
         {
           "run": true,
@@ -482,7 +482,7 @@
     {
       "id": "cross-file-unrelated-edit",
       "workspace": "shop",
-      "target": "src/main/java/shop/Shipping.java,src/main/java/shop/Limits.java",
+      "target": "src/main/java/shop/Shipping.java,src/main/java/shop/rules/Limits.java",
       "steps": [
         {
           "run": true,

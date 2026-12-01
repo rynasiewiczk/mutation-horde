@@ -178,7 +178,7 @@
           "method": "fee"
         },
         {
-          "unit": "Limits",
+          "unit": "rules/Limits",
           "method": "threshold"
         }
       ],
@@ -197,7 +197,7 @@
           "method": "fee"
         },
         {
-          "unit": "Limits",
+          "unit": "rules/Limits",
           "method": "threshold"
         }
       ],
@@ -518,7 +518,7 @@
           "method": "fee"
         },
         {
-          "unit": "Limits",
+          "unit": "rules/Limits",
           "method": "threshold"
         }
       ],

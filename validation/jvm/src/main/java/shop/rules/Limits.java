@@ -1,4 +1,4 @@
-package shop;
+package shop.rules;
 
 public final class Limits {
   private Limits() {}

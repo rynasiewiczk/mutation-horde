@@ -82,12 +82,12 @@ class BuildManifestsTest {
     companion object {
         /** The glob and the files it must match: a root-level file for each brace-form glob, plus nested ones. */
         private val EXPECTED = mapOf(
-            "pit-maven" to listOf(Entry("pom.xml", listOf("pom.xml")), Entry(".mvn/wrapper/maven-wrapper.properties", listOf(".mvn/wrapper/maven-wrapper.properties"))),
+            "pit-maven" to listOf(Entry("{pom.xml,**/pom.xml}", listOf("pom.xml", "core/pom.xml")), Entry(".mvn/wrapper/maven-wrapper.properties", listOf(".mvn/wrapper/maven-wrapper.properties"))),
             "pit-gradle" to listOf(
-                Entry("build.gradle", listOf("build.gradle")),
-                Entry("build.gradle.kts", listOf("build.gradle.kts")),
-                Entry("settings.gradle", listOf("settings.gradle")),
-                Entry("settings.gradle.kts", listOf("settings.gradle.kts")),
+                Entry("{build.gradle,**/build.gradle}", listOf("build.gradle", "app/build.gradle")),
+                Entry("{build.gradle.kts,**/build.gradle.kts}", listOf("build.gradle.kts", "app/build.gradle.kts")),
+                Entry("{settings.gradle,**/settings.gradle}", listOf("settings.gradle", "app/settings.gradle")),
+                Entry("{settings.gradle.kts,**/settings.gradle.kts}", listOf("settings.gradle.kts", "app/settings.gradle.kts")),
                 Entry("gradle.properties", listOf("gradle.properties")),
                 Entry("gradle/libs.versions.toml", listOf("gradle/libs.versions.toml")),
                 Entry("gradle/wrapper/gradle-wrapper.properties", listOf("gradle/wrapper/gradle-wrapper.properties")),

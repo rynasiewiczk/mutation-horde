@@ -1,5 +1,7 @@
 package shop;
 
+import shop.rules.Limits;
+
 public final class Shipping {
   private Shipping() {}
 

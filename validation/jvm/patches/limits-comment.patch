@@ -1,6 +1,6 @@
-diff --git a/src/main/java/shop/Limits.java b/src/main/java/shop/Limits.java
---- a/src/main/java/shop/Limits.java
-+++ b/src/main/java/shop/Limits.java
+diff --git a/src/main/java/shop/rules/Limits.java b/src/main/java/shop/rules/Limits.java
+--- a/src/main/java/shop/rules/Limits.java
++++ b/src/main/java/shop/rules/Limits.java
 @@ -4,5 +4,6 @@
    private Limits() {}
  

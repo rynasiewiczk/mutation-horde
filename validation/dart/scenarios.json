@@ -220,7 +220,7 @@
     {
       "id": "cross-file-outdated",
       "workspace": "shop",
-      "target": "lib/shipping.dart,lib/limits.dart",
+      "target": "lib/shipping.dart,lib/rules/limits.dart",
       "steps": [
         {
           "run": true,
@@ -245,7 +245,7 @@
     {
       "id": "reused-result",
       "workspace": "shop",
-      "target": "lib/shipping.dart,lib/limits.dart",
+      "target": "lib/shipping.dart,lib/rules/limits.dart",
       "steps": [
         {
           "run": true,
@@ -502,7 +502,7 @@
     {
       "id": "cross-file-unrelated-edit",
       "workspace": "shop",
-      "target": "lib/shipping.dart,lib/limits.dart",
+      "target": "lib/shipping.dart,lib/rules/limits.dart",
       "steps": [
         {
           "run": true,

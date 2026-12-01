@@ -12,7 +12,7 @@
       "name": "configured",
       "root": ".",
       "sources": { "include": ["src/main/kotlin/**/*.kt", "src/main/java/**/*.java"] },
-      "tests": { "include": ["src/test/kotlin/**/*.kt", "src/test/java/**/*.java"], "preset": "kotlin", "manifests": ["build.gradle", "build.gradle.kts", "settings.gradle", "settings.gradle.kts", "gradle.properties", "gradle/libs.versions.toml", "gradle/wrapper/gradle-wrapper.properties", "{gradle.lockfile,**/*.lockfile}"] },
+      "tests": { "include": ["src/test/kotlin/**/*.kt", "src/test/java/**/*.java"], "preset": "kotlin", "manifests": ["{build.gradle,**/build.gradle}", "{build.gradle.kts,**/build.gradle.kts}", "{settings.gradle,**/settings.gradle}", "{settings.gradle.kts,**/settings.gradle.kts}", "gradle.properties", "gradle/libs.versions.toml", "gradle/wrapper/gradle-wrapper.properties", "{gradle.lockfile,**/*.lockfile}"] },
       "adapter": {
         "minAdapterVersion": "1.1.2",
         "prepare": ["${workspaceRoot}/.mutation/adapters/pit/listener/gradlew", "-q", "-p", "${workspaceRoot}/.mutation/adapters/pit/listener", "jar", "publishToMavenLocal"],
