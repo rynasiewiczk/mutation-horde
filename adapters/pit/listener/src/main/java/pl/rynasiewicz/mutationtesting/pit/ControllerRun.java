@@ -47,6 +47,7 @@ final class ControllerRun {
   private final String excludeDescriptions;
   private final Collection<Path> sourceDirs;
   private final ClassBytes classBytes;
+  private final ClassLocation classLocation;
   private final Map<String, List<String>> sources = new HashMap<>();
   private final Map<String, Smap> smaps = new HashMap<>();
   static final String RERUN_ENV = "MUTATION_RERUN";
@@ -67,6 +68,7 @@ final class ControllerRun {
   private final Set<String> testIds = new TreeSet<>();
   private final Map<String, Optional<String>> resolvedClasses = new HashMap<>();
   private TestFiles testIndex;
+  private String testIndexFailure;
   private String testFilesProblem;
   private final Map<String, InlineMarkers> markers = new TreeMap<>();
   private final Set<String> unreadableClasses = new HashSet<>();
@@ -81,7 +83,7 @@ final class ControllerRun {
 
   ControllerRun(Properties props, Collection<Path> sourceDirs, ClassPath classPath,
       Map<String, String> env) {
-    this(props, sourceDirs, classPath == null ? name -> null : classPath::getClassData, env);
+    this(props, sourceDirs, classPath == null ? name -> null : classPath::getClassData, ClassLocation.of(classPath), env);
   }
 
   /** The bytes of a class by Java name, null when unknown. */
@@ -91,6 +93,12 @@ final class ControllerRun {
 
   ControllerRun(Properties props, Collection<Path> sourceDirs, ClassBytes classBytes,
       Map<String, String> env) {
+    this(props, sourceDirs, classBytes, ClassLocation.NONE, env);
+  }
+
+  ControllerRun(Properties props, Collection<Path> sourceDirs, ClassBytes classBytes, ClassLocation classLocation,
+      Map<String, String> env) {
+    this.classLocation = classLocation == null ? ClassLocation.NONE : classLocation;
     this.changedLines = ChangedLines.fromEnv(env);
     this.mutators = MutatorSelection.fromEnv(env);
     this.eventsFile = Path.of(required(props, "eventsFile"));
@@ -533,21 +541,26 @@ final class ControllerRun {
 
   /** The workspace path (no extension) of the test source declaring class [name], by the `SourceFile` rule; cached. */
   private synchronized Optional<String> testPathOf(String name) {
-    if (testIndex == null) testIndex = testFilesIndex();
+    TestFiles index = testFilesIndex();
     return resolvedClasses.computeIfAbsent(name, n -> {
-      String path = testIndex.pathOfClass(n);
+      String path = index.pathOfClass(n);
       return path == null ? Optional.empty() : Optional.of(path.replaceAll("\\.[^./]+$", ""));
     });
   }
 
-  private TestFiles testFilesIndex() {
-    Map<String, String> sources;
+  /**
+   * The workspace index, built once per run, at the first test or report that needs it. A failure to read or
+   * parse the workspace gives an empty index (never a rebuild per test) and a [testFilesProblem].
+   */
+  private synchronized TestFiles testFilesIndex() {
+    if (testIndex != null) return testIndex;
     try {
-      sources = PackageGraph.read(workspaceRoot);
-    } catch (IOException e) {
-      sources = Map.of();
+      testIndex = TestFiles.ofWorkspace(workspaceRoot, classBytes, classLocation);
+    } catch (IOException | RuntimeException e) {
+      testIndex = new TestFiles(workspaceRoot, Map.of(), classBytes, classLocation);
+      testIndexFailure = e.toString();
     }
-    return new TestFiles(sources, classBytes, TestFiles.moduleRoots(workspaceRoot, sourceDirs));
+    return testIndex;
   }
 
   /** Workspace-relative `/` source path, found under one of PIT's source directories. */
@@ -598,9 +611,13 @@ final class ControllerRun {
   synchronized Map<String, Map<String, String>> testFiles() {
     if (testIds.isEmpty()) return null;
     try {
-      Map<String, String> sources = PackageGraph.read(workspaceRoot);
-      return new TestFiles(sources, classBytes, TestFiles.moduleRoots(workspaceRoot, sourceDirs)).group(testIds);
-    } catch (IOException | RuntimeException e) {
+      TestFiles index = testFilesIndex();
+      if (testIndexFailure != null) {
+        testFilesProblem = "the report has no testFiles, so its tests are not tied to files: " + testIndexFailure;
+        return null;
+      }
+      return index.group(testIds);
+    } catch (RuntimeException e) {
       testFilesProblem = "the report has no testFiles, so its tests are not tied to files: " + e;
       return null;
     }

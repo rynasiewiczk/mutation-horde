@@ -27,8 +27,9 @@ data class Learning(val links: List<LearnedLink>, val problems: List<String>)
 /**
  * Learns related tests from the reports a workspace's [HistoryStore] holds, so only runs it accepted
  * teach anything, links survive a restart and pruning a run drops what only it supported. Runs are
- * replayed oldest first: an unrestricted run (all mutants, all tests, not a subset rerun) that knows a
- * source's coverage (`coveredBy` present) replaces that source's links; any other run only adds.
+ * replayed oldest first: an unrestricted run (all mutants, all tests, not a subset rerun) that fully knows a
+ * source's coverage (`coveredBy` present and every id of its `coveredBy` and `killedBy` resolved through
+ * `testFiles`) replaces that source's links; any other run only adds.
  * Report file keys are rebased with `adapter.reportRoot`.
  */
 class LearnedMapping(private val root: Path, reportRoot: String?) {
@@ -78,6 +79,8 @@ class LearnedMapping(private val root: Path, reportRoot: String?) {
         val ids = testIds(testFiles, entry, problems)
         val links = mutableMapOf<String, MutableMap<String, LinkKind>>()
         val covered = mutableSetOf<String>()
+        // A source with an id that did not resolve is not fully known: it may only gain links, never lose them.
+        val partial = mutableSetOf<String>()
         var skipped = 0
         for (fileMutant in report.mutants) {
             val coveredBy = fileMutant.mutant.raw[COVERED_BY]
@@ -89,12 +92,20 @@ class LearnedMapping(private val root: Path, reportRoot: String?) {
             for ((node, kind) in listOf(coveredBy to LinkKind.COVERED, killedBy to LinkKind.KILLED)) {
                 node?.forEach { id ->
                     val test = ids[id.asText()]
-                    if (test == null) skipped++ else tests.merge(test, kind, ::maxOf)
+                    if (test == null) {
+                        skipped++
+                        partial += source
+                    } else {
+                        tests.merge(test, kind, ::maxOf)
+                    }
                 }
             }
         }
-        if (skipped > 0) problems += "Run ${entry.runId}: skipped $skipped id(s) in $COVERED_BY or $KILLED_BY missing from $TEST_FILES"
-        return RunLinks(links, covered)
+        // An incomplete testFiles already says its ids are missing; only an unexplained gap is a problem.
+        if (skipped > 0 && !report.testFilesIncomplete) {
+            problems += "Run ${entry.runId}: skipped $skipped id(s) in $COVERED_BY or $KILLED_BY missing from $TEST_FILES"
+        }
+        return RunLinks(links, covered - partial)
     }
 
     private fun testIds(testFiles: JsonNode, entry: HistoryEntry, problems: MutableList<String>): Map<String, String> =

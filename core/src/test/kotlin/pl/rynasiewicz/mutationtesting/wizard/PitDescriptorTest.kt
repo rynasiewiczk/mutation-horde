@@ -34,9 +34,9 @@ class PitDescriptorTest {
     @ValueSource(strings = ["pit-gradle", "pit-maven"])
     fun `it needs listener 1_1_0, and the hint installs that version`(id: String) {
         val adapter = descriptor(id).workspace["adapter"]
-        assertEquals("1.1.0", adapter["minAdapterVersion"].asText())
+        assertEquals("1.1.2", adapter["minAdapterVersion"].asText())
         val hint = descriptor(id).prerequisites.filterIsInstance<Prerequisite.BuildFileContains>().single { it.id == "listener" }.hint
-        assertTrue("pit-listener:1.1.0" in hint || "<version>1.1.0</version>" in hint, hint)
+        assertTrue("pit-listener:1.1.2" in hint || "<version>1.1.2</version>" in hint, hint)
         assertTrue("1.0.0</version>" !in hint.replace("<version>1.30.1</version>", "") && "pit-listener:1.0.0" !in hint, hint)
     }
 
@@ -47,11 +47,11 @@ class PitDescriptorTest {
     }
 
     @ParameterizedTest
-    @CsvSource("1.0.0,false", "1.0.0+abc123,false", "1.1.0,true", "1.1.0+abc123,true", "1.10.0,true")
+    @CsvSource("1.0.0,false", "1.0.0+abc123,false", "1.1.2,true", "1.1.2+abc123,true", "1.10.0,true")
     fun `a listener older than 1_1_0 is refused and a newer one runs`(reported: String, runs: Boolean) {
-        val problem = pl.rynasiewicz.mutationtesting.controller.AdapterVersions.problem("1.1.0", reported)
+        val problem = pl.rynasiewicz.mutationtesting.controller.AdapterVersions.problem("1.1.2", reported)
         assertEquals(runs, problem == null, problem)
-        if (!runs) assertTrue("1.0.0" in problem!! && "1.1.0" in problem, problem)
+        if (!runs) assertTrue("1.0.0" in problem!! && "1.1.2" in problem, problem)
     }
 
     @ParameterizedTest
@@ -73,7 +73,7 @@ class PitDescriptorTest {
         val argv = adapter["listImports"].map { it.asText() }
         assertEquals(
             listOf(
-                "java", "-cp", "\${adapterDir}/listener/build/libs/pit-listener-1.1.0.jar",
+                "java", "-cp", "\${adapterDir}/listener/build/libs/pit-listener-1.1.2.jar",
                 "pl.rynasiewicz.mutationtesting.pit.ListImports", "--workspace", "\${workspaceRoot}",
             ),
             argv,
@@ -301,7 +301,7 @@ class PitDescriptorTest {
             val argv = os.first.map { it.asText() }
             assertEquals(listOf("java", "-cp"), argv.take(2))
             assertEquals("pl.rynasiewicz.mutationtesting.pit.Launcher", argv[3])
-            assertTrue(argv[2].endsWith("/listener/build/libs/pit-listener-1.1.0.jar"), argv.toString())
+            assertTrue(argv[2].endsWith("/listener/build/libs/pit-listener-1.1.2.jar"), argv.toString())
             assertTrue(argv.any { it == "--build=" + id.removePrefix("pit-") }, argv.toString())
             assertTrue(argv.any { it == "--tests=\${tests}" }, argv.toString())
             val pit = argv.drop(argv.indexOf("--") + 1)

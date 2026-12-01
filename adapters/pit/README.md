@@ -24,14 +24,22 @@ every file that imports it:
 - a file depends on every file of its own package (the `package` declaration, not the folder) and of each package it
   imports, names with a wildcard or a static import, or writes in full in code;
 - a package matches on the longest known-package prefix, on segment boundaries; the JDK and libraries give no edge;
-- a source it cannot read (not UTF-8, an unterminated comment) depends on every file and every file on it, and is named
-  on stderr.
+- a source it cannot read (not UTF-8, an unterminated comment, a `package` keyword it cannot parse as a declaration)
+  depends on every file and every file on it, and is named on stderr;
+- `.java` and `.kt` files under `src/<set>/resources` are test data, not sources, and are not scanned.
 
-Limits: annotation-processor output is not scanned (generated sources are not in the tree). Maven `SNAPSHOT` and
-version-range drift is not hashed, because Maven has no lock file; Gradle lock files are. The build and dependency files
-the descriptors hash (`tests.manifests`) are `pom.xml` and `.mvn/wrapper/maven-wrapper.properties` for `pit-maven`, and
-`build.gradle[.kts]`, `settings.gradle[.kts]`, `gradle.properties`, `gradle/libs.versions.toml`, the wrapper properties
-and `*.lockfile` for `pit-gradle`.
+The output is linear in the number of files: a package's files form a ring (each has one edge to the next, the last to
+the first), and a file has one edge to the first file of each package it depends on. Every file reaches exactly what
+the package-level rules above give. `staleness.transitiveDepth` counts hops along those edges, so a depth below the
+size of a package can leave some of its files out of the Outdated badge; reuse always follows the whole closure.
+
+Limits: annotation-processor output is not scanned (generated sources are not in the tree). Only sources inside the
+workspace are scanned: in a multi-module build whose workspace is one module, the parent's and sibling modules'
+sources are not seen, so an edit there leaves this module's results reused; root the workspace at the build root to
+cover them. Maven `SNAPSHOT` and version-range drift is not hashed, because Maven has no lock file; Gradle lock files
+are. The build and dependency files the descriptors hash (`tests.manifests`) are every `pom.xml` and
+`.mvn/wrapper/maven-wrapper.properties` for `pit-maven`, and every `build.gradle[.kts]` and `settings.gradle[.kts]`,
+`gradle.properties`, `gradle/libs.versions.toml`, the wrapper properties and `*.lockfile` for `pit-gradle`.
 
 ## Diff mode
 
@@ -97,6 +105,10 @@ With the `baselineRuns` capability the controller sets `MUTATION_BASELINE_RUNS` 
 - **`MUTATION_RERUN` set:** no Unmutated test runs. **0 or non-numeric:** a warning, treated as 1.
 - Mutant statuses are never changed by flakiness (PIT has no Flaky-only kill reason, see the spike below). Cost: N extra suite runs (about 12 s each on `validation/jvm`).
 - Known gaps: ids are written for JUnit 5. A parameterized or dynamic test whose XML name has no method name, a method with parameters (`m(TestInfo)`), a `@DisplayName`, and JUnit 4, vintage or TestNG tests map to an id that matches no PIT killer; they are still counted as flaky by name. The test command is `mvnw test` / `gradlew test` with only the selection: profile, `-pl` or `-P` flags in the PIT argv are not copied, and the reports are read from the root module's `target/surefire-reports` / `build/test-results/test` (single-module builds). The test runs have no timeout of their own. The Gradle path was checked on a scratch project (two classes, one flaky, `;` selection); the `presets/gradle` project itself did not compile on 2026-11-29 because of uncommitted edits in `ui/` and `core/` by another session.
+
+## `testFiles`: which source a test id belongs to
+
+The report's `testFiles` ties each killing or covering test id to its test source. The class named by the id gives the file name (its `SourceFile`) and package; the workspace is walked by name only (never `src/main`) and a candidate's package is read only when a class needs it. When several files fit (the same class name in two modules), the test class's own location on PIT's class path decides: the file of the deepest module (the path before its `src` segment) that contains it. A location that is unknown or outside the workspace is accepted only when exactly one file fits; otherwise the id is left out of `testFiles` and the report says `testFilesIncomplete`. The listing is built once, when the first test is discovered, so it reflects the workspace at that moment. Known limit: a build that writes every module's test classes outside the module directory (for example a shared root `build/<module>`) gives no module that contains the location, so a class found in more than one module is left out.
 
 ## Unmutated test runs: spike (2026-11-29)
 

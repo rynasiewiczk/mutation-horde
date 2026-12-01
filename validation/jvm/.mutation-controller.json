@@ -21,7 +21,7 @@
         ]
       },
       "adapter": {
-        "minAdapterVersion": "1.1.0",
+        "minAdapterVersion": "1.1.2",
         "ignoreMarkerDialect": "pit",
         "prepare": [
           "${workspaceRoot}/.mutation/adapters/pit/listener/gradlew",
@@ -39,7 +39,7 @@
         "listImports": [
           "java",
           "-cp",
-          "${workspaceRoot}/.mutation/adapters/pit/listener/build/libs/pit-listener-1.1.0.jar",
+          "${workspaceRoot}/.mutation/adapters/pit/listener/build/libs/pit-listener-1.1.2.jar",
           "pl.rynasiewicz.mutationtesting.pit.ListImports",
           "--workspace",
           "${workspaceRoot}"
@@ -47,7 +47,7 @@
         "run": [
           "java",
           "-cp",
-          "${workspaceRoot}/.mutation/adapters/pit/listener/build/libs/pit-listener-1.1.0.jar",
+          "${workspaceRoot}/.mutation/adapters/pit/listener/build/libs/pit-listener-1.1.2.jar",
           "pl.rynasiewicz.mutationtesting.pit.Launcher",
           "--build=maven",
           "--wrapper=${workspaceRoot}/mvnw",
@@ -98,7 +98,7 @@
           "run": [
             "java",
             "-cp",
-            "${workspaceRoot}/.mutation/adapters/pit/listener/build/libs/pit-listener-1.1.0.jar",
+            "${workspaceRoot}/.mutation/adapters/pit/listener/build/libs/pit-listener-1.1.2.jar",
             "pl.rynasiewicz.mutationtesting.pit.Launcher",
             "--build=maven",
             "--wrapper=${workspaceRoot}/mvnw.cmd",

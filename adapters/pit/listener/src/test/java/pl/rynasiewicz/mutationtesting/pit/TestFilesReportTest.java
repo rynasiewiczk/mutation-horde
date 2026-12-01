@@ -190,6 +190,63 @@ class TestFilesReportTest {
     assertTrue(events.contains("\"type\":\"runFinished\""), events);
   }
 
+  private static void deleteTree(Path dir) throws Exception {
+    try (var walk = Files.walk(dir)) {
+      walk.sorted(java.util.Comparator.reverseOrder()).forEach(p -> p.toFile().delete());
+    }
+  }
+
+  @Test
+  void anUnreadableWorkspaceMakesRunsTestFalseWithoutThrowingAndTestFilesNullWithAProblem() throws Exception {
+    ControllerRun run = run(root.resolve("out/report.json"), "m/src/test/java/a/ATest.java");
+    MutationDetails d = details(1);
+    run.mutant(d, Optional.of(result(d, List.of(KILLER), List.of())));
+    deleteTree(root);
+    assertFalse(run.runsTest(test("a.Other")));
+    assertFalse(run.runsTest(test("a.BTest")));
+    assertEquals(null, run.testFiles());
+    String problem = run.takeTestFilesProblem();
+    assertTrue(problem != null && problem.contains("testFiles"), String.valueOf(problem));
+  }
+
+  @Test
+  void theIndexIsBuiltOncePerRunSoALaterDeletedSourceStillResolves() throws Exception {
+    ControllerRun run = run(root.resolve("out/report.json"), "m/src/test/java/a/ATest.java");
+    assertFalse(run.runsTest(test("a.BTest")));
+    Files.delete(root.resolve("m/src/test/java/a/BTest.java"));
+    MutationDetails d = details(1);
+    run.mutant(d, Optional.of(result(d, List.of(), List.of(COVERER))));
+    Map<String, Map<String, String>> files = run.testFiles();
+    assertTrue(files != null && files.containsKey("m/src/test/java/a/BTest.java"), String.valueOf(files));
+    assertEquals(null, run.takeTestFilesProblem());
+  }
+
+  @Test
+  void aRealClassPathPicksTheModuleThatBuiltTheTestClass() throws Exception {
+    Path main = root.resolve("m/src/main/java");
+    Files.createDirectories(main);
+    for (String module : List.of("m", "m2")) {
+      Path src = root.resolve(module + "/src/test/java/a");
+      Files.createDirectories(src);
+      Files.writeString(src.resolve("ATest.java"), "package a;\nclass ATest {}\n");
+    }
+    Path classes = root.resolve("m2/target/test-classes/a");
+    Files.createDirectories(classes);
+    Files.write(classes.resolve("ATest.class"), classFile("a.ATest", "ATest.java"));
+    Files.createDirectories(root.resolve("out"));
+    Properties props = new Properties();
+    props.setProperty("eventsFile", root.resolve("out/events").toString());
+    props.setProperty("reportPath", root.resolve("out/report.json").toString());
+    props.setProperty("workspaceRoot", root.toString());
+    org.pitest.classpath.ClassPath classPath = new org.pitest.classpath.ClassPath(
+        new org.pitest.classpath.DirectoryClassPathRoot(root.resolve("m2/target/test-classes").toFile()));
+    ControllerRun run = new ControllerRun(props, List.of(main), classPath, Map.of());
+    MutationDetails d = details(1);
+    run.mutant(d, Optional.of(result(d, List.of(KILLER), List.of())));
+    Map<String, Map<String, String>> files = run.testFiles();
+    assertTrue(files != null && files.keySet().equals(java.util.Set.of("m2/src/test/java/a/ATest.java")), String.valueOf(files));
+  }
+
   @Test
   void theTestFilesObjectMatchesTheReportSchema() throws Exception {
     String doc = report(run(), List.of(result(details(1), List.of(KILLER), List.of(COVERER))));

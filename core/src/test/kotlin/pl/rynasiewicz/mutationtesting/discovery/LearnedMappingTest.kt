@@ -44,8 +44,13 @@ class LearnedMappingTest {
     private data class M(val source: String, val coveredBy: List<String>? = null, val killedBy: List<String>? = null)
 
     /** A report; [tests] maps a test-file key to its test ids, null leaves `testFiles` out. */
-    private fun report(mutants: List<M>, tests: Map<String, List<String>>? = mapOf("test/a_test.dart" to listOf("t1"))): MutationReport {
+    private fun report(
+        mutants: List<M>,
+        tests: Map<String, List<String>>? = mapOf("test/a_test.dart" to listOf("t1")),
+        incomplete: Boolean = false,
+    ): MutationReport {
         val tree = ConfigJson.read("""{"schemaVersion": "2", "thresholds": {"high": 80, "low": 60}, "files": {}}""") as ObjectNode
+        if (incomplete) tree.put("testFilesIncomplete", true)
         mutants.forEachIndexed { i, m ->
             val file = (tree["files"] as ObjectNode).withObjectProperty(m.source)
             file.put("language", "dart").put("source", "a\nb\nc\n")
@@ -167,6 +172,64 @@ class LearnedMappingTest {
         val learning = learn(store)
         assertEquals(1, learning.links.size)
         assertTrue(learning.problems.any { "skipped 1 id" in it }, learning.problems.toString())
+    }
+
+    private val f1 = "test/a_test.dart"
+    private val f2 = "test/b_test.dart"
+
+    @Test
+    fun `an unrestricted run with an incomplete empty testFiles keeps earlier links and reports no problem`() {
+        write("lib/a.dart", f1, f2)
+        val store = store()
+        record(store, report(listOf(M("lib/a.dart", coveredBy = listOf("t1"))), mapOf(f1 to listOf("t1"))))
+        record(store, report(listOf(M("lib/a.dart", coveredBy = listOf("t1"))), emptyMap(), incomplete = true))
+        val learning = learn(store)
+        assertEquals(listOf(Triple("lib/a.dart", f1, LinkKind.COVERED)), pairs(learning))
+        assertEquals(emptyList<String>(), learning.problems)
+    }
+
+    @Test
+    fun `without the incomplete flag an unresolved id keeps earlier links and is noted exactly`() {
+        write("lib/a.dart", f1, f2)
+        val store = store()
+        record(store, report(listOf(M("lib/a.dart", coveredBy = listOf("t1"))), mapOf(f1 to listOf("t1"))))
+        val second = record(store, report(listOf(M("lib/a.dart", coveredBy = listOf("t1"))), emptyMap())) as RecordResult.Stored
+        val learning = learn(store)
+        assertEquals(listOf(Triple("lib/a.dart", f1, LinkKind.COVERED)), pairs(learning))
+        assertEquals(
+            listOf("Run ${second.entry.runId}: skipped 1 id(s) in coveredBy or killedBy missing from testFiles"),
+            learning.problems,
+        )
+    }
+
+    @Test
+    fun `a partly resolved unrestricted run adds its link and keeps the earlier one`() {
+        write("lib/a.dart", f1, f2)
+        val store = store()
+        record(store, report(listOf(M("lib/a.dart", coveredBy = listOf("t2"))), mapOf(f2 to listOf("t2"))))
+        record(store, report(listOf(M("lib/a.dart", coveredBy = listOf("t1", "t2x"))), mapOf(f1 to listOf("t1")), incomplete = true))
+        assertEquals(
+            listOf(Triple("lib/a.dart", f1, LinkKind.COVERED), Triple("lib/a.dart", f2, LinkKind.COVERED)),
+            pairs(learn(store)),
+        )
+    }
+
+    @Test
+    fun `a fully resolved unrestricted run replaces the earlier links`() {
+        write("lib/a.dart", f1, f2)
+        val store = store()
+        record(store, report(listOf(M("lib/a.dart", coveredBy = listOf("t2"))), mapOf(f2 to listOf("t2"))))
+        record(store, report(listOf(M("lib/a.dart", coveredBy = listOf("t1"))), mapOf(f1 to listOf("t1"))))
+        assertEquals(listOf(Triple("lib/a.dart", f1, LinkKind.COVERED)), pairs(learn(store)))
+    }
+
+    @Test
+    fun `an unresolved killer with resolved coverage does not replace earlier links`() {
+        write("lib/a.dart", f1, f2)
+        val store = store()
+        record(store, report(listOf(M("lib/a.dart", coveredBy = listOf("t2"))), mapOf(f2 to listOf("t2"))))
+        record(store, report(listOf(M("lib/a.dart", coveredBy = listOf("t1"), killedBy = listOf("ghost"))), mapOf(f1 to listOf("t1")), incomplete = true))
+        assertEquals(listOf(f1, f2), learn(store).links.map { it.test })
     }
 
     @Test

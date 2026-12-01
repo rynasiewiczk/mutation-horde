@@ -1,13 +1,14 @@
 package pl.rynasiewicz.mutationtesting.pit;
 
 import java.io.IOException;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Collection;
-import java.util.LinkedHashSet;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
+import java.util.Optional;
 import java.util.TreeMap;
 import java.util.TreeSet;
 import org.objectweb.asm.ClassReader;
@@ -20,26 +21,80 @@ import org.objectweb.asm.Opcodes;
  * <p>A JUnit Platform id is `fqn.[engine:...]/...`; any other id starts with the class name, followed by the method
  * (`a.b.FooTest.test[0]`, `a.b.NgTest.m(a.b.NgTest)`). The file is the test source whose declared package is the
  * outer class's package and whose name is the class file's `SourceFile` attribute (a Kotlin class need not sit in a
- * file named after it). An id that does not resolve to exactly one file is left out, never guessed.
+ * file named after it). When several files fit, the test class's own location decides: the file of the module (the
+ * path before its `src` segment) that contains the class's location, the deepest such module; with no location, only a
+ * single candidate is accepted. An id that does not resolve to exactly one file is left out, never guessed.
+ *
+ * <p>The workspace is indexed by file name only; a candidate's package is read the first time a class needs it, and
+ * each class's bytes are read once, a miss included.
  */
 final class TestFiles {
-  private final Map<String, String> packageByPath = new TreeMap<>();
-  private final ControllerRun.ClassBytes classBytes;
-  private final List<String> preferredRoots;
+  /** The text of a workspace-relative source, null when it is not valid UTF-8. */
+  interface Reader {
+    String read(String path) throws IOException;
+  }
 
-  /**
-   * @param sources workspace-relative path to text, as `PackageGraph.read` returns it
-   * @param preferredRoots workspace-relative directories of the current module(s); a match under one wins over a
-   *     match elsewhere, and the empty string prefers nothing
-   */
-  TestFiles(Map<String, String> sources, ControllerRun.ClassBytes classBytes, List<String> preferredRoots) {
+  /** What one class file tells: its `SourceFile` and where it lives; both null for a class with no bytes. */
+  private static final class Info {
+    static final Info MISSING = new Info(null, null);
+    final String sourceFile;
+    final Path location;
+
+    Info(String sourceFile, Path location) {
+      this.sourceFile = sourceFile;
+      this.location = location;
+    }
+  }
+
+  private final Path workspaceRoot;
+  private final ControllerRun.ClassBytes classBytes;
+  private final ClassLocation classLocation;
+  private final Reader reader;
+  private final Map<String, List<String>> pathsByName = new HashMap<>();
+  private final Map<String, Optional<String>> packages = new HashMap<>();
+  private final Map<String, Info> infos = new HashMap<>();
+
+  /** An index over [paths] (workspace-relative, `/`), reading a file only when a class names it as a candidate. */
+  TestFiles(Path workspaceRoot, Collection<String> paths, Reader reader, ControllerRun.ClassBytes classBytes,
+      ClassLocation classLocation) {
+    this.workspaceRoot = canonical(workspaceRoot);
+    this.reader = reader;
     this.classBytes = classBytes;
-    this.preferredRoots = preferredRoots;
-    for (Map.Entry<String, String> source : sources.entrySet()) {
-      String path = source.getKey().replace('\\', '/');
+    this.classLocation = classLocation == null ? ClassLocation.NONE : classLocation;
+    for (String raw : paths) {
+      String path = raw.replace('\\', '/');
       if (underSrcMain(path)) continue;
-      String pkg = PackageGraph.packageOf(path, source.getValue());
-      if (pkg != null) packageByPath.put(path, pkg);
+      pathsByName.computeIfAbsent(path.substring(path.lastIndexOf('/') + 1), k -> new ArrayList<>()).add(path);
+    }
+  }
+
+  /** An index over sources already in memory, as `PackageGraph.read` returns them. */
+  TestFiles(Path workspaceRoot, Map<String, String> sources, ControllerRun.ClassBytes classBytes,
+      ClassLocation classLocation) {
+    this(workspaceRoot, sources.keySet(), memory(sources), classBytes, classLocation);
+  }
+
+  private static Reader memory(Map<String, String> sources) {
+    Map<String, String> byPath = new HashMap<>();
+    sources.forEach((path, text) -> byPath.put(path.replace('\\', '/'), text));
+    return byPath::get;
+  }
+
+  /** An index over the test sources of [workspaceRoot]: one name-only walk that never enters `src/main`. */
+  static TestFiles ofWorkspace(Path workspaceRoot, ControllerRun.ClassBytes classBytes, ClassLocation classLocation)
+      throws IOException {
+    Path root = workspaceRoot.toAbsolutePath().normalize();
+    Reader reader = path -> PackageGraph.decode(Files.readAllBytes(root.resolve(path)));
+    return new TestFiles(root, PackageGraph.names(root, true), reader, classBytes, classLocation);
+  }
+
+  /** [path] made absolute with symlinks and short names resolved when it exists (PIT canonicalises class path entries). */
+  private static Path canonical(Path path) {
+    Path absolute = path.toAbsolutePath().normalize();
+    try {
+      return absolute.toRealPath();
+    } catch (IOException | RuntimeException e) {
+      return absolute;
     }
   }
 
@@ -51,44 +106,56 @@ final class TestFiles {
     return false;
   }
 
-  /** The module directories above each of [sourceDirs]: what precedes its `src` segment, or "" when it has none. */
-  static List<String> moduleRoots(Path workspaceRoot, Collection<Path> sourceDirs) {
-    Set<String> roots = new LinkedHashSet<>();
-    for (Path dir : sourceDirs) {
-      Path absolute = dir.toAbsolutePath().normalize();
-      String root = "";
-      if (absolute.startsWith(workspaceRoot)) {
-        String[] parts = workspaceRoot.relativize(absolute).toString().replace('\\', '/').split("/");
-        for (int i = 0; i < parts.length; i++) {
-          if (parts[i].equals("src")) {
-            root = String.join("/", java.util.Arrays.copyOfRange(parts, 0, i));
-            break;
-          }
-        }
+  /** What precedes the first `src` segment of [path] ("" when it has none or starts with it). */
+  static String moduleRoot(String path) {
+    String[] parts = path.split("/");
+    for (int i = 0; i < parts.length - 1; i++) {
+      if (parts[i].equals("src")) return String.join("/", java.util.Arrays.copyOfRange(parts, 0, i));
+    }
+    return "";
+  }
+
+  private Info info(String className) {
+    return infos.computeIfAbsent(className, name -> {
+      byte[] bytes;
+      try {
+        bytes = classBytes.get(name);
+      } catch (IOException | RuntimeException e) {
+        return Info.MISSING;
       }
-      roots.add(root);
-    }
-    return new ArrayList<>(roots);
+      if (bytes == null) return Info.MISSING;
+      Path location;
+      try {
+        location = classLocation.of(name);
+      } catch (RuntimeException e) {
+        location = null;
+      }
+      return new Info(sourceFile(bytes), location);
+    });
   }
 
-  private byte[] bytes(String className) {
-    try {
-      return classBytes.get(className);
-    } catch (IOException | RuntimeException e) {
-      return null;
-    }
-  }
-
-  /** The class name [id] starts with that has a class file, or null. */
+  /**
+   * The class name [id] starts with that has a class file, or null. The method part is cut at its first `(` or `[`
+   * before dots are probed, so a parameter type or a decimal in a parameterized name is never probed as a class.
+   */
   String fqn(String id) {
     int engine = id.indexOf(".[engine:");
     if (engine >= 0) {
       String name = id.substring(0, engine);
-      return bytes(name) == null ? null : name;
+      return info(name) == Info.MISSING ? null : name;
     }
-    for (int dot = id.lastIndexOf('.'); dot > 0; dot = id.lastIndexOf('.', dot - 1)) {
-      String name = id.substring(0, dot);
-      if (bytes(name) != null) return name;
+    int cut = id.length();
+    for (int i = 0; i < id.length(); i++) {
+      char c = id.charAt(i);
+      if (c == '(' || c == '[') {
+        cut = i;
+        break;
+      }
+    }
+    String head = id.substring(0, cut);
+    for (int dot = head.lastIndexOf('.'); dot > 0; dot = head.lastIndexOf('.', dot - 1)) {
+      String name = head.substring(0, dot);
+      if (info(name) != Info.MISSING) return name;
     }
     return null;
   }
@@ -101,27 +168,54 @@ final class TestFiles {
 
   /** The same for a class name: its outer class's package and the class's `SourceFile` pick the file. */
   String pathOfClass(String fqn) {
-    byte[] bytes = bytes(fqn);
-    String sourceFile = bytes == null ? null : sourceFile(bytes);
-    if (sourceFile == null) return null;
+    Info info = info(fqn);
+    if (info.sourceFile == null) return null;
     String outer = fqn.indexOf('$') < 0 ? fqn : fqn.substring(0, fqn.indexOf('$'));
     String pkg = outer.contains(".") ? outer.substring(0, outer.lastIndexOf('.')) : "";
     List<String> matches = new ArrayList<>();
-    for (Map.Entry<String, String> source : packageByPath.entrySet()) {
-      String path = source.getKey();
-      if (source.getValue().equals(pkg) && (path.equals(sourceFile) || path.endsWith("/" + sourceFile))) matches.add(path);
+    for (String path : pathsByName.getOrDefault(info.sourceFile, List.of())) {
+      if (packageOf(path).filter(pkg::equals).isPresent()) matches.add(path);
     }
-    List<String> preferred = new ArrayList<>();
+    return choose(matches, info.location);
+  }
+
+  private Optional<String> packageOf(String path) {
+    return packages.computeIfAbsent(path, p -> {
+      try {
+        return Optional.ofNullable(PackageGraph.packageOf(p, reader.read(p)));
+      } catch (IOException | RuntimeException e) {
+        return Optional.empty();
+      }
+    });
+  }
+
+  /** The one of [matches] whose module is the deepest one containing [location]; with no usable location, the only match. */
+  private String choose(List<String> matches, Path location) {
+    String relative = relative(location);
+    if (relative == null) return matches.size() == 1 ? matches.get(0) : null;
+    String best = null;
+    int bestLength = -1;
+    boolean tie = false;
     for (String path : matches) {
-      for (String root : preferredRoots) {
-        if (root.isEmpty() || path.startsWith(root + "/")) {
-          preferred.add(path);
-          break;
-        }
+      String root = moduleRoot(path);
+      if (!(root.isEmpty() || relative.equals(root) || relative.startsWith(root + "/"))) continue;
+      if (root.length() > bestLength) {
+        best = path;
+        bestLength = root.length();
+        tie = false;
+      } else if (root.length() == bestLength) {
+        tie = true;
       }
     }
-    List<String> pool = preferred.isEmpty() ? matches : preferred;
-    return pool.size() == 1 ? pool.get(0) : null;
+    return tie ? null : best;
+  }
+
+  /** [location] as a workspace-relative `/` path, or null when unknown or outside the workspace. */
+  private String relative(Path location) {
+    if (location == null) return null;
+    Path absolute = canonical(location);
+    if (!absolute.startsWith(workspaceRoot)) return null;
+    return workspaceRoot.relativize(absolute).toString().replace('\\', '/');
   }
 
   private static String sourceFile(byte[] bytes) {
@@ -148,9 +242,9 @@ final class TestFiles {
     Map<String, Map<String, String>> byPath = new TreeMap<>();
     Map<String, String> fqnOf = new TreeMap<>();
     for (String id : new TreeSet<>(ids)) {
-      String path = pathOf(id);
-      if (path == null) continue;
       String fqn = fqn(id);
+      String path = fqn == null ? null : pathOfClass(fqn);
+      if (path == null) continue;
       fqnOf.put(id, fqn);
       byPath.computeIfAbsent(path, k -> new TreeMap<>()).put(id, withoutPrefix(id, fqn));
     }

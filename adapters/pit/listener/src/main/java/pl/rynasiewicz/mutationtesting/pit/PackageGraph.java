@@ -27,10 +27,17 @@ import java.util.regex.Pattern;
  * The import graph of a Java and Kotlin source tree at package level, for the controller's `listImports`.
  *
  * <p>References inside one package need no import, a Kotlin file's name need not match its classes, and a wildcard
- * import or a fully-qualified name names no single file, so an edge is coarser than a file: each source file depends
- * on every file of its own package and on every file of each package it imports or names in full. An edge that
- * over-approximates only makes the controller test more. A file this class cannot read gets edges to every file and
- * from every file, and says so on the note sink; the graph never goes quiet about it.
+ * import or a fully-qualified name names no single file, so a dependency is coarser than a file: each source file
+ * depends on every file of its own package and on every file of each package it imports or names in full. A
+ * dependency that over-approximates only makes the controller test more. A file this class cannot read depends on
+ * every file and every file on it, and says so on the note sink; the graph never goes quiet about it.
+ *
+ * <p>The output keeps those closures but not their size: the files of a package form a ring (each file has one edge
+ * to the next, the last to the first), and a file that depends on another package has one edge to that package's
+ * first file. Every file then reaches exactly what the dense package-level graph reaches, with O(files + imports)
+ * edges instead of O(files squared) for a large package. The unreadable files form one more ring whose first file
+ * links both ways with every package's first file. A hop count over this graph (`staleness.transitiveDepth`) counts
+ * ring hops, not package steps.
  *
  * <p>A package is matched by the longest known-package prefix, on segment boundaries, so `a.b` never matches `a.bc`.
  * Packages that no scanned file declares (the JDK, libraries) give no edge.
@@ -41,14 +48,35 @@ final class PackageGraph {
   /** Directory names that are build output when they sit outside every `src` folder. */
   private static final Set<String> OUTPUT_DIRS = Set.of("build", "target", "out", ".gradle", ".git", ".idea", ".mutation", "node_modules");
 
-  private static final Pattern PACKAGE = Pattern.compile("(?m)^[ \\t]*package[ \\t]+([\\w.`$]+)");
+  /** A package declaration, after any annotations on its line (`@NonNullApi package a.b;`). */
+  private static final Pattern PACKAGE =
+      Pattern.compile("(?m)^[ \\t]*(?:@[\\w.:]+(?:\\([^)\\n]*\\))?[ \\t]+)*package[ \\t]+([\\w.`$]+)");
+  /** The `package` keyword, looked for outside comments and strings when [PACKAGE] finds no declaration. */
+  private static final Pattern PACKAGE_TOKEN = Pattern.compile("(?<![\\w$.])package(?![\\w$])");
+  private static final Pattern STRING =
+      Pattern.compile("\"\"\"[\\s\\S]*?\"\"\"|\"(?:\\\\.|[^\"\\\\\\n])*\"|'(?:\\\\.|[^'\\\\\\n])*'");
   private static final Pattern IMPORT =
       Pattern.compile("(?m)^[ \\t]*import[ \\t]+(?:static[ \\t]+)?([\\w.`$]+(?:\\.\\*)?)");
   private static final Pattern QUALIFIED = Pattern.compile("(?<![\\w$.])[A-Za-z_$][\\w$]*(?:\\.[A-Za-z_$][\\w$]*)+");
 
-  /** The `.java` and `.kt` files under [root] outside build output, by workspace-relative path; a file that is not valid UTF-8 maps to null. */
+  /**
+   * The `.java` and `.kt` files under [root] outside build output and resource folders (`src/<set>/resources`, often
+   * deliberately invalid test data), by workspace-relative path; a file that is not valid UTF-8 maps to null.
+   */
   static Map<String, String> read(Path root) throws IOException {
     Map<String, String> sources = new TreeMap<>();
+    for (String path : names(root, false)) {
+      sources.put(path, decode(Files.readAllBytes(root.resolve(path))));
+    }
+    return sources;
+  }
+
+  /**
+   * The workspace-relative `/` paths of the files [read] would return, without reading any. With [skipMain] a
+   * `src/main` subtree is not entered at all.
+   */
+  static List<String> names(Path root, boolean skipMain) throws IOException {
+    List<String> names = new ArrayList<>();
     Files.walkFileTree(root, new SimpleFileVisitor<Path>() {
       @Override
       public FileVisitResult preVisitDirectory(Path dir, BasicFileAttributes attrs) {
@@ -57,18 +85,24 @@ final class PackageGraph {
         boolean underSrc = false;
         for (int i = 0; i < relative.getNameCount() - 1; i++) underSrc |= relative.getName(i).toString().equals("src");
         boolean output = OUTPUT_DIRS.contains(relative.getFileName().toString());
-        return output && !underSrc ? FileVisitResult.SKIP_SUBTREE : FileVisitResult.CONTINUE;
+        int n = relative.getNameCount();
+        boolean resources = n >= 3 && relative.getName(n - 1).toString().equals("resources")
+            && relative.getName(n - 3).toString().equals("src");
+        boolean main = skipMain && n >= 2 && relative.getName(n - 1).toString().equals("main")
+            && relative.getName(n - 2).toString().equals("src");
+        return (output && !underSrc) || resources || main ? FileVisitResult.SKIP_SUBTREE : FileVisitResult.CONTINUE;
       }
 
       @Override
-      public FileVisitResult visitFile(Path file, BasicFileAttributes attrs) throws IOException {
+      public FileVisitResult visitFile(Path file, BasicFileAttributes attrs) {
         String name = file.getFileName().toString();
-        if (!attrs.isRegularFile() || !(name.endsWith(".java") || name.endsWith(".kt"))) return FileVisitResult.CONTINUE;
-        sources.put(root.relativize(file).toString().replace('\\', '/'), decode(Files.readAllBytes(file)));
+        if (attrs.isRegularFile() && (name.endsWith(".java") || name.endsWith(".kt"))) {
+          names.add(root.relativize(file).toString().replace('\\', '/'));
+        }
         return FileVisitResult.CONTINUE;
       }
     });
-    return sources;
+    return names;
   }
 
   /** The package a file declares ("" for none), or null when [text] is null or cannot be parsed. */
@@ -78,67 +112,95 @@ final class PackageGraph {
     return file.problem == null ? file.pkg : null;
   }
 
-  private static String decode(byte[] bytes) {
+  /** [bytes] as UTF-8 without a leading byte order mark (Java's decoder keeps it), or null when not valid UTF-8. */
+  static String decode(byte[] bytes) {
     try {
-      return StandardCharsets.UTF_8.newDecoder().onMalformedInput(CodingErrorAction.REPORT)
+      String text = StandardCharsets.UTF_8.newDecoder().onMalformedInput(CodingErrorAction.REPORT)
           .onUnmappableCharacter(CodingErrorAction.REPORT).decode(ByteBuffer.wrap(bytes)).toString();
+      return text.startsWith("﻿") ? text.substring(1) : text;
     } catch (CharacterCodingException e) {
       return null;
     }
   }
 
-  /**
-   * The graph for [sources] (workspace path to text; null text is an unreadable file): every path is a key, with its
-   * dependencies sorted and without itself. [notes] receives one line per file that fell back to all-to-all.
-   */
-  static Map<String, List<String>> build(Map<String, String> sources, Consumer<String> notes) {
+  /** Each file's package-level dependencies, before they are written as edges. */
+  static final class Resolved {
+    /** Every scanned path, sorted. */
+    final Set<String> all = new TreeSet<>();
+    /** Parsed files by declared package, each list sorted. */
+    final Map<String, List<String>> filesOf = new TreeMap<>();
+    /** For each parsed file, the scanned packages it depends on other than its own. */
+    final Map<String, Set<String>> packagesOf = new TreeMap<>();
+    /** Files that could not be read or parsed, sorted. */
+    final List<String> unparseable = new ArrayList<>();
+  }
+
+  /** Resolves [sources] (workspace path to text; null text is an unreadable file); [notes] gets one line per fallback file. */
+  static Resolved resolve(Map<String, String> sources, Consumer<String> notes) {
+    Resolved r = new Resolved();
     Map<String, Parsed> parsed = new TreeMap<>();
-    List<String> unparseable = new ArrayList<>();
-    for (Map.Entry<String, String> source : sources.entrySet()) {
+    for (Map.Entry<String, String> source : new TreeMap<>(sources).entrySet()) {
       String path = source.getKey();
+      r.all.add(path);
       String why = source.getValue() == null ? "it is not valid UTF-8 text" : null;
       Parsed file = why == null ? parse(path, source.getValue()) : null;
       if (file != null && file.problem != null) why = file.problem;
       if (why != null) {
-        unparseable.add(path);
+        r.unparseable.add(path);
         notes.accept("list imports: " + path + " could not be parsed (" + why + "); it depends on every file and every file on it");
       } else {
         parsed.put(path, file);
       }
     }
-    Map<String, List<String>> filesOf = new HashMap<>();
     for (Map.Entry<String, Parsed> entry : parsed.entrySet()) {
-      filesOf.computeIfAbsent(entry.getValue().pkg, k -> new ArrayList<>()).add(entry.getKey());
+      r.filesOf.computeIfAbsent(entry.getValue().pkg, k -> new ArrayList<>()).add(entry.getKey());
     }
-    Set<String> known = new HashSet<>(filesOf.keySet());
+    Set<String> known = new HashSet<>(r.filesOf.keySet());
     known.remove("");
-
-    Map<String, Set<String>> edges = new TreeMap<>();
-    for (String path : sources.keySet()) edges.put(path, new TreeSet<>());
     for (Map.Entry<String, Parsed> entry : parsed.entrySet()) {
-      String path = entry.getKey();
-      Set<String> mine = edges.get(path);
-      Set<String> packages = new HashSet<>();
-      packages.add(entry.getValue().pkg);
+      Set<String> packages = new TreeSet<>();
       for (String imported : entry.getValue().imports) addPrefix(known, imported, packages);
       Matcher qualified = QUALIFIED.matcher(entry.getValue().body);
       while (qualified.find()) addPrefix(known, qualified.group(), packages);
-      for (String pkg : packages) {
-        List<String> files = filesOf.get(pkg);
-        if (files != null) mine.addAll(files);
-      }
-      mine.remove(path);
+      packages.remove(entry.getValue().pkg);
+      r.packagesOf.put(entry.getKey(), packages);
     }
-    for (String bad : unparseable) {
-      for (String other : sources.keySet()) {
-        if (other.equals(bad)) continue;
-        edges.get(bad).add(other);
-        edges.get(other).add(bad);
+    return r;
+  }
+
+  /**
+   * The graph for [sources] (workspace path to text; null text is an unreadable file), written as rings (see the class
+   * comment): every path is a key, with its edges sorted and without itself. [notes] receives one line per file that
+   * fell back to all-to-all.
+   */
+  static Map<String, List<String>> build(Map<String, String> sources, Consumer<String> notes) {
+    Resolved r = resolve(sources, notes);
+    Map<String, Set<String>> edges = new TreeMap<>();
+    for (String path : r.all) edges.put(path, new TreeSet<>());
+    for (List<String> files : r.filesOf.values()) ring(files, edges);
+    for (Map.Entry<String, Set<String>> entry : r.packagesOf.entrySet()) {
+      for (String pkg : entry.getValue()) edges.get(entry.getKey()).add(r.filesOf.get(pkg).get(0));
+    }
+    if (!r.unparseable.isEmpty()) {
+      ring(r.unparseable, edges);
+      String bad = r.unparseable.get(0);
+      for (List<String> files : r.filesOf.values()) {
+        edges.get(bad).add(files.get(0));
+        edges.get(files.get(0)).add(bad);
       }
     }
     Map<String, List<String>> graph = new TreeMap<>();
-    for (Map.Entry<String, Set<String>> entry : edges.entrySet()) graph.put(entry.getKey(), new ArrayList<>(entry.getValue()));
+    for (Map.Entry<String, Set<String>> entry : edges.entrySet()) {
+      entry.getValue().remove(entry.getKey());
+      graph.put(entry.getKey(), new ArrayList<>(entry.getValue()));
+    }
     return graph;
+  }
+
+  /** Links each of [files] to the next one and the last to the first. */
+  private static void ring(List<String> files, Map<String, Set<String>> edges) {
+    if (files.size() < 2) return;
+    for (int i = 0; i < files.size(); i++) edges.get(files.get(i)).add(files.get((i + 1) % files.size()));
   }
 
   /** Adds the longest known package that [name] starts with, on a segment boundary, to [into]. */
@@ -174,6 +236,9 @@ final class PackageGraph {
     if (pkg.find()) {
       file.pkg = pkg.group(1).replace("`", "");
       blank(body, pkg.start(), pkg.end());
+    } else if (PACKAGE_TOKEN.matcher(STRING.matcher(code).replaceAll("\"\"")).find()) {
+      file.problem = "a package declaration this scan cannot read";
+      return file;
     }
     Matcher imports = IMPORT.matcher(code);
     while (imports.find()) {

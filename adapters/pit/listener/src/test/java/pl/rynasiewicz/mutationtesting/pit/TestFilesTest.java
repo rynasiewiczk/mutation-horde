@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -16,7 +17,9 @@ import org.objectweb.asm.Opcodes;
 class TestFilesTest {
   private final Map<String, String> sources = new LinkedHashMap<>();
   private final Map<String, byte[]> classes = new HashMap<>();
-  private List<String> preferred = List.of("");
+  private final Path ws = Path.of("/ws").toAbsolutePath();
+  private final Map<String, Path> locations = new HashMap<>();
+  private final List<String> requested = new ArrayList<>();
 
   /** A class file for [javaName] whose `SourceFile` attribute is [sourceFile] (none when null). */
   private TestFilesTest cls(String javaName, String sourceFile) {
@@ -33,8 +36,17 @@ class TestFilesTest {
     return this;
   }
 
+  /** Where the class file of [javaName] lives, workspace-relative. */
+  private TestFilesTest at(String javaName, String workspaceRelative) {
+    locations.put(javaName, ws.resolve(workspaceRelative));
+    return this;
+  }
+
   private TestFiles files() {
-    return new TestFiles(sources, name -> classes.get(name), preferred);
+    return new TestFiles(ws, sources, name -> {
+      requested.add(name);
+      return classes.get(name);
+    }, locations::get);
   }
 
   private static String junit5(String fqn, String rest) {
@@ -121,13 +133,204 @@ class TestFilesTest {
     assertNull(files().pathOf("shop.ST.t"));
   }
 
+  private TestFilesTest sameFqnIn(String... modules) {
+    cls("shop.MT", "MT.java");
+    for (String m : modules) src((m.isEmpty() ? "" : m + "/") + "src/test/java/shop/MT.java", "shop");
+    return this;
+  }
+
   @Test
-  void theSameFqnInTwoModulesPrefersTheCurrentModule() {
-    cls("shop.MT", "MT.java").src("m1/src/test/java/shop/MT.java", "shop").src("m2/src/test/java/shop/MT.java", "shop");
-    preferred = List.of("m2");
-    assertEquals("m2/src/test/java/shop/MT.java", files().pathOf("shop.MT.t"));
-    preferred = List.of();
+  void theSameFqnInTwoModulesPicksTheOneThatBuiltTheClass() {
+    sameFqnIn("app", "app-it").at("shop.MT", "app-it/target/test-classes");
+    assertEquals("app-it/src/test/java/shop/MT.java", files().pathOf("shop.MT.t"));
+  }
+
+  @Test
+  void aLocationOutsideTheWorkspaceWithTwoMatchesLeavesTheIdUnlisted() {
+    sameFqnIn("app", "app-it");
+    locations.put("shop.MT", Path.of("/elsewhere/classes").toAbsolutePath());
     assertNull(files().pathOf("shop.MT.t"));
+  }
+
+  @Test
+  void oneMatchInAModuleThatDidNotBuildTheClassIsUnlisted() {
+    sameFqnIn("app").at("shop.MT", "app-it/target/test-classes");
+    assertNull(files().pathOf("shop.MT.t"));
+  }
+
+  @Test
+  void nestedModulesPickTheDeepestOneContainingTheLocation() {
+    sameFqnIn("a", "a/b").at("shop.MT", "a/b/target/test-classes");
+    assertEquals("a/b/src/test/java/shop/MT.java", files().pathOf("shop.MT.t"));
+    locations.put("shop.MT", ws.resolve("a/target/test-classes"));
+    assertEquals("a/src/test/java/shop/MT.java", files().pathOf("shop.MT.t"));
+  }
+
+  @Test
+  void aModuleRootMatchesOnWholeSegmentsOnly() {
+    sameFqnIn("app", "app-it").at("shop.MT", "app/target/test-classes");
+    assertEquals("app/src/test/java/shop/MT.java", files().pathOf("shop.MT.t"));
+  }
+
+  @Test
+  void anUnknownLocationWithOneMatchIsReturnedAndWithTwoIsNot() {
+    sameFqnIn("app");
+    assertEquals("app/src/test/java/shop/MT.java", files().pathOf("shop.MT.t"));
+    src("lib/src/test/java/shop/MT.java", "shop");
+    assertNull(files().pathOf("shop.MT.t"));
+  }
+
+  @Test
+  void aModuleWithNoSrcSegmentHasTheEmptyRootAndLosesToADeeperOne() {
+    sameFqnIn("", "app").at("shop.MT", "app/target/test-classes");
+    assertEquals("app/src/test/java/shop/MT.java", files().pathOf("shop.MT.t"));
+    locations.put("shop.MT", ws.resolve("target/test-classes"));
+    assertEquals("src/test/java/shop/MT.java", files().pathOf("shop.MT.t"));
+  }
+
+  @Test
+  void aJarUrlIsCutAtTheBangAndDecoded() throws Exception {
+    java.net.URL jar = new java.net.URL("jar:file:/ws/my%20app/target/t.jar!/shop/MT.class");
+    assertEquals(Path.of("/ws/my app/target/t.jar").toAbsolutePath(), ClassLocation.locate(jar).toAbsolutePath());
+    assertEquals(Path.of("/ws/a/MT.class").toAbsolutePath(), ClassLocation.locate(new java.net.URL("file:/ws/a/MT.class")).toAbsolutePath());
+    assertEquals(Path.of("C:\\my app\\t.jar"), ClassLocation.locate(new java.net.URL("jar:file:C:\\my app\\t.jar!/shop/MT.class")));
+    assertNull(ClassLocation.locate(null));
+    assertNull(ClassLocation.locate(new java.net.URL("http://x/y.class")));
+  }
+
+  @Test
+  void moduleRootIsWhatPrecedesTheFirstSrcSegment() {
+    assertEquals("m1", TestFiles.moduleRoot("m1/src/test/java/A.java"));
+    assertEquals("a/b", TestFiles.moduleRoot("a/b/src/test/kotlin/A.kt"));
+    assertEquals("", TestFiles.moduleRoot("src/test/java/A.java"));
+    assertEquals("", TestFiles.moduleRoot("lib/A.java"));
+  }
+
+  @Test
+  void eachClassNameIsRequestedOnceAcrossManyIdsMissesIncluded() {
+    cls("shop.PTest", "PTest.java").src(T + "PTest.java", "shop");
+    List<String> ids = List.of("shop.PTest.a", "shop.PTest.b(shop.PTest)", "shop.PTest.c[1.5]", "shop.Gone.x", "shop.Gone.y",
+        junit5("shop.PTest", "[method:m()]"));
+    files().group(ids);
+    assertEquals(new java.util.TreeSet<>(requested).size(), requested.size(), requested.toString());
+    assertEquals(java.util.Set.of("shop.PTest", "shop.Gone", "shop"), new java.util.TreeSet<>(requested));
+  }
+
+  @Test
+  void aBracketedMethodPartIsNeverProbedAsAClassName() {
+    cls("shop.PTest", "PTest.java").src(T + "PTest.java", "shop");
+    TestFiles index = files();
+    assertEquals("shop.PTest", index.fqn("shop.PTest.test[1.5]"));
+    assertEquals("shop.PTest", index.fqn("shop.PTest.test(java.lang.String)"));
+    assertEquals(0, requested.stream().filter(n -> n.contains("[") || n.contains("(")).count());
+  }
+
+  @Test
+  void onlyCandidateFilesAreReadAndSrcMainIsNeverIndexed() {
+    cls("shop.PTest", "PTest.java").src(T + "PTest.java", "shop").src(T + "Other.java", "shop")
+        .src("m/src/main/java/shop/PTest.java", "shop");
+    List<String> read = new ArrayList<>();
+    TestFiles index = new TestFiles(ws, sources.keySet(), path -> {
+      read.add(path);
+      return sources.get(path);
+    }, name -> classes.get(name), name -> null);
+    assertEquals(T + "PTest.java", index.pathOf("shop.PTest.t"));
+    assertEquals(List.of(T + "PTest.java"), read);
+  }
+
+  @Test
+  void aCandidateThatCannotBeReadIsExcluded() {
+    cls("shop.PTest", "PTest.java").src(T + "PTest.java", "shop");
+    TestFiles index = new TestFiles(ws, sources.keySet(), path -> {
+      throw new java.io.IOException("x");
+    }, name -> classes.get(name), name -> null);
+    assertNull(index.pathOf("shop.PTest.t"));
+  }
+
+  @Test
+  void aCandidateWithInvalidTextOrAnUnreadablePackageLineIsExcluded() {
+    cls("shop.PTest", "PTest.java").cls("shop.QTest", "QTest.java").src(T + "PTest.java", "shop");
+    sources.put(T + "QTest.java", "/* package shop; unterminated");
+    sources.put("m/src/test/java/shop/Bad/PTest.java", null);
+    assertEquals(T + "PTest.java", files().pathOf("shop.PTest.t"));
+    assertNull(files().pathOf("shop.QTest.t"));
+  }
+
+  @Test
+  void aSourceFileMatchIsCaseSensitive() {
+    cls("shop.PTest", "PTest.java").src(T + "ptest.java", "shop");
+    assertNull(files().pathOf("shop.PTest.t"));
+  }
+
+  /** The straightforward algorithm `group` replaced: every source scanned for every class, no caches. */
+  private Map<String, Map<String, String>> oracle(List<String> ids) {
+    Map<String, Map<String, String>> byPath = new java.util.TreeMap<>();
+    Map<String, String> fqnOf = new java.util.TreeMap<>();
+    for (String id : new java.util.TreeSet<>(ids)) {
+      String fqn = oracleFqn(id);
+      String sf = fqn == null ? null : oracleSourceFile(fqn);
+      if (sf == null) continue;
+      String outer = fqn.indexOf('$') < 0 ? fqn : fqn.substring(0, fqn.indexOf('$'));
+      String pkg = outer.contains(".") ? outer.substring(0, outer.lastIndexOf('.')) : "";
+      List<String> matches = new ArrayList<>();
+      for (Map.Entry<String, String> s : sources.entrySet()) {
+        String path = s.getKey();
+        if (path.contains("src/main/")) continue;
+        if (pkg.equals(PackageGraph.packageOf(path, s.getValue())) && (path.equals(sf) || path.endsWith("/" + sf))) matches.add(path);
+      }
+      if (matches.size() != 1) continue;
+      fqnOf.put(id, fqn);
+      byPath.computeIfAbsent(matches.get(0), k -> new java.util.TreeMap<>())
+          .put(id, id.length() > fqn.length() + 1 ? id.substring(fqn.length() + 1) : id);
+    }
+    for (Map<String, String> names : byPath.values()) {
+      Map<String, Integer> count = new java.util.TreeMap<>();
+      names.values().forEach(n -> count.merge(n, 1, Integer::sum));
+      for (Map.Entry<String, String> e : names.entrySet()) {
+        if (count.get(e.getValue()) > 1) {
+          String f = fqnOf.get(e.getKey());
+          e.setValue(f.lastIndexOf('.') < 0 ? e.getKey() : e.getKey().substring(f.lastIndexOf('.') + 1));
+        }
+      }
+    }
+    return byPath;
+  }
+
+  private String oracleFqn(String id) {
+    int engine = id.indexOf(".[engine:");
+    if (engine >= 0) return classes.containsKey(id.substring(0, engine)) ? id.substring(0, engine) : null;
+    for (int dot = id.lastIndexOf('.'); dot > 0; dot = id.lastIndexOf('.', dot - 1)) {
+      if (classes.containsKey(id.substring(0, dot))) return id.substring(0, dot);
+    }
+    return null;
+  }
+
+  private String oracleSourceFile(String fqn) {
+    String[] name = new String[1];
+    new org.objectweb.asm.ClassReader(classes.get(fqn)).accept(new org.objectweb.asm.ClassVisitor(Opcodes.ASM9) {
+      @Override
+      public void visitSource(String source, String debug) {
+        name[0] = source;
+      }
+    }, org.objectweb.asm.ClassReader.SKIP_CODE);
+    return name[0];
+  }
+
+  @Test
+  void groupGivesTheSameOutputAsTheStraightforwardAlgorithm() {
+    cls("shop.OT", "OT.java").cls("shop.OT$A", "OT.java").cls("shop.OT$B", "OT.java").cls("shop.KTest", "Tests.kt")
+        .cls("shop.PTest", "PTest.java").cls("a.FooTest", "FooTest.java").cls("b.FooTest", "FooTest.java")
+        .cls("shop.Twice", "Twice.java").cls("shop.NoSf", null)
+        .src(T + "OT.java", "shop").src("m/src/test/kotlin/shop/Tests.kt", "shop").src(T + "PTest.java", "shop")
+        .src("m/src/test/java/a/FooTest.java", "a").src("m/src/test/java/b/FooTest.java", "b")
+        .src(T + "Twice.java", "shop").src("m2/src/test/java/shop/Twice.java", "shop").src(T + "NoSf.java", "shop")
+        .src("m/src/main/java/shop/PTest.java", "shop");
+    List<String> ids = List.of("shop.OT$A.t", "shop.OT$B.t", "shop.OT.t", "shop.KTest.works", "shop.Twice.t",
+        "shop.NoSf.t", "shop.Missing.t", "a.FooTest.t", "b.FooTest.t(b.FooTest)", "shop.PTest.t[0]", "shop.PTest.t[1.5]",
+        "shop.OT.m(shop.OT$A)",
+        junit5("shop.PTest", "[test-template:p(java.lang.String)]/[test-template-invocation:#1]"),
+        junit5("shop.PTest", "[method:fee()]"), "[engine:foo]/[x:y]");
+    assertEquals(oracle(ids), files().group(ids));
   }
 
   @Test
@@ -230,11 +433,5 @@ class TestFilesTest {
     String two = junit5("shop.PTest", "[test-template:p(int)]/[test-template-invocation:#2]");
     Map<String, String> names = files().group(List.of(one, two)).get(T + "PTest.java");
     assertNotEquals(names.get(one), names.get(two));
-  }
-
-  @Test
-  void moduleRootsAreTheDirectoriesAboveEachSourceRoot() {
-    Path ws = Path.of("/ws").toAbsolutePath();
-    assertEquals(List.of("m1", ""), TestFiles.moduleRoots(ws, List.of(ws.resolve("m1/src/main/java"), ws.resolve("lib"))));
   }
 }

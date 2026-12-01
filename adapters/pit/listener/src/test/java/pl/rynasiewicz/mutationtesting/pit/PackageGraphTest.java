@@ -9,12 +9,14 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.TreeMap;
 import java.util.TreeSet;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -30,8 +32,51 @@ class PackageGraphTest {
     return this;
   }
 
+  /**
+   * What each file reaches (its closure without itself). Every call also checks that the ring-shaped output reaches
+   * exactly what the dense package-level graph reaches, so each fixture in this class is a case of that property.
+   */
   private Map<String, List<String>> graph() {
+    Map<String, List<String>> reached = reach(edges());
+    assertEquals(reach(dense(PackageGraph.resolve(sources, note -> {}))), reached);
+    return reached;
+  }
+
+  private Map<String, List<String>> edges() {
     return PackageGraph.build(sources, notes::add);
+  }
+
+  /** The dense package-level graph: each file to every file of its package and of each package it depends on. */
+  private static Map<String, List<String>> dense(PackageGraph.Resolved r) {
+    Map<String, List<String>> graph = new TreeMap<>();
+    for (String path : r.all) {
+      Set<String> to = new TreeSet<>();
+      if (r.unparseable.contains(path)) {
+        to.addAll(r.all);
+      } else {
+        for (Map.Entry<String, List<String>> pkg : r.filesOf.entrySet()) {
+          if (pkg.getValue().contains(path) || r.packagesOf.get(path).contains(pkg.getKey())) to.addAll(pkg.getValue());
+        }
+        if (!r.unparseable.isEmpty()) to.addAll(r.unparseable);
+      }
+      to.remove(path);
+      graph.put(path, new ArrayList<>(to));
+    }
+    return graph;
+  }
+
+  private static Map<String, List<String>> reach(Map<String, List<String>> graph) {
+    Map<String, List<String>> reached = new TreeMap<>();
+    for (String start : graph.keySet()) {
+      Set<String> seen = new TreeSet<>();
+      ArrayDeque<String> queue = new ArrayDeque<>(List.of(start));
+      while (!queue.isEmpty()) {
+        for (String next : graph.get(queue.poll())) if (seen.add(next)) queue.add(next);
+      }
+      seen.remove(start);
+      reached.put(start, new ArrayList<>(seen));
+    }
+    return reached;
   }
 
   private static List<String> list(String... items) {
@@ -235,13 +280,90 @@ class PackageGraphTest {
   @Test
   void anEmptySourceSetIsAnEmptyObject() {
     assertEquals(Map.of(), graph());
-    assertEquals("{}", PackageGraph.json(graph()));
+    assertEquals("{}", PackageGraph.json(edges()));
   }
 
   @Test
   void theJsonIsSortedAndEscaped() {
     put("b/B.java", java("p", "class B {}")).put("a/A.java", java("p", "class A {}")).put("c/q\"x.java", java("q", "class Q {}"));
-    assertEquals("{\"a/A.java\":[\"b/B.java\"],\"b/B.java\":[\"a/A.java\"],\"c/q\\\"x.java\":[]}", PackageGraph.json(graph()));
+    assertEquals("{\"a/A.java\":[\"b/B.java\"],\"b/B.java\":[\"a/A.java\"],\"c/q\\\"x.java\":[]}", PackageGraph.json(edges()));
+  }
+
+  @Test
+  void aLargePackageGivesOneEdgePerFileNotOnePerPair() {
+    for (int i = 0; i < 2000; i++) put(String.format("p/F%04d.java", i), java("p", "class F" + i + " {}"));
+    put("q/User.java", java("q", "import p.F0001;\nclass User {}"));
+    Map<String, List<String>> g = edges();
+    assertEquals(2001, g.values().stream().mapToInt(List::size).sum());
+    assertEquals(list("p/F0000.java"), g.get("q/User.java"));
+    assertEquals(2000, reach(g).get("q/User.java").size());
+    assertEquals(1999, reach(g).get("p/F1234.java").size());
+  }
+
+  @Test
+  void anUnparseableFileInALargeTreeStaysLinear() {
+    for (int i = 0; i < 1000; i++) put(String.format("p%d/F%d.java", i % 10, i), java("p" + i % 10, "class F" + i + " {}"));
+    put("bad/Bad.java", java("r", "/* never closed"));
+    Map<String, List<String>> g = graph();
+    assertEquals(1000, g.get("bad/Bad.java").size());
+    assertTrue(g.get("p3/F3.java").contains("bad/Bad.java"));
+    assertTrue(edges().values().stream().mapToInt(List::size).sum() <= 1000 + 2 * 10);
+  }
+
+  @Test
+  void aByteOrderMarkBeforeThePackageIsDropped() throws IOException {
+    Path a = root.resolve("a/Limits.kt");
+    Files.createDirectories(a.getParent());
+    byte[] text = "package shop\n\nconst val THRESHOLD = 500\n".getBytes(StandardCharsets.UTF_8);
+    byte[] withBom = new byte[text.length + 3];
+    withBom[0] = (byte) 0xEF;
+    withBom[1] = (byte) 0xBB;
+    withBom[2] = (byte) 0xBF;
+    System.arraycopy(text, 0, withBom, 3, text.length);
+    Files.write(a, withBom);
+    Files.write(root.resolve("a/Shipping.kt"), "package shop\n\nfun fee() = THRESHOLD\n".getBytes(StandardCharsets.UTF_8));
+    sources.putAll(PackageGraph.read(root));
+    assertEquals("shop", PackageGraph.packageOf("a/Limits.kt", sources.get("a/Limits.kt")));
+    assertEquals(list("a/Limits.kt"), graph().get("a/Shipping.kt"));
+    assertEquals(List.of(), notes);
+  }
+
+  @Test
+  void anAnnotationBeforeThePackageOnTheSameLineKeepsThePackage() {
+    put("p/package-info.java", "@NonNullApi package q;\n")
+        .put("p/Ann.java", "@javax.annotation.ParametersAreNonnullByDefault(value = 1) package q;\n")
+        .put("q/C.java", java("q", "class C {}"));
+    Map<String, List<String>> g = graph();
+    assertEquals(list("p/package-info.java", "q/C.java"), g.get("p/Ann.java"));
+    assertEquals(List.of(), notes);
+  }
+
+  @Test
+  void aPackageKeywordWithoutAReadableDeclarationIsAFallback() {
+    put("a/Odd.java", "package\n  q;\nclass Odd {}").put("b/B.java", java("p", "class B {}"));
+    Map<String, List<String>> g = graph();
+    assertEquals(list("b/B.java"), g.get("a/Odd.java"));
+    assertEquals(list("a/Odd.java"), g.get("b/B.java"));
+    assertEquals(1, notes.size(), notes.toString());
+    assertTrue(notes.get(0).contains("a/Odd.java"), notes.get(0));
+  }
+
+  @Test
+  void thePackageWordInAStringOrCommentIsNoDeclaration() {
+    put("A.java", "class A { String s = \"package q;\"; } // package r\n").put("B.java", "class B {}");
+    assertEquals(list("B.java"), graph().get("A.java"));
+    assertEquals(List.of(), notes);
+  }
+
+  @Test
+  void readSkipsResourceFoldersButKeepsAPackageNamedResources() throws IOException {
+    for (String path : list("src/test/resources/fixtures/Broken.java", "src/main/resources/K.kt",
+        "src/main/java/com/x/resources/Keep.java", "module/src/test/resources/Gen.java")) {
+      Path file = root.resolve(path);
+      Files.createDirectories(file.getParent());
+      Files.write(file, "package p;\n".getBytes(StandardCharsets.UTF_8));
+    }
+    assertEquals(new TreeSet<>(list("src/main/java/com/x/resources/Keep.java")), new TreeSet<>(PackageGraph.read(root).keySet()));
   }
 
   @Test
@@ -250,10 +372,10 @@ class PackageGraphTest {
     assumeTrue(Files.isDirectory(core), "the repository's core module is not next to the listener");
     Map<String, String> read = PackageGraph.read(core);
     assertTrue(read.size() > 20, "expected the core module's sources, got " + read.size());
-    List<String> fallback = new ArrayList<>();
-    Map<String, List<String>> g = PackageGraph.build(read, fallback::add);
+    sources.putAll(read);
+    Map<String, List<String>> g = graph();
     assertEquals(new TreeSet<>(read.keySet()), new TreeSet<>(g.keySet()));
-    assertEquals(List.of(), fallback);
+    assertEquals(List.of(), notes);
     assertTrue(g.values().stream().anyMatch(edges -> !edges.isEmpty()));
   }
 }
