@@ -1,15 +1,8 @@
 package pl.rynasiewicz.mutationtesting.console
 
-import pl.rynasiewicz.mutationtesting.config.Os
 import pl.rynasiewicz.mutationtesting.controller.DescribeCache
 import com.intellij.openapi.components.Service
 import com.intellij.openapi.components.service
-import pl.rynasiewicz.mutationtesting.controller.EntryPoint
-import pl.rynasiewicz.mutationtesting.controller.Fingerprint
-import pl.rynasiewicz.mutationtesting.controller.ReuseWiring
-import pl.rynasiewicz.mutationtesting.controller.Watch
-import pl.rynasiewicz.mutationtesting.controller.UsedTests
-import pl.rynasiewicz.mutationtesting.protocol.ProtocolSchema
 import com.intellij.execution.DefaultExecutionResult
 import com.intellij.execution.ExecutionException
 import com.intellij.execution.ExecutionResult
@@ -19,20 +12,19 @@ import com.intellij.execution.runners.ProgramRunner
 import com.intellij.execution.testframework.sm.SMTestRunnerConnectionUtil
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.util.Disposer
-import pl.rynasiewicz.mutationtesting.config.Capability
 import pl.rynasiewicz.mutationtesting.config.ConfigLoader
 import pl.rynasiewicz.mutationtesting.controller.ChangedLines
 import pl.rynasiewicz.mutationtesting.controller.CancelToken
 import pl.rynasiewicz.mutationtesting.controller.CommandRunner
-import pl.rynasiewicz.mutationtesting.controller.DiffBaseException
-import pl.rynasiewicz.mutationtesting.controller.GitCancelledException
-import pl.rynasiewicz.mutationtesting.controller.GitChangedLines
 import pl.rynasiewicz.mutationtesting.controller.ProcessGitRunner
 import pl.rynasiewicz.mutationtesting.controller.ControllerRun
 import pl.rynasiewicz.mutationtesting.controller.JavaProcessLauncher
 import pl.rynasiewicz.mutationtesting.controller.MutationRunController
+import pl.rynasiewicz.mutationtesting.controller.Prepared
 import pl.rynasiewicz.mutationtesting.controller.ProcessLauncher
-import pl.rynasiewicz.mutationtesting.controller.RelatedSources
+import pl.rynasiewicz.mutationtesting.controller.ProtectedFiles
+import pl.rynasiewicz.mutationtesting.controller.RunIntent
+import pl.rynasiewicz.mutationtesting.controller.RunPreparation
 import pl.rynasiewicz.mutationtesting.controller.RunContext
 import pl.rynasiewicz.mutationtesting.controller.RunMode
 import pl.rynasiewicz.mutationtesting.controller.RunOutcome
@@ -56,7 +48,6 @@ import pl.rynasiewicz.mutationtesting.MutationTerms
 import pl.rynasiewicz.mutationtesting.runconfig.RunSettings
 import java.nio.file.Files
 import java.nio.file.Path
-import kotlin.io.path.isRegularFile
 
 /**
  * One mutation run in the Run window: the merged config resolved into a [RunRequest], the controller
@@ -85,10 +76,8 @@ class MutationRunState(
         val workspace = request.workspace
         val root = request.workspaceRoot
         val reports = root.resolve(workspace.storage!!.reports!!)
-        val targetFiles = targetFiles(root, request.target) { DefaultDiscovery.sourceFiles(workspace, root) }
-        if (workspace.adapter?.mutatesInPlace == true && targetFiles.isEmpty()) {
-            throw ExecutionException("Nothing to protect: the adapter mutates in place, but neither the target nor the sources globs name a file")
-        }
+        val targetFiles = ProtectedFiles.of(root, request.target) { DefaultDiscovery.sourceFiles(workspace, root) }.files
+        if (workspace.adapter?.mutatesInPlace == true && targetFiles.isEmpty()) throw ExecutionException(RunPreparation.NOTHING_TO_PROTECT)
         val paths = ReportPaths(root, workspace.adapter?.reportRoot)
         val capabilities = RerunPlan.capabilities(workspace.adapter)
         val properties = MutationConsoleProperties(configuration, executor, MutantLocator(paths), settings, paths, capabilities)
@@ -125,40 +114,32 @@ class MutationRunState(
             )
             val history = HistoryStore(reports, workspace.name!!, workspace.storage!!)
             val describeCache = project.service<ProjectDescribeCache>().cache
-            val reuse = ReuseWiring.wanted(EntryPoint.IDE) && canReuse(request.since != null, request.audit, request.sampleSize, request.narrowed) &&
-                ReuseWiring.listsImports(commands, workspace, converter)
-            val described = ReuseWiring.described(describeCache, workspace, request.workspaceRoot, fresh = reuse) { commands.describe(it, context, converter) }
-            described.problem?.let { converter.output("The run fingerprint is untracked: $it") }
-            val fingerprint = Fingerprint.of(workspace, projectRoot, described.keys, ProtocolSchema.protocolVersion, Os.current(), request.workspaceRoot, audit = request.audit)
-            val used = usedTests(request)
-            val files = if (reuse) {
-                val discovery = discovered ?: WorkspaceDiscovery.of(slots, workspace, request.workspaceRoot).also { discovered = it }
-                val fileKeys = targetFiles.map { request.workspaceRoot.relativize(it.toAbsolutePath()).joinToString("/") }
-                ReuseWiring.inputs(commands, workspace, context, converter, fileKeys, { discovery.select(it).tests.toSet() }, used?.keys, { Watch.hashFiles(request.workspaceRoot, it) })
-            } else {
-                emptyMap()
+            val discovery = { discovered ?: WorkspaceDiscovery.of(slots, workspace, request.workspaceRoot).also { discovered = it } }
+            val intent = RunIntent(
+                workspace, projectRoot, request.target, context, request.sampleSize, request.subset, request.testsRestricted,
+                request.testProvenance, request.narrowed, request.since, reuse = true,
+            )
+            val spec = when (val prepared = RunPreparation(commands, describeCache, discovery, ProcessGitRunner(isCancelled = { cancel.cancelled })).prepare(intent, converter, cancel)) {
+                is Prepared.Ready -> prepared.spec
+                is Prepared.NothingChanged -> {
+                    converter.finish(RunEnd.Skipped(ChangedLines.skipSentence(ChangedLines.NOTHING_CHANGED, request.target.orEmpty(), request.since.orEmpty(), prepared.outside), NOTHING_TO_MUTATE))
+                    return LastRun(null, false)
+                }
+                is Prepared.BadBase -> {
+                    converter.output(prepared.message)
+                    converter.finish(RunEnd.NotStarted)
+                    return LastRun(null, false)
+                }
+                is Prepared.BadTarget -> {
+                    converter.output(prepared.message)
+                    converter.finish(RunEnd.NotStarted)
+                    return LastRun(null, false)
+                }
+                Prepared.Cancelled -> {
+                    converter.finish(RunEnd.Incomplete)
+                    return LastRun(null, false)
+                }
             }
-            val reuseRequest = if (reuse && ReuseWiring.known(files)) {
-                ReuseWiring.request(true, ReuseWiring.current(workspace, request.workspaceRoot, fingerprint.keys, DefaultDiscovery.testSet(workspace, request.workspaceRoot).second), files)
-            } else {
-                null
-            }
-            val changed = try {
-                request.since?.let { base -> GitChangedLines.compute(request.workspaceRoot, base, ProcessGitRunner(isCancelled = { cancel.cancelled })) }
-            } catch (e: DiffBaseException) {
-                converter.output(diffBaseProblem(e, request.since.orEmpty()))
-                converter.finish(RunEnd.NotStarted)
-                return LastRun(null, false)
-            } catch (e: GitCancelledException) {
-                converter.finish(RunEnd.Incomplete)
-                return LastRun(null, false)
-            }
-            val mode = when {
-                changed != null -> RunMode.Diff(changed, RelatedSources.fromDiscovery(workspace) { discovered ?: WorkspaceDiscovery.of(slots, workspace, request.workspaceRoot).also { discovered = it } })
-                request.subset -> RunMode.Subset(request.sampleSize)
-                else -> RunMode.Full(request.sampleSize, reuseRequest, ReuseWiring.closures(files))
-            }
-            val spec = RunSpec(workspace, request.target.orEmpty(), context, mode, request.testsRestricted, fingerprint, used, request.narrowed)
             val result = MutationRunController(commands).run(spec, converter, history, cancel)
             describeCache.invalidate()
             AttemptStore.summary(result)?.let {
@@ -194,25 +175,7 @@ class MutationRunState(
         }
     }
 
-    /** The tests the run depends on ([UsedTests.ofRun]); the full test set is read only when the run uses it. */
-    private fun usedTests(request: RunRequest): Map<String, List<String>>? {
-        val selects = Capability.TEST_SELECTION in request.workspace.adapter?.capabilities.orEmpty()
-        val all = if (request.testsRestricted && selects) emptyList() else DefaultDiscovery.testSet(request.workspace, request.workspaceRoot).second
-        return UsedTests.ofRun(request.testsRestricted, selects, request.testProvenance, all)
-    }
-
     companion object {
-        /** What the console says when the diff base cannot be used: git's own explanation, with no exception class. */
-        fun diffBaseProblem(e: DiffBaseException, base: String): String =
-            e.message?.takeIf { it.isNotBlank() } ?: "The diff base '$base' cannot be used"
-
-        /**
-         * Whether the run can become a full run whose results a later run reuses; a Diff, audit, sampled or narrowed run
-         * never is, so it skips the adapter's `listImports` and the forced `describe`.
-         */
-        fun canReuse(diff: Boolean, audit: Boolean, sampleSize: Int?, narrowed: Boolean): Boolean =
-            !diff && !audit && sampleSize == null && !narrowed
-
         private const val EVENTS_FILE = "eventsFile"
         private const val REPORT_PATH = "reportPath"
         private const val REPORT_PREFIX = "mutation-report"
@@ -224,27 +187,6 @@ class MutationRunState(
         private const val EVENTS_PREFIX = "mutation-events"
         private const val EVENTS_SUFFIX = ".jsonl"
         private const val JOURNAL_SUFFIX = ".journal"
-        private const val TARGET_SEPARATOR = ','
-
-        /**
-         * The files an in-place adapter may rewrite: the target itself, or every file under a target
-         * directory; a comma-separated target (a Rerun Failed file list) protects each part. A missing
-         * target, an id that is not a path, or a path outside [root] protects every [sources] file
-         * instead (`/` paths relative to [root]).
-         */
-        fun targetFiles(root: Path, target: String?, sources: () -> List<String>): List<Path> =
-            (target?.split(TARGET_SEPARATOR) ?: listOf(null)).flatMap { oneTarget(root, it, sources) }.distinct()
-
-        private fun oneTarget(root: Path, target: String?, sources: () -> List<String>): List<Path> {
-            val path = target?.let { runCatching { root.resolve(it).normalize() }.getOrNull() }?.takeIf { it.startsWith(root) }
-            return when {
-                path == null -> sources().map { root.resolve(it).normalize() }
-                path.isRegularFile() -> listOf(path)
-                Files.isDirectory(path) -> Files.walk(path).use { stream -> stream.filter { it.isRegularFile() }.toList() }
-                else -> sources().map { root.resolve(it).normalize() }
-            }
-        }
-
         /** The run-summary line against the previous run of the same target; null unless the run was stored and something changed. */
         fun deltaLine(record: RecordResult?, entries: () -> List<HistoryEntry>): String? {
             val stored = record as? RecordResult.Stored ?: return null

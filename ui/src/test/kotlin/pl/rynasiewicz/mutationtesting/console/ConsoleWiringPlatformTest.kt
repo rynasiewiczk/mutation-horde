@@ -21,6 +21,7 @@ import pl.rynasiewicz.mutationtesting.controller.CommandRunner
 import pl.rynasiewicz.mutationtesting.controller.FakeNode
 import pl.rynasiewicz.mutationtesting.controller.ProcNode
 import pl.rynasiewicz.mutationtesting.controller.ProcessLauncher
+import pl.rynasiewicz.mutationtesting.controller.ProtectedFiles
 import pl.rynasiewicz.mutationtesting.controller.RunContext
 import pl.rynasiewicz.mutationtesting.controller.RunObserver
 import pl.rynasiewicz.mutationtesting.controller.AdapterEvent
@@ -228,7 +229,7 @@ class ConsoleWiringPlatformTest : BasePlatformTestCase() {
         val original = Files.readAllBytes(target)
         val ws = workspace().copy(sources = SourceFiles(include = listOf("lib/**/*.dart")))
         for (id in listOf(null, "package:app/a")) {
-            val files = MutationRunState.targetFiles(root, id) { DefaultDiscovery.sourceFiles(ws, root) }
+            val files = ProtectedFiles.of(root, id) { DefaultDiscovery.sourceFiles(ws, root) }.files
             assertEquals(listOf(target), files)
             val launcher = Launcher(runExit = null)
             val runner = CommandRunner(launcher, RunSlots(), DocumentEditorLock())

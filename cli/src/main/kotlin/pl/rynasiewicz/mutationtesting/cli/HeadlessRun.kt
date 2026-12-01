@@ -37,6 +37,9 @@ import pl.rynasiewicz.mutationtesting.controller.ReuseRequest
 import pl.rynasiewicz.mutationtesting.controller.ReuseWiring
 import pl.rynasiewicz.mutationtesting.controller.RunFingerprint
 import pl.rynasiewicz.mutationtesting.controller.RunMode
+import pl.rynasiewicz.mutationtesting.controller.Prepared
+import pl.rynasiewicz.mutationtesting.controller.RunIntent
+import pl.rynasiewicz.mutationtesting.controller.RunPreparation
 import pl.rynasiewicz.mutationtesting.controller.RunSlots
 import pl.rynasiewicz.mutationtesting.controller.RunSpec
 import pl.rynasiewicz.mutationtesting.controller.FileMutant
@@ -152,7 +155,7 @@ data class HeadlessOptions(
                 reportOut = values[REPORT_OUT]?.let(Path::of),
                 maxSurvivors = maxSurvivors,
                 since = values[SINCE]?.also { require(it.isNotBlank() && !it.startsWith("-")) { "$SINCE needs a base ref, not '$it'" } },
-                reuse = ReuseWiring.wanted(EntryPoint.CLI, explicit = reuse),
+                reuse = reuse == true,
                 ratchet = values[RATCHET],
                 maxDrop = maxDrop,
                 minOverlap = minOverlap,
@@ -174,8 +177,6 @@ class HeadlessRun(
     private val env: (String) -> String? = System::getenv,
     private val git: GitRunner? = null,
 ) {
-    private class Prepared(val fingerprint: RunFingerprint, val usedTests: Map<String, List<String>>?, val reuse: ReuseRequest?, val closures: Map<String, String>?)
-
     private object NoLock : EditorLock {
         override fun lock(files: List<Path>) = Unit
         override fun unlock(files: List<Path>) = Unit
@@ -211,17 +212,9 @@ class HeadlessRun(
             val adapter = workspace.adapter?.takeIf { it.run != null }
             if (adapter == null) return usage("workspace '${options.workspace}' declares no adapter run command")
             val root = projectRoot.resolve(workspace.root.orEmpty()).toAbsolutePath().normalize()
-            val targetFiles = targetFiles(root, options.target)
-            if (adapter.mutatesInPlace == true && targetFiles.isEmpty()) {
-                return usage("target '${options.target}' names no file under $root, and the adapter mutates in place")
-            }
-            val changed = options.since?.let { GitChangedLines.compute(root, it, git ?: ProcessGitRunner(isCancelled = { cancel.cancelled })) }
-            if (changed != null && changed.isEmpty) {
-                out.println(ChangedLines.skipSentence(ChangedLines.NOTHING_CHANGED, options.target, options.since.orEmpty(), changed.outside))
-                return GateDecision.PASS
-            }
-            val selection = selectTests(workspace, root, options.target)
-            if (selection.tests.isEmpty()) return usage("No related tests for ${options.target}: nothing to run")
+            val selection = selectTests(discovery(workspace, root), options.target)
+            // A diff run may have nothing changed, which is answered before its tests matter.
+            if (selection.tests.isEmpty() && options.since == null) return usage("No related tests for ${options.target}: nothing to run")
             val thresholds = (workspace.results?.thresholds ?: Thresholds()).withOverrides(options.breakAt, options.coveredScore)
             val storage = workspace.storage
             val reports = root.resolve(storage?.reports ?: return usage("workspace '${options.workspace}' declares no storage.reports"))
@@ -232,41 +225,29 @@ class HeadlessRun(
             val eventsFile = Files.createTempFile("mutation-events", ".jsonl").also { events = it }
             val reportFile = Files.createTempFile("mutation-report", ".json").also { report = it }.also(Files::delete)
             // A diff run is never sampled: it would be gated as complete.
-            val sample = workspace.defaults?.sample?.takeIf { changed == null && Capability.SAMPLE in adapter.capabilities.orEmpty() }
+            val sample = workspace.defaults?.sample?.takeIf { options.since == null && Capability.SAMPLE in adapter.capabilities.orEmpty() }
             val context = RunContext(
                 workspaceRoot = root,
                 variables = variables(workspace, options.target, selection.tests, sample, eventsFile, reportFile),
                 env = env,
-                targetFiles = targetFiles,
                 journal = reports.resolve(workspace.name + ".journal"),
             )
             val printer = Printer()
-            // The same preparation as the IDE run; a diff run is a subset that never reuses or is reused, so it skips it.
-            val prepared = if (changed == null) {
-                val reuse = options.reuse && ReuseWiring.listsImports(commands, workspace, printer)
-                val described = ReuseWiring.described(DescribeCache(), workspace, root, fresh = reuse) { commands.describe(it, context, printer) }
-                described.problem?.let { printer.output("The run fingerprint is untracked: $it") }
-                val fingerprint = Fingerprint.of(workspace, projectRoot, described.keys, ProtocolSchema.protocolVersion, Os.current(), root)
-                val fileKeys = targetFiles.map { root.relativize(it.toAbsolutePath()).joinToString("/") }
-                val discovery = discovery(workspace, root)
-                val allTests = DefaultDiscovery.testSet(workspace, root).second
-                val used = UsedTests.ofRun(selection.restricted, Capability.TEST_SELECTION in adapter.capabilities.orEmpty(), selection.provenance, allTests)
-                val files = ReuseWiring.inputs(commands, workspace, context, printer, fileKeys, { discovery.select(it).tests.toSet() }, used?.keys, { Watch.hashFiles(root, it) }, announce = options.reuse)
-                Prepared(fingerprint, used, ReuseWiring.request(reuse && ReuseWiring.known(files), ReuseWiring.current(workspace, root, fingerprint.keys, allTests), files), ReuseWiring.closures(files))
-            } else null
-            // A diff run skips describe, which is also where the adapter's version is read; a descriptor that needs one still gets it.
-            val diffVersion = if (changed != null && adapter.minAdapterVersion != null) {
-                ReuseWiring.described(DescribeCache(), workspace, root, fresh = false) { commands.describe(it, context, printer) }.keys[AdapterDescription.ADAPTER_VERSION]
-            } else null
-            val mode = when {
-                changed != null -> RunMode.Diff(changed, relatedSources(workspace, root))
-                else -> RunMode.Full(sample, prepared?.reuse, prepared?.closures)
-            }
-            val spec = RunSpec(
-                workspace, options.target, context, mode, testsRestricted = selection.restricted, fingerprint = prepared?.fingerprint,
-                usedTests = prepared?.usedTests, narrowed = false,
-                adapterVersion = if (changed != null) diffVersion else prepared?.fingerprint?.keys?.get(AdapterDescription.ADAPTER_VERSION),
+            val intent = RunIntent(
+                workspace, projectRoot, options.target, context, sample, testsRestricted = selection.restricted, testProvenance = selection.provenance,
+                since = options.since, reuse = options.reuse,
             )
+            val spec = when (val prepared = RunPreparation(commands, DescribeCache(), { discovery(workspace, root) }, git).prepare(intent, printer, cancel)) {
+                is Prepared.Ready -> prepared.spec
+                is Prepared.NothingChanged -> {
+                    out.println(ChangedLines.skipSentence(ChangedLines.NOTHING_CHANGED, options.target, options.since.orEmpty(), prepared.outside))
+                    return GateDecision.PASS
+                }
+                is Prepared.BadBase -> return usage(prepared.message)
+                is Prepared.BadTarget -> return usage(prepared.message)
+                Prepared.Cancelled -> return EXIT_INTERRUPTED
+            }
+            if (selection.tests.isEmpty()) return usage("No related tests for ${options.target}: nothing to run")
             val result = MutationRunController(commands).run(spec, printer, history, cancel)
             val flaky = FlakyNames.of(result.run.events).toSet()
             val confirm = { entry: HistoryEntry, keys: List<String> -> confirmSurvivors(workspace, history, entry, baseline, keys, context, commands, printer, cancel, flaky) }
@@ -479,16 +460,13 @@ class HeadlessRun(
     }
 
     /** The tests a run on [target] passes; each comma-separated target is selected on its own. */
-    private fun selectTests(workspace: Workspace, root: Path, target: String): TestSelection {
-        val discovery = discovery(workspace, root)
+    private fun selectTests(discovery: Discovery, target: String): TestSelection {
         val selections = target.split(',').map(discovery::select)
         return TestSelection(
             selections.flatMap { it.tests }.distinct().sorted(), selections.all { it.restricted },
             selections.flatMap { it.provenance.entries }.groupBy({ it.key }, { it.value }).mapValues { (_, v) -> v.flatten().distinct() },
         )
     }
-
-    private fun relatedSources(workspace: Workspace, root: Path): RelatedSources = RelatedSources.fromDiscovery(workspace) { discovery(workspace, root) }
 
     private fun variables(workspace: Workspace, target: String, tests: List<String>, sample: Int?, events: Path, report: Path): Map<String, String> {
         val defaults = workspace.defaults
@@ -510,17 +488,6 @@ class HeadlessRun(
             else -> Discovery(emptyList(), emptyList())
         }
     }.of(workspace, root)
-
-    /** The target as a file, or every file under it; empty when it is neither (an adapter-specific id). */
-    private fun targetFiles(root: Path, target: String): List<Path> = target.split(',').flatMap { part ->
-        val path = runCatching { root.resolve(part).normalize() }.getOrNull()?.takeIf { it.startsWith(root) }
-        when {
-            path == null -> emptyList()
-            Files.isRegularFile(path) -> listOf(path)
-            Files.isDirectory(path) -> Files.walk(path).use { stream -> stream.filter { Files.isRegularFile(it) }.toList() }
-            else -> emptyList()
-        }
-    }.distinct()
 
     companion object {
         const val EXIT_CRASH = 1
