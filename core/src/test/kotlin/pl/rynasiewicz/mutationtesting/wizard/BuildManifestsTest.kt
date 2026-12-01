@@ -8,7 +8,7 @@ import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.MethodSource
 import pl.rynasiewicz.mutationtesting.config.TestFiles
 import pl.rynasiewicz.mutationtesting.config.Workspace
-import pl.rynasiewicz.mutationtesting.controller.ReuseWiring
+import pl.rynasiewicz.mutationtesting.controller.ReuseInputs
 import pl.rynasiewicz.mutationtesting.controller.Watch
 import java.nio.file.Files
 import java.nio.file.Path
@@ -48,7 +48,7 @@ class BuildManifestsTest {
         for ((id, entries) in EXPECTED) for (entry in entries) {
             val dir = root.resolve("$id-${entry.glob.hashCode()}")
             val workspace = Workspace(tests = TestFiles(manifests = globs(id)))
-            fun manifests() = ReuseWiring.current(workspace, dir, emptyMap(), emptyList()).manifests
+            fun manifests() = ReuseInputs.current(workspace, dir, emptyMap(), emptyList()).manifests
             Files.createDirectories(dir)
             Files.writeString(dir.resolve("README.md"), "x")
             val none = manifests()

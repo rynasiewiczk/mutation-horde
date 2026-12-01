@@ -7,7 +7,7 @@ import pl.rynasiewicz.mutationtesting.report.MutationReport
 
 /**
  * How reuse judges a file's tests: every closure is seeded with the file and every test the run uses, so the tests are
- * judged by closure equality alone (ADR 0030). Closures are built by [ReuseWiring.closure] over a real import graph, so a
+ * judged by closure equality alone (ADR 0030). Closures are built by [ReuseInputs.closure] over a real import graph, so a
  * test that is a member changes the digest the way it does in a run.
  */
 class ReuseTestRulesTest {
@@ -22,7 +22,7 @@ class ReuseTestRulesTest {
     private val reusable = listOf(MutantStatus.Killed, MutantStatus.Survived, MutantStatus.NoCoverage, MutantStatus.CompileError, MutantStatus.Ignored)
 
     private fun closure(seeds: Set<String>, hashes: Map<String, String>, graph: Map<String, List<String>> = this.graph, of: String = file) =
-        ReuseWiring.closure(graph, of, seeds) { wanted -> hashes.filterKeys { it in wanted } }
+        ReuseInputs.closure(graph, of, seeds) { wanted -> hashes.filterKeys { it in wanted } }
 
     private fun entry(used: Set<String>, provenance: String = "import", target: String = file, digests: Map<String, String>? = null) = HistoryEntry(
         runId = "1", target = target, sources = before.filterKeys { it.startsWith("src/") },

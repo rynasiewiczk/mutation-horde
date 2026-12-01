@@ -71,7 +71,7 @@ class ImportGraphCostTest {
             paths.associateWith { "h" }
         }
         val context = RunContext(root, mapOf("target" to "lib"), { null }, targetFiles = names.map(root::resolve))
-        val inputs = ReuseWiring.inputs(commands, workspace, context, RecordingObserver(), names, { setOf("test/a_test.dart") },
+        val inputs = ReuseInputs.inputs(commands, workspace, context, RecordingObserver(), names, { setOf("test/a_test.dart") },
             setOf("test/a_test.dart"), counting, announce = false)
         assertTrue(inputs.values.all { it.closure != null }, "every file has a closure")
         assertTrue(reads.values.all { it == 1 }, reads.filterValues { it != 1 }.toString())

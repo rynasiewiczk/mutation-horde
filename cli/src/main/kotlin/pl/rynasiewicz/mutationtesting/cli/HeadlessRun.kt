@@ -17,7 +17,6 @@ import pl.rynasiewicz.mutationtesting.controller.DiffBaseException
 import pl.rynasiewicz.mutationtesting.controller.GitCancelledException
 import pl.rynasiewicz.mutationtesting.controller.DescribeCache
 import pl.rynasiewicz.mutationtesting.controller.EditorLock
-import pl.rynasiewicz.mutationtesting.controller.EntryPoint
 import pl.rynasiewicz.mutationtesting.controller.FlakyNames
 import pl.rynasiewicz.mutationtesting.controller.Fingerprint
 import pl.rynasiewicz.mutationtesting.controller.GitChangedLines
@@ -34,7 +33,7 @@ import pl.rynasiewicz.mutationtesting.controller.RelatedSources
 import pl.rynasiewicz.mutationtesting.controller.RerunTarget
 import pl.rynasiewicz.mutationtesting.controller.RerunTests
 import pl.rynasiewicz.mutationtesting.controller.ReuseRequest
-import pl.rynasiewicz.mutationtesting.controller.ReuseWiring
+import pl.rynasiewicz.mutationtesting.controller.ReuseInputs
 import pl.rynasiewicz.mutationtesting.controller.RunFingerprint
 import pl.rynasiewicz.mutationtesting.controller.RunMode
 import pl.rynasiewicz.mutationtesting.controller.Prepared

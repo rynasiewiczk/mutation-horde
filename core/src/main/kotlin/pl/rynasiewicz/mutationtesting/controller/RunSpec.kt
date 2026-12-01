@@ -14,7 +14,7 @@ sealed interface RunMode {
     data class Full(
         val sampleSize: Int? = null,
         val reuse: ReuseRequest? = null,
-        val closures: Map<String, String>? = reuse?.let { ReuseWiring.closures(it.files) },
+        val closures: Map<String, String>? = reuse?.let { ReuseInputs.closures(it.files) },
     ) : RunMode
 
     /** A chosen part of the target (Rerun Failed, a survivor run): stored as a subset, never reused, never reusing. */

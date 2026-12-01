@@ -239,7 +239,7 @@ class ReuseRunTest {
         val noFileTarget = workspace().let { it.copy(adapter = it.adapter!!.copy(capabilities = emptyList())) }
         val result = run(noFileTarget, allFiles.joinToString(","), observer)
         assertEquals(allFiles.joinToString(","), launched.single { it.first() == "run" }[1])
-        assertEquals(1, observer.output.count { ReuseWiring.NO_FILE_TARGET_NOTE == it })
+        assertEquals(1, observer.output.count { ReuseInputs.NO_FILE_TARGET_NOTE == it })
         assertEquals(null, result.reuse)
     }
 

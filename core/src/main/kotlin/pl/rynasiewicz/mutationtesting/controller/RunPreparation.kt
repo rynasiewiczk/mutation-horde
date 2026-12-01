@@ -119,7 +119,7 @@ class RunPreparation(
         val context = intent.context.copy(targetFiles = protect.files)
         val full = changed == null && !intent.subset && intent.sampleSize == null && !context.audit && !intent.narrowed && context.rerun == null
         val storesClosures = full && commands.declaresListImports(workspace)
-        if (full && intent.reuse && !storesClosures) observer.output(ReuseWiring.NO_IMPORTS_NOTE)
+        if (full && intent.reuse && !storesClosures) observer.output(ReuseInputs.NO_IMPORTS_NOTE)
         val reuseOn = storesClosures && intent.reuse
 
         if (reuseOn) describeCache.invalidate()
@@ -138,15 +138,15 @@ class RunPreparation(
                 val files = if (storesClosures) {
                     val keys = if (protect.byPath) protect.files.map { root.relativize(it.toAbsolutePath()).joinToString("/") } else emptyList()
                     val found = discovery()
-                    ReuseWiring.inputs(
+                    ReuseInputs.inputs(
                         commands, workspace, context, observer, keys, { found.select(it).tests.toSet() }, used?.keys,
                         { Watch.hashFiles(root, it) }, announce = intent.reuse,
                     )
                 } else emptyMap()
                 val request = if (reuseOn && files.values.any { it.closure != null }) {
-                    ReuseRequest(ReuseWiring.current(workspace, root, fingerprint.keys, allTests), files)
+                    ReuseRequest(ReuseInputs.current(workspace, root, fingerprint.keys, allTests), files)
                 } else null
-                RunMode.Full(intent.sampleSize, request, ReuseWiring.closures(files))
+                RunMode.Full(intent.sampleSize, request, ReuseInputs.closures(files))
             }
         }
         return Prepared.Ready(RunSpec(workspace, intent.target.orEmpty(), context, mode, intent.testsRestricted, fingerprint, used, intent.narrowed))

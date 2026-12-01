@@ -128,6 +128,26 @@ class RunPreparationTest {
     }
 
     @Test
+    fun `an adapter without listImports turns reuse off with one line and gets no forced describe`() {
+        sources()
+        val without = workspace().let { it.copy(adapter = it.adapter!!.copy(listImports = null)) }
+        cache.get(without, root) { commands.describe(it, RunContext(root, emptyMap(), { null }), observer) }
+        launched.clear()
+        val spec = ready(preparation().prepare(intent(workspace = without), observer))
+        assertEquals(listOf(ReuseInputs.NO_IMPORTS_NOTE), observer.output)
+        assertNull(full(spec).closures)
+        assertFalse("describe" in launched, "the cached answer stands")
+    }
+
+    @Test
+    fun `a run that did not ask for reuse is told nothing about reuse being off`() {
+        sources()
+        val without = workspace().let { it.copy(adapter = it.adapter!!.copy(listImports = null)) }
+        preparation().prepare(intent(workspace = without, reuse = false), observer)
+        assertEquals(emptyList<String>(), observer.output.filter { it.startsWith("Reuse is off") })
+    }
+
+    @Test
     fun `an audit run's fingerprint carries audit and an ordinary one does not`() {
         sources()
         assertEquals("true", ready(preparation().prepare(intent(audit = true), observer)).fingerprint!!.keys[Fingerprint.AUDIT])

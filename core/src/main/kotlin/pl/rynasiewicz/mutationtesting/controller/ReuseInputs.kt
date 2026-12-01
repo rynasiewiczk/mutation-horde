@@ -3,17 +3,8 @@ package pl.rynasiewicz.mutationtesting.controller
 import pl.rynasiewicz.mutationtesting.config.Workspace
 import java.nio.file.Path
 
-/** Where a run was started from; each entry point has its own default for reusing earlier results (ADR 0030). */
-enum class EntryPoint { IDE, CLI }
-
-/**
- * What the entry points prepare before [MutationRunController.run]: whether to reuse, a fresh `describe`, and the
- * per-file import-closure hashes from the adapter's `listImports`.
- */
-object ReuseWiring {
-    /** The IDE reuses unless told otherwise; the CLI only when asked with `--reuse`. An [explicit] choice wins. */
-    fun wanted(entry: EntryPoint, explicit: Boolean? = null): Boolean = explicit ?: (entry == EntryPoint.IDE)
-
+/** What [RunPreparation] computes for reuse: the per-file import-closure hashes from the adapter's `listImports`, and the current inputs. */
+object ReuseInputs {
     /** Said once when reuse is off because the adapter declares no `listImports` command. */
     const val NO_IMPORTS_NOTE = "Reuse is off: the adapter has no List imports command, so every file is tested again"
 
@@ -25,32 +16,6 @@ object ReuseWiring {
 
     /** Said once when the adapter cannot test a chosen subset of files. */
     const val NO_FILE_TARGET_NOTE = "Reuse is off: the adapter has no per-file target, so every file is tested again"
-
-    /**
-     * Whether the adapter can give the import graph reuse compares closures with. Without a `listImports` command it
-     * could only ever retest every file, so reuse is switched off here, before the forced `describe`, with one line.
-     */
-    fun listsImports(commands: CommandRunner, workspace: Workspace, observer: RunObserver): Boolean {
-        if (commands.declaresListImports(workspace)) return true
-        observer.output(NO_IMPORTS_NOTE)
-        return false
-    }
-
-    /** Whether any file of [files] has an import closure; without one a reuse run would only retest everything. */
-    fun known(files: Map<String, FileInputs>): Boolean = files.values.any { it.closure != null }
-
-    /** A [ReuseRequest] when [reuse] is on, otherwise null so the run tests every file. */
-    fun request(reuse: Boolean, current: CurrentInputs, files: Map<String, FileInputs>): ReuseRequest? =
-        if (reuse) ReuseRequest(current, files) else null
-
-    /**
-     * The adapter's description. A run that reuses results asks `describe` again ([fresh]) instead of trusting a cached
-     * answer, because the fingerprint it yields decides whether any earlier result still stands.
-     */
-    fun described(cache: DescribeCache, workspace: Workspace, root: Path, fresh: Boolean, describe: (Workspace) -> CaptureOutcome?): DescribeResult {
-        if (fresh) cache.invalidate()
-        return cache.get(workspace, root, describe)
-    }
 
     /** The [CurrentInputs] a reuse decision compares against, hashed from the workspace as it is now. */
     fun current(workspace: Workspace, root: Path, fingerprint: Map<String, String>, allTests: List<String>): CurrentInputs = CurrentInputs(
@@ -102,7 +67,7 @@ object ReuseWiring {
         seeds.sorted().firstOrNull { it !in graph }?.let { return "Reuse is off: $it is not in the import graph, so every file is tested again" }
         val members = seeded?.members ?: return null
         val hashed = hashFiles(members)
-        return members.sorted().firstOrNull { it !in hashed }?.let { "Reuse is off: $it, which the run's tests import, cannot be read, so every file is tested again" }
+        return members.sorted().firstOrNull { it !in hashed }?.let { "Reuse is off: $it, which the run uses or its tests import, cannot be read, so every file is tested again" }
     }
 
     /** Reads each file once however many closures hold it. */
