@@ -46,11 +46,11 @@ class HistoryStoreTest {
         MutationReport.read(ProtocolFixtures.report("2", *statuses.mapIndexed { i, s -> ProtocolFixtures.mutant("${i + 1}", i + 1, s) }.toTypedArray()))
 
     private fun record(store: HistoryStore, report: MutationReport = report("Killed", "Survived"), sampled: Boolean = false, stableIds: Boolean = true) =
-        store.record(Reconciler.reconcile(emptyList(), report, sampled), report, invalid = false, stableIds = stableIds, sampleSize = if (sampled) 30 else null)
+        store.record(RunRecord(Reconciler.reconcile(emptyList(), report, sampled), report, invalid = false, stableIds = stableIds, sampleSize = if (sampled) 30 else null))
             .also { now = now.plus(Duration.ofMinutes(1)) }
 
     private fun recordFor(store: HistoryStore, report: MutationReport, audit: Boolean) =
-        (store.record(Reconciler.reconcile(emptyList(), report, false), report, invalid = false, stableIds = true, sampleSize = null, target = "lib/a.dart", audit = audit) as RecordResult.Stored).entry
+        (store.record(RunRecord(Reconciler.reconcile(emptyList(), report, false), report, invalid = false, stableIds = true, sampleSize = null, target = "lib/a.dart", audit = audit)) as RecordResult.Stored).entry
             .also { now = now.plus(Duration.ofMinutes(1)) }
 
     @Test
@@ -58,7 +58,7 @@ class HistoryStoreTest {
         val store = store()
         val report = report("Killed")
         val closures = mapOf("lib/a.dart" to "d1", "lib/b.dart" to "d2")
-        store.record(Reconciler.reconcile(emptyList(), report, false), report, invalid = false, stableIds = true, sampleSize = null, closures = closures)
+        store.record(RunRecord(Reconciler.reconcile(emptyList(), report, false), report, invalid = false, stableIds = true, sampleSize = null, closures = closures))
         val stored = store.load().entries.single()
         assertEquals(closures, stored.closureDigests)
         assertEquals(Closures.VERSION, stored.closureVersion)
@@ -330,10 +330,10 @@ class HistoryStoreTest {
         val store = store()
         val report = report("Killed")
         val partial = Reconciler.reconcile(listOf(AdapterEvent.MutantStarted("1")), null, sampled = false)
-        assertTrue(store.record(partial, null, invalid = false, stableIds = true, sampleSize = null) is RecordResult.Skipped)
+        assertTrue(store.record(RunRecord(partial, null, invalid = false, stableIds = true, sampleSize = null)) is RecordResult.Skipped)
         val full = Reconciler.reconcile(emptyList(), report, sampled = false)
-        assertTrue(store.record(full, report, invalid = true, stableIds = true, sampleSize = null) is RecordResult.Skipped)
-        assertTrue(store.record(full, null, invalid = false, stableIds = true, sampleSize = null) is RecordResult.Skipped)
+        assertTrue(store.record(RunRecord(full, report, invalid = true, stableIds = true, sampleSize = null)) is RecordResult.Skipped)
+        assertTrue(store.record(RunRecord(full, null, invalid = false, stableIds = true, sampleSize = null)) is RecordResult.Skipped)
         assertEquals(emptyList<HistoryEntry>(), store.load().entries)
     }
 
@@ -341,12 +341,12 @@ class HistoryStoreTest {
     fun `an adapter-reported partial run is stored but is never latest-full, the shown score or a staleness baseline`() {
         val store = store()
         val report = report("Killed", "Survived")
-        val full = (store.record(Reconciler.reconcile(emptyList(), report, false), report, false, true, null, target = "lib") as RecordResult.Stored).entry
+        val full = (store.record(RunRecord(Reconciler.reconcile(emptyList(), report, false), report, false, true, null, target = "lib")) as RecordResult.Stored).entry
         now = now.plus(Duration.ofMinutes(1))
-        val partial = (store.record(Reconciler.reconcile(emptyList(), report, false), report, false, true, null, target = "lib", partialRun = true, partialReason = "red baseline") as RecordResult.Stored).entry
+        val partial = (store.record(RunRecord(Reconciler.reconcile(emptyList(), report, false), report, false, true, null, target = "lib", partialRun = true, partialReason = "red baseline")) as RecordResult.Stored).entry
         assertTrue(partial.partial)
         assertEquals("red baseline", store.load().entries.first { it.runId == partial.runId }.partialReason)
-        val audited = (store.record(Reconciler.reconcile(emptyList(), report, false), report, false, true, null, target = "lib", audit = true, unaudited = 2) as RecordResult.Stored).entry
+        val audited = (store.record(RunRecord(Reconciler.reconcile(emptyList(), report, false), report, false, true, null, target = "lib", audit = true, unaudited = 2)) as RecordResult.Stored).entry
         assertEquals(2, store.load().entries.first { it.runId == audited.runId }.unaudited)
         assertEquals(null, store.load().entries.first { it.runId == full.runId }.unaudited)
         assertEquals(full.runId, store.lastFullFor("lib")!!.runId)
@@ -358,7 +358,7 @@ class HistoryStoreTest {
     fun `a partial run alone is not a shown score`() {
         val store = store()
         val report = report("Killed")
-        store.record(Reconciler.reconcile(emptyList(), report, false), report, false, true, null, target = "lib", partialRun = true)
+        store.record(RunRecord(Reconciler.reconcile(emptyList(), report, false), report, false, true, null, target = "lib", partialRun = true))
         assertEquals(null, store.lastScore())
         assertEquals(null, store.lastFullFor("lib"))
     }
@@ -384,10 +384,10 @@ class HistoryStoreTest {
     fun `pruning keeps the newest full run of a target however many subset runs follow it`() {
         val store = store(storage = storage.copy(keepRuns = 2))
         val report = report("Killed", "Survived")
-        val full = (store.record(Reconciler.reconcile(emptyList(), report, false), report, false, true, null, target = "lib") as RecordResult.Stored).entry
+        val full = (store.record(RunRecord(Reconciler.reconcile(emptyList(), report, false), report, false, true, null, target = "lib")) as RecordResult.Stored).entry
         repeat(4) {
             now = now.plus(Duration.ofMinutes(1))
-            store.record(Reconciler.reconcile(emptyList(), report, false), report, false, true, null, target = "lib", subset = true)
+            store.record(RunRecord(Reconciler.reconcile(emptyList(), report, false), report, false, true, null, target = "lib", subset = true))
         }
         val kept = store.load().entries
         assertTrue(kept.any { it.runId == full.runId }, "the full run was pruned")
@@ -447,7 +447,7 @@ class HistoryStoreTest {
     @Test
     fun `entries are newest first, past ten runs in one millisecond`() {
         val store = store()
-        val ids = (1..12).map { (store.record(Reconciler.reconcile(emptyList(), report("Killed"), false), report("Killed"), false, true, null) as RecordResult.Stored).entry.runId }
+        val ids = (1..12).map { (store.record(RunRecord(Reconciler.reconcile(emptyList(), report("Killed"), false), report("Killed"), false, true, null)) as RecordResult.Stored).entry.runId }
         now = now.plus(Duration.ofMinutes(1))
         val later = (record(store) as RecordResult.Stored).entry.runId
         assertEquals(listOf(later) + ids.reversed(), store.load().entries.map { it.runId })
@@ -467,9 +467,9 @@ class HistoryStoreTest {
     fun `a newer sampled run is shown as the last score but never counts as the last full run`() {
         val store = store()
         val report = report("Killed", "Survived")
-        val full = store.record(Reconciler.reconcile(emptyList(), report, false), report, false, true, null, target = "lib")
+        val full = store.record(RunRecord(Reconciler.reconcile(emptyList(), report, false), report, false, true, null, target = "lib"))
         now = now.plus(Duration.ofMinutes(1))
-        store.record(Reconciler.reconcile(emptyList(), report, true), report, false, true, 30, target = "lib")
+        store.record(RunRecord(Reconciler.reconcile(emptyList(), report, true), report, false, true, 30, target = "lib"))
         assertEquals(true, store.lastFor("lib")!!.sampled)
         assertEquals((full as RecordResult.Stored).entry.runId, store.lastFullFor("lib")!!.runId)
     }
@@ -509,9 +509,9 @@ class HistoryStoreTest {
         val store = store()
         val report = report("Killed", "Survived")
         val full = (record(store) as RecordResult.Stored).entry
-        store.record(Reconciler.reconcile(emptyList(), report, true), report, false, true, 30, target = "lib", subset = true)
+        store.record(RunRecord(Reconciler.reconcile(emptyList(), report, true), report, false, true, 30, target = "lib", subset = true))
         now = now.plus(Duration.ofMinutes(1))
-        store.record(Reconciler.reconcile(emptyList(), report, true), report, false, true, 30, target = "lib", audit = true)
+        store.record(RunRecord(Reconciler.reconcile(emptyList(), report, true), report, false, true, 30, target = "lib", audit = true))
         val shown = store.shownScore()!!
         assertEquals(full.runId, shown.entry.runId)
         assertEquals(null, shown.sampledNewer)
@@ -522,7 +522,7 @@ class HistoryStoreTest {
         val store = store()
         val report = report("Killed", "Survived")
         record(store)
-        val subset = store.record(Reconciler.reconcile(emptyList(), report, false), report, false, true, null, target = "lib/a.dart", subset = true)
+        val subset = store.record(RunRecord(Reconciler.reconcile(emptyList(), report, false), report, false, true, null, target = "lib/a.dart", subset = true))
         assertTrue((subset as RecordResult.Stored).entry.subset)
         assertEquals(false, store.lastScore()!!.subset)
         assertEquals(null, store.lastFor("lib/a.dart"))
@@ -531,7 +531,7 @@ class HistoryStoreTest {
     @Test
     fun `the run's start time is recorded on the entry`() {
         val report = report("Killed")
-        val stored = store().record(Reconciler.reconcile(emptyList(), report, false), report, false, true, null, startedAtMillis = 1234L)
+        val stored = store().record(RunRecord(Reconciler.reconcile(emptyList(), report, false), report, false, true, null, startedAtMillis = 1234L))
         assertEquals(1234L, (stored as RecordResult.Stored).entry.startedAtMillis)
     }
 
@@ -569,7 +569,7 @@ class HistoryStoreTest {
     fun `a run fingerprint survives a store and load`() {
         val fingerprint = pl.rynasiewicz.mutationtesting.controller.RunFingerprint(mapOf("adapter.id" to "dart_mutant", "timeout" to "30"), "windows")
         val report = report("Killed")
-        store().record(Reconciler.reconcile(emptyList(), report, false), report, invalid = false, stableIds = true, sampleSize = null, fingerprint = fingerprint)
+        store().record(RunRecord(Reconciler.reconcile(emptyList(), report, false), report, invalid = false, stableIds = true, sampleSize = null, fingerprint = fingerprint))
         assertEquals(fingerprint, store().load().entries.single().fingerprint)
     }
 

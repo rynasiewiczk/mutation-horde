@@ -101,8 +101,11 @@ class ReuseRunTest {
         val targetFiles = target.split(",").map { root.resolve(it) }
         val context = RunContext(root, mapOf("target" to target), { null }, targetFiles = targetFiles)
         return controller().run(
-            workspace, target, context, observer, history,
-            fingerprint = RunFingerprint(fingerprint), usedTests = mapOf(testPath to listOf("import")), reuse = inputs(*paths),
+            RunSpec(
+                workspace, target, context, RunMode.Full(reuse = inputs(*paths)),
+                fingerprint = RunFingerprint(fingerprint), usedTests = mapOf(testPath to listOf("import")),
+            ),
+            observer, history,
         )
     }
 
@@ -155,7 +158,7 @@ class ReuseRunTest {
             "second",
         )
         val context = RunContext(root, mapOf("target" to "lib"), { null })
-        val fullEntry = (controller().run(workspace(), "lib", context, RecordingObserver(), fullHistory).record as RecordResult.Stored).entry
+        val fullEntry = (controller().run(RunSpec(workspace(), "lib", context), RecordingObserver(), fullHistory).record as RecordResult.Stored).entry
         assertEquals(fullEntry.statuses, entry.statuses)
         val merged = stored(entry)
         val fullReport = ConfigJson.read(Files.readString(root.resolve("fullhistory").resolve(fullEntry.report)))

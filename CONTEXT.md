@@ -176,6 +176,10 @@ _Avoid_: Cached result, skipped file
 The paths a file's import closure starts from: the file itself and every test the run uses (the selection on a restricted run of an adapter with `testSelection`, otherwise every discovered test). The same test seeds are used for every file of a run, and the sorted seed list is part of the closure digest, so a test joining or leaving the run changes it.
 _Avoid_: Related tests (for the seeds), own tests (`FileInputs.ownTests` keeps that name on purpose: it scopes staleness only)
 
+**Run basis**:
+Everything a run is judged against, gathered once before it starts and identically by the IDE and the CLI: the run fingerprint, the tests the run uses, the Reuse request (inputs and closures of every target file) and the closure digests stored with the run. A Diff run, a sampled run, an Audit run and a narrowed run have a fingerprint and used tests but no Reuse request and no closures (such a run is never a reuse source). A full run that did not ask for reuse still stores closures, so a later run can reuse it. Not the adapter's `prepare` command (ADR 0027).
+_Avoid_: Run preparation, reuse wiring
+
 **Hop**:
 One carry-over of a Reused result from one run to the next without a fresh test. A file's hop count
 rises by one each time its results are carried over; at 5 hops (`MAX_REUSE_HOPS`) the file is tested again.

@@ -87,12 +87,41 @@ class MutationRunControllerTest {
             "prepare" to Script(), "run" to runScript(),
             "cleanup" to Script(onStart = { steps += "stored=" + history.load().entries.size }),
         )
-        val result = controller(scripts).run(workspace(), "lib", context, RecordingObserver(), history)
+        val result = controller(scripts).run(RunSpec(workspace(), "lib", context), RecordingObserver(), history)
         assertEquals(listOf("prepare", "run", "stored=1", "cleanup"), steps)
         val stored = (result.record as RecordResult.Stored).entry
         assertEquals("lib", stored.target)
         assertEquals(setOf("lib/a.dart"), stored.watched.keys)
         assertEquals(2, result.reconciled!!.mutants.size)
+    }
+
+    private fun storedFor(mode: RunMode): pl.rynasiewicz.mutationtesting.history.HistoryEntry {
+        Files.createDirectories(root.resolve("lib"))
+        root.resolve("lib/a.dart").writeText("a")
+        val scripts = mapOf("prepare" to Script(), "run" to runScript(), "cleanup" to Script())
+        return (controller(scripts).run(RunSpec(workspace(), "lib", context, mode), RecordingObserver(), history).record as RecordResult.Stored).entry
+    }
+
+    @Test
+    fun `a Full run stores its sample size and closures and is not a subset`() {
+        val entry = storedFor(RunMode.Full(sampleSize = 5, closures = mapOf("lib/a.dart" to "digest")))
+        assertFalse(entry.subset)
+        assertEquals(5, entry.sampleSize)
+        assertEquals(mapOf("lib/a.dart" to "digest"), entry.closureDigests)
+    }
+
+    @Test
+    fun `a Subset run is stored as a subset with no closures`() {
+        val entry = storedFor(RunMode.Subset(sampleSize = 5))
+        assertTrue(entry.subset)
+        assertEquals(5, entry.sampleSize)
+        assertNull(entry.closureDigests)
+    }
+
+    @Test
+    fun `a Diff mode carries only the changed lines and the related-sources mapping`() {
+        assertEquals(setOf("changed", "related"), RunMode.Diff::class.java.declaredFields.map { it.name }.toSet())
+        assertEquals(setOf("sampleSize"), RunMode.Subset::class.java.declaredFields.map { it.name }.toSet())
     }
 
     private fun runWith(finished: Any, exit: Int = 0): Pair<ControllerRun, HistoryStore> {
@@ -103,7 +132,7 @@ class MutationRunControllerTest {
             exit = exit,
             onStart = { root.resolve("out").also(Files::createDirectories).resolve("report.json").writeText(ProtocolFixtures.report().toString()) },
         )
-        val result = controller(mapOf("prepare" to Script(), "run" to script, "cleanup" to Script())).run(workspace(), "lib", context, RecordingObserver(), history)
+        val result = controller(mapOf("prepare" to Script(), "run" to script, "cleanup" to Script())).run(RunSpec(workspace(), "lib", context), RecordingObserver(), history)
         return result to history
     }
 
@@ -140,7 +169,7 @@ class MutationRunControllerTest {
     @Test
     fun `an audit run asks the adapter with MUTATION_AUDIT and is stored flagged audit`() {
         val scripts = mapOf("prepare" to Script(), "run" to runScript(), "cleanup" to Script())
-        val stored = (controller(scripts).run(workspace(), "lib", context.copy(audit = true), RecordingObserver(), history).record as RecordResult.Stored).entry
+        val stored = (controller(scripts).run(RunSpec(workspace(), "lib", context.copy(audit = true)), RecordingObserver(), history).record as RecordResult.Stored).entry
         assertEquals("1", envs.getValue("run")[CommandRunner.AUDIT_ENV])
         assertTrue(stored.audit)
     }
@@ -148,14 +177,14 @@ class MutationRunControllerTest {
     private fun mutatorEnv(selection: MutatorSelection?, vararg caps: Capability): Pair<String?, RecordingObserver> {
         val ws = workspace().let { it.copy(mutators = selection, adapter = it.adapter!!.copy(capabilities = it.adapter!!.capabilities.orEmpty() + caps)) }
         val observer = RecordingObserver()
-        controller(mapOf("prepare" to Script(), "run" to runScript(), "cleanup" to Script())).run(ws, "lib", context, observer, history)
+        controller(mapOf("prepare" to Script(), "run" to runScript(), "cleanup" to Script())).run(RunSpec(ws, "lib", context), observer, history)
         return envs.getValue("run")[MutatorEnv.NAME] to observer
     }
 
     private fun baselineEnv(runs: Int?, declared: Boolean = true): String? {
         val base = workspace()
         val ws = base.copy(baselineRuns = runs, adapter = base.adapter!!.copy(capabilities = base.adapter!!.capabilities.orEmpty() + listOfNotNull(Capability.BASELINE_RUNS.takeIf { declared })))
-        controller(mapOf("prepare" to Script(), "run" to runScript(), "cleanup" to Script())).run(ws, "lib", context, RecordingObserver(), history)
+        controller(mapOf("prepare" to Script(), "run" to runScript(), "cleanup" to Script())).run(RunSpec(ws, "lib", context), RecordingObserver(), history)
         return envs.getValue("run")[CommandRunner.BASELINE_RUNS_ENV]
     }
 
@@ -170,7 +199,7 @@ class MutationRunControllerTest {
             onStart = { root.resolve("out").also(Files::createDirectories).resolve("report.json").writeText(ProtocolFixtures.report().toString()) },
         )
         val observer = RecordingObserver()
-        val result = controller(mapOf("prepare" to Script(), "run" to script, "cleanup" to Script())).run(workspace(), "lib", context, observer, history)
+        val result = controller(mapOf("prepare" to Script(), "run" to script, "cleanup" to Script())).run(RunSpec(workspace(), "lib", context), observer, history)
         val outcome = result.run.outcome as RunOutcome.Partial
         assertEquals(PartialReason.ADAPTER_REPORTED, outcome.reason)
         assertTrue("malformed" in outcome.detail.orEmpty(), outcome.detail.toString())
@@ -183,7 +212,7 @@ class MutationRunControllerTest {
     fun `an adapter that errors on a malformed re-run file ends without a run and is never a stored full run`() {
         Files.createDirectories(root.resolve("lib"))
         root.resolve("lib/a.dart").writeText("a")
-        val result = controller(mapOf("prepare" to Script(), "run" to Script(exit = 64), "cleanup" to Script())).run(workspace(), "lib", context, RecordingObserver(), history)
+        val result = controller(mapOf("prepare" to Script(), "run" to Script(exit = 64), "cleanup" to Script())).run(RunSpec(workspace(), "lib", context), RecordingObserver(), history)
         assertTrue(result.run.outcome is RunOutcome.Partial, result.run.outcome.toString())
         assertEquals(PartialReason.CRASHED, (result.run.outcome as RunOutcome.Partial).reason)
         assertTrue(result.record == null || result.record is RecordResult.Skipped || (result.record as? RecordResult.Stored)?.entry?.partialRun == true)
@@ -196,7 +225,7 @@ class MutationRunControllerTest {
         steps.clear()
         val keys = reported?.let { mapOf(AdapterDescription.ADAPTER_VERSION to it) }.orEmpty()
         val run = controller(mapOf("prepare" to Script(), "run" to runScript(), "cleanup" to Script()))
-            .run(ws, "lib", context, RecordingObserver(), history, fingerprint = RunFingerprint(keys))
+            .run(RunSpec(ws, "lib", context, fingerprint = RunFingerprint(keys)), RecordingObserver(), history)
         return run.run to steps.toList()
     }
 
@@ -230,7 +259,7 @@ class MutationRunControllerTest {
         val base = workspace()
         val ws = base.copy(adapter = base.adapter!!.copy(minAdapterVersion = "2.0.0"))
         val result = controller(mapOf("prepare" to Script(), "run" to runScript(), "cleanup" to Script()))
-            .run(ws, "lib", context, RecordingObserver(), history, adapterVersion = "1.0.0")
+            .run(RunSpec(ws, "lib", context, adapterVersion = "1.0.0"), RecordingObserver(), history)
         assertTrue(result.run.outcome is RunOutcome.ConfigProblem)
     }
 
@@ -286,7 +315,7 @@ class MutationRunControllerTest {
     @Test
     fun `an ordinary run sets no audit variable and is not flagged`() {
         val scripts = mapOf("prepare" to Script(), "run" to runScript(), "cleanup" to Script())
-        val stored = (controller(scripts).run(workspace(), "lib", context, RecordingObserver(), history).record as RecordResult.Stored).entry
+        val stored = (controller(scripts).run(RunSpec(workspace(), "lib", context), RecordingObserver(), history).record as RecordResult.Stored).entry
         assertFalse(CommandRunner.AUDIT_ENV in envs.getValue("run"))
         assertFalse(stored.audit)
     }
@@ -295,7 +324,7 @@ class MutationRunControllerTest {
     fun `the run's warning events are stored on its history entry`() {
         val extra = "$prefix${ProtocolFixtures.warning("rule matched nothing", "mutation-ignore.json#0")}\n$prefix${ProtocolFixtures.warning("bare")}\n"
         val scripts = mapOf("prepare" to Script(), "run" to runScript(extra = extra), "cleanup" to Script())
-        val stored = (controller(scripts).run(workspace(), "lib", context, RecordingObserver(), history).record as RecordResult.Stored).entry
+        val stored = (controller(scripts).run(RunSpec(workspace(), "lib", context), RecordingObserver(), history).record as RecordResult.Stored).entry
         assertEquals(listOf(RunWarning("rule matched nothing", "mutation-ignore.json#0"), RunWarning("bare", null)), stored.warnings)
         assertEquals(stored.warnings, history.load().entries.single().warnings)
     }
@@ -304,7 +333,7 @@ class MutationRunControllerTest {
     fun `flakyTests events are stored sorted and unioned with the legacy warning, and never make the run partial`() {
         val extra = "$prefix${ProtocolFixtures.flakyTests("b", "a")}\n$prefix${ProtocolFixtures.flakyTests("a", "c")}\n$prefix${ProtocolFixtures.warning("flaky test: d")}\n"
         val scripts = mapOf("prepare" to Script(), "run" to runScript(extra = extra), "cleanup" to Script())
-        val stored = (controller(scripts).run(workspace(), "lib", context, RecordingObserver(), history).record as RecordResult.Stored).entry
+        val stored = (controller(scripts).run(RunSpec(workspace(), "lib", context), RecordingObserver(), history).record as RecordResult.Stored).entry
         assertEquals(listOf("a", "b", "c", "d"), stored.flakyTests)
         assertEquals(stored.flakyTests, history.load().entries.single().flakyTests)
         assertFalse(stored.partialRun)
@@ -314,14 +343,14 @@ class MutationRunControllerTest {
     fun `an empty flakyTests event stores no names`() {
         val extra = "$prefix${ProtocolFixtures.flakyTests()}\n"
         val scripts = mapOf("prepare" to Script(), "run" to runScript(extra = extra), "cleanup" to Script())
-        val stored = (controller(scripts).run(workspace(), "lib", context, RecordingObserver(), history).record as RecordResult.Stored).entry
+        val stored = (controller(scripts).run(RunSpec(workspace(), "lib", context), RecordingObserver(), history).record as RecordResult.Stored).entry
         assertEquals(emptyList<String>(), stored.flakyTests)
     }
 
     @Test
     fun `a run with no warning events stores an empty warning list`() {
         val scripts = mapOf("prepare" to Script(), "run" to runScript(), "cleanup" to Script())
-        val stored = (controller(scripts).run(workspace(), "lib", context, RecordingObserver(), history).record as RecordResult.Stored).entry
+        val stored = (controller(scripts).run(RunSpec(workspace(), "lib", context), RecordingObserver(), history).record as RecordResult.Stored).entry
         assertEquals(emptyList<RunWarning>(), stored.warnings)
     }
 
@@ -331,7 +360,7 @@ class MutationRunControllerTest {
         root.resolve("lib/a.dart").writeText("a")
         root.resolve("lib/unreported.dart").writeText("b")
         val scripts = mapOf("prepare" to Script(), "run" to runScript(), "cleanup" to Script())
-        val result = controller(scripts).run(workspace().copy(watch = null), "lib", context, RecordingObserver(), history)
+        val result = controller(scripts).run(RunSpec(workspace().copy(watch = null), "lib", context), RecordingObserver(), history)
         val stored = (result.record as RecordResult.Stored).entry
         assertEquals(mapOf("lib/a.dart" to Watch.hash("a".toByteArray())), stored.sources)
         assertTrue(stored.watched.isEmpty())
@@ -343,7 +372,7 @@ class MutationRunControllerTest {
         root.resolve("lib/a.dart").writeText("before")
         val run = runScript().let { Script(it.stdout, onStart = { it.onStart(); root.resolve("lib/a.dart").writeText("a") }) }
         val scripts = mapOf("prepare" to Script(), "run" to run, "cleanup" to Script())
-        val result = controller(scripts).run(workspace().copy(watch = null), "", context, RecordingObserver(), history)
+        val result = controller(scripts).run(RunSpec(workspace().copy(watch = null), "", context), RecordingObserver(), history)
         val stored = (result.record as RecordResult.Stored).entry
         assertEquals(mapOf("lib/a.dart" to Watch.hash("a".toByteArray())), stored.sources)
     }
@@ -358,7 +387,7 @@ class MutationRunControllerTest {
         Files.createDirectories(root.resolve("lib"))
         root.resolve("lib/a.dart").writeText("before")
         val scripts = mapOf("prepare" to Script(), "run" to editingRun("lib/a.dart", "saved during the run"), "cleanup" to Script())
-        val result = controller(scripts).run(workspace().copy(watch = null), "lib", targetContext("lib/a.dart"), RecordingObserver(), history)
+        val result = controller(scripts).run(RunSpec(workspace().copy(watch = null), "lib", targetContext("lib/a.dart")), RecordingObserver(), history)
         val stored = (result.record as RecordResult.Stored).entry
         assertEquals(mapOf("lib/a.dart" to Watch.hash("before".toByteArray())), stored.sources)
     }
@@ -370,7 +399,7 @@ class MutationRunControllerTest {
         root.resolve("lib/b.dart").writeText("b")
         root.resolve("lib/unrelated.dart").writeText("u")
         val scripts = mapOf("prepare" to Script(), "run" to runScript(), "cleanup" to Script())
-        val result = controller(scripts).run(workspace().copy(watch = null), "lib", targetContext("lib/a.dart", "lib/b.dart"), RecordingObserver(), history)
+        val result = controller(scripts).run(RunSpec(workspace().copy(watch = null), "lib", targetContext("lib/a.dart", "lib/b.dart")), RecordingObserver(), history)
         val stored = (result.record as RecordResult.Stored).entry
         assertEquals(setOf("lib/a.dart", "lib/b.dart"), stored.sources.keys)
     }
@@ -381,7 +410,7 @@ class MutationRunControllerTest {
         root.resolve("lib/a.dart").writeText("before")
         root.resolve("lib/b.dart").writeText("b")
         val scripts = mapOf("prepare" to Script(), "run" to editingRun("lib/a.dart", "a"), "cleanup" to Script())
-        val result = controller(scripts).run(workspace().copy(watch = null), "lib", targetContext("lib/b.dart"), RecordingObserver(), history)
+        val result = controller(scripts).run(RunSpec(workspace().copy(watch = null), "lib", targetContext("lib/b.dart")), RecordingObserver(), history)
         val stored = (result.record as RecordResult.Stored).entry
         assertEquals(Watch.hash("a".toByteArray()), stored.sources["lib/a.dart"])
         assertEquals(Watch.hash("b".toByteArray()), stored.sources["lib/b.dart"])
@@ -391,7 +420,7 @@ class MutationRunControllerTest {
     fun `cancel while prepare runs skips run and still runs cleanup`() {
         val cancel = CancelToken()
         val scripts = mapOf("prepare" to Script(exit = null, onStart = cancel::cancel), "run" to runScript(), "cleanup" to Script())
-        val result = controller(scripts).run(workspace(), "lib", context, RecordingObserver(), history, cancel)
+        val result = controller(scripts).run(RunSpec(workspace(), "lib", context), RecordingObserver(), history, cancel)
         assertEquals(listOf("prepare", "cleanup"), steps)
         assertTrue(result.run.outcome is RunOutcome.Partial)
         assertTrue(history.load().entries.isEmpty())
@@ -400,7 +429,7 @@ class MutationRunControllerTest {
     @Test
     fun `a report failing validation is not stored`() {
         val scripts = mapOf("prepare" to Script(), "run" to runScript(report = """{"schemaVersion":"2"}"""), "cleanup" to Script())
-        val result = controller(scripts).run(workspace(), "lib", context, RecordingObserver(), history)
+        val result = controller(scripts).run(RunSpec(workspace(), "lib", context), RecordingObserver(), history)
         assertTrue((result.record as RecordResult.Skipped).reason.contains("report"))
         assertTrue(history.load().entries.isEmpty())
     }
@@ -408,7 +437,7 @@ class MutationRunControllerTest {
     @Test
     fun `a run without runFinished is partial and not stored`() {
         val scripts = mapOf("prepare" to Script(), "run" to Script(exit = 1), "cleanup" to Script())
-        val result = controller(scripts).run(workspace(), "lib", context, RecordingObserver(), history)
+        val result = controller(scripts).run(RunSpec(workspace(), "lib", context), RecordingObserver(), history)
         assertTrue(result.reconciled!!.partial)
         assertNull(history.lastFor("lib"))
     }
@@ -440,7 +469,7 @@ class MutationRunControllerTest {
         val ws = workspace().copy(tests = TestFiles(manifests = listOf("pubspec.lock")))
         val scripts = mapOf("prepare" to Script(), "run" to runScript(), "cleanup" to Script())
         val used = mapOf("test/a_test.dart" to listOf("naming:a"))
-        val stored = (controller(scripts).run(ws, "lib", context, RecordingObserver(), history, usedTests = used).record as RecordResult.Stored).entry
+        val stored = (controller(scripts).run(RunSpec(ws, "lib", context, usedTests = used), RecordingObserver(), history).record as RecordResult.Stored).entry
         assertEquals(mapOf("test/a_test.dart" to UsedTest(Watch.hash("t".toByteArray()), listOf("naming:a"))), stored.tests)
         assertEquals(mapOf("pubspec.lock" to Watch.hash("lock".toByteArray())), stored.manifests)
     }
@@ -451,20 +480,20 @@ class MutationRunControllerTest {
     fun `historyDir expands to a per-adapter directory that is emptied when the fingerprint changes`() {
         val scripts = mapOf("prepare" to Script(), "run" to runScript(), "cleanup" to Script())
         fun fp(value: String) = RunFingerprint(mapOf(AdapterDescription.ADAPTER_ID to "stryker_net", "run.argv" to value))
-        controller(scripts).run(historyWorkspace(), "lib", context, RecordingObserver(), history, fingerprint = fp("a"))
+        controller(scripts).run(RunSpec(historyWorkspace(), "lib", context, fingerprint = fp("a")), RecordingObserver(), history)
         val dir = Path.of(envs.getValue("run").getValue("HIST"))
         assertEquals(root.resolve(".mutation/history/stryker_net/app/data").toAbsolutePath(), dir.toAbsolutePath())
         dir.resolve("baseline.json").writeText("kept")
-        controller(scripts).run(historyWorkspace(), "lib", context, RecordingObserver(), history, fingerprint = fp("a"))
+        controller(scripts).run(RunSpec(historyWorkspace(), "lib", context, fingerprint = fp("a")), RecordingObserver(), history)
         assertTrue(Files.exists(dir.resolve("baseline.json")))
-        controller(scripts).run(historyWorkspace(), "lib", context, RecordingObserver(), history, fingerprint = fp("b"))
+        controller(scripts).run(RunSpec(historyWorkspace(), "lib", context, fingerprint = fp("b")), RecordingObserver(), history)
         assertFalse(Files.exists(dir.resolve("baseline.json")))
     }
 
     @Test
     fun `an adapter without historyDir gets no history directory`() {
         val scripts = mapOf("prepare" to Script(), "run" to runScript(), "cleanup" to Script())
-        controller(scripts).run(workspace(), "lib", context, RecordingObserver(), history, fingerprint = RunFingerprint(mapOf(AdapterDescription.ADAPTER_ID to "x")))
+        controller(scripts).run(RunSpec(workspace(), "lib", context, fingerprint = RunFingerprint(mapOf(AdapterDescription.ADAPTER_ID to "x"))), RecordingObserver(), history)
         assertFalse(Files.exists(root.resolve(".mutation/history")))
     }
 }

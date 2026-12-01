@@ -81,7 +81,7 @@ class DiffRunTest {
     private val changed = ChangedLines(mapOf("lib/a.dart" to listOf(3..4), "lib/b.dart" to listOf(1..1), "other/c.dart" to listOf(1..2)))
 
     private fun run(ws: Workspace, lines: ChangedLines = changed, observer: RecordingObserver = RecordingObserver(), related: RelatedSources? = null) =
-        MutationRunController(CommandRunner(Launcher(), RunSlots(), NoLock)).run(ws, "lib", context, observer, history, changed = lines, related = related)
+        MutationRunController(CommandRunner(Launcher(), RunSlots(), NoLock)).run(RunSpec(ws, "lib", context, RunMode.Diff(lines, related)), observer, history)
 
     @Test
     fun `a capable adapter receives MUTATION_CHANGED_LINES with the changed files only`() {
@@ -126,7 +126,7 @@ class DiffRunTest {
     @Test
     fun `a full run stores every mutant even when the parent environment holds a stale changed-lines file`() {
         inherited = mapOf(CommandRunner.CHANGED_LINES_ENV to "/stale/lines.json")
-        val result = MutationRunController(CommandRunner(Launcher(), RunSlots(), NoLock)).run(workspace(Capability.CHANGED_LINES), "lib", context, RecordingObserver(), history)
+        val result = MutationRunController(CommandRunner(Launcher(), RunSlots(), NoLock)).run(RunSpec(workspace(Capability.CHANGED_LINES), "lib", context), RecordingObserver(), history)
         val stored = (result.record as RecordResult.Stored).entry
         assertFalse(stored.subset)
         assertFalse(stored.partial)
@@ -137,7 +137,7 @@ class DiffRunTest {
 
     @Test
     fun `an ordinary run has no skipped reason and no changed lines variable`() {
-        val result = MutationRunController(CommandRunner(Launcher(), RunSlots(), NoLock)).run(workspace(Capability.CHANGED_LINES), "lib", context, RecordingObserver(), history)
+        val result = MutationRunController(CommandRunner(Launcher(), RunSlots(), NoLock)).run(RunSpec(workspace(Capability.CHANGED_LINES), "lib", context), RecordingObserver(), history)
         assertNull(result.skipped)
         assertFalse(CommandRunner.CHANGED_LINES_ENV in env!!)
     }

@@ -107,6 +107,36 @@ data class HistoryEntry(
     val scored: Boolean get() = !subset && !audit && !partialRun
 }
 
+/**
+ * Everything [HistoryStore.record] stores about one finished run. [report] is null when the report failed validation;
+ * [invalid] is set when the user saved a target during the run.
+ */
+data class RunRecord(
+    val run: ReconciledRun,
+    val report: MutationReport?,
+    val invalid: Boolean,
+    val stableIds: Boolean,
+    val sampleSize: Int?,
+    val target: String? = null,
+    val watched: Map<String, String> = emptyMap(),
+    val testsRestricted: Boolean = false,
+    val sources: Map<String, String> = emptyMap(),
+    val subset: Boolean = false,
+    val fingerprint: RunFingerprint? = null,
+    val tests: Map<String, UsedTest>? = null,
+    val manifests: Map<String, String>? = null,
+    val narrowed: Boolean = testsRestricted,
+    val startedAtMillis: Long? = null,
+    val warnings: List<RunWarning> = emptyList(),
+    val flakyTests: List<String> = emptyList(),
+    val audit: Boolean = false,
+    val closures: Map<String, String>? = null,
+    val reused: Map<String, ReusedFile>? = null,
+    val partialRun: Boolean = false,
+    val partialReason: String? = null,
+    val unaudited: Int? = null,
+)
+
 sealed interface RecordResult {
     data class Stored(val entry: HistoryEntry) : RecordResult
     data class Skipped(val reason: String) : RecordResult
@@ -125,35 +155,27 @@ enum class Change { NEWLY_KILLED, NEWLY_SURVIVED }
  * report failed validation are not results and are never stored.
  */
 class HistoryStore(private val dir: Path, private val workspace: String, private val storage: Storage, private val now: () -> Instant = Instant::now) {
-    /**
-     * Stores a finished run. [report] is null when the report failed validation; [invalid] is set when
-     * the user saved a target during the run.
-     */
-    fun record(
-        run: ReconciledRun,
-        report: MutationReport?,
-        invalid: Boolean,
-        stableIds: Boolean,
-        sampleSize: Int?,
-        target: String? = null,
-        watched: Map<String, String> = emptyMap(),
-        testsRestricted: Boolean = false,
-        sources: Map<String, String> = emptyMap(),
-        subset: Boolean = false,
-        fingerprint: RunFingerprint? = null,
-        tests: Map<String, UsedTest>? = null,
-        manifests: Map<String, String>? = null,
-        narrowed: Boolean = testsRestricted,
-        startedAtMillis: Long? = null,
-        warnings: List<RunWarning> = emptyList(),
-        flakyTests: List<String> = emptyList(),
-        audit: Boolean = false,
-        closures: Map<String, String>? = null,
-        reused: Map<String, ReusedFile>? = null,
-        partialRun: Boolean = false,
-        partialReason: String? = null,
-        unaudited: Int? = null,
-    ): RecordResult {
+    /** Stores a finished run described by [r]. */
+    fun record(r: RunRecord): RecordResult {
+        val (run, report, invalid, stableIds, sampleSize) = r
+        val target = r.target
+        val watched = r.watched
+        val testsRestricted = r.testsRestricted
+        val sources = r.sources
+        val subset = r.subset
+        val fingerprint = r.fingerprint
+        val tests = r.tests
+        val manifests = r.manifests
+        val narrowed = r.narrowed
+        val startedAtMillis = r.startedAtMillis
+        val warnings = r.warnings
+        val flakyTests = r.flakyTests
+        val audit = r.audit
+        val closures = r.closures
+        val reused = r.reused
+        val partialRun = r.partialRun
+        val partialReason = r.partialReason
+        val unaudited = r.unaudited
         when {
             run.partial -> return RecordResult.Skipped("the run ended without runFinished")
             invalid -> return RecordResult.Skipped("a target file was saved during the run")

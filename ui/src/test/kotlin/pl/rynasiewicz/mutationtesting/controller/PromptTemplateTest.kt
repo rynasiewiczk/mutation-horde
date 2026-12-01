@@ -9,6 +9,7 @@ import org.junit.jupiter.api.io.TempDir
 import pl.rynasiewicz.mutationtesting.config.Storage
 import pl.rynasiewicz.mutationtesting.config.Variables
 import pl.rynasiewicz.mutationtesting.history.HistoryStore
+import pl.rynasiewicz.mutationtesting.history.RunRecord
 import pl.rynasiewicz.mutationtesting.protocol.ProtocolFixtures
 import pl.rynasiewicz.mutationtesting.report.MutationReport
 import pl.rynasiewicz.mutationtesting.report.Reconciler
@@ -54,7 +55,7 @@ class PromptTemplateTest {
     private fun record(store: HistoryStore, vararg statuses: String) {
         val mutants = statuses.mapIndexed { i, s -> ProtocolFixtures.mutant("${i + 1}", i + 1, s, replacement = "r${i + 1}") }.toTypedArray()
         val report = MutationReport.read(ProtocolFixtures.report("2", *mutants))
-        store.record(Reconciler.reconcile(emptyList(), report, false), report, invalid = false, stableIds = true, sampleSize = null, target = "lib")
+        store.record(RunRecord(Reconciler.reconcile(emptyList(), report, false), report, invalid = false, stableIds = true, sampleSize = null, target = "lib"))
         now = now.plus(Duration.ofMinutes(1))
     }
 

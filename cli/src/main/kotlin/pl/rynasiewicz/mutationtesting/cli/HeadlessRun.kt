@@ -36,7 +36,9 @@ import pl.rynasiewicz.mutationtesting.controller.RerunTests
 import pl.rynasiewicz.mutationtesting.controller.ReuseRequest
 import pl.rynasiewicz.mutationtesting.controller.ReuseWiring
 import pl.rynasiewicz.mutationtesting.controller.RunFingerprint
+import pl.rynasiewicz.mutationtesting.controller.RunMode
 import pl.rynasiewicz.mutationtesting.controller.RunSlots
+import pl.rynasiewicz.mutationtesting.controller.RunSpec
 import pl.rynasiewicz.mutationtesting.controller.FileMutant
 import pl.rynasiewicz.mutationtesting.controller.MutantStatus
 import pl.rynasiewicz.mutationtesting.controller.UsedTests
@@ -256,13 +258,16 @@ class HeadlessRun(
             val diffVersion = if (changed != null && adapter.minAdapterVersion != null) {
                 ReuseWiring.described(DescribeCache(), workspace, root, fresh = false) { commands.describe(it, context, printer) }.keys[AdapterDescription.ADAPTER_VERSION]
             } else null
-            val result = MutationRunController(commands).run(
-                workspace, options.target, context, printer, history, cancel,
-                sampleSize = sample, testsRestricted = selection.restricted, fingerprint = prepared?.fingerprint, usedTests = prepared?.usedTests,
-                narrowed = false, reuse = prepared?.reuse, closures = prepared?.closures, changed = changed,
-                related = if (changed != null) relatedSources(workspace, root) else null,
+            val mode = when {
+                changed != null -> RunMode.Diff(changed, relatedSources(workspace, root))
+                else -> RunMode.Full(sample, prepared?.reuse, prepared?.closures)
+            }
+            val spec = RunSpec(
+                workspace, options.target, context, mode, testsRestricted = selection.restricted, fingerprint = prepared?.fingerprint,
+                usedTests = prepared?.usedTests, narrowed = false,
                 adapterVersion = if (changed != null) diffVersion else prepared?.fingerprint?.keys?.get(AdapterDescription.ADAPTER_VERSION),
             )
+            val result = MutationRunController(commands).run(spec, printer, history, cancel)
             val flaky = FlakyNames.of(result.run.events).toSet()
             val confirm = { entry: HistoryEntry, keys: List<String> -> confirmSurvivors(workspace, history, entry, baseline, keys, context, commands, printer, cancel, flaky) }
             return verdict(result, thresholds, options, cancel, history, baseline, confirm)

@@ -20,6 +20,7 @@ import pl.rynasiewicz.mutationtesting.config.ConfigFiles
 import pl.rynasiewicz.mutationtesting.config.Storage
 import pl.rynasiewicz.mutationtesting.controller.Watch
 import pl.rynasiewicz.mutationtesting.history.HistoryStore
+import pl.rynasiewicz.mutationtesting.history.RunRecord
 import pl.rynasiewicz.mutationtesting.protocol.ProtocolFixtures
 import pl.rynasiewicz.mutationtesting.report.MutationReport
 import pl.rynasiewicz.mutationtesting.report.Reconciler
@@ -47,7 +48,7 @@ class DecorationPlatformTest : BasePlatformTestCase() {
         val wsRoot = root.resolve("app")
         val report = MutationReport.read(ProtocolFixtures.report("2"))
         HistoryStore(wsRoot.resolve(".reports"), "app", Storage(reportName = "{runId}.json"))
-            .record(Reconciler.reconcile(emptyList(), report, false), report, false, true, null, "lib", Watch.fingerprint(wsRoot, listOf("lib/**")))
+            .record(RunRecord(Reconciler.reconcile(emptyList(), report, false), report, false, true, null, "lib", Watch.fingerprint(wsRoot, listOf("lib/**"))))
         decorations = Decorations({ root }, { true })
     }
 

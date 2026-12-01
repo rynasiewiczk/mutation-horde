@@ -34,7 +34,9 @@ import pl.rynasiewicz.mutationtesting.controller.MutationRunController
 import pl.rynasiewicz.mutationtesting.controller.ProcessLauncher
 import pl.rynasiewicz.mutationtesting.controller.RelatedSources
 import pl.rynasiewicz.mutationtesting.controller.RunContext
+import pl.rynasiewicz.mutationtesting.controller.RunMode
 import pl.rynasiewicz.mutationtesting.controller.RunOutcome
+import pl.rynasiewicz.mutationtesting.controller.RunSpec
 import pl.rynasiewicz.mutationtesting.controller.RunSlots
 import pl.rynasiewicz.mutationtesting.discovery.DefaultDiscovery
 import pl.rynasiewicz.mutationtesting.discovery.Discovery
@@ -151,11 +153,13 @@ class MutationRunState(
                 converter.finish(RunEnd.Incomplete)
                 return LastRun(null, false)
             }
-            val result = MutationRunController(commands).run(
-                workspace, request.target.orEmpty(), context, converter, history, cancel, request.sampleSize, request.subset, request.testsRestricted, fingerprint, used, request.narrowed,
-                reuse = reuseRequest, closures = ReuseWiring.closures(files), changed = changed,
-                related = if (changed != null) RelatedSources.fromDiscovery(workspace) { discovered ?: WorkspaceDiscovery.of(slots, workspace, request.workspaceRoot).also { discovered = it } } else null,
-            )
+            val mode = when {
+                changed != null -> RunMode.Diff(changed, RelatedSources.fromDiscovery(workspace) { discovered ?: WorkspaceDiscovery.of(slots, workspace, request.workspaceRoot).also { discovered = it } })
+                request.subset -> RunMode.Subset(request.sampleSize)
+                else -> RunMode.Full(request.sampleSize, reuseRequest, ReuseWiring.closures(files))
+            }
+            val spec = RunSpec(workspace, request.target.orEmpty(), context, mode, request.testsRestricted, fingerprint, used, request.narrowed)
+            val result = MutationRunController(commands).run(spec, converter, history, cancel)
             describeCache.invalidate()
             AttemptStore.summary(result)?.let {
                 AttemptStore(reports, workspace.name!!).record(request.target.orEmpty(), it)

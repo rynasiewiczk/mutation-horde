@@ -103,11 +103,7 @@ class ReuseWiringTest {
     private fun run(reuse: Boolean): ControllerRun {
         val fileInputs = inputs()
         val current = CurrentInputs(fingerprint = fingerprint, hashFiles = hash)
-        return MutationRunController(commands) { clock++ }.run(
-            workspace, "lib", context(), observer, history,
-            fingerprint = RunFingerprint(fingerprint), usedTests = mapOf(testPath to listOf("import")),
-            reuse = ReuseWiring.request(reuse, current, fileInputs), closures = ReuseWiring.closures(fileInputs),
-        )
+        return MutationRunController(commands) { clock++ }.run(RunSpec(workspace, "lib", context(), RunMode.Full(reuse = ReuseWiring.request(reuse, current, fileInputs), closures = ReuseWiring.closures(fileInputs)), fingerprint = RunFingerprint(fingerprint), usedTests = mapOf(testPath to listOf("import"))), observer, history)
     }
 
     @Test
@@ -431,11 +427,7 @@ class ReuseWiringTest {
         sources()
         reports += report()
         val fileInputs = inputs()
-        MutationRunController(commands) { clock++ }.run(
-            whole, "lib", context(), observer, history,
-            fingerprint = RunFingerprint(fingerprint), usedTests = mapOf(testPath to listOf("import")),
-            reuse = ReuseWiring.request(true, CurrentInputs(fingerprint = fingerprint, hashFiles = hash), fileInputs), closures = ReuseWiring.closures(fileInputs),
-        )
+        MutationRunController(commands) { clock++ }.run(RunSpec(whole, "lib", context(), RunMode.Full(reuse = ReuseWiring.request(true, CurrentInputs(fingerprint = fingerprint, hashFiles = hash), fileInputs), closures = ReuseWiring.closures(fileInputs)), fingerprint = RunFingerprint(fingerprint), usedTests = mapOf(testPath to listOf("import"))), observer, history)
         assertEquals(listOf(ReuseWiring.NO_FILE_TARGET_NOTE), observer.output.filter { it.startsWith("Reuse is off") })
         assertEquals("Reuse is off: the adapter has no per-file target, so every file is tested again", ReuseWiring.NO_FILE_TARGET_NOTE)
     }

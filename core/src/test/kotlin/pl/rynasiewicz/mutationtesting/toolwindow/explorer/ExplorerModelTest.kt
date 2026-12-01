@@ -22,6 +22,7 @@ import pl.rynasiewicz.mutationtesting.discovery.DiscoveredTarget
 import pl.rynasiewicz.mutationtesting.discovery.Discovery
 import pl.rynasiewicz.mutationtesting.discovery.RelatedTest
 import pl.rynasiewicz.mutationtesting.history.Attempt
+import pl.rynasiewicz.mutationtesting.history.RunRecord
 import pl.rynasiewicz.mutationtesting.history.HistoryEntry
 import pl.rynasiewicz.mutationtesting.history.HistoryStore
 import pl.rynasiewicz.mutationtesting.history.ReusedFile
@@ -502,7 +503,7 @@ class ExplorerModelTest {
         var now = Instant.parse("2026-10-31T10:00:00Z")
         val history = HistoryStore(root.resolve("runs"), "app", storage) { now.also { now = it.plus(Duration.ofMinutes(1)) } }
         val r = report("lib/a.dart" to listOf("Killed", "Survived"))
-        history.record(Reconciler.reconcile(emptyList(), r, false), r, invalid = false, stableIds = true, sampleSize = null, target = "lib/a.dart")
+        history.record(RunRecord(Reconciler.reconcile(emptyList(), r, false), r, invalid = false, stableIds = true, sampleSize = null, target = "lib/a.dart"))
         val workspace = Workspace(name = "app", prompts = mapOf("kill" to "Kill in {target} using\n{tests}\nlast: {lastRun}"))
         val text = ExplorerPrompt.text(workspace, "lib/a.dart", listOf("test/a_test.dart"), history, root)
         assertTrue(text.startsWith("Kill in lib/a.dart using\n- test/a_test.dart\nlast: "), text)

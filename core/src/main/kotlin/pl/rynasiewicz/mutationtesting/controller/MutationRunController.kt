@@ -8,6 +8,7 @@ import pl.rynasiewicz.mutationtesting.discovery.Discovery
 import pl.rynasiewicz.mutationtesting.history.HistoryEntry
 import pl.rynasiewicz.mutationtesting.history.HistoryStore
 import pl.rynasiewicz.mutationtesting.history.RecordResult
+import pl.rynasiewicz.mutationtesting.history.RunRecord
 import pl.rynasiewicz.mutationtesting.history.ReusedFile
 import pl.rynasiewicz.mutationtesting.report.MutantState
 import pl.rynasiewicz.mutationtesting.report.MutationReport
@@ -90,59 +91,41 @@ private class ReuseState(val plan: ReusePlan, val entry: HistoryEntry, val repor
  * the [reuse] request's.
  */
 class MutationRunController(private val runner: CommandRunner, private val clock: () -> Long = System::currentTimeMillis) {
-    fun run(
-        workspace: Workspace,
-        target: String,
-        context: RunContext,
-        observer: RunObserver,
-        history: HistoryStore,
-        cancel: CancelToken = CancelToken(),
-        sampleSize: Int? = null,
-        subset: Boolean = false,
-        testsRestricted: Boolean = false,
-        fingerprint: RunFingerprint? = null,
-        usedTests: Map<String, List<String>>? = null,
-        narrowed: Boolean = testsRestricted,
-        reuse: ReuseRequest? = null,
-        closures: Map<String, String>? = reuse?.let { ReuseWiring.closures(it.files) },
-        changed: ChangedLines? = null,
-        related: RelatedSources? = null,
-        /** The version `describe` reported; defaults to the fingerprint's. A diff run that skipped `describe` passes it explicitly. */
-        adapterVersion: String? = fingerprint?.keys?.get(AdapterDescription.ADAPTER_VERSION),
-    ): ControllerRun {
-        workspace.adapter?.minAdapterVersion?.let { required ->
-            AdapterVersions.problem(required, adapterVersion)?.let { reason ->
+    fun run(spec: RunSpec, observer: RunObserver, history: HistoryStore, cancel: CancelToken = CancelToken()): ControllerRun {
+        spec.workspace.adapter?.minAdapterVersion?.let { required ->
+            AdapterVersions.problem(required, spec.adapterVersion)?.let { reason ->
                 return ControllerRun(RunResult(RunOutcome.ConfigProblem(reason), emptyList(), invalid = false), null, RecordResult.Skipped(reason))
             }
         }
-        if (changed != null) return runDiff(workspace, target, context, observer, history, cancel, testsRestricted, fingerprint, usedTests, changed, related)
-        return execute(workspace, target, context, observer, history, cancel, sampleSize, subset, testsRestricted, fingerprint, usedTests, narrowed, reuse, closures, scope = null)
+        return when (val mode = spec.mode) {
+            is RunMode.Diff -> runDiff(spec, mode, observer, history, cancel)
+            is RunMode.Full -> execute(spec, Plan(mode.sampleSize, subset = false, mode.reuse, mode.closures, scope = null), observer, history, cancel)
+            is RunMode.Subset -> execute(spec, Plan(mode.sampleSize, subset = true, reuse = null, closures = null, scope = null), observer, history, cancel)
+        }
     }
 
-    /** One run through the seams; [scope], set by a diff run, is the changed lines the stored report is cut down to. */
-    private fun execute(
-        workspace: Workspace,
-        target: String,
-        context: RunContext,
-        observer: RunObserver,
-        history: HistoryStore,
-        cancel: CancelToken,
-        sampleSize: Int?,
-        subset: Boolean,
-        testsRestricted: Boolean,
-        fingerprint: RunFingerprint?,
-        usedTests: Map<String, List<String>>?,
-        narrowed: Boolean,
-        reuse: ReuseRequest?,
-        closures: Map<String, String>?,
-        scope: ChangedLines?,
-    ): ControllerRun {
+    /** What [execute] needs of a mode: the sample, whether the run is stored as a subset, reuse and closures, and a diff run's changed lines. */
+    private class Plan(val sampleSize: Int?, val subset: Boolean, val reuse: ReuseRequest?, val closures: Map<String, String>?, val scope: ChangedLines?)
+
+    /** One run through the seams; [Plan.scope], set by a diff run, is the changed lines the stored report is cut down to. */
+    private fun execute(spec: RunSpec, plan: Plan, observer: RunObserver, history: HistoryStore, cancel: CancelToken): ControllerRun {
+        val workspace = spec.workspace
+        val target = spec.target
+        val context = spec.context
+        val sampleSize = plan.sampleSize
+        val subset = plan.subset
+        val testsRestricted = spec.testsRestricted
+        val fingerprint = spec.fingerprint
+        val narrowed = spec.narrowed
+        val reuse = plan.reuse
+        val closures = plan.closures
+        val scope = plan.scope
         val capabilities = workspace.adapter!!.capabilities.orEmpty()
         if (MutatorEnv.unsupported(workspace)) observer.warning("mutator selection not supported by this adapter; every mutator is used")
         val startedAt = clock()
         // Hashed before the run starts, so the tool's own in-place edits never count as a change.
         val watched = Watch.fingerprint(context.workspaceRoot, workspace.watch.orEmpty())
-        val tests = UsedTests.hash(context.workspaceRoot, usedTests)
+        val tests = UsedTests.hash(context.workspaceRoot, spec.usedTests)
         val manifests = Watch.fingerprint(context.workspaceRoot, workspace.tests?.manifests.orEmpty())
         // Only the target's own files, known up front: a save during the run must not be recorded as
         // what was mutated, and the target list never means a walk of the whole workspace.
@@ -165,7 +148,13 @@ class MutationRunController(private val runner: CommandRunner, private val clock
             // restored before this callback, and walking the target ("" is the whole workspace) would
             // read build output.
             val sources = targetSources + Watch.hashFiles(context.workspaceRoot, reported - targetKeys)
-            return history.record(run, report, result.invalid, stable, sampleSize, target, watched, testsRestricted = testsRestricted, subset = subset, sources = sources, fingerprint = fingerprint, tests = tests, manifests = manifests, narrowed = narrowed, startedAtMillis = startedAt, warnings = result.events.filterIsInstance<AdapterEvent.Warning>().map { it.toRunWarning() }, flakyTests = FlakyNames.of(result.events), audit = context.audit, closures = closures, reused = reuseState?.records, partialRun = partialRun, partialReason = partialReason, unaudited = if (context.audit) result.events.filterIsInstance<AdapterEvent.RunFinished>().lastOrNull()?.unaudited else null)
+            return history.record(RunRecord(
+                run, report, result.invalid, stable, sampleSize, target, watched, testsRestricted = testsRestricted, subset = subset, sources = sources,
+                fingerprint = fingerprint, tests = tests, manifests = manifests, narrowed = narrowed, startedAtMillis = startedAt,
+                warnings = result.events.filterIsInstance<AdapterEvent.Warning>().map { it.toRunWarning() }, flakyTests = FlakyNames.of(result.events),
+                audit = context.audit, closures = closures, reused = reuseState?.records, partialRun = partialRun, partialReason = partialReason,
+                unaudited = if (context.audit) result.events.filterIsInstance<AdapterEvent.RunFinished>().lastOrNull()?.unaudited else null,
+            ))
         }
 
         if (reuseState != null && reuseState.plan.retest.isEmpty()) {
@@ -238,11 +227,12 @@ class MutationRunController(private val runner: CommandRunner, private val clock
      * skipped, saying "only tests changed" when every change is a test. A diff run never samples, reuses or records
      * import closures, so those arguments of [run] do not apply to it.
      */
-    private fun runDiff(
-        workspace: Workspace, target: String, context: RunContext, observer: RunObserver, history: HistoryStore, cancel: CancelToken,
-        testsRestricted: Boolean, fingerprint: RunFingerprint?, usedTests: Map<String, List<String>>?, changedAll: ChangedLines,
-        related: RelatedSources?,
-    ): ControllerRun {
+    private fun runDiff(spec: RunSpec, mode: RunMode.Diff, observer: RunObserver, history: HistoryStore, cancel: CancelToken): ControllerRun {
+        val workspace = spec.workspace
+        val target = spec.target
+        val context = spec.context
+        val changedAll = mode.changed
+        val related = mode.related
         val scope = context.targetFiles.map { context.workspaceRoot.relativize(it.toAbsolutePath()).joinToString("/") }.toSet()
         val prefix = target.trim('/').takeIf { it.isNotEmpty() && it != "." }
         fun inTarget(file: String) = if (scope.isNotEmpty()) file in scope else prefix == null || file == prefix || file.startsWith("$prefix/")
@@ -285,9 +275,9 @@ class MutationRunController(private val runner: CommandRunner, private val clock
                 changedLinesFile = file,
             )
             return execute(
-                workspace, target, scoped, observer, history, cancel, sampleSize = null, subset = true, testsRestricted = testsRestricted,
-                fingerprint = fingerprint, usedTests = usedTests, narrowed = testsRestricted, reuse = null, closures = null,
-                scope = ChangedLines(effective.files.filterKeys { it in files }),
+                spec.copy(context = scoped, narrowed = spec.testsRestricted),
+                Plan(sampleSize = null, subset = true, reuse = null, closures = null, scope = ChangedLines(effective.files.filterKeys { it in files })),
+                observer, history, cancel,
             )
         } finally {
             file?.let(Files::deleteIfExists)

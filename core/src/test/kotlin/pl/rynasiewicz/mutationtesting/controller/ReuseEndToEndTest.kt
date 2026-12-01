@@ -106,9 +106,11 @@ class ReuseEndToEndTest {
         val fileInputs = ReuseWiring.inputs(commands, workspace, context(), observer, files, { setOf(testPath) }, setOf(testPath), hash)
         val current = CurrentInputs(fingerprint = fingerprint, hashFiles = hash)
         return MutationRunController(commands) { clock++ }.run(
-            workspace, "lib", context(), observer, history,
-            fingerprint = RunFingerprint(fingerprint), usedTests = mapOf(testPath to listOf("import")),
-            reuse = ReuseWiring.request(reuse, current, fileInputs), closures = ReuseWiring.closures(fileInputs),
+            RunSpec(
+                workspace, "lib", context(), RunMode.Full(reuse = ReuseWiring.request(reuse, current, fileInputs), closures = ReuseWiring.closures(fileInputs)),
+                fingerprint = RunFingerprint(fingerprint), usedTests = mapOf(testPath to listOf("import")),
+            ),
+            observer, history,
         )
     }
 

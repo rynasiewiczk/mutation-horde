@@ -13,6 +13,7 @@ import pl.rynasiewicz.mutationtesting.config.Thresholds
 import pl.rynasiewicz.mutationtesting.config.Workspace
 import pl.rynasiewicz.mutationtesting.controller.MutantStatus
 import pl.rynasiewicz.mutationtesting.history.HistoryEntry
+import pl.rynasiewicz.mutationtesting.history.RunRecord
 import pl.rynasiewicz.mutationtesting.history.HistoryStore
 import pl.rynasiewicz.mutationtesting.protocol.ProtocolFixtures
 import pl.rynasiewicz.mutationtesting.report.Metrics
@@ -33,7 +34,7 @@ class ExplorerPromptTest {
         val store = HistoryStore(root, "app", Storage(reportName = "{runId}.json")) { Instant.parse("2026-11-06T10:00:00Z") }
         val mutants = statuses.mapIndexed { i, s -> ProtocolFixtures.mutant("${i + 1}", i + 1, s, replacement = "r${i + 1}") }.toTypedArray()
         val report = MutationReport.read(ProtocolFixtures.report("2", *mutants))
-        store.record(Reconciler.reconcile(emptyList(), report, false), report, invalid = false, stableIds = true, sampleSize = null, target = target)
+        store.record(RunRecord(Reconciler.reconcile(emptyList(), report, false), report, invalid = false, stableIds = true, sampleSize = null, target = target))
         return store
     }
 

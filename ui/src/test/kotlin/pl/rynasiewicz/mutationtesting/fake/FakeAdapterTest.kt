@@ -19,6 +19,7 @@ import pl.rynasiewicz.mutationtesting.config.Workspace
 import pl.rynasiewicz.mutationtesting.controller.AdapterEvent
 import pl.rynasiewicz.mutationtesting.controller.CommandRunner
 import pl.rynasiewicz.mutationtesting.controller.ControllerRun
+import pl.rynasiewicz.mutationtesting.controller.RunSpec
 import pl.rynasiewicz.mutationtesting.controller.EditorLock
 import pl.rynasiewicz.mutationtesting.controller.JavaProcessLauncher
 import pl.rynasiewicz.mutationtesting.controller.MutationRunController
@@ -112,7 +113,7 @@ class FakeAdapterTest {
             targetFiles = listOf(target),
             journal = root.resolve(".journal/run.json"),
         )
-        return MutationRunController(CommandRunner(JavaProcessLauncher(), RunSlots(), NoLock)).run(workspace, "lib/a.dart", context, observer, history)
+        return MutationRunController(CommandRunner(JavaProcessLauncher(), RunSlots(), NoLock)).run(RunSpec(workspace, "lib/a.dart", context), observer, history)
     }
 
     /** Runs each declared command as a plain process, for the contract suite. */

@@ -15,6 +15,7 @@ import pl.rynasiewicz.mutationtesting.config.Workspace
 import pl.rynasiewicz.mutationtesting.controller.AdapterEvent
 import pl.rynasiewicz.mutationtesting.controller.Watch
 import pl.rynasiewicz.mutationtesting.history.HistoryEntry
+import pl.rynasiewicz.mutationtesting.history.RunRecord
 import pl.rynasiewicz.mutationtesting.history.HistoryStore
 import pl.rynasiewicz.mutationtesting.history.RecordResult
 import pl.rynasiewicz.mutationtesting.report.MutationReport
@@ -71,10 +72,10 @@ class LearnedMappingTest {
     }
 
     private fun record(store: HistoryStore, report: MutationReport, sampled: Boolean = false, testsRestricted: Boolean = false, subset: Boolean = false): RecordResult =
-        store.record(
+        store.record(RunRecord(
             Reconciler.reconcile(emptyList(), report, sampled), report, invalid = false, stableIds = true, sampleSize = if (sampled) 5 else null,
             watched = Watch.fingerprint(root, watch), testsRestricted = testsRestricted, subset = subset,
-        )
+        ))
             .also { now = now.plus(Duration.ofMinutes(1)) }
 
     private fun learn(store: HistoryStore, learn: Boolean = true, reportRoot: String? = null) =
@@ -118,9 +119,9 @@ class LearnedMappingTest {
         val store = store()
         val report = report(listOf(M("lib/a.dart", coveredBy = listOf("t1"))))
         val partial = Reconciler.reconcile(listOf(AdapterEvent.MutantStarted("m0")), null, sampled = false)
-        store.record(partial, null, invalid = false, stableIds = true, sampleSize = null)
-        store.record(Reconciler.reconcile(emptyList(), report, false), report, invalid = true, stableIds = true, sampleSize = null)
-        store.record(Reconciler.reconcile(emptyList(), report, false), null, invalid = false, stableIds = true, sampleSize = null)
+        store.record(RunRecord(partial, null, invalid = false, stableIds = true, sampleSize = null))
+        store.record(RunRecord(Reconciler.reconcile(emptyList(), report, false), report, invalid = true, stableIds = true, sampleSize = null))
+        store.record(RunRecord(Reconciler.reconcile(emptyList(), report, false), null, invalid = false, stableIds = true, sampleSize = null))
         assertEquals(emptyList<LearnedLink>(), learn(store).links)
     }
 
