@@ -68,7 +68,7 @@ not the exit code. Each reference adapter uses its own conventions; document you
 ### `describe`
 
 Required field `adapter: {id, version}`. Optional: `tool` and `sdk` (`{name, version}`), `mutators` (the
-effective set before any selection, or `null` when the tool cannot say), `inputs` (files whose change makes
+effective set before any selection, or `null` when the tool cannot say; a `null` is fingerprinted as untracked, which always counts as a settings change, so an adapter that reports `null` can never reuse results), `inputs` (files whose change makes
 the output stale), `inputGlobs` (globs whose matching files appearing or changing make it stale) and
 `fingerprint` (a string map; each entry joins the run fingerprint as `describe.<key>`). The output is cached
 until an input changes (`DescribeCache.kt`) and feeds the run fingerprint (`Fingerprint.kt`), which decides

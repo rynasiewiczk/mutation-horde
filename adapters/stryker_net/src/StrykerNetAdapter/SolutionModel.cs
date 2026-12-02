@@ -110,7 +110,8 @@ public sealed class SolutionModel
         var elements = document.Descendants().ToList();
         string? Property(string name) => elements.LastOrDefault(e => e.Name.LocalName == name)?.Value.Trim();
         IEnumerable<string> Items(string name) => elements.Where(e => e.Name.LocalName == name)
-            .Select(e => (string?)e.Attribute("Include")).OfType<string>();
+            .Select(e => (string?)e.Attribute("Include")).OfType<string>()
+            .SelectMany(include => include.Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries));
 
         var frameworks = (Property("TargetFrameworks") ?? Property("TargetFramework") ?? "")
             .Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
@@ -133,32 +134,32 @@ public sealed class SolutionModel
         foreach (var item in elements.Where(e => e.Name.LocalName is "Compile" or "ProjectReference"))
         {
             var include = (string?)item.Attribute("Include") ?? "";
-            if (include.Contains('*')) return "wildcard " + item.Name.LocalName + " Include";
+            if (include.Contains('*') || include.Contains('?')) return "wildcard " + item.Name.LocalName + " Include";
             if (include.Contains("$(")) return "$(Var) path in " + item.Name.LocalName;
+            if (include.Contains("@(") || include.Contains("%(")) return "item list or metadata in " + item.Name.LocalName;
         }
         if (elements.Any(e => e.Name.LocalName == "Import"
                 && ((string?)e.Attribute("Project") ?? "").EndsWith(".projitems", StringComparison.OrdinalIgnoreCase)))
             return ".projitems import";
-        for (var folder = directory; folder is not null && IsInside(root, folder); folder = System.IO.Path.GetDirectoryName(folder))
+        if (elements.FirstOrDefault(IsFileImport) is { } import) return $"<Import> of {(string?)import.Attribute("Project")}";
+        for (var folder = directory; folder is not null; folder = System.IO.Path.GetDirectoryName(folder))
             foreach (var name in new[] { "Directory.Build.props", "Directory.Build.targets" })
             {
                 var file = System.IO.Path.Combine(folder, name);
-                if (System.IO.File.Exists(file) && AddsItems(file)) return $"{Relative(root, file)} adds Compile or ProjectReference items";
+                if (System.IO.File.Exists(file) && AddsItems(file)) return $"{Relative(root, file)} adds Compile or ProjectReference items, or imports another file";
             }
         return null;
     }
 
-    private static bool IsInside(string root, string folder)
-    {
-        var relative = Relative(root, folder);
-        return !relative.StartsWith("..", StringComparison.Ordinal) && !System.IO.Path.IsPathRooted(relative);
-    }
+    /// <summary>An `Import` of a file; an SDK import (`Sdk` attribute) is the SDK's own, which adds only the default globs.</summary>
+    private static bool IsFileImport(XElement e) =>
+        e.Name.LocalName == "Import" && e.Attribute("Project") is not null && e.Attribute("Sdk") is null;
 
     private static bool AddsItems(string file)
     {
         try
         {
-            return XDocument.Load(file).Descendants().Any(e => e.Name.LocalName is "Compile" or "ProjectReference"
+            return XDocument.Load(file).Descendants().Any(e => IsFileImport(e) || e.Name.LocalName is "Compile" or "ProjectReference"
                 && (e.Attribute("Include") is not null || e.Attribute("Update") is not null));
         }
         catch (System.Xml.XmlException) { return true; }

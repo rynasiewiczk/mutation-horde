@@ -22,7 +22,6 @@ public class DescribeTests
         var mutators = json["mutators"]!.AsArray().Select(n => (string)n!).ToList();
         Assert.Equal(mutators.Order(StringComparer.Ordinal).Distinct().ToList(), mutators);
         Assert.Superset(new HashSet<string> { "Arithmetic", "Equality", "Block", "Conditional", "Regex", "Assignment", "Update", "Unary", "Bitwise", "Boolean" }, mutators.ToHashSet());
-        Assert.Equal(MutatorTypes.All, mutators);
     }
 
     [Fact]

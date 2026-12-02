@@ -481,12 +481,6 @@
           "flags": [
             "--reuse"
           ]
-        },
-        {
-          "run": true,
-          "flags": [
-            "--reuse"
-          ]
         }
       ]
     },
@@ -500,6 +494,13 @@
           "flags": [
             "--reuse"
           ]
+        },
+        {
+          "run": true,
+          "flags": [
+            "--reuse"
+          ],
+          "expect": "reused-control"
         },
         {
           "patch": "patches/limits-comment.patch"
@@ -525,6 +526,13 @@
           "flags": [
             "--reuse"
           ]
+        },
+        {
+          "run": true,
+          "flags": [
+            "--reuse"
+          ],
+          "expect": "reused-control"
         },
         {
           "patch": "patches/tax-comment.patch"

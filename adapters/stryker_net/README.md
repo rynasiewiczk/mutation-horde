@@ -110,6 +110,26 @@ the mutation controller. Commands: `describe`, `listTargets`, `run`, `cleanup` (
   The adapter's `FullRunReason` guards are therefore moot. Reuse for Stryker.NET stays the controller's file-level
   reuse (ADR 0030). To reproduce or re-check, see the next section.
 
+## Reusing results (`listImports`)
+
+`stryker-net-adapter.dll listImports --workspace DIR` prints the import graph for `--reuse` and import-driven Outdated, at
+**project level** and without MSBuild evaluation: a `.cs` file depends on every file of its project (and of each project
+whose folder contains it, or that links it with `Compile Include`) and of the projects in its `ProjectReference` closure.
+An edit anywhere in a project re-tests the whole project, and an edit in a referenced project re-tests its dependants.
+
+- Falls back to all-to-all (both directions, with a stderr note): a `.cs` file outside every project, a project that is not
+  well-formed XML, a wildcard (`*`, `?`), `$(Var)`, `@(...)` or `%(...)` in a `Compile`/`ProjectReference` Include, any
+  `<Import Project=...>` without `Sdk` (including `.projitems`), and a `Directory.Build.props`/`.targets` (also above the
+  workspace) that adds items or imports another file. `;`-lists in an Include are split.
+- A `ProjectReference` the graph cannot see (outside the workspace, a skipped folder, missing) ties the referencing project's
+  files, and those of projects that reach it, to the never-existing `.mutation/unresolved/<project>`, so they are tested
+  again every run. Files of such a project outside the workspace, and Directory.Build files above it, are not hashed.
+- Only `.cs` files are keys: `.razor`, `.cshtml`, `.xaml`, `.resx`, embedded resources and F#/VB projects are not seen.
+- The output is linear (a ring per project, one edge to the first file of each project in the closure), so
+  `staleness.transitiveDepth` counts **ring hops**, not project steps: depth 1 does not mean "the whole project".
+- `describe` reports `mutators` as the constant table of `MutatorTypes`; the real invalidation comes from the tool version,
+  the merged `stryker-config.json` subset, `mutators` selection and the ignore file in the fingerprint.
+
 ## Re-checking on a new dotnet-stryker release
 
 Baseline mode is re-decided per release by the spike, not by reading changelogs. From this adapter dir:

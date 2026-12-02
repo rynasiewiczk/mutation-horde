@@ -155,7 +155,7 @@ public class ProjectGraphTests
     }
 
     [Fact]
-    public void Paths_are_workspace_relative_with_forward_slashes_and_a_reference_outside_the_workspace_is_dropped()
+    public void Paths_are_workspace_relative_with_forward_slashes_and_a_reference_outside_the_workspace_never_leaks_its_path()
     {
         using var solution = new TempSolution()
             .Project("src/Core/Core.csproj", references: @"..\..\..\Elsewhere\Other.csproj")
@@ -167,7 +167,7 @@ public class ProjectGraphTests
             {
                 Assert.DoesNotContain('\\', path);
                 Assert.False(Path.IsPathRooted(path) || path.StartsWith("..") || path.Length > 1 && path[1] == ':', path);
-                Assert.Contains(path, graph.Keys);
+                Assert.True(graph.ContainsKey(path) || path == ProjectGraph.UnresolvedMarker + "src/Core/Core.csproj", path);
             }
     }
 
@@ -221,6 +221,130 @@ public class ProjectGraphTests
         using var document = JsonDocument.Parse(ProjectGraph.Json(graph));
         Assert.Equal(JsonValueKind.Object, document.RootElement.ValueKind);
         Assert.Equal(graph.Keys.Order(StringComparer.Ordinal), document.RootElement.EnumerateObject().Select(p => p.Name));
+    }
+}
+
+public class ProjectGraphReviewTests
+{
+    private static (IReadOnlyDictionary<string, List<string>> Graph, List<string> Notes) Build(TempSolution solution)
+    {
+        var notes = new List<string>();
+        return (ProjectGraph.Of(solution.Root, notes.Add), notes);
+    }
+
+    private static HashSet<string> Closure(IReadOnlyDictionary<string, List<string>> graph, string file)
+    {
+        var seen = new HashSet<string> { file };
+        var pending = new Stack<string>([file]);
+        while (pending.Count > 0)
+            foreach (var next in graph.GetValueOrDefault(pending.Pop()) ?? [])
+                if (seen.Add(next)) pending.Push(next);
+        return seen;
+    }
+
+    private static TempSolution Services() => new TempSolution()
+        .Project("src/Core/Core.csproj")
+        .Project("src/Data/Data.csproj")
+        .File("src/Core/Rules.cs", "class Rules {}")
+        .File("src/Data/Repo.cs", "class Repo {}");
+
+    [Fact]
+    public void A_semicolon_list_of_project_references_is_split()
+    {
+        using var solution = Services()
+            .Project("src/App/App.csproj", references: @"..\Core\Core.csproj;..\Data\Data.csproj")
+            .File("src/App/Service.cs", "class Service {}");
+        var (graph, _) = Build(solution);
+        Assert.Contains("src/Core/Rules.cs", Closure(graph, "src/App/Service.cs"));
+        Assert.Contains("src/Data/Repo.cs", Closure(graph, "src/App/Service.cs"));
+    }
+
+    [Fact]
+    public void A_semicolon_list_of_linked_compile_items_is_split()
+    {
+        using var solution = Services()
+            .File("src/Core/Extra.cs", "class Extra {}")
+            .Project("src/App/App.csproj", items: @"<Compile Include=""..\Core\Rules.cs;..\Core\Extra.cs"" />")
+            .File("src/App/Service.cs", "class Service {}");
+        var (graph, _) = Build(solution);
+        Assert.Contains("src/App/Service.cs", Closure(graph, "src/Core/Extra.cs"));
+        Assert.Contains("src/App/Service.cs", Closure(graph, "src/Core/Rules.cs"));
+    }
+
+    [Theory]
+    [InlineData(@"<Compile Include=""Gen?.cs"" />")]
+    [InlineData(@"<Compile Include=""@(Generated)"" />")]
+    [InlineData(@"<Compile Include=""%(Item.Path)"" />")]
+    public void Other_msbuild_item_syntax_makes_the_project_all_to_all(string item)
+    {
+        using var solution = Services().Project("src/Odd/Odd.csproj", items: item).File("src/Odd/F.cs", "class F {}");
+        var (graph, notes) = Build(solution);
+        Assert.Contains(notes, n => n.Contains("src/Odd/Odd.csproj"));
+        Assert.Equal(graph.Keys.ToHashSet(), Closure(graph, "src/Odd/F.cs"));
+    }
+
+    [Theory]
+    [InlineData(@"..\..\..\Elsewhere\Other.csproj")]
+    [InlineData(@"..\Missing\Missing.csproj")]
+    public void A_project_reference_the_graph_cannot_see_ties_every_file_to_an_unresolved_marker(string reference)
+    {
+        using var solution = Services()
+            .Project("src/App/App.csproj", references: @"..\Core\Core.csproj," + reference)
+            .Project("tests/App.Tests/App.Tests.csproj", references: @"..\..\src\App\App.csproj", packages: "Microsoft.NET.Test.Sdk,xunit")
+            .File("src/App/Service.cs", "class Service {}")
+            .File("tests/App.Tests/ServiceTests.cs", "class ServiceTests {}");
+        var (graph, notes) = Build(solution);
+        Assert.Contains(notes, n => n.Contains("src/App/App.csproj") && n.Contains("unresolved"));
+        const string marker = ".mutation/unresolved/src/App/App.csproj";
+        Assert.Contains(marker, Closure(graph, "src/App/Service.cs"));
+        Assert.Contains(marker, Closure(graph, "tests/App.Tests/ServiceTests.cs"));
+        Assert.DoesNotContain(marker, Closure(graph, "src/Core/Rules.cs"));
+        Assert.DoesNotContain(marker, graph.Keys);
+    }
+
+    [Fact]
+    public void A_linked_compile_item_whose_case_differs_from_the_file_still_joins_the_linking_project()
+    {
+        using var solution = Services()
+            .Project("src/App/App.csproj", items: @"<Compile Include=""..\core\RULES.cs"" />")
+            .File("src/App/Service.cs", "class Service {}");
+        var (graph, _) = Build(solution);
+        Assert.Contains("src/App/Service.cs", Closure(graph, "src/Core/Rules.cs"));
+    }
+
+    [Fact]
+    public void An_import_that_is_not_an_sdk_import_makes_the_project_all_to_all()
+    {
+        using var solution = Services()
+            .Project("src/Odd/Odd.csproj", items: @"<Import Project=""../build\Common.targets"" />")
+            .File("src/Odd/F.cs", "class F {}");
+        var (graph, notes) = Build(solution);
+        Assert.Contains(notes, n => n.Contains("src/Odd/Odd.csproj") && n.Contains("Import"));
+        Assert.Equal(graph.Keys.ToHashSet(), Closure(graph, "src/Odd/F.cs"));
+    }
+
+    [Fact]
+    public void A_directory_build_props_that_imports_another_file_is_all_to_all()
+    {
+        using var solution = Services().File("src/Directory.Build.props", @"<Project><Import Project=""../build\Items.props"" /></Project>");
+        var (graph, notes) = Build(solution);
+        Assert.Contains(notes, n => n.Contains("Directory.Build.props"));
+        Assert.Equal(graph.Keys.ToHashSet(), Closure(graph, "src/Core/Rules.cs"));
+    }
+
+    [Fact]
+    public void A_directory_build_props_above_the_workspace_that_adds_items_is_all_to_all()
+    {
+        using var outer = new TempSolution()
+            .File("Directory.Build.props", @"<Project><ItemGroup><ProjectReference Include=""gen/Gen.csproj"" /></ItemGroup></Project>")
+            .Project("ws/src/Core/Core.csproj")
+            .File("ws/src/Core/Rules.cs", "class Rules {}")
+            .Project("ws/src/Data/Data.csproj")
+            .File("ws/src/Data/Repo.cs", "class Repo {}");
+        var notes = new List<string>();
+        var graph = ProjectGraph.Of(Path.Combine(outer.Root, "ws"), notes.Add);
+        Assert.Contains(notes, n => n.Contains("Directory.Build.props"));
+        Assert.Equal(graph.Keys.ToHashSet(), Closure(graph, "src/Core/Rules.cs"));
     }
 }
 
