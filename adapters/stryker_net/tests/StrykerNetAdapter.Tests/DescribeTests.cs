@@ -19,8 +19,10 @@ public class DescribeTests
         Assert.Equal("5.0.0", (string?)json["tool"]!["version"]);
         Assert.Equal("dotnet", (string?)json["sdk"]!["name"]);
         Assert.Equal("10.0.102", (string?)json["sdk"]!["version"]);
-        Assert.True(json.ContainsKey("mutators"));
-        Assert.Null(json["mutators"]);
+        var mutators = json["mutators"]!.AsArray().Select(n => (string)n!).ToList();
+        Assert.Equal(mutators.Order(StringComparer.Ordinal).Distinct().ToList(), mutators);
+        Assert.Superset(new HashSet<string> { "Arithmetic", "Equality", "Block", "Conditional", "Regex", "Assignment", "Update", "Unary", "Bitwise", "Boolean" }, mutators.ToHashSet());
+        Assert.Equal(MutatorTypes.All, mutators);
     }
 
     [Fact]

@@ -36,7 +36,7 @@ public static class Describe
         {
             ["adapter"] = new JsonObject { ["id"] = AdapterId, ["version"] = AdapterVersion },
             ["tool"] = new JsonObject { ["name"] = StrykerVersion.PackageId, ["version"] = tool },
-            ["mutators"] = null,
+            ["mutators"] = new JsonArray(MutatorTypes.All.Select(m => (JsonNode)m!).ToArray()),
             ["inputs"] = new JsonArray(Inputs(model).Select(i => (JsonNode)i!).ToArray()),
             ["inputGlobs"] = new JsonArray(InputGlobs.Select(g => (JsonNode)g!).ToArray()),
             ["fingerprint"] = fingerprint,

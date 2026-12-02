@@ -37,6 +37,14 @@ public static partial class MutatorTypes
         ["assignment statement mutation"] = "Assignment",
     };
 
+    /// <summary>
+    /// Every type token <see cref="Of"/> can return, sorted: the mutators `describe` reports, so a run's fingerprint
+    /// is tracked and its results can be reused (ADR 0030). The tool version and `strykerConfig` already change it.
+    /// </summary>
+    public static IReadOnlyList<string> All { get; } = Known.Values
+        .Concat(["Conditional", "Regex", "Assignment", "Update", "Unary", "Boolean", "Bitwise"])
+        .Distinct().Order(StringComparer.Ordinal).ToList();
+
     public static string? Of(string? mutatorName)
     {
         if (string.IsNullOrWhiteSpace(mutatorName)) return null;
