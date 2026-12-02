@@ -125,24 +125,6 @@ object ConfigLoader {
     }
 
     private fun layerErrors(layer: ConfigLayer): List<LocatedError> {
-        val schemaErrors = ConfigSchema.validateLayer(layer.tree)
-        val pathErrors = if (layer.source == LayerSource.COMMITTED) AbsolutePaths.find(layer.tree) else emptyList()
-        return (schemaErrors + pathErrors).map { LocatedError(it.pointer, it.message, layer.locate(it.pointer)) }
-    }
-}
-
-/** The committed file is shared, so it may hold only relative paths; machine paths go in the local file. */
-internal object AbsolutePaths {
-    private val absolute = Regex("""^([A-Za-z]:[\\/]|/|\\\\)""")
-
-    /** Free text, not paths. */
-    private val freeText = setOf("prompts", "output", "eventPrefix", "\$schema")
-
-    fun find(tree: JsonNode, pointer: String = ""): List<ConfigError> = when {
-        tree.isTextual && absolute.containsMatchIn(tree.asText()) ->
-            listOf(ConfigError(pointer, "Absolute path \"${tree.asText()}\" in ${ConfigFiles.COMMITTED}; put machine paths in ${ConfigFiles.LOCAL}"))
-        tree.isObject -> tree.properties().filter { it.key !in freeText }.flatMap { (key, value) -> find(value, "$pointer/$key") }
-        tree.isArray -> tree.flatMapIndexed { i, value -> find(value, "$pointer/$i") }
-        else -> emptyList()
+        return ConfigLayers.layerErrors(layer.source, layer.tree).map { LocatedError(it.pointer, it.message, layer.locate(it.pointer)) }
     }
 }

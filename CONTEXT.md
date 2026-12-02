@@ -260,3 +260,11 @@ same target. It is resolved before the run starts, so `latest-full` never names 
 with a different fingerprint only warns. Not Stryker.NET's `--with-baseline` baseline, which is a tool's own
 incremental state (see Reused result); nor the `baseline-run` of the Stryker.NET spike. Not an Unmutated test run.
 _Avoid_: Reference run, last run
+
+**Committed config**:
+`.mutation-controller.json`, shared through git. It holds only values that differ from the built-in defaults and no machine path (an absolute path anywhere in it, in an array too, fails the load). Whatever the loader rejects there, the Configuration wizard moves to the Local overrides by the same rule (`ConfigLayers`).
+_Avoid_: Project config, shared config
+
+**Local overrides**:
+`.mutation-controller.local.json`, gitignored and per machine. It holds `jobs`, every machine path and the settings page's `timeout`/`sample` overrides, and names only workspaces the Committed config declares. A wizard re-run keeps every override it does not set itself.
+_Avoid_: User config, local config

@@ -3,6 +3,7 @@ package pl.rynasiewicz.mutationtesting.wizard
 import com.fasterxml.jackson.databind.JsonNode
 import pl.rynasiewicz.mutationtesting.config.ConfigFiles
 import pl.rynasiewicz.mutationtesting.config.ConfigJson
+import pl.rynasiewicz.mutationtesting.config.ConfigLayers
 import pl.rynasiewicz.mutationtesting.config.ConfigVersionGuard
 import pl.rynasiewicz.mutationtesting.controller.AdapterStamp
 import pl.rynasiewicz.mutationtesting.controller.AdapterTreeHash
@@ -54,7 +55,8 @@ object RegenerateDiff {
         data class Preview(val changes: List<FileChange>, val warnings: List<String>, val manualMerges: List<ManualMerge>) : Result
     }
 
-    fun render(config: JsonNode): String = ConfigJson.mapper.writerWithDefaultPrettyPrinter().writeValueAsString(config) + "\n"
+    /** The text of a config file, in [previous]'s indent when it has one. */
+    fun render(config: JsonNode, previous: String? = null): String = ConfigLayers.render(config, previous)
 
     fun plan(configDir: Path, generated: GeneratedConfig, adapters: List<AdapterTarget>): Result {
         val committed = configDir.resolve(ConfigFiles.COMMITTED)
@@ -79,9 +81,9 @@ object RegenerateDiff {
 
     /** Compared as JSON so formatting alone is not a change. */
     private fun configChange(file: Path, generated: JsonNode): FileChange? {
-        val existing = readTree(file)
-        if (existing == generated) return null
-        return FileChange(file, existing?.let { Files.readString(file) }, render(generated))
+        val text = if (Files.isRegularFile(file)) Files.readString(file) else null
+        if (text?.let(ConfigJson::read) == generated) return null
+        return FileChange(file, text, render(generated, text))
     }
 
     private fun workspaceWarnings(existing: JsonNode, generated: JsonNode): List<String> {

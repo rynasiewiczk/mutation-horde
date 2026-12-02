@@ -2,7 +2,8 @@ package pl.rynasiewicz.mutationtesting.wizard
 
 import com.fasterxml.jackson.databind.JsonNode
 import com.fasterxml.jackson.databind.node.ObjectNode
-import pl.rynasiewicz.mutationtesting.config.AbsolutePaths
+import pl.rynasiewicz.mutationtesting.config.ConfigLayers
+import pl.rynasiewicz.mutationtesting.config.LayerSource
 import pl.rynasiewicz.mutationtesting.config.BuiltInDefaults
 import pl.rynasiewicz.mutationtesting.config.ConfigJson
 import pl.rynasiewicz.mutationtesting.config.ConfigMerge
@@ -150,7 +151,7 @@ object WizardFixtures {
 
     /**
      * A committed workspace value equal to its built-in default (`workspace-defaults.json`, at any
-     * depth), or a machine path: one the loader rejects ([AbsolutePaths]) or one embedded in an
+     * depth), or a machine path: one the loader rejects ([ConfigLayers.layerErrors]) or one embedded in an
      * adapter argv element that the generator refuses (`--x=C:\y`, `~/bin`).
      *
      * Scope: built-in defaults only. A value equal to a descriptor template default is not flagged,
@@ -164,7 +165,7 @@ object WizardFixtures {
             ConfigGenerator.argvMachinePaths(w).map { (key, element) -> "/workspaces/$i/${key.replace('.', '/')}" to element }
         }
         val argvPointers = argv.map { it.first }.toSet()
-        val paths = AbsolutePaths.find(committed)
+        val paths = ConfigLayers.layerErrors(LayerSource.COMMITTED, committed).filter { it.message.startsWith("Absolute path") }
             .filter { error -> argvPointers.none { error.pointer.startsWith("$it/") } }
             .map { "${it.pointer}: ${it.message}" }
         return defaults + paths + argv.map { (pointer, element) -> "$pointer: machine path \"$element\" in an adapter argv" }

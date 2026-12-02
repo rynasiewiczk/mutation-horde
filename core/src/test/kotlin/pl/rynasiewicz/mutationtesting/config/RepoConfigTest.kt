@@ -40,7 +40,7 @@ class RepoConfigTest {
 
     @Test
     fun `the committed file holds no absolute path`() {
-        assertEquals(emptyList<ConfigError>(), AbsolutePaths.find(tree()))
+        assertEquals(emptyList<ConfigError>(), ConfigLayers.layerErrors(LayerSource.COMMITTED, tree()))
     }
 
     @Test

@@ -118,9 +118,9 @@ object LocalOverridesWriter {
         }
         if (root == before) return Result.Unchanged
 
-        val errors = ConfigSchema.validateLayer(root)
+        val errors = ConfigLayers.layerErrors(LayerSource.LOCAL, root)
         if (errors.isNotEmpty()) return Result.Invalid(errors.first().message)
-        return Result.Written(render(root, local))
+        return Result.Written(ConfigLayers.render(root, local))
     }
 
     private fun parse(text: String): JsonNode? = try {
@@ -148,46 +148,6 @@ object LocalOverridesWriter {
             val workspaces = root.get(WORKSPACES) as ArrayNode
             workspaces.remove(workspaces.indexOf(target))
             if (workspaces.isEmpty) root.remove(WORKSPACES)
-        }
-    }
-
-    // Keeps the file's own indent unit; Jackson's pretty printer would reformat colons and arrays.
-    private fun render(root: ObjectNode, previous: String?): String {
-        val unit = previous?.let(::indentUnit) ?: "  "
-        val out = StringBuilder()
-        emit(root, out, unit, 0)
-        return out.append('\n').toString()
-    }
-
-    private fun indentUnit(text: String): String? =
-        text.lineSequence().firstOrNull { it.startsWith(" ") || it.startsWith("\t") }
-            ?.takeWhile { it == ' ' || it == '\t' }
-            ?.let { lead -> if (lead.startsWith("\t")) "\t" else lead }
-
-    private fun emit(node: JsonNode, out: StringBuilder, unit: String, depth: Int) {
-        val pad = unit.repeat(depth + 1)
-        when {
-            node.isObject && node.isEmpty -> out.append("{}")
-            node.isArray && node.isEmpty -> out.append("[]")
-            node.isObject -> {
-                out.append("{\n")
-                node.properties().forEachIndexed { i, (key, value) ->
-                    out.append(pad).append(ConfigJson.mapper.writeValueAsString(key)).append(": ")
-                    emit(value, out, unit, depth + 1)
-                    out.append(if (i < node.size() - 1) ",\n" else "\n")
-                }
-                out.append(unit.repeat(depth)).append('}')
-            }
-            node.isArray -> {
-                out.append("[\n")
-                node.forEachIndexed { i, value ->
-                    out.append(pad)
-                    emit(value, out, unit, depth + 1)
-                    out.append(if (i < node.size() - 1) ",\n" else "\n")
-                }
-                out.append(unit.repeat(depth)).append(']')
-            }
-            else -> out.append(ConfigJson.mapper.writeValueAsString(node))
         }
     }
 }

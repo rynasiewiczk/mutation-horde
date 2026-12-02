@@ -10,7 +10,8 @@ import org.junit.jupiter.api.io.TempDir
 import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.MethodSource
 import org.junit.jupiter.params.provider.ValueSource
-import pl.rynasiewicz.mutationtesting.config.AbsolutePaths
+import pl.rynasiewicz.mutationtesting.config.ConfigLayers
+import pl.rynasiewicz.mutationtesting.config.LayerSource
 import pl.rynasiewicz.mutationtesting.config.ConfigError
 import pl.rynasiewicz.mutationtesting.config.ConfigSchema
 import pl.rynasiewicz.mutationtesting.config.Variables
@@ -51,7 +52,7 @@ class DescriptorWorkspaceTest {
         val config = config(workspace)
         assertEquals(emptyList<ConfigError>(), ConfigSchema.validate(config))
         assertEquals(emptyList<ConfigError>(), ConfigSchema.validateLayer(config))
-        assertEquals(emptyList<ConfigError>(), AbsolutePaths.find(config))
+        assertEquals(emptyList<ConfigError>(), ConfigLayers.layerErrors(LayerSource.COMMITTED, config))
         assertTrue(strings(workspace).none { "\${adapterDir}" in it || "\${answer:" in it }, workspace.toString())
         assertTrue(strings(workspace["adapter"]["run"]).any { ".mutation/adapters/${descriptor.adapter}/" in it } ||
             strings(workspace["adapter"]["prepare"] ?: JsonNodeFactory.instance.arrayNode()).any { ".mutation/adapters/${descriptor.adapter}/" in it })
@@ -63,7 +64,7 @@ class DescriptorWorkspaceTest {
         val descriptor = AdapterDescriptors.bundled().single { it.id == id }
         project(descriptor)
         val workspace = DescriptorWorkspace.generate(descriptor, "main", ".", DescriptorWorkspace.defaultAnswers(descriptor, root))
-        assertEquals(emptyList<ConfigError>(), AbsolutePaths.find(config(workspace)), "the committed file has no absolute path")
+        assertEquals(emptyList<ConfigError>(), ConfigLayers.layerErrors(LayerSource.COMMITTED, config(workspace)), "the committed file has no absolute path")
         val variables = Variables(Variables.KNOWN.associateWith { "x" } + ("workspaceRoot" to root.toString())) { "x" }
         val adapter = workspace["adapter"]
         val commands = listOf("prepare", "describe", "run").flatMap { key -> listOfNotNull(adapter[key], adapter["windows"]?.get(key)) }

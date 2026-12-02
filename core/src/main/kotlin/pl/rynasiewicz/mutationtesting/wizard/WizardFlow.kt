@@ -1,5 +1,7 @@
 package pl.rynasiewicz.mutationtesting.wizard
 
+import com.fasterxml.jackson.core.JsonProcessingException
+import com.fasterxml.jackson.databind.JsonNode
 import com.fasterxml.jackson.databind.node.ObjectNode
 import pl.rynasiewicz.mutationtesting.config.BuiltInDefaults
 import pl.rynasiewicz.mutationtesting.config.ConfigFiles
@@ -193,7 +195,7 @@ class WizardFlow(
             Step.PREREQUISITES -> step = Step.SETTINGS
             Step.SETTINGS -> {
                 generationError = null
-                val config = when (val generation = ConfigGenerator.generate(model())) {
+                val config = when (val generation = ConfigGenerator.generate(model(), existingLocal())) {
                     is GeneratedConfig -> generation
                     is Generation.Refused -> {
                         generationError = generation.message
@@ -261,6 +263,15 @@ class WizardFlow(
             .also { it.set<ObjectNode>("workspaces", workspaces) }
     }
 
+    /** The local overrides on disk, which a re-run keeps; null when absent or unreadable (the preview then refuses an unreadable file). */
+    private fun existingLocal(): JsonNode? = try {
+        projectRoot.resolve(ConfigFiles.LOCAL).takeIf(Files::isRegularFile)?.let { ConfigJson.read(Files.readString(it)) }
+    } catch (e: JsonProcessingException) {
+        null
+    } catch (e: java.io.IOException) {
+        null
+    }
+
     private fun adapterTargets(): List<AdapterTarget> = checked().mapNotNull { row ->
         row.descriptor?.let { AdapterTarget(projectRoot.resolve(row.root), it) }
     }
@@ -290,8 +301,8 @@ class WizardFlow(
                 if (Files.isRegularFile(gitignore)) Files.readString(gitignore) else null,
                 chosen.flatMap { it.descriptor?.gitignore.orEmpty() },
             )?.let { gitignore to it },
-            projectRoot.resolve(ConfigFiles.COMMITTED) to RegenerateDiff.render(config.committed),
-            projectRoot.resolve(ConfigFiles.LOCAL) to RegenerateDiff.render(config.local),
+            rendered(ConfigFiles.COMMITTED, config.committed),
+            rendered(ConfigFiles.LOCAL, config.local),
         )
         val targets = adapterTargets().distinctBy { it.workspaceRoot to it.descriptor.adapter }
         val handled = mutableSetOf<Path>()
@@ -312,6 +323,11 @@ class WizardFlow(
             return Finished(written, merges, custom, workspaces, e.message ?: e.toString(), notWritten)
         }
         return Finished(written, merges, custom, workspaces)
+    }
+
+    private fun rendered(name: String, config: JsonNode): Pair<Path, String> {
+        val file = projectRoot.resolve(name)
+        return file to RegenerateDiff.render(config, if (Files.isRegularFile(file)) Files.readString(file) else null)
     }
 
     private fun adapterDir(target: AdapterTarget): Path = AdapterStamp.path(target.workspaceRoot, target.descriptor.adapter).parent

@@ -127,17 +127,18 @@ class ConfigGeneratorTest {
     }
 
     @Test
-    fun `arrays outside adapter commands are not argvs and stay in the committed file`() {
+    fun `an array outside adapter commands is no argv, a machine path in it moves whole to the local file`() {
         val generated = generated(
             model {
-                it.with("sources").putArray("include").add("/build/**")
+                it.with("sources").putArray("include").add("lib/**").add("/build/**")
                 it.with("output").putArray("noisePatterns").add("\\[INFO\\]")
             },
         )
 
         val workspace = generated.committed.workspace()
-        assertEquals("/build/**", workspace["sources"]["include"][0].asText())
-        assertEquals("\\[INFO\\]", workspace["output"]["noisePatterns"][0].asText())
+        assertNull(workspace["sources"]?.get("include"), workspace.toString())
+        assertEquals(listOf("lib/**", "/build/**"), generated.local.workspace()["sources"]["include"].map { it.asText() })
+        assertEquals("\\[INFO\\]",workspace["output"]["noisePatterns"][0].asText())
     }
 
     @Test
