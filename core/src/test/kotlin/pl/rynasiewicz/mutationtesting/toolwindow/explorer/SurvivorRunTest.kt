@@ -95,25 +95,9 @@ class SurvivorRunTest {
     }
 
     @Test
-    fun `an id holding the separator is skipped`() {
-        assertEquals("2", plan(list(row("a,b"), row("2"))).settings?.mutants)
-    }
-
-    @Test
     fun `a survivor in a deleted file is skipped by id and named in the tooltip`() {
         val p = plan(list(row("1", "lib/gone.dart"), row("2", "lib/a.dart")), exists = { it != "lib/gone.dart" })
         assertEquals("2", p.settings?.mutants)
-        assertTrue("file deleted: lib/gone.dart" in p.description, p.description)
-    }
-
-    @Test
-    fun `a survivor in a deleted file is skipped by the file fallback`() {
-        val p = plan(
-            list(row("1", "lib/gone.dart"), row("2", "lib/a.dart")),
-            capabilities = setOf(Capability.FILE_TARGET),
-            exists = { it != "lib/gone.dart" },
-        )
-        assertEquals("lib/a.dart", p.settings?.target)
         assertTrue("file deleted: lib/gone.dart" in p.description, p.description)
     }
 

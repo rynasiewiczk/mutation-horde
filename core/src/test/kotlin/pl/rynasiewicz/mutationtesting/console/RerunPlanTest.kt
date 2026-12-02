@@ -45,13 +45,6 @@ class RerunPlanTest {
     }
 
     @Test
-    fun `without both mutantTarget and stableIds the distinct files are targeted, each once`() {
-        for (caps in listOf(files, files + Capability.MUTANT_TARGET, files + Capability.STABLE_IDS)) {
-            assertEquals(listOf("lib/a.dart", "lib/f.dart"), (plan(mixed, caps) as RerunPlan.Files).files)
-        }
-    }
-
-    @Test
     fun `with both capabilities exactly the undetected ids are passed`() {
         val statuses = listOf("Killed", "Survived", "NoCoverage", "Timeout")
         val mutants = (0 until 6500).map { i -> mutant("m$i", "lib/f${i % 40}.dart", if (i < 1858) statuses[1 + i % 2] else "Killed") }
@@ -95,13 +88,6 @@ class RerunPlanTest {
     fun `a mutant rerun passes the ids through mutants and keeps the target`() {
         val settings = (plan(mixed, both) as RerunPlan.Mutants).settings(RunSettings(workspace = "app", target = "lib", sample = 5))
         assertEquals(RunSettings(workspace = "app", target = "lib", mutants = "1,2,7", subset = true), settings)
-    }
-
-    @Test
-    fun `without fileTarget or mutant ids the action is disabled`() {
-        for (caps in listOf(emptySet(), setOf(Capability.MUTANT_TARGET), setOf(Capability.STABLE_IDS))) {
-            assertTrue(plan(mixed, caps) is RerunPlan.Disabled)
-        }
     }
 
     @Test

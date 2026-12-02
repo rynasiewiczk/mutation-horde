@@ -666,16 +666,11 @@ class ExplorerPanel(private val project: Project) : SimpleToolWindowPanel(true, 
             row, tests, pl.rynasiewicz.mutationtesting.console.RerunCapabilities.of(adapter), unsaved, flaky,
         ) { file -> java.nio.file.Files.exists(workspaceRoot.resolve(file)) }
         val base = pl.rynasiewicz.mutationtesting.runconfig.RunSettings(workspace = selected.workspace)
-        val settings = when (plan) {
-            is pl.rynasiewicz.mutationtesting.console.RerunPlan.Mutant -> plan.settings(base)
-            is pl.rynasiewicz.mutationtesting.console.RerunPlan.Files -> plan.settings(base)
-            is pl.rynasiewicz.mutationtesting.console.RerunPlan.Mutants -> plan.settings(base)
-            is pl.rynasiewicz.mutationtesting.console.RerunPlan.Disabled -> {
-                com.intellij.notification.NotificationGroupManager.getInstance().getNotificationGroup(NOTIFICATION_GROUP)
-                    ?.createNotification("Cannot re-run this mutant: ${plan.reason}", com.intellij.notification.NotificationType.WARNING)
-                    ?.notify(project)
-                return
-            }
+        val settings = plan.settings(base) ?: run {
+            com.intellij.notification.NotificationGroupManager.getInstance().getNotificationGroup(NOTIFICATION_GROUP)
+                ?.createNotification("Cannot re-run this mutant: ${plan.disabledReason}", com.intellij.notification.NotificationType.WARNING)
+                ?.notify(project)
+            return
         }
         ExplorerLaunch.launch(project, settings)
     }

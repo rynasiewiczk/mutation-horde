@@ -2,6 +2,7 @@ package pl.rynasiewicz.mutationtesting.toolwindow.explorer
 
 import pl.rynasiewicz.mutationtesting.console.RerunCapabilities
 import pl.rynasiewicz.mutationtesting.console.RerunPlan
+import pl.rynasiewicz.mutationtesting.console.RerunSelection
 import pl.rynasiewicz.mutationtesting.runconfig.RunSettings
 
 /**
@@ -34,28 +35,28 @@ object SurvivorRun {
         if (runReason != null) return disabled(runReason)
         if (base == null) return disabled("Select a folder or file to run")
         if (list.rows.isEmpty()) return disabled("Nothing to rerun: ${list.note ?: ExplorerSurvivors.NO_SURVIVORS}")
-        val byIds = capabilities.byIds
-        if (!byIds && !capabilities.fileTarget) return disabled("The adapter takes neither mutant ids nor a file target")
-        val (present, deleted) = list.rows.partition { exists(it.file) }
-        if (present.isEmpty()) return disabled("Nothing to rerun: every survivor's file was deleted")
-        // The separator cannot be escaped, so a name holding it would split into wrong parts.
-        val (kept, unsplittable) = present.partition { RerunPlan.SEPARATOR !in (if (byIds) it.mutantId else it.file) }
-        if (kept.isEmpty()) return disabled("Nothing to rerun: every survivor's name contains '${RerunPlan.SEPARATOR}'")
-        val files = kept.map { it.file }.distinct()
-        val settings = if (byIds) RerunPlan.Mutants(kept.map { it.mutantId }, emptyList()).settings(base)
-        else RerunPlan.Files(files, emptyList()).settings(base)
+        val candidates = list.rows.map { RerunSelection.Candidate(it.mutantId, it.file) }
+        val picked = when (val result = RerunSelection.of(candidates, capabilities, exists)) {
+            is RerunSelection.Refused -> return disabled(
+                when (result.reason) {
+                    RerunSelection.Refusal.NO_TARGETING, RerunSelection.Refusal.NO_CANDIDATES -> "The adapter takes neither mutant ids nor a file target"
+                    RerunSelection.Refusal.ALL_DELETED -> "Nothing to rerun: every survivor's file was deleted"
+                    RerunSelection.Refusal.ALL_UNSPLITTABLE -> "Nothing to rerun: every survivor's name contains '${RerunPlan.SEPARATOR}'"
+                },
+            )
+            is RerunSelection.Chosen -> result
+        }
+        val byIds = picked.byIds
+        val settings = picked.plan.settings(base)!!
         val notes = buildList {
-            add(if (byIds) "${kept.size} mutants" else "${files.size} files (all their mutants)")
+            add(if (byIds) "${(picked.plan as RerunPlan.Mutants).ids.size} mutants" else "${(picked.plan as RerunPlan.Files).files.size} files (all their mutants)")
             if (stale) add("the target is outdated, so some survivors may no longer exist")
             list.entry?.let { e ->
                 if (e.sampled) add("its last run was sampled, so unsampled survivors are not listed")
                 if (e.testsRestricted) add("its last run used a selection of tests")
             }
-            if (deleted.isNotEmpty()) add("skipped, file deleted: ${deleted.map { it.file }.distinct().joinToString(", ")}")
-            if (unsplittable.isNotEmpty()) {
-                val names = unsplittable.map { if (byIds) it.mutantId else it.file }.distinct()
-                add("skipped, name contains '${RerunPlan.SEPARATOR}': ${names.joinToString(" ")}")
-            }
+            if (picked.missingFiles.isNotEmpty()) add("skipped, file deleted: ${picked.missingFiles.joinToString(", ")}")
+            if (picked.unsplittable.isNotEmpty()) add("skipped, name contains '${RerunPlan.SEPARATOR}': ${picked.unsplittable.joinToString(" ")}")
         }
         return Plan(settings, null, "$DESCRIPTION: ${notes.joinToString("; ")}")
     }

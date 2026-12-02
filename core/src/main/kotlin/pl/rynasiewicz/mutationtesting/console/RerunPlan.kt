@@ -16,12 +16,25 @@ data class LastRun(val run: ReconciledRun?, val invalid: Boolean)
  * only when the adapter accepts a file target.
  */
 sealed interface RerunPlan {
+    /** The run this plan stands for, built on [base]; null for [Disabled]. */
+    fun settings(base: RunSettings): RunSettings?
+
+    /** Why nothing runs; null unless [Disabled]. */
+    val disabledReason: String? get() = null
+
+    /** The lines shown before the run starts, for what the plan left out. */
+    val skippedNotes: List<String> get() = emptyList()
+
     data class Files(val files: List<String>, val skipped: List<String>) : RerunPlan {
-        fun settings(base: RunSettings) = rerun(base).copy(target = files.joinToString(SEPARATOR))
+        override fun settings(base: RunSettings) = rerun(base).copy(target = files.joinToString(SEPARATOR))
+
+        override val skippedNotes: List<String> get() = skipped
     }
 
     data class Mutants(val ids: List<String>, val skipped: List<String>) : RerunPlan {
-        fun settings(base: RunSettings) = rerun(base).copy(mutants = ids.joinToString(SEPARATOR))
+        override fun settings(base: RunSettings) = rerun(base).copy(mutants = ids.joinToString(SEPARATOR))
+
+        override val skippedNotes: List<String> get() = skipped
     }
 
     /**
@@ -30,7 +43,7 @@ sealed interface RerunPlan {
      */
     data class Mutant(val id: String, val file: String, val original: String, val tests: List<String>, val flaky: List<String> = emptyList()) : RerunPlan {
         /** [flaky] are the run's flaky test ids, so the rerun's baseline tolerates them as the run's did. */
-        fun settings(base: RunSettings) = rerun(base).copy(
+        override fun settings(base: RunSettings) = rerun(base).copy(
             target = file,
             tests = tests.joinToString(RunRequest.TESTS_SEPARATOR),
             testsRestricted = true,
@@ -40,7 +53,11 @@ sealed interface RerunPlan {
         )
     }
 
-    data class Disabled(val reason: String) : RerunPlan
+    data class Disabled(val reason: String) : RerunPlan {
+        override fun settings(base: RunSettings): RunSettings? = null
+
+        override val disabledReason: String get() = reason
+    }
 
     companion object {
         const val SEPARATOR = ","
@@ -52,15 +69,23 @@ sealed interface RerunPlan {
             if (run.partial) return Disabled("the last run was partial")
             if (last.invalid) return Disabled("the last run was invalid")
             val undetected = run.mutants.filter { it.state == MutantState.REPORTED && it.mutant.mutant.status in UNDETECTED }.map { it.mutant }
-            val byIds = capabilities.byIds
-            if (!byIds && !capabilities.fileTarget) return Disabled("the adapter takes neither mutant ids nor a file target")
-            val (present, gone) = undetected.partition { exists(it.file) }
-            // The separator cannot be escaped, so a name holding it would split into wrong parts.
-            val (kept, unsplittable) = present.partition { SEPARATOR !in (if (byIds) it.mutant.id else it.file) }
-            if (kept.isEmpty()) return Disabled("nothing undetected to rerun")
-            val skipped = gone.map { it.file }.distinct().map { "Skipped $it: the file no longer exists" } +
-                unsplittable.map { if (byIds) "Skipped mutant ${it.mutant.id}: its id contains '$SEPARATOR'" else "Skipped ${it.file}: its path contains '$SEPARATOR'" }.distinct()
-            return if (byIds) Mutants(kept.map { it.mutant.id }, skipped) else Files(kept.map { it.file }.distinct(), skipped)
+            val candidates = run.mutants.filter { it.state == MutantState.REPORTED && it.mutant.mutant.status in UNDETECTED }
+                .map { RerunSelection.Candidate(it.mutant.mutant.id, it.mutant.file) }
+            return when (val picked = RerunSelection.of(candidates, capabilities, exists)) {
+                is RerunSelection.Refused -> Disabled(
+                    if (picked.reason == RerunSelection.Refusal.NO_TARGETING) "the adapter takes neither mutant ids nor a file target" else "nothing undetected to rerun",
+                )
+                is RerunSelection.Chosen -> {
+                    val skipped = picked.missingFiles.map { "Skipped $it: the file no longer exists" } + picked.unsplittable.map {
+                        if (picked.byIds) "Skipped mutant $it: its id contains '$SEPARATOR'" else "Skipped $it: its path contains '$SEPARATOR'"
+                    }
+                    when (val plan = picked.plan) {
+                        is Mutants -> plan.copy(skipped = skipped)
+                        is Files -> plan.copy(skipped = skipped)
+                        else -> plan
+                    }
+                }
+            }
         }
 
         /** The statuses a single mutant may be rerun from: a Survived or Timeout mutant is a question the tests may now answer. */

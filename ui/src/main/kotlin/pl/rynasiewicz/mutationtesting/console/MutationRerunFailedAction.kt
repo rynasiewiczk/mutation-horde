@@ -28,11 +28,9 @@ class MutationRerunFailedAction(container: ComponentContainer, private val prope
     }
 
     /** The rerun's settings and the lines shown before it starts; null when there is nothing to rerun. */
-    fun rerun(): Pair<RunSettings, List<String>>? = when (val plan = plan()) {
-        is RerunPlan.Files -> plan.settings(properties.settings) to plan.skipped
-        is RerunPlan.Mutants -> plan.settings(properties.settings) to plan.skipped
-        is RerunPlan.Mutant -> plan.settings(properties.settings) to emptyList()
-        is RerunPlan.Disabled -> null
+    fun rerun(): Pair<RunSettings, List<String>>? {
+        val plan = plan()
+        return plan.settings(properties.settings)?.let { it to plan.skippedNotes }
     }
 
     override fun isActive(e: AnActionEvent): Boolean = rerun() != null
