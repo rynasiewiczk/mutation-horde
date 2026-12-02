@@ -141,7 +141,7 @@ class PostFinishCheckTest {
     }
 
     private fun packageConfig(): Path =
-        Path.of(PrerequisiteCheck.expand(pubGet.path, PrerequisiteCheck.generationValues(dart, project)))
+        Path.of(DescriptorTemplate(dart, project).text(pubGet.path))
 
     private val createsPackageConfig: (List<String>) -> Unit = { argv ->
         if ("pub" in argv) packageConfig().also { Files.createDirectories(it.parent) }.let { Files.writeString(it, "{}") }

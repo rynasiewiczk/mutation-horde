@@ -359,7 +359,7 @@ class AdapterDescriptorTest {
         val d = load(withInstall(0, pubGet))
         val root = java.nio.file.Path.of("ws")
         val argv = d.installCommand(d.prerequisites[0], root, pl.rynasiewicz.mutationtesting.config.Os.LINUX)
-        assertEquals(PrerequisiteCheck.generationValues(d, root)[AdapterDescriptors.ADAPTER_DIR], argv.last())
+        assertEquals(DescriptorTemplate(d, root).text("\${adapterDir}"), argv.last())
     }
 
     @Test

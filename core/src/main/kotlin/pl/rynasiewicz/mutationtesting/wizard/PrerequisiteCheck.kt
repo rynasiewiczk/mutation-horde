@@ -82,8 +82,8 @@ object PrerequisiteCheck {
         timeout: Duration = DEFAULT_TIMEOUT,
         beforeSetup: Boolean = false,
     ): List<Result> {
-        val values = generationValues(descriptor, workspaceRoot)
-        fun expand(text: String) = expand(text, values)
+        val template = DescriptorTemplate(descriptor, workspaceRoot)
+        fun expand(text: String) = template.text(text)
         return descriptor.prerequisites.map { p ->
             val hint = expand(p.hint)
             val result = when (p) {
@@ -104,24 +104,6 @@ object PrerequisiteCheck {
         }
     }
 
-    /** Generation-time names, not run-time Variables: `adapterDir` is never in a written config. */
-    fun generationValues(descriptor: AdapterDescriptor, workspaceRoot: Path): Map<String, String> = mapOf(
-        "workspaceRoot" to workspaceRoot.toString(),
-        AdapterDescriptors.ADAPTER_DIR to workspaceRoot.resolve(DescriptorWorkspace.adapterDir(descriptor.adapter)).toString(),
-    )
-
-    private const val ESC = "\$\$"
-    private const val ESC_OUT = "\${"
-    private val reference = Regex("""\$\$\{|\$\{([^}]*)}""")
-
-    /**
-     * One pass over [text]: `${name}` from [values] expands, `$${` stays a literal `${` (a snippet
-     * the user pastes into a build file), and any other reference is left as written.
-     */
-    fun expand(text: String, values: Map<String, String>): String = reference.replace(text) { m ->
-        if (m.groupValues[1].isEmpty() && m.value.startsWith(ESC)) ESC_OUT else values[m.groupValues[1]] ?: m.value
-    }
-
     /**
      * The first of [Prerequisite.Tool.command] and its fallbacks that prints a version decides; a
      * later command is tried only when an earlier one gives none (`dotnet tool list --local`, then
@@ -138,7 +120,7 @@ object PrerequisiteCheck {
     }
 
     private fun probeOne(p: Prerequisite.Tool, command: List<String>, hint: String, os: Os, probe: VersionProbe, timeout: Duration, dir: Path): Result {
-        val argv = if (os == Os.WINDOWS && p.windowsExecutable != null) listOf(p.windowsExecutable) + command.drop(1) else command
+        val argv = DescriptorTemplate.executable(command, p.windowsExecutable, os)
         val shown = argv.joinToString(" ")
         // A `windows.executable` names a pub-global `.bat` shim; the same tool may be installed as an
         // `.exe` (scoop, a standalone build) that only the base name finds.

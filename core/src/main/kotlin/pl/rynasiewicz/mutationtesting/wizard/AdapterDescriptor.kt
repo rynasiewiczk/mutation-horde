@@ -25,11 +25,8 @@ enum class SatisfiedBy { SETUP }
 
 /** How to satisfy a prerequisite: an https [docs] link and/or an install [command]. */
 data class Install(val docs: String?, val command: List<String>, val windowsExecutable: String?, val runBy: RunBy) {
-    /** [command] for [os] with [values] expanded; empty when there is no command. */
-    fun argv(values: Map<String, String>, os: Os): List<String> {
-        val argv = if (os == Os.WINDOWS && windowsExecutable != null && command.isNotEmpty()) listOf(windowsExecutable) + command.drop(1) else command
-        return argv.map { PrerequisiteCheck.expand(it, values) }
-    }
+    /** [command] for [os] with its references expanded by [template]; empty when there is no command. */
+    fun argv(template: DescriptorTemplate, os: Os): List<String> = template.argv(command, windowsExecutable, os)
 }
 
 /** A check the wizard reports with [hint] when it fails; [install] says how to satisfy it. */
@@ -165,16 +162,13 @@ data class AdapterDescriptor(
 
     /** [setup] for [os], with `${adapterDir}` and `${workspaceRoot}` expanded for [workspaceRoot]. */
     fun verifySetup(workspaceRoot: Path, os: Os = Os.current()): List<List<String>> {
-        val values = PrerequisiteCheck.generationValues(this, workspaceRoot)
-        return setup.map { c ->
-            val argv = if (os == Os.WINDOWS && c.windowsExecutable != null) listOf(c.windowsExecutable) + c.command.drop(1) else c.command
-            argv.map { PrerequisiteCheck.expand(it, values) }
-        }
+        val template = DescriptorTemplate(this, workspaceRoot)
+        return setup.map { c -> template.argv(c.command, c.windowsExecutable, os) }
     }
 
     /** [prerequisite]'s install argv for [os], expanded like [verifySetup]; empty when it has none. */
     fun installCommand(prerequisite: Prerequisite, workspaceRoot: Path, os: Os = Os.current()): List<String> =
-        prerequisite.install?.argv(PrerequisiteCheck.generationValues(this, workspaceRoot), os).orEmpty()
+        prerequisite.install?.argv(DescriptorTemplate(this, workspaceRoot), os).orEmpty()
 
     /** Whether the bundled file at forward-slash [path] is extracted: matched by an include glob and no exclude or [buildOutput] glob. */
     fun extracts(path: String): Boolean =
@@ -230,8 +224,6 @@ object AdapterDescriptors {
         JsonSchemaFactory.getInstance(SpecVersion.VersionFlag.V202012)
             .getSchema(AdapterDescriptors::class.java.getResource(SCHEMA_RESOURCE)!!.readText(), config)
     }
-
-    private val reference = Regex("""(?<!\$)\$\{([^}]*)}""")
 
     /**
      * The descriptors shipped with the plugin; an invalid one, or two sharing an adapter with
@@ -291,9 +283,9 @@ object AdapterDescriptors {
         val capabilityErrors = capabilityErrors(tree)
         if (capabilityErrors.isNotEmpty()) return DescriptorLoad.Invalid(capabilityErrors)
         val questions = tree["questions"].map(::question)
-        val variableErrors = unknownVariables(tree["workspace"], "/workspace", questions.map { it.id }.toSet()) +
-            tree["prerequisites"].flatMapIndexed { i, p -> unknownVariables(p, "/prerequisites/$i", questions.map { it.id }.toSet()) } +
-            unknownVariables(tree.path("verifySetup"), "/verifySetup", emptySet())
+        val variableErrors = DescriptorTemplate.unknownVariables(tree["workspace"], "/workspace", questions.map { it.id }.toSet()) +
+            tree["prerequisites"].flatMapIndexed { i, p -> DescriptorTemplate.unknownVariables(p, "/prerequisites/$i", questions.map { it.id }.toSet()) } +
+            DescriptorTemplate.unknownVariables(tree.path("verifySetup"), "/verifySetup", emptySet())
         if (variableErrors.isNotEmpty()) return DescriptorLoad.Invalid(variableErrors)
         val patternErrors = tree["prerequisites"].flatMapIndexed { i, p -> p["versionPattern"]?.let { versionPatternError(it.asText(), "/prerequisites/$i/versionPattern") }.let(::listOfNotNull) }
         if (patternErrors.isNotEmpty()) return DescriptorLoad.Invalid(patternErrors)
@@ -390,18 +382,4 @@ object AdapterDescriptors {
     } catch (e: java.util.regex.PatternSyntaxException) {
         ConfigError(pointer, "versionPattern is not a regular expression: ${e.description}")
     }
-
-    private fun unknownVariables(node: JsonNode, pointer: String, answers: Set<String>): List<ConfigError> = when {
-        node.isTextual -> reference.findAll(node.asText()).map { it.groupValues[1] }
-            .filterNot { known(it, answers) }
-            .map { ConfigError(pointer, "Unknown variable \${$it}") }
-            .toList()
-        node.isObject -> node.properties().flatMap { (key, value) -> unknownVariables(value, "$pointer/$key", answers) }
-        node.isArray -> node.flatMapIndexed { i, value -> unknownVariables(value, "$pointer/$i", answers) }
-        else -> emptyList()
-    }
-
-    private fun known(name: String, answers: Set<String>): Boolean =
-        name in Variables.KNOWN || name == ADAPTER_DIR || name.startsWith("env:") ||
-            (name.startsWith(ANSWER_PREFIX) && name.removePrefix(ANSWER_PREFIX) in answers)
 }

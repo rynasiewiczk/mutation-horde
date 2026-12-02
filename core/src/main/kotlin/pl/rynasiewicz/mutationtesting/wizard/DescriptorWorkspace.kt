@@ -81,25 +81,17 @@ object DescriptorWorkspace {
      * variables stay for the controller. Throws when the template uses an answer missing from [answers].
      */
     fun generate(descriptor: AdapterDescriptor, name: String, root: String, answers: Map<String, String>): ObjectNode {
-        val values = answers.mapKeys { (id, _) -> AdapterDescriptors.ANSWER_PREFIX + id } +
-            (AdapterDescriptors.ADAPTER_DIR to adapterDirReference(descriptor.adapter))
+        val template = DescriptorTemplate(descriptor, java.nio.file.Path.of(root), answers)
         val workspace = descriptor.workspace.deepCopy()
         val entry = workspace.objectNode().put("name", name).put("root", root)
-        entry.setAll<JsonNode>(expand(workspace, values) as ObjectNode)
+        entry.setAll<JsonNode>(expand(workspace, template) as ObjectNode)
         return entry
     }
 
-    private val reference = Regex("""(?<!\$)\$\{((?:${AdapterDescriptors.ADAPTER_DIR}|${AdapterDescriptors.ANSWER_PREFIX}[^}]*))}""")
-
-    private fun expand(node: JsonNode, values: Map<String, String>): JsonNode = when (node) {
-        is TextNode -> TextNode(
-            reference.replace(node.asText()) { match ->
-                val key = match.groupValues[1]
-                values[key] ?: throw IllegalArgumentException("No answer for ${key.removePrefix(AdapterDescriptors.ANSWER_PREFIX)}")
-            },
-        )
-        is ObjectNode -> node.objectNode().also { out -> node.properties().forEach { (k, v) -> out.set<JsonNode>(k, expand(v, values)) } }
-        is ArrayNode -> node.arrayNode().also { out -> node.forEach { out.add(expand(it, values)) } }
+    private fun expand(node: JsonNode, template: DescriptorTemplate): JsonNode = when (node) {
+        is TextNode -> TextNode(template.text(node.asText(), keepEscapes = true))
+        is ObjectNode -> node.objectNode().also { out -> node.properties().forEach { (k, v) -> out.set<JsonNode>(k, expand(v, template)) } }
+        is ArrayNode -> node.arrayNode().also { out -> node.forEach { out.add(expand(it, template)) } }
         else -> node
     }
 }

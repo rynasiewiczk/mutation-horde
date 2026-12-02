@@ -198,7 +198,6 @@ class PrerequisiteCheckTest {
 
         assertTrue("<workspaceRoot>\${workspaceRoot}</workspaceRoot>" in hint, hint)
         assertTrue(root.toString() !in hint, hint)
-        assertEquals("a ${'$'}{x} " + root, PrerequisiteCheck.expand("a ${'$'}${'$'}{x} \${workspaceRoot}", mapOf("workspaceRoot" to root.toString())))
     }
 
     private fun setupFile(satisfiedBy: SatisfiedBy?) = dart.copy(
