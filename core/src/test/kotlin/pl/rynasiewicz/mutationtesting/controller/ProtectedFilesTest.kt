@@ -33,7 +33,7 @@ class ProtectedFilesTest {
     @Test
     fun `no target, a non-path id or a path outside the root protects every sources file`() {
         setUp()
-        for (target in listOf(null, "package:app/a", "../elsewhere", root.parent.toString())) {
+        for (target in listOf(null, "", ".", "package:app/a", "../elsewhere", root.parent.toString())) {
             assertEquals(sources.map(root::resolve), ProtectedFiles.of(root, target) { sources }.files, "target=$target")
         }
     }

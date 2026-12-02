@@ -103,10 +103,10 @@ class MutationRunControllerTest {
     }
 
     @Test
-    fun `a Full run stores its sample size and closures and is not a subset`() {
-        val entry = storedFor(RunMode.Full(sampleSize = 5, closures = mapOf("lib/a.dart" to "digest")))
+    fun `an unsampled Full run stores its closures and is not a subset`() {
+        val entry = storedFor(RunMode.Full(closures = mapOf("lib/a.dart" to "digest")))
         assertFalse(entry.subset)
-        assertEquals(5, entry.sampleSize)
+        assertNull(entry.sampleSize)
         assertEquals(mapOf("lib/a.dart" to "digest"), entry.closureDigests)
     }
 

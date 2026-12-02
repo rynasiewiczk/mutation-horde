@@ -116,7 +116,7 @@ configuration check (`runconfig/RunConfigCheck.kt`).
 | `nested` | Can include or exclude a target's subfolders. | The Nested field in the run configuration. No variable carries the choice to the adapter yet; see the findings log. |
 | `testSelection` | Runs only `${tests}` against each mutant. Without it the controller takes the run to use every discovered test (`tests.include` minus excludes), records them as `tests` and seeds every closure with them. | The tests field and narrowed runs. |
 | `liveEvents` | Emits `mutantTested` while the run goes. | Live tree updates. The contract suite fails a run that declares it and emits no `mutantTested`. |
-| `fileTarget` | Accepts a comma-separated file list as `${target}`. | Reuse (with `describe` and `listImports`), diff runs on files, Rerun Failed and Re-run this mutant by file. |
+| `fileTarget` | Accepts a comma-separated file list as `${target}`, and only paths: a run whose target names no file or directory under the workspace root is refused as a bad target before it starts (an adapter without `fileTarget` may be given any id). | Reuse (with `describe` and `listImports`), diff runs on files, Rerun Failed and Re-run this mutant by file. |
 | `mutantTarget` | Accepts mutant ids as `${mutants}`. | Rerun by id (with `stableIds`) and Re-run this mutant. `ArgvRules` rejects `${mutants}` without it. See the rerun argv below. |
 | `mutantTimeout` | Enforces a per-mutant timeout of `${timeout}` seconds. | The timeout field. `${timeout}` has a value only with it; the descriptor schema then requires `workspace.defaults.timeout`. |
 | `stableIds` | Gives a mutant the same id on unchanged input. | Mutant keys by `id:<id>`, rerun by id. The contract suite runs twice and compares ids. |

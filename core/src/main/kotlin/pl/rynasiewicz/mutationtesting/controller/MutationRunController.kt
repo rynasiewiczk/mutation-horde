@@ -84,11 +84,11 @@ private class ReuseState(val plan: ReusePlan, val entry: HistoryEntry, val repor
  * the final report is read, reconciled with the events and stored. No IDE class is involved, so the
  * whole cycle runs in a plain JVM.
  *
- * With a [ReuseRequest] a full run over files whose inputs have not changed since the last full run of the same
+ * With a [ReuseRequest] (in [RunMode.Full]) a full run over files whose inputs have not changed since the last full run of the same
  * target does not test them again: the adapter gets only the rest as `${target}`, and the earlier statuses are merged
  * into the report that is stored. When nothing needs testing the adapter is not started.
- * [closures] are stored with every run, reusing or not, so a later run can compare import closures; they default to
- * the [reuse] request's.
+ * A Full run stores the [RunMode.Full.closures] it is given, reusing or not, so a later run can compare import
+ * closures; Subset and Diff runs store none.
  */
 class MutationRunController(private val runner: CommandRunner, private val clock: () -> Long = System::currentTimeMillis) {
     fun run(spec: RunSpec, observer: RunObserver, history: HistoryStore, cancel: CancelToken = CancelToken()): ControllerRun {

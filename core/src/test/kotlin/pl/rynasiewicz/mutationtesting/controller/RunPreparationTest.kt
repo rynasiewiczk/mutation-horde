@@ -203,6 +203,34 @@ class RunPreparationTest {
     }
 
     @Test
+    fun `an id target asks for no imports, and a well-formed missing path is a bad target`() {
+        sources()
+        val ids = workspace(caps = listOf(Capability.TEST_SELECTION))
+        launched.clear()
+        preparation().prepare(intent(target = "package:app/a", workspace = ids), observer)
+        assertFalse("imports" in launched)
+        assertTrue(preparation().prepare(intent(target = "lib/missing.dart"), observer) is Prepared.BadTarget)
+    }
+
+    @Test
+    fun `a run that stores closures forces describe even when it does not use reuse`() {
+        sources()
+        cache.get(workspace(), root) { commands.describe(it, RunContext(root, emptyMap(), { null }), observer) }
+        launched.clear()
+        preparation().prepare(intent(reuse = false), observer)
+        assertEquals(1, launched.count { it == "describe" })
+    }
+
+    @Test
+    fun `no target, a blank target and a dot all protect the sources by path`() {
+        sources()
+        listOf(null, "", " ", ".").forEach { target ->
+            val spec = ready(preparation().prepare(intent(target = target), observer))
+            assertEquals(setOf(root.resolve("lib/a.dart"), root.resolve("lib/b.dart")), spec.context.targetFiles.toSet(), "target=$target")
+        }
+    }
+
+    @Test
     fun `an id target on an in-place adapter is restored after a crash`() {
         sources()
         val original = Files.readString(root.resolve("lib/a.dart"))

@@ -26,9 +26,7 @@ import pl.rynasiewicz.mutationtesting.controller.ProtectedFiles
 import pl.rynasiewicz.mutationtesting.controller.RunIntent
 import pl.rynasiewicz.mutationtesting.controller.RunPreparation
 import pl.rynasiewicz.mutationtesting.controller.RunContext
-import pl.rynasiewicz.mutationtesting.controller.RunMode
 import pl.rynasiewicz.mutationtesting.controller.RunOutcome
-import pl.rynasiewicz.mutationtesting.controller.RunSpec
 import pl.rynasiewicz.mutationtesting.controller.RunSlots
 import pl.rynasiewicz.mutationtesting.discovery.DefaultDiscovery
 import pl.rynasiewicz.mutationtesting.discovery.Discovery

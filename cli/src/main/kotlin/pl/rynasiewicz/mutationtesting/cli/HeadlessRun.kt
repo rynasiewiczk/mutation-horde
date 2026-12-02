@@ -3,48 +3,33 @@ package pl.rynasiewicz.mutationtesting.cli
 import pl.rynasiewicz.mutationtesting.config.Capability
 import pl.rynasiewicz.mutationtesting.config.ConfigLoader
 import pl.rynasiewicz.mutationtesting.config.ConfigSchema
-import pl.rynasiewicz.mutationtesting.config.Os
 import pl.rynasiewicz.mutationtesting.config.Thresholds
 import pl.rynasiewicz.mutationtesting.config.Workspace
-import pl.rynasiewicz.mutationtesting.controller.AdapterDescription
 import pl.rynasiewicz.mutationtesting.controller.AdapterEvent
 import pl.rynasiewicz.mutationtesting.controller.CancelToken
 import pl.rynasiewicz.mutationtesting.controller.CaptureOutcome
 import pl.rynasiewicz.mutationtesting.controller.ChangedLines
 import pl.rynasiewicz.mutationtesting.controller.CommandRunner
 import pl.rynasiewicz.mutationtesting.controller.ControllerRun
-import pl.rynasiewicz.mutationtesting.controller.DiffBaseException
-import pl.rynasiewicz.mutationtesting.controller.GitCancelledException
 import pl.rynasiewicz.mutationtesting.controller.DescribeCache
 import pl.rynasiewicz.mutationtesting.controller.EditorLock
 import pl.rynasiewicz.mutationtesting.controller.FlakyNames
-import pl.rynasiewicz.mutationtesting.controller.Fingerprint
-import pl.rynasiewicz.mutationtesting.controller.GitChangedLines
 import pl.rynasiewicz.mutationtesting.controller.GitRunner
 import pl.rynasiewicz.mutationtesting.controller.JavaProcessLauncher
 import pl.rynasiewicz.mutationtesting.controller.MutationRunController
 import pl.rynasiewicz.mutationtesting.controller.PartialReason
-import pl.rynasiewicz.mutationtesting.controller.ProcessGitRunner
 import pl.rynasiewicz.mutationtesting.controller.ProcessLauncher
 import pl.rynasiewicz.mutationtesting.controller.RunContext
 import pl.rynasiewicz.mutationtesting.controller.RunObserver
 import pl.rynasiewicz.mutationtesting.controller.RunOutcome
-import pl.rynasiewicz.mutationtesting.controller.RelatedSources
 import pl.rynasiewicz.mutationtesting.controller.RerunTarget
 import pl.rynasiewicz.mutationtesting.controller.RerunTests
-import pl.rynasiewicz.mutationtesting.controller.ReuseRequest
-import pl.rynasiewicz.mutationtesting.controller.ReuseInputs
-import pl.rynasiewicz.mutationtesting.controller.RunFingerprint
-import pl.rynasiewicz.mutationtesting.controller.RunMode
 import pl.rynasiewicz.mutationtesting.controller.Prepared
 import pl.rynasiewicz.mutationtesting.controller.RunIntent
 import pl.rynasiewicz.mutationtesting.controller.RunPreparation
 import pl.rynasiewicz.mutationtesting.controller.RunSlots
-import pl.rynasiewicz.mutationtesting.controller.RunSpec
 import pl.rynasiewicz.mutationtesting.controller.FileMutant
 import pl.rynasiewicz.mutationtesting.controller.MutantStatus
-import pl.rynasiewicz.mutationtesting.controller.UsedTests
-import pl.rynasiewicz.mutationtesting.controller.Watch
 import pl.rynasiewicz.mutationtesting.decoration.DocumentRanges
 import pl.rynasiewicz.mutationtesting.decoration.ReportKeys
 import pl.rynasiewicz.mutationtesting.discovery.DefaultDiscovery
@@ -55,7 +40,6 @@ import pl.rynasiewicz.mutationtesting.history.HistoryEntry
 import pl.rynasiewicz.mutationtesting.history.HistoryStore
 import pl.rynasiewicz.mutationtesting.history.MutantKeys
 import pl.rynasiewicz.mutationtesting.history.RecordResult
-import pl.rynasiewicz.mutationtesting.protocol.ProtocolSchema
 import pl.rynasiewicz.mutationtesting.report.MutationReport
 import java.io.PrintStream
 import java.nio.file.Files
@@ -211,6 +195,7 @@ class HeadlessRun(
             val adapter = workspace.adapter?.takeIf { it.run != null }
             if (adapter == null) return usage("workspace '${options.workspace}' declares no adapter run command")
             val root = projectRoot.resolve(workspace.root.orEmpty()).toAbsolutePath().normalize()
+            RunPreparation.badTarget(workspace, root, options.target)?.let { return usage(it) }
             val selection = selectTests(discovery(workspace, root), options.target)
             // A diff run may have nothing changed, which is answered before its tests matter.
             if (selection.tests.isEmpty() && options.since == null) return usage("No related tests for ${options.target}: nothing to run")
@@ -251,10 +236,6 @@ class HeadlessRun(
             val flaky = FlakyNames.of(result.run.events).toSet()
             val confirm = { entry: HistoryEntry, keys: List<String> -> confirmSurvivors(workspace, history, entry, baseline, keys, context, commands, printer, cancel, flaky) }
             return verdict(result, thresholds, options, cancel, history, baseline, confirm)
-        } catch (e: GitCancelledException) {
-            return EXIT_INTERRUPTED
-        } catch (e: DiffBaseException) {
-            return usage(e.message.orEmpty())
         } catch (e: Exception) {
             return crash(e.toString())
         } finally {

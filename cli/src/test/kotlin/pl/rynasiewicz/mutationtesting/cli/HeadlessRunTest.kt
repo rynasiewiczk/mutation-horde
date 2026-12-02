@@ -644,7 +644,7 @@ class HeadlessRunTest {
     }
 
     @Test
-    fun `a diff run, which skips describe otherwise, still checks minAdapterVersion`() {
+    fun `a diff run still checks minAdapterVersion`() {
         versionConfig("2.0.0")
         val code = runSince(*sinceArgs, git = FakeGit(root, diff = changeToA), scripts = versionScripts("1.5.0"))
         assertEquals(1, code, err.toString())
@@ -658,6 +658,27 @@ class HeadlessRunTest {
         "describe" to Script(stdout = """{"adapter":{"id":"fake","version":"1"},"tool":{"name":"fake","version":"1"},"sdk":{"name":"dart","version":"3"},"mutators":["a"],"inputs":[]}"""),
         "imports" to Script(stdout = """{"lib/a.dart":[],"test/a_test.dart":["lib/a.dart"]}"""),
     )
+
+    @Test
+    fun `a diff run calls describe once without minAdapterVersion and is stored with its fingerprint`() {
+        reuseConfig()
+        runSince(*sinceArgs, git = FakeGit(root, diff = changeToA), scripts = reuseScripts())
+        assertEquals(1, steps.count { it == "describe" }, steps.toString())
+        val entry = history().load().entries.single()
+        assertTrue(entry.subset)
+        assertEquals(null, entry.closureDigests)
+        assertEquals("1", entry.fingerprint!!.keys["adapter.version"])
+        assertEquals(null, history().lastFullFor("lib"))
+    }
+
+    @Test
+    fun `a target that names no file on a fileTarget adapter is a bad target, said before any test lookup`() {
+        reuseConfig()
+        assertEquals(64, run("--workspace", "app", "--target", "lib/missing.dart", scripts = reuseScripts()))
+        assertTrue(err.toString().contains("not a file or directory"), err.toString())
+        assertFalse(err.toString().contains("No related tests"), err.toString())
+        assertFalse("run" in steps)
+    }
 
     @Test
     fun `a run stores closures with or without reuse and only reuses when asked`() {

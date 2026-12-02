@@ -61,11 +61,11 @@ object ProtectedFiles {
 
     /**
      * The target itself, or every file under a target directory; a comma-separated target (a Rerun Failed file list)
-     * protects each part. A missing or blank target, an id that is not a path, or a path outside [root] protects every
+     * protects each part. A missing target, a blank one or `.` (the whole workspace), an id that is not a path, or a path outside [root] protects every
      * [sources] file instead (`/` paths relative to [root]).
      */
     fun of(root: Path, target: String?, sources: () -> List<String>): Result {
-        if (target.isNullOrBlank()) return Result(everySource(root, sources), byPath = true)
+        if (target.isNullOrBlank() || target.trim() == ".") return Result(everySource(root, sources), byPath = true)
         var byPath = true
         val files = target.split(SEPARATOR).flatMap { part ->
             val path = runCatching { root.resolve(part).normalize() }.getOrNull()?.takeIf { it.startsWith(root) }
@@ -102,9 +102,7 @@ class RunPreparation(
         val root = intent.context.workspaceRoot
         val adapter = workspace.adapter
         val protect = ProtectedFiles.of(root, intent.target) { DefaultDiscovery.sourceFiles(workspace, root) }
-        if (!protect.byPath && Capability.FILE_TARGET in adapter?.capabilities.orEmpty()) {
-            return Prepared.BadTarget("The target '${intent.target}' is not a file or directory under $root")
-        }
+        badTarget(workspace, root, intent.target, protect)?.let { return Prepared.BadTarget(it) }
         if (adapter?.mutatesInPlace == true && protect.files.isEmpty()) return Prepared.BadTarget(NOTHING_TO_PROTECT)
 
         val changed = try {
@@ -118,11 +116,14 @@ class RunPreparation(
 
         val context = intent.context.copy(targetFiles = protect.files)
         val full = changed == null && !intent.subset && intent.sampleSize == null && !context.audit && !intent.narrowed && context.rerun == null
-        val storesClosures = full && commands.declaresListImports(workspace)
-        if (full && intent.reuse && !storesClosures) observer.output(ReuseInputs.NO_IMPORTS_NOTE)
+        val declaresImports = commands.declaresListImports(workspace)
+        if (full && intent.reuse && !declaresImports) observer.output(ReuseInputs.NO_IMPORTS_NOTE)
+        // An id target has no reuse file keys, so its import graph would be asked for and thrown away.
+        val storesClosures = full && declaresImports && protect.byPath
         val reuseOn = storesClosures && intent.reuse
 
-        if (reuseOn) describeCache.invalidate()
+        // A run that stores closures may become a reuse source, so its fingerprint must come from the adapter as it is now.
+        if (storesClosures) describeCache.invalidate()
         val described = describeCache.get(workspace, root) { commands.describe(it, context, observer) }
         described.problem?.let { observer.output("The run fingerprint is untracked: $it") }
         val fingerprint = Fingerprint.of(workspace, intent.projectRoot, described.keys, ProtocolSchema.protocolVersion, Os.current(), root, audit = context.audit)
@@ -153,6 +154,10 @@ class RunPreparation(
     }
 
     companion object {
+        /** Why [target] cannot start a run, or null: an adapter declaring `fileTarget` takes paths only, so a target naming no file or directory is a typo. */
+        fun badTarget(workspace: Workspace, root: Path, target: String?, protect: ProtectedFiles.Result = ProtectedFiles.of(root, target) { DefaultDiscovery.sourceFiles(workspace, root) }): String? =
+            if (!protect.byPath && Capability.FILE_TARGET in workspace.adapter?.capabilities.orEmpty()) "The target '$target' is not a file or directory under $root" else null
+
         const val NOTHING_TO_PROTECT = "Nothing to protect: the adapter mutates in place, but neither the target nor the sources globs name a file"
 
         /** What the console says when the diff base cannot be used: git's own explanation, with no exception class. */
