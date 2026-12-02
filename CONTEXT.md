@@ -176,10 +176,6 @@ _Avoid_: Cached result, skipped file
 The paths a file's import closure starts from: the file itself and every test the run uses (the selection on a restricted run of an adapter with `testSelection`, otherwise every discovered test). The same test seeds are used for every file of a run, and the sorted seed list is part of the closure digest, so a test joining or leaving the run changes it.
 _Avoid_: Related tests (for the seeds), own tests (`FileInputs.ownTests` keeps that name on purpose: it scopes staleness only)
 
-**Run basis**:
-Everything a run is judged against, gathered once before it starts and identically by the IDE and the CLI: the run fingerprint, the tests the run uses, the Reuse request (inputs and closures of every target file) and the closure digests stored with the run. A Diff run, a sampled run, an Audit run and a narrowed run have a fingerprint and used tests but no Reuse request and no closures (such a run is never a reuse source). A full run that did not ask for reuse still stores closures, so a later run can reuse it. Not the adapter's `prepare` command (ADR 0027).
-_Avoid_: Run preparation, reuse wiring
-
 **Hop**:
 One carry-over of a Reused result from one run to the next without a fresh test. A file's hop count
 rises by one each time its results are carried over; at 5 hops (`MAX_REUSE_HOPS`) the file is tested again.
@@ -221,6 +217,10 @@ a mutant. The workspace `baselineRuns` setting (minimum 1; the adapter's default
 an adapter declaring the `baselineRuns` capability honours it, and the setting is hidden for any other. Comparing the runs is how a Flaky test is found. Not the Baseline run, which is the
 stored earlier run a Ratchet compares against.
 _Avoid_: Baseline run (that term is the Ratchet's), warm-up run. The adapter's own log lines still say "baseline" for it (for example "baseline is red"): a leftover, not a second term.
+
+**Unmutated-run cases**:
+The shared golden cases (`adapters/contract/unmutated-run-cases.json`) every adapter declaring `baselineRuns` must pass: Unmutated test runs in (exit code and per-test outcomes, `notRun` the same as absent, null outcomes when no report was written), verdict out (green, Flaky tests, failing tests, warnings, all-crashed). It holds the comparison only; each adapter keeps its own report parsing.
+_Avoid_: Baseline contract, flaky spec (Baseline run is the Ratchet's term)
 
 **Ratchet**:
 A CI check, `--ratchet <baseline>` on `run`, that fails a run when a mutant newly survives against a Baseline

@@ -172,6 +172,23 @@ class StrykerNetDescriptorTest {
         assertFalse(Files.exists(root.resolve(".mutation/adapters/stryker_net/tests")))
     }
 
+    @Test
+    fun `listImports runs the adapter dll on the workspace, shares the dll with describe and has no windows variant`() {
+        val adapter = descriptor.workspace["adapter"]
+        val argv = adapter["listImports"].map { it.asText() }
+        assertEquals(
+            listOf("dotnet", adapter["describe"][1].asText(), "listImports", "--workspace", "\${workspaceRoot}"),
+            argv,
+        )
+        assertTrue(adapter["windows"] == null || adapter["windows"]["listImports"] == null, "dotnet and the dll path work the same on Windows")
+    }
+
+    @Test
+    fun `the listImports argv passes the argv rules`() {
+        val argv = descriptor.workspace["adapter"]["listImports"].map { it.asText() }
+        assertEquals(null, pl.rynasiewicz.mutationtesting.config.ArgvRules.problem(pl.rynasiewicz.mutationtesting.config.Adapter(), argv))
+    }
+
     private fun dotnetInstalled() = runCatching { exec(listOf("dotnet", "--version")).first == 0 }.getOrDefault(false)
 
     private fun exec(argv: List<String>): Pair<Int, String> {

@@ -223,3 +223,67 @@ public class ProjectGraphTests
         Assert.Equal(graph.Keys.Order(StringComparer.Ordinal), document.RootElement.EnumerateObject().Select(p => p.Name));
     }
 }
+
+public class ListImportsVerbTests
+{
+    private static (int Exit, string Out, string Err, FakeRunner Runner) Run(params string[] args)
+    {
+        var runner = new FakeRunner(new());
+        var stdout = new StringWriter();
+        var stderr = new StringWriter();
+        var exit = Program.Run(args, runner, stdout, stderr);
+        return (exit, stdout.ToString(), stderr.ToString(), runner);
+    }
+
+    [Fact]
+    public void Prints_the_graph_as_one_json_object_without_running_any_process()
+    {
+        using var solution = new TempSolution()
+            .Project("src/Core/Core.csproj")
+            .Project("tests/Core.Tests/Core.Tests.csproj", references: "../../src/Core/Core.csproj", packages: "Microsoft.NET.Test.Sdk,xunit")
+            .File("src/Core/A.cs", "class A {}")
+            .File("src/Core/B.cs", "class B {}")
+            .File("tests/Core.Tests/ATests.cs", "class ATests {}");
+        var (exit, output, error, runner) = Run("listImports", "--workspace", solution.Root);
+        Assert.Equal(0, exit);
+        Assert.Equal("", error);
+        Assert.Empty(runner.Calls);
+        using var document = JsonDocument.Parse(output);
+        Assert.Equal(["src/Core/A.cs", "src/Core/B.cs", "tests/Core.Tests/ATests.cs"], document.RootElement.EnumerateObject().Select(p => p.Name));
+        foreach (var property in document.RootElement.EnumerateObject())
+            foreach (var edge in property.Value.EnumerateArray())
+            {
+                var path = edge.GetString()!;
+                Assert.False(path.Contains('\\') || path.StartsWith('/') || path.Length > 1 && path[1] == ':', path);
+            }
+    }
+
+    [Fact]
+    public void A_fallback_is_named_on_stderr_and_still_exits_zero()
+    {
+        using var solution = new TempSolution()
+            .Project("src/Core/Core.csproj", items: "<Compile Include=\"**/*.cs\" />")
+            .File("src/Core/A.cs", "class A {}");
+        var (exit, output, error, _) = Run("listImports", "--workspace", solution.Root);
+        Assert.Equal(0, exit);
+        Assert.Contains("src/Core/Core.csproj", error);
+        Assert.Contains("src/Core/A.cs", output);
+    }
+
+    [Fact]
+    public void A_workspace_that_is_not_a_directory_exits_two_with_nothing_on_stdout()
+    {
+        var (exit, output, error, _) = Run("listImports", "--workspace", Path.Combine(Path.GetTempPath(), "stryker-net-missing-" + Guid.NewGuid()));
+        Assert.Equal(2, exit);
+        Assert.Equal("", output);
+        Assert.Contains("list imports", error);
+    }
+
+    [Fact]
+    public void The_unknown_command_message_names_listImports()
+    {
+        var (exit, _, error, _) = Run("bogus");
+        Assert.Equal(2, exit);
+        Assert.Contains("listImports", error);
+    }
+}
