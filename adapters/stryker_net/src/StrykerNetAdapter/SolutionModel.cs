@@ -16,7 +16,8 @@ public sealed record ProjectInfo(
     IReadOnlyList<string> References,
     bool IsTest,
     bool IsMtp,
-    IReadOnlyList<string> Compiles)
+    IReadOnlyList<string> Compiles,
+    string? Opaque = null)
 {
     public string FileName => System.IO.Path.GetFileName(Path);
 }
@@ -31,20 +32,29 @@ public sealed class SolutionModel
     public string Root { get; }
     public IReadOnlyList<ProjectInfo> Projects { get; }
 
-    private SolutionModel(string root, IReadOnlyList<ProjectInfo> projects)
+    /// <summary>Workspace-relative paths of project files that could not be parsed; empty unless loaded with `lenient`.</summary>
+    public IReadOnlyList<string> Unloadable { get; }
+
+    private SolutionModel(string root, IReadOnlyList<ProjectInfo> projects, IReadOnlyList<string> unloadable)
     {
         Root = root;
         Projects = projects;
+        Unloadable = unloadable;
     }
 
-    public static SolutionModel Load(string root)
+    /// <summary>A project that is not well-formed XML throws, unless <paramref name="lenient"/>, which lists it in <see cref="Unloadable"/> instead.</summary>
+    public static SolutionModel Load(string root, bool lenient = false)
     {
         var full = System.IO.Path.GetFullPath(root);
-        var projects = Files(full, "*.csproj", "*.fsproj", "*.vbproj")
-            .Select(path => Read(full, path))
-            .OrderBy(p => p.Path, StringComparer.Ordinal)
-            .ToList();
-        return new SolutionModel(full, projects);
+        var projects = new List<ProjectInfo>();
+        var unloadable = new List<string>();
+        foreach (var path in Files(full, "*.csproj", "*.fsproj", "*.vbproj"))
+        {
+            try { projects.Add(Read(full, path)); }
+            catch (System.Xml.XmlException) when (lenient) { unloadable.Add(path); }
+        }
+        return new SolutionModel(full, projects.OrderBy(p => p.Path, StringComparer.Ordinal).ToList(),
+            unloadable.Order(StringComparer.Ordinal).ToList());
     }
 
     /// <summary>
@@ -113,7 +123,45 @@ public sealed class SolutionModel
             || packages.Any(p => MtpPackages.Contains(p, StringComparer.OrdinalIgnoreCase));
         var isTest = isMtp || IsTrue(Property("IsTestProject"))
             || packages.Any(p => TestPackages.Contains(p, StringComparer.OrdinalIgnoreCase));
-        return new ProjectInfo(relative, LanguageOf(relative), frameworks, references, isTest, isMtp, compiles);
+        return new ProjectInfo(relative, LanguageOf(relative), frameworks, references, isTest, isMtp, compiles,
+            OpaqueReason(root, directory, elements));
+    }
+
+    /// <summary>Why the project's files cannot be listed without MSBuild evaluation, or null.</summary>
+    private static string? OpaqueReason(string root, string directory, List<XElement> elements)
+    {
+        foreach (var item in elements.Where(e => e.Name.LocalName is "Compile" or "ProjectReference"))
+        {
+            var include = (string?)item.Attribute("Include") ?? "";
+            if (include.Contains('*')) return "wildcard " + item.Name.LocalName + " Include";
+            if (include.Contains("$(")) return "$(Var) path in " + item.Name.LocalName;
+        }
+        if (elements.Any(e => e.Name.LocalName == "Import"
+                && ((string?)e.Attribute("Project") ?? "").EndsWith(".projitems", StringComparison.OrdinalIgnoreCase)))
+            return ".projitems import";
+        for (var folder = directory; folder is not null && IsInside(root, folder); folder = System.IO.Path.GetDirectoryName(folder))
+            foreach (var name in new[] { "Directory.Build.props", "Directory.Build.targets" })
+            {
+                var file = System.IO.Path.Combine(folder, name);
+                if (System.IO.File.Exists(file) && AddsItems(file)) return $"{Relative(root, file)} adds Compile or ProjectReference items";
+            }
+        return null;
+    }
+
+    private static bool IsInside(string root, string folder)
+    {
+        var relative = Relative(root, folder);
+        return !relative.StartsWith("..", StringComparison.Ordinal) && !System.IO.Path.IsPathRooted(relative);
+    }
+
+    private static bool AddsItems(string file)
+    {
+        try
+        {
+            return XDocument.Load(file).Descendants().Any(e => e.Name.LocalName is "Compile" or "ProjectReference"
+                && (e.Attribute("Include") is not null || e.Attribute("Update") is not null));
+        }
+        catch (System.Xml.XmlException) { return true; }
     }
 
     private static bool IsTrue(string? value) => string.Equals(value, "true", StringComparison.OrdinalIgnoreCase);
