@@ -67,6 +67,24 @@ class SetupSummaryTest {
     }
 
     @Test
+    fun `a workspace with no describe command and a 0 of 0 sample read as plain sentences`() {
+        val lines = SetupSummary.of(
+            PostFinishCheck.Report(
+                emptyList(),
+                listOf(
+                    ws(
+                        Step(WizardVerification.DESCRIBE, StepOutcome.Ok(), "the adapter declares no describe command"),
+                        Step(WizardVerification.SAMPLE, StepOutcome.Pairing(0, 0, emptyList()), "x"),
+                    ),
+                ),
+            ),
+        ).workspaces.single().lines
+
+        assertEquals(Mark.OK to "The adapter declares no describe command", lines.first().let { it.mark to it.text })
+        assertEquals(Mark.OK, lines.last().mark)
+    }
+
+    @Test
     fun `zero targets points at sources include`() {
         val line = SetupSummary.of(PostFinishCheck.Report(emptyList(), listOf(ws(Step(WizardVerification.TARGETS, StepOutcome.Targets(0), "reworded")))))
             .workspaces.single().lines.single()

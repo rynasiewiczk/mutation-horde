@@ -15,12 +15,12 @@ object PrerequisiteReport {
         return "$prefix${result.prerequisite.description}: ${PrerequisiteGuide.statusLabel(result)}$extra. ${result.hint}".trim()
     }
 
-    /** One line per row that is checking or not OK, plus [STILL_CHECKING_NOTE] when any row is still checking. */
+    /** One line per row that is checking or needs attention (not OK, not created by setup), plus [STILL_CHECKING_NOTE] when any row is still checking. */
     fun previewNotes(rows: List<PrerequisiteGuide.Row>): List<String> {
         val lines = rows.mapNotNull { row ->
             when {
                 row.checking -> "${row.workspace.name}: ${row.result.prerequisite.description}: Checking…"
-                row.status != PrerequisiteCheck.Status.OK -> line(row.workspace.name, row.result, detail = true)
+                row.status != PrerequisiteCheck.Status.OK && row.status != PrerequisiteCheck.Status.WILL_RUN_IN_SETUP -> line(row.workspace.name, row.result, detail = true)
                 else -> null
             }
         }

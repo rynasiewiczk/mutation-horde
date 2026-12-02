@@ -81,7 +81,7 @@ object DescriptorWorkspace {
      * variables stay for the controller. Throws when the template uses an answer missing from [answers].
      */
     fun generate(descriptor: AdapterDescriptor, name: String, root: String, answers: Map<String, String>): ObjectNode {
-        val template = DescriptorTemplate(descriptor, java.nio.file.Path.of(root), answers)
+        val template = DescriptorTemplate(descriptor, java.nio.file.Path.of(""), answers) // the config reading never uses the root
         val workspace = descriptor.workspace.deepCopy()
         val entry = workspace.objectNode().put("name", name).put("root", root)
         entry.setAll<JsonNode>(expand(workspace, template) as ObjectNode)

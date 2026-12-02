@@ -124,6 +124,9 @@ class WizardVerificationTest {
         assertTrue("2 targets" in s.getValue(WizardVerification.TARGETS).message)
         val sample = s.getValue(WizardVerification.SAMPLE).message
         assertTrue("1/1 source files in scope have a related test (naming only)" in sample, sample)
+        assertEquals(WizardVerification.StepOutcome.Ok("fake 1.0.0"), s.getValue(WizardVerification.DESCRIBE).outcome)
+        assertEquals(WizardVerification.StepOutcome.Targets(2), s.getValue(WizardVerification.TARGETS).outcome)
+        assertEquals(WizardVerification.StepOutcome.Pairing(1, 1, emptyList()), s.getValue(WizardVerification.SAMPLE).outcome)
     }
 
     private fun files(vararg paths: String) = paths.forEach {
@@ -160,6 +163,7 @@ class WizardVerificationTest {
 
         assertFalse(sample.ok)
         assertTrue("0/2" in sample.message && "dart-flat" in sample.message, sample.message)
+        assertEquals(WizardVerification.StepOutcome.Pairing(0, 2, listOf("lib/a.dart", "lib/b.dart")), sample.outcome)
     }
 
     @Test
@@ -291,6 +295,7 @@ class WizardVerificationTest {
         assertFalse(p.ok)
         assertTrue("exited with 1" in p.message && "listener not published" in p.message, p.message)
         assertEquals("not run: prepare failed", s.getValue(WizardVerification.DESCRIBE).message)
+        assertEquals(WizardVerification.StepOutcome.NotRun(WizardVerification.PREPARE), s.getValue(WizardVerification.DESCRIBE).outcome)
         assertEquals("not run: prepare failed", s.getValue(WizardVerification.TARGETS).message)
     }
 

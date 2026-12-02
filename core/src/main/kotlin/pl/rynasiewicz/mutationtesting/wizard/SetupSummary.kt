@@ -47,7 +47,7 @@ data class SetupSummary(val ok: Boolean, val headline: String, val workspaces: L
                 WizardVerification.SETUP -> if (s.ok) ok("Dependencies installed") else failed("Installing dependencies failed")
                 WizardVerification.PREPARE -> if (s.ok) ok("Adapter built") else failed("Building the adapter failed")
                 WizardVerification.DESCRIBE ->
-                    if (o is StepOutcome.Ok) ok("Adapter responds: ${o.detail}") else failed("The adapter did not respond correctly")
+                    if (o is StepOutcome.Ok) ok(if (o.detail.isEmpty()) "The adapter declares no describe command" else "Adapter responds: ${o.detail}") else failed("The adapter did not respond correctly")
                 WizardVerification.TARGETS -> when {
                     o is StepOutcome.Targets && o.count > 0 -> ok("${o.count} source files can be mutated")
                     o is StepOutcome.Targets -> failed("No source files found; check sources.include in the configuration")

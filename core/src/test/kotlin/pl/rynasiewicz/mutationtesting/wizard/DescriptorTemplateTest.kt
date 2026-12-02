@@ -45,6 +45,8 @@ class DescriptorTemplateTest {
         assertEquals("\$\${x}", template.text("\$\${x}", keepEscapes = true))
         assertEquals("\${x}", template.text("\$\${x}"))
         assertEquals("a \${x} $root", template.text("a \$\${x} \${workspaceRoot}"))
+        assertEquals("\$\${x}", template.text("\$\$\${x}"))
+        assertEquals("\$\$\${x}", template.text("\$\$\${x}", keepEscapes = true))
     }
 
     @Test

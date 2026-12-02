@@ -63,7 +63,7 @@ class WizardVerification(
             val step = commandStep(SETUP, argv, runner.command(SETUP, workspace, argv, setupTimeoutSeconds, context, stderr), stderr.lines)
             if (!step.ok) {
                 val ran = setup.take(i).joinToString("; ") { it.joinToString(" ") }
-                val reported = if (i == 0) step else step.copy(message = "${step.message}\nalready ran: $ran")
+                val reported = if (i == 0) step else failed(SETUP, "${step.message}\nalready ran: $ran")
                 return Result.Checked(stopped(steps + reported, SETUP, PREPARE, DESCRIBE, TARGETS, SAMPLE))
             }
         }

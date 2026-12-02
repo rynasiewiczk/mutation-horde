@@ -62,8 +62,14 @@ class PrerequisiteGuide(
 
     /** Re-probes every row; earlier Run messages are dropped. */
     fun recheck() {
-        rows = rows.map { it.copy(checking = true) }
-        rows = check()
+        val before = rows
+        rows = before.map { it.copy(checking = true) }
+        rows = try {
+            check()
+        } catch (e: Exception) {
+            rows = before
+            throw e
+        }
     }
 
     /**
@@ -88,8 +94,13 @@ class PrerequisiteGuide(
             } catch (e: Exception) {
                 "${row.copyText} could not run: ${e.message ?: e.javaClass.simpleName}"
             }
-            val fresh = PrerequisiteCheck.check(row.workspace.descriptor, row.workspace.root, os, probe, beforeSetup = true)
-                .single { it.prerequisite.id == row.result.prerequisite.id }
+            val fresh = try {
+                PrerequisiteCheck.check(row.workspace.descriptor, row.workspace.root, os, probe, beforeSetup = true)
+                    .single { it.prerequisite.id == row.result.prerequisite.id }
+            } catch (e: Exception) {
+                replace(row, row.copy(runMessage = "${row.copyText} could not be re-checked: ${e.message ?: e.javaClass.simpleName}"))
+                return true
+            }
             val shown = message ?: if (fresh.status == PrerequisiteCheck.Status.OK) {
                 null
             } else {

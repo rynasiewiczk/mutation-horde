@@ -5,6 +5,7 @@ import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertInstanceOf
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.assertThrows
 import org.junit.jupiter.api.io.TempDir
 import pl.rynasiewicz.mutationtesting.config.ConfigFiles
 import pl.rynasiewicz.mutationtesting.config.ConfigJson
@@ -491,6 +492,22 @@ class WizardFlowTest {
 
         assertTrue(flow.prerequisiteNotes().none { "Not found" in it }, flow.prerequisiteNotes().toString())
         assertTrue(flow.canFinish())
+    }
+
+    @Test
+    fun `a recheck whose probe throws leaves no row stuck on Checking`() {
+        dartPackage()
+        var explode = false
+        val probe = VersionProbe { _, _, _ -> if (explode) throw IllegalStateException("probe exploded") else VersionProbe.Output.NotStarted }
+        val flow = WizardFlow(project, AdapterDescriptors.bundled(), mainRoot = project, cores = 8, probe = probe)
+        flow.next()
+        val before = flow.prerequisites!!.rows
+        explode = true
+
+        assertThrows<IllegalStateException> { flow.prerequisites!!.recheck() }
+
+        assertEquals(before, flow.prerequisites!!.rows)
+        assertTrue(flow.prerequisiteNotes().none { "Checking…" in it }, flow.prerequisiteNotes().toString())
     }
 
     @Test
