@@ -31,7 +31,26 @@ class WizardVerification(
         data class Checked(val steps: List<Step>) : Result
     }
 
-    data class Step(val name: String, val ok: Boolean, val message: String)
+    /** What a step found, typed so the summary never parses [Step.message]. */
+    sealed interface StepOutcome {
+        /** [detail] is the adapter's identity line for describe, empty elsewhere. */
+        data class Ok(val detail: String = "") : StepOutcome
+        data class Failed(val detail: String) : StepOutcome
+        data class NotRun(val after: String) : StepOutcome
+        data class Targets(val count: Int) : StepOutcome
+        data class Pairing(val paired: Int, val total: Int, val unpaired: List<String>) : StepOutcome
+    }
+
+    /** [message] is the technical text for the details view; [outcome] is what the summary reads. */
+    data class Step(val name: String, val outcome: StepOutcome, val message: String) {
+        val ok: Boolean
+            get() = when (outcome) {
+                is StepOutcome.Ok -> true
+                is StepOutcome.Failed, is StepOutcome.NotRun -> false
+                is StepOutcome.Targets -> outcome.count > 0
+                is StepOutcome.Pairing -> outcome.total == 0 || outcome.paired > 0
+            }
+    }
 
     /** [setup] holds argv already expanded for this OS, e.g. [AdapterDescriptor.verifySetup]. */
     fun verify(workspace: Workspace, workspaceRoot: Path, setup: List<List<String>> = emptyList()): Result {
@@ -48,7 +67,7 @@ class WizardVerification(
                 return Result.Checked(stopped(steps + reported, SETUP, PREPARE, DESCRIBE, TARGETS, SAMPLE))
             }
         }
-        if (setup.isNotEmpty()) steps += Step(SETUP, true, setup.joinToString("; ") { it.joinToString(" ") })
+        if (setup.isNotEmpty()) steps += Step(SETUP, StepOutcome.Ok(), setup.joinToString("; ") { it.joinToString(" ") })
         if (workspace.adapter?.prepare != null) {
             if (setup.isNotEmpty() && !isTrusted()) return Result.Skipped(UNTRUSTED)
             val stderr = Collector()
@@ -60,7 +79,7 @@ class WizardVerification(
         if (steps.isNotEmpty() && !isTrusted()) return Result.Skipped(UNTRUSTED)
         val stderr = Collector()
         when (val outcome = runner.describe(workspace, context, stderr)) {
-            null -> steps += Step(DESCRIBE, true, "the adapter declares no describe command")
+            null -> steps += Step(DESCRIBE, StepOutcome.Ok(), "the adapter declares no describe command")
             else -> steps += describeStep(workspace.adapter?.describe.orEmpty(), outcome, stderr.lines)
         }
         // listTargets runs the same adapter, so it would only repeat describe's failure.
@@ -78,13 +97,13 @@ class WizardVerification(
             is CaptureOutcome.Printed -> try {
                 val d = AdapterDescription.parse(outcome.output)
                 val tool = d.toolName?.let { name -> " (" + listOfNotNull(name, d.toolVersion).joinToString(" ") + ")" }.orEmpty()
-                Step(DESCRIBE, true, "${d.adapterId} ${d.adapterVersion}$tool")
+                "${d.adapterId} ${d.adapterVersion}$tool".let { Step(DESCRIBE, StepOutcome.Ok(it), it) }
             } catch (e: DescribeRejected) {
-                Step(DESCRIBE, false, "$command printed output the protocol rejects (${e.errors.joinToString("; ")}):\n${raw(outcome.output)}")
+                failed(DESCRIBE, "$command printed output the protocol rejects (${e.errors.joinToString("; ")}):\n${raw(outcome.output)}")
             }
-            is CaptureOutcome.Failed -> Step(DESCRIBE, false, exited(shown(outcome.argv, command), outcome.exitCode, stderr))
-            is CaptureOutcome.TimedOut -> Step(DESCRIBE, false, "${shown(outcome.argv, command)} timed out")
-            is CaptureOutcome.ConfigProblem -> Step(DESCRIBE, false, outcome.message)
+            is CaptureOutcome.Failed -> failed(DESCRIBE, exited(shown(outcome.argv, command), outcome.exitCode, stderr))
+            is CaptureOutcome.TimedOut -> failed(DESCRIBE, "${shown(outcome.argv, command)} timed out")
+            is CaptureOutcome.ConfigProblem -> failed(DESCRIBE, outcome.message)
         }
     }
 
@@ -92,16 +111,16 @@ class WizardVerification(
     private fun commandStep(name: String, argv: List<String>, outcome: CaptureOutcome, stderr: List<String>): Step {
         val command = argv.joinToString(" ")
         return when (outcome) {
-            is CaptureOutcome.Printed -> Step(name, true, command)
-            is CaptureOutcome.Failed -> Step(name, false, exited(shown(outcome.argv, command), outcome.exitCode, stderr))
-            is CaptureOutcome.TimedOut -> Step(name, false, "${shown(outcome.argv, command)} timed out after $setupTimeoutSeconds s and was stopped")
-            is CaptureOutcome.ConfigProblem -> Step(name, false, outcome.message)
+            is CaptureOutcome.Printed -> Step(name, StepOutcome.Ok(), command)
+            is CaptureOutcome.Failed -> failed(name, exited(shown(outcome.argv, command), outcome.exitCode, stderr))
+            is CaptureOutcome.TimedOut -> failed(name, "${shown(outcome.argv, command)} timed out after $setupTimeoutSeconds s and was stopped")
+            is CaptureOutcome.ConfigProblem -> failed(name, outcome.message)
         }
     }
 
     /** [steps] ending in [failed]'s step, then every later step in [order] marked not run. */
     private fun stopped(steps: List<Step>, failed: String, vararg order: String): List<Step> =
-        steps + order.toList().filter { it != failed }.map { Step(it, false, "not run: $failed failed") }
+        steps + order.toList().filter { it != failed }.map { Step(it, StepOutcome.NotRun(failed), "not run: $failed failed") }
 
     private fun targetsStep(workspace: Workspace, root: Path, context: RunContext): Pair<Step, Discovery?> {
         val discovery = if (workspace.adapter?.listTargets == null) {
@@ -113,19 +132,19 @@ class WizardVerification(
                 is CaptureOutcome.Printed -> try {
                     Discovery.fromListTargets(outcome.output)
                 } catch (e: TargetsRejected) {
-                    return Step(TARGETS, false, "${e.message}:\n${raw(outcome.output)}") to null
+                    return failed(TARGETS, "${e.message}:\n${raw(outcome.output)}") to null
                 }
-                is CaptureOutcome.Failed -> return Step(TARGETS, false, exited(shown(outcome.argv, command), outcome.exitCode, stderr.lines)) to null
-                is CaptureOutcome.TimedOut -> return Step(TARGETS, false, "${shown(outcome.argv, command)} timed out${workspace.timeouts?.listTargets?.let { " after $it s" }.orEmpty()} and was stopped") to null
-                is CaptureOutcome.ConfigProblem -> return Step(TARGETS, false, outcome.message) to null
+                is CaptureOutcome.Failed -> return failed(TARGETS, exited(shown(outcome.argv, command), outcome.exitCode, stderr.lines)) to null
+                is CaptureOutcome.TimedOut -> return failed(TARGETS, "${shown(outcome.argv, command)} timed out${workspace.timeouts?.listTargets?.let { " after $it s" }.orEmpty()} and was stopped") to null
+                is CaptureOutcome.ConfigProblem -> return failed(TARGETS, outcome.message) to null
             }
         }
         val count = discovery.targets.size
         if (count == 0) {
             val globs = workspace.sources?.include.orEmpty().joinToString(", ").ifEmpty { "(no sources.include)" }
-            return Step(TARGETS, false, "0 targets; check sources.include: $globs") to null
+            return Step(TARGETS, StepOutcome.Targets(0), "0 targets; check sources.include: $globs") to null
         }
-        return Step(TARGETS, true, "$count targets") to discovery
+        return Step(TARGETS, StepOutcome.Targets(count), "$count targets") to discovery
     }
 
     /** Learned links and the adapter's own listing are left out on purpose: this is what naming alone pairs. */
@@ -136,13 +155,15 @@ class WizardVerification(
         val paired = total - unpaired.size
         if (total > 0 && paired == 0) {
             val rule = workspace.tests?.preset?.let { "the '$it' naming preset" } ?: "tests.naming"
-            return Step(SAMPLE, false, "0/$total source files in scope have a related test (naming only); check $rule")
+            return Step(SAMPLE, StepOutcome.Pairing(paired, total, unpaired), "0/$total source files in scope have a related test (naming only); check $rule")
         }
         val shown = unpaired.take(UNPAIRED_SHOWN)
         val more = if (unpaired.size > shown.size) "\n  ... ${unpaired.size - shown.size} more" else ""
         val list = if (shown.isEmpty()) "" else "; without one:\n" + shown.joinToString("\n") { "  $it" } + more
-        return Step(SAMPLE, true, "$paired/$total source files in scope have a related test (naming only)$list")
+        return Step(SAMPLE, StepOutcome.Pairing(paired, total, unpaired), "$paired/$total source files in scope have a related test (naming only)$list")
     }
+
+    private fun failed(name: String, message: String) = Step(name, StepOutcome.Failed(message), message)
 
     /** The command, its exit code and the last [STDERR_SHOWN] stderr lines. */
     private fun exited(command: String, exitCode: Int, stderr: List<String>): String {

@@ -1,5 +1,7 @@
 package pl.rynasiewicz.mutationtesting.wizard
 
+import pl.rynasiewicz.mutationtesting.wizard.WizardVerification.StepOutcome
+
 /**
  * The user-facing reading of a [PostFinishCheck.Report]: one short sentence per check, no command
  * lines or placeholders. The raw [PostFinishCheck.Report.text] stays available as technical details.
@@ -31,7 +33,7 @@ data class SetupSummary(val ok: Boolean, val headline: String, val workspaces: L
             when (val r = ws.verification) {
                 is WizardVerification.Result.Skipped -> out += Line(Mark.WARNING, "Not verified: ${r.reason}")
                 is WizardVerification.Result.Checked -> {
-                    val (notRun, ran) = r.steps.partition { !it.ok && it.message.startsWith("not run") }
+                    val (notRun, ran) = r.steps.partition { it.outcome is StepOutcome.NotRun }
                     ran.forEach { out += step(it) }
                     if (notRun.isNotEmpty()) out += Line(Mark.SKIPPED, "The remaining checks did not run")
                 }
@@ -39,21 +41,23 @@ data class SetupSummary(val ok: Boolean, val headline: String, val workspaces: L
             return out
         }
 
-        private fun step(s: WizardVerification.Step): Line = when (s.name) {
-            WizardVerification.SETUP -> if (s.ok) ok("Dependencies installed") else failed("Installing dependencies failed")
-            WizardVerification.PREPARE -> if (s.ok) ok("Adapter built") else failed("Building the adapter failed")
-            WizardVerification.DESCRIBE -> if (s.ok) ok("Adapter responds: ${s.message}") else failed("The adapter did not respond correctly")
-            WizardVerification.TARGETS -> when {
-                s.ok -> ok("${s.message.substringBefore(" targets")} source files can be mutated")
-                s.message.startsWith("0 targets") -> failed("No source files found; check sources.include in the configuration")
-                else -> failed("Listing source files failed")
+        private fun step(s: WizardVerification.Step): Line {
+            val o = s.outcome
+            return when (s.name) {
+                WizardVerification.SETUP -> if (s.ok) ok("Dependencies installed") else failed("Installing dependencies failed")
+                WizardVerification.PREPARE -> if (s.ok) ok("Adapter built") else failed("Building the adapter failed")
+                WizardVerification.DESCRIBE ->
+                    if (o is StepOutcome.Ok) ok("Adapter responds: ${o.detail}") else failed("The adapter did not respond correctly")
+                WizardVerification.TARGETS -> when {
+                    o is StepOutcome.Targets && o.count > 0 -> ok("${o.count} source files can be mutated")
+                    o is StepOutcome.Targets -> failed("No source files found; check sources.include in the configuration")
+                    else -> failed("Listing source files failed")
+                }
+                WizardVerification.SAMPLE ->
+                    if (o is StepOutcome.Pairing && s.ok) ok("${o.paired} of ${o.total} have a matching test")
+                    else failed("No source file has a matching test; check the test naming settings")
+                else -> if (s.ok) ok(s.name) else failed("${s.name} failed")
             }
-            WizardVerification.SAMPLE -> {
-                val ratio = s.message.substringBefore(" ")
-                val (paired, total) = ratio.substringBefore("/") to ratio.substringAfter("/")
-                if (s.ok) ok("$paired of $total have a matching test") else failed("No source file has a matching test; check the test naming settings")
-            }
-            else -> if (s.ok) ok(s.name) else failed("${s.name} failed")
         }
 
         private fun ok(t: String) = Line(Mark.OK, t)

@@ -6,6 +6,7 @@ import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import pl.rynasiewicz.mutationtesting.wizard.SetupSummary.Mark
 import pl.rynasiewicz.mutationtesting.wizard.WizardVerification.Step
+import pl.rynasiewicz.mutationtesting.wizard.WizardVerification.StepOutcome
 
 class SetupSummaryTest {
     private val bundled = AdapterDescriptors.bundled().first()
@@ -14,11 +15,11 @@ class SetupSummaryTest {
         PostFinishCheck.WorkspaceReport("CalenDiary", bundled, emptyList(), emptyList(), WizardVerification.Result.Checked(steps.toList()))
 
     private val allOk = ws(
-        Step(WizardVerification.SETUP, true, "dotnet tool restore"),
-        Step(WizardVerification.PREPARE, true, "dotnet build \${workspaceRoot}/x.csproj -c Release"),
-        Step(WizardVerification.DESCRIBE, true, "stryker-net 1.0.0 (dotnet-stryker 5.0.0)"),
-        Step(WizardVerification.TARGETS, true, "120 targets"),
-        Step(WizardVerification.SAMPLE, true, "95/120 source files in scope have a related test (naming only); without one:\n  a.cs"),
+        Step(WizardVerification.SETUP, StepOutcome.Ok(), "dotnet tool restore"),
+        Step(WizardVerification.PREPARE, StepOutcome.Ok(), "dotnet build \${workspaceRoot}/x.csproj -c Release"),
+        Step(WizardVerification.DESCRIBE, StepOutcome.Ok("stryker-net 1.0.0 (dotnet-stryker 5.0.0)"), "reworded"),
+        Step(WizardVerification.TARGETS, StepOutcome.Targets(120), "reworded"),
+        Step(WizardVerification.SAMPLE, StepOutcome.Pairing(95, 120, listOf("a.cs")), "reworded"),
     )
 
     @Test
@@ -41,9 +42,9 @@ class SetupSummaryTest {
     @Test
     fun `a failed step is named, and the steps it stopped collapse into one line`() {
         val failed = ws(
-            Step(WizardVerification.PREPARE, false, "dotnet build exited with 1:\nerror CS0001"),
-            Step(WizardVerification.DESCRIBE, false, "not run: prepare failed"),
-            Step(WizardVerification.TARGETS, false, "not run: prepare failed"),
+            Step(WizardVerification.PREPARE, StepOutcome.Failed("dotnet build exited with 1"), "reworded"),
+            Step(WizardVerification.DESCRIBE, StepOutcome.NotRun("prepare"), "reworded"),
+            Step(WizardVerification.TARGETS, StepOutcome.NotRun("prepare"), "reworded"),
         )
 
         val summary = SetupSummary.of(PostFinishCheck.Report(emptyList(), listOf(failed)))
@@ -56,8 +57,18 @@ class SetupSummaryTest {
     }
 
     @Test
+    fun `no source file paired reads as failed, and rewording a message changes no summary`() {
+        val lines = SetupSummary.of(PostFinishCheck.Report(emptyList(), listOf(ws(Step(WizardVerification.SAMPLE, StepOutcome.Pairing(0, 3, listOf("a", "b", "c")), "x")))))
+            .workspaces.single().lines
+        assertEquals(listOf(Mark.FAILED to "No source file has a matching test; check the test naming settings"), lines.map { it.mark to it.text })
+        val failedTargets = SetupSummary.of(PostFinishCheck.Report(emptyList(), listOf(ws(Step(WizardVerification.TARGETS, StepOutcome.Failed("boom"), "0 targets")))))
+            .workspaces.single().lines.single()
+        assertEquals("Listing source files failed", failedTargets.text)
+    }
+
+    @Test
     fun `zero targets points at sources include`() {
-        val line = SetupSummary.of(PostFinishCheck.Report(emptyList(), listOf(ws(Step(WizardVerification.TARGETS, false, "0 targets; check sources.include: lib/**")))))
+        val line = SetupSummary.of(PostFinishCheck.Report(emptyList(), listOf(ws(Step(WizardVerification.TARGETS, StepOutcome.Targets(0), "reworded")))))
             .workspaces.single().lines.single()
 
         assertEquals(Mark.FAILED, line.mark)
@@ -107,7 +118,7 @@ class SetupSummaryTest {
 
     @Test
     fun `the headline never carries a placeholder or a command line`() {
-        val failed = ws(Step(WizardVerification.PREPARE, false, "dotnet build \${workspaceRoot}/x.csproj exited with 1"))
+        val failed = ws(Step(WizardVerification.PREPARE, StepOutcome.Failed("exited with 1"), "dotnet build \${workspaceRoot}/x.csproj exited with 1"))
         listOf(
             PostFinishCheck.Report(emptyList(), listOf(allOk)),
             PostFinishCheck.Report(emptyList(), listOf(failed)),
