@@ -211,6 +211,9 @@ class CommandRunner(
         cancel: CancelToken = CancelToken(),
         beforeCleanup: (RunResult) -> Unit = {},
     ): RunResult {
+        if (context.audit && Capability.AUDIT !in configured.adapter?.capabilities.orEmpty()) {
+            return RunResult(RunOutcome.ConfigProblem("the adapter does not declare audit, so it cannot run an audit"), emptyList(), invalid = false)
+        }
         val target = context.rerun
             ?: return runWith(configured, context.copy(rerunFile = null), observer, cancel, beforeCleanup)
         if (Capability.MUTANT_TARGET !in configured.adapter?.capabilities.orEmpty()) {

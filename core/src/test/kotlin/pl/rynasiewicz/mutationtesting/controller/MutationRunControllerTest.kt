@@ -169,9 +169,19 @@ class MutationRunControllerTest {
     @Test
     fun `an audit run asks the adapter with MUTATION_AUDIT and is stored flagged audit`() {
         val scripts = mapOf("prepare" to Script(), "run" to runScript(), "cleanup" to Script())
-        val stored = (controller(scripts).run(RunSpec(workspace(), "lib", context.copy(audit = true)), RecordingObserver(), history).record as RecordResult.Stored).entry
+        val auditing = workspace().let { it.copy(adapter = it.adapter!!.copy(capabilities = it.adapter!!.capabilities.orEmpty() + Capability.AUDIT)) }
+        val stored = (controller(scripts).run(RunSpec(auditing, "lib", context.copy(audit = true)), RecordingObserver(), history).record as RecordResult.Stored).entry
         assertEquals("1", envs.getValue("run")[CommandRunner.AUDIT_ENV])
         assertTrue(stored.audit)
+    }
+
+    @Test
+    fun `an audit run on an adapter without the audit capability stores no history entry`() {
+        val scripts = mapOf("prepare" to Script(), "run" to runScript(), "cleanup" to Script())
+        val run = controller(scripts).run(RunSpec(workspace(), "lib", context.copy(audit = true)), RecordingObserver(), history)
+        assertTrue(run.run.outcome is RunOutcome.ConfigProblem)
+        assertTrue(history.load().entries.isEmpty())
+        assertFalse(envs.containsKey("run"))
     }
 
     private fun mutatorEnv(selection: MutatorSelection?, vararg caps: Capability): Pair<String?, RecordingObserver> {

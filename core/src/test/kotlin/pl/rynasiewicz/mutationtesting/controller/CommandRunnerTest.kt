@@ -189,7 +189,7 @@ class CommandRunnerTest {
     fun `a diff run, an audit run and nested roots still set their own values over inherited ones`() {
         val launcher = FakeLauncher(mapOf("run" to ok(), "cleanup" to Script()))
         val lines = root.resolve("lines.json")
-        val ws = workspace().copy(nestedRoots = listOf("a/b"))
+        val ws = workspace(capabilities = listOf(Capability.AUDIT)).copy(nestedRoots = listOf("a/b"))
         runner(launcher).run(ws, context().copy(audit = true, changedLinesFile = lines), RecordingObserver())
         launcher.launches.forEach { launch ->
             val child = launch.childEnv(inherited)
@@ -257,6 +257,27 @@ class CommandRunnerTest {
         )
         runner(launcher).run(workspace, context, RecordingObserver())
         return seen
+    }
+
+    @Test
+    fun `an audit run on an adapter without the audit capability is a config problem that launches nothing`() {
+        val launcher = FakeLauncher(mapOf("run" to ok(), "cleanup" to Script()))
+        var recorded = false
+        val result = runner(launcher).run(workspace(capabilities = listOf(Capability.IGNORES)), context().copy(audit = true), RecordingObserver()) { recorded = true }
+        val outcome = result.outcome as RunOutcome.ConfigProblem
+        assertTrue(outcome.message.contains("audit"), outcome.message)
+        assertTrue(launcher.launches.isEmpty())
+        assertFalse(recorded)
+    }
+
+    @Test
+    fun `an audit run on an adapter with the audit capability sets MUTATION_AUDIT, and a plain run does not`() {
+        val launcher = FakeLauncher(mapOf("run" to ok(), "cleanup" to Script()))
+        runner(launcher).run(workspace(capabilities = listOf(Capability.AUDIT)), context().copy(audit = true), RecordingObserver())
+        assertEquals("1", launcher.launches.first { it.argv.first() == "run" }.env[CommandRunner.AUDIT_ENV])
+        val plain = FakeLauncher(mapOf("run" to ok(), "cleanup" to Script()))
+        runner(plain).run(workspace(capabilities = listOf(Capability.AUDIT)), context(), RecordingObserver())
+        assertEquals(null, plain.launches.first { it.argv.first() == "run" }.env[CommandRunner.AUDIT_ENV])
     }
 
     @Test
