@@ -734,9 +734,15 @@ class HeadlessRunTest {
 
     private fun ratchetRun(second: String): Script = finishedWith(finishPlain, report = ratchetReport(second))
 
-    private fun rerunOf(status: String) = Script(
-        stdout = """$prefix{"type":"mutantTested","file":"lib/a.dart","mutant":${covered("2", 2, status)}}""" + "\n$prefix$finishPlain\n",
+    private val finishRerun = """{"type":"runFinished","report":"out/rerun.json"}"""
+
+    /** A re-run that tested [tested] (nothing when null) and wrote its own final report holding just that mutant. */
+    private fun rerunScript(tested: String?) = Script(
+        stdout = tested?.let { """$prefix{"type":"mutantTested","file":"lib/a.dart","mutant":$it}""" + "\n" }.orEmpty() + "$prefix$finishRerun\n",
+        onStart = { root.resolve("out").also(Files::createDirectories).resolve("rerun.json").writeText(reportOf(*listOfNotNull(tested).toTypedArray())) },
     )
+
+    private fun rerunOf(status: String) = rerunScript(covered("2", 2, status))
 
     /** Stores a baseline with every mutant Killed, then runs the ratchet against it; the re-run scripts are [again]. */
     private fun ratchetAgainstKilledBaseline(vararg again: Script, extra: Array<String> = emptyArray()): Int {
@@ -796,7 +802,7 @@ class HeadlessRunTest {
     @Test
     fun `a re-run that produced no result for the mutant stays a regression`() {
         writeConfig(capabilities = rerunnable)
-        assertEquals(5, ratchetAgainstKilledBaseline(Script(stdout = "$prefix$finishPlain\n")), err.toString())
+        assertEquals(5, ratchetAgainstKilledBaseline(rerunScript(null)), err.toString())
         assertTrue(err.toString().contains("no result"), err.toString())
     }
 
@@ -827,7 +833,7 @@ class HeadlessRunTest {
         val baseline = history().load().entries.single().runId
         val flakyWarning = """$prefix{"type":"warning","message":"flaky test: test/a_test.dart: a"}""" + "\n"
         val full = finishedWith(finishPlain, report = ratchetReport("Survived"), extraEvents = flakyWarning)
-        fun killer(vararg ids: String) = Script(stdout = """$prefix{"type":"mutantTested","file":"lib/a.dart","mutant":${killedBy("2", 2, *ids)}}""" + "\n$prefix$finishPlain\n")
+        fun killer(vararg ids: String) = rerunScript(killedBy("2", 2, *ids))
         assertEquals(5, run("--workspace", "app", "--target", "lib", "--ratchet", baseline, scripts = mapOf("run" to full), again = mapOf("run" to listOf(killer("t1")))), err.toString())
         assertTrue(err.toString().contains("killed only by flaky"), err.toString())
         err.reset()
@@ -841,7 +847,7 @@ class HeadlessRunTest {
         val baseline = history().load().entries.single().runId
         val flakyEvent = """$prefix{"type":"flakyTests","names":["test/a_test.dart: a"]}""" + "\n"
         val full = finishedWith(finishPlain, report = ratchetReport("Survived"), extraEvents = flakyEvent)
-        fun killer(vararg ids: String) = Script(stdout = """$prefix{"type":"mutantTested","file":"lib/a.dart","mutant":${killedBy("2", 2, *ids)}}""" + "\n$prefix$finishPlain\n")
+        fun killer(vararg ids: String) = rerunScript(killedBy("2", 2, *ids))
         assertEquals(5, run("--workspace", "app", "--target", "lib", "--ratchet", baseline, scripts = mapOf("run" to full), again = mapOf("run" to listOf(killer("t1")))), err.toString())
         assertTrue(err.toString().contains("killed only by flaky"), err.toString())
     }
@@ -861,7 +867,7 @@ class HeadlessRunTest {
         val baseline = history().load().entries.single().runId
         val flakyEvent = """$prefix{"type":"flakyTests","names":["a"]}""" + "\n"
         val full = finishedWith(finishPlain, report = dartReport("Survived"), extraEvents = flakyEvent)
-        fun killer(vararg ids: String) = Script(stdout = """$prefix{"type":"mutantTested","file":"lib/a.dart","mutant":${killedBy("2", 2, *ids)}}""" + "\n$prefix$finishPlain\n")
+        fun killer(vararg ids: String) = rerunScript(killedBy("2", 2, *ids))
         assertEquals(5, run("--workspace", "app", "--target", "lib", "--ratchet", baseline, scripts = mapOf("run" to full), again = mapOf("run" to listOf(killer("t1")))), err.toString())
         assertTrue(err.toString().contains("killed only by flaky"), err.toString())
     }
