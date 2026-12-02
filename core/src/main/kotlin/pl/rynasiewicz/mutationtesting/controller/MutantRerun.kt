@@ -6,6 +6,8 @@ import pl.rynasiewicz.mutationtesting.decoration.DocumentRanges
 import pl.rynasiewicz.mutationtesting.decoration.ReportKeys
 import pl.rynasiewicz.mutationtesting.history.HistoryEntry
 import pl.rynasiewicz.mutationtesting.report.MutationReport
+import pl.rynasiewicz.mutationtesting.report.ReconciledRun
+import pl.rynasiewicz.mutationtesting.report.Reconciler
 import java.nio.file.Files
 
 /**
@@ -23,14 +25,24 @@ object MutantRerun {
         val status: MutantStatus?
     }
 
+    /** The rerun answered: [Survived] or [Detected]. */
+    sealed interface Settled : Verdict {
+        override val status: MutantStatus
+    }
+
     /** The mutant survived the rerun's tests. */
-    data class Survived(override val status: MutantStatus = MutantStatus.Survived) : Verdict
+    data object Survived : Settled {
+        override val status = MutantStatus.Survived
+    }
 
     /** A stable test killed the mutant, or it timed out (a timeout is detected too). */
-    data class Detected(override val status: MutantStatus) : Verdict
+    data class Detected(override val status: MutantStatus) : Settled
 
-    /** The rerun could not decide, so the first run's result stands; [why] says why. */
-    data class Inconclusive(val why: String, override val status: MutantStatus? = null, val noResult: Boolean = false) : Verdict {
+    /**
+     * The rerun could not decide, so the first run's result stands; [why] says why. [ran] is false when nothing was run
+     * (the mutant is not in the report, no test is recorded, cancelled before it started, an error).
+     */
+    data class Inconclusive(val why: String, override val status: MutantStatus? = null, val noResult: Boolean = false, val ran: Boolean = true) : Verdict {
         /** The balloon text. */
         val message: String get() = if (noResult) NO_RERUN_RESULT else "Re-run inconclusive: $why. The mutant stays in the list."
     }
@@ -45,7 +57,7 @@ object MutantRerun {
         if (partial) return Inconclusive("the re-run was partial")
         tested ?: return Inconclusive("the re-run produced no result for it", noResult = true)
         return when (val status = tested.status) {
-            MutantStatus.Survived -> Survived(status)
+            MutantStatus.Survived -> Survived
             MutantStatus.Timeout -> Detected(status)
             MutantStatus.Killed -> {
                 val killers = tested.raw["killedBy"]?.map { it.asText() }.orEmpty()
@@ -55,6 +67,18 @@ object MutantRerun {
             MutantStatus.NoCoverage -> Inconclusive("no selected test reached it", status)
             else -> Inconclusive("the re-run ended $status", status)
         }
+    }
+
+    /**
+     * Judges a finished rerun of mutant [id] the one way both front-ends do. The mutant and `partial` come from [reconciled]
+     * (the re-run's final report read against its events) when there is one, else from the last `mutantTested` event.
+     * Killing test ids resolve through the re-run's own `testFiles` first, then [storedTestFiles] (the source run's), so a
+     * run that numbers its tests per run is never read through another run's ids.
+     */
+    fun judgeRun(id: String, result: RunResult, reconciled: ReconciledRun?, flaky: Set<String>, storedTestFiles: JsonNode?): Verdict {
+        val tested = if (reconciled != null) reconciled.mutants.firstOrNull { it.mutant.mutant.id == id }?.mutant?.mutant
+        else result.events.filterIsInstance<AdapterEvent.MutantTested>().lastOrNull { it.mutant.mutant.id == id }?.mutant?.mutant
+        return judge(result.outcome, reconciled?.partial == true, tested, flaky, testNames(storedTestFiles) + testNames(reconciled?.testFiles))
     }
 
     /** Test id to the names a flaky test may carry in [testFiles]: its bare name and the `file: name` form. */
@@ -71,17 +95,17 @@ object MutantRerun {
      */
     fun run(
         commands: CommandRunner, workspace: Workspace, context: RunContext, observer: RunObserver, cancel: CancelToken,
-        report: MutationReport, mutant: FileMutant?, entry: HistoryEntry, flaky: Set<String>, baselineKillers: List<String>?, warn: (String) -> Unit,
+        report: MutationReport, mutant: FileMutant?, entry: HistoryEntry, flaky: Set<String>, baselineKillers: () -> List<String>?, warn: (String) -> Unit,
     ): Verdict {
-        if (cancel.cancelled) return Inconclusive("the run was interrupted")
-        mutant ?: return Inconclusive("it is not in the stored report")
+        if (cancel.cancelled) return Inconclusive("the run was interrupted", ran = false)
+        mutant ?: return Inconclusive("it is not in the stored report", ran = false)
         val id = mutant.mutant.id
         val source = report.files.getValue(mutant.file).source
         val file = ReportKeys.toWorkspace(mutant.file, workspace.adapter?.reportRoot)
         val covering = mutant.mutant.raw["coveredBy"]?.map { it.asText() }.orEmpty().toSet()
         val tests = RerunTests.forMutant(file, RerunTests.coveringFiles(covering, report.testFiles), entry.tests)
-        if (tests.isEmpty()) return Inconclusive("no test is recorded for it")
-        baselineKillers?.let { killers -> RerunTests.missingKillers(killers, tests).forEach { warn("baseline killer $it was not run") } }
+        if (tests.isEmpty()) return Inconclusive("no test is recorded for it", ran = false)
+        baselineKillers()?.let { killers -> RerunTests.missingKillers(killers, tests).forEach { warn("baseline killer $it was not run") } }
         val original = source.substring(DocumentRanges.range(source, mutant.mutant.location))
         val events = Files.createTempFile("mutation-events", ".jsonl")
         val reportFile = Files.createTempFile("mutation-report", ".json").also(Files::delete)
@@ -95,8 +119,10 @@ object MutantRerun {
                 rerun = RerunTarget(id, original, flaky.toList()),
             )
             val result = commands.run(workspace, rerunContext, observer, cancel)
-            val tested = result.events.filterIsInstance<AdapterEvent.MutantTested>().lastOrNull { it.mutant.mutant.id == id }?.mutant?.mutant
-            return judge(result.outcome, partial = false, tested, flaky, testNames(report.testFiles))
+            val reconciled = (result.outcome as? RunOutcome.Finished)?.let { finished ->
+                runCatching { Reconciler.reconcile(result.events, MutationReport.read(Files.readString(context.workspaceRoot.resolve(finished.report))), false) }.getOrNull()
+            }
+            return judgeRun(id, result, reconciled, flaky, report.testFiles)
         } finally {
             Files.deleteIfExists(events)
             Files.deleteIfExists(reportFile)

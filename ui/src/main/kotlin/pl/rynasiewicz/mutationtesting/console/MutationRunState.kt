@@ -145,18 +145,13 @@ class MutationRunState(
                 project.messageBus.syncPublisher(RunStoredListener.TOPIC).runStored(workspace.name!!)
             }
             request.variables[RunSettings.MUTANTS]?.takeIf { request.rerun != null }?.let { id ->
-                val found = result.reconciled?.mutants?.firstOrNull { it.mutant.mutant.id == id }?.mutant?.mutant
                 val warn = { text: String ->
                     com.intellij.notification.NotificationGroupManager.getInstance().getNotificationGroup(MutationTerms.NOTIFICATION_GROUP_ID)
                         ?.createNotification(text, com.intellij.notification.NotificationType.WARNING)?.notify(project)
                     Unit
                 }
-                val verdict = MutantRerun.judge(
-                    result.run.outcome, result.reconciled?.partial == true, found, request.rerun!!.flaky.toSet(), MutantRerun.testNames(result.reconciled?.testFiles),
-                )
-                when (verdict) {
-                    is MutantRerun.Survived -> project.messageBus.syncPublisher(MutantRerunListener.TOPIC).rerun(workspace.name!!, id, verdict.status)
-                    is MutantRerun.Detected -> project.messageBus.syncPublisher(MutantRerunListener.TOPIC).rerun(workspace.name!!, id, verdict.status)
+                when (val verdict = MutantRerun.judgeRun(id, result.run, result.reconciled, request.rerun!!.flaky.toSet(), null)) {
+                    is MutantRerun.Settled -> project.messageBus.syncPublisher(MutantRerunListener.TOPIC).rerun(workspace.name!!, id, verdict.status)
                     is MutantRerun.Inconclusive -> warn(verdict.message)
                 }
             }

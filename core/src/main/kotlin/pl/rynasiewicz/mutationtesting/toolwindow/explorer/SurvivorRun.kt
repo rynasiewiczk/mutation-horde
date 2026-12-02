@@ -39,17 +39,20 @@ object SurvivorRun {
         val picked = when (val result = RerunSelection.of(candidates, capabilities, exists)) {
             is RerunSelection.Refused -> return disabled(
                 when (result.reason) {
-                    RerunSelection.Refusal.NO_TARGETING, RerunSelection.Refusal.NO_CANDIDATES -> "The adapter takes neither mutant ids nor a file target"
+                    RerunSelection.Refusal.NO_TARGETING -> "The adapter takes neither mutant ids nor a file target"
+                    RerunSelection.Refusal.NO_CANDIDATES -> "Nothing to rerun: ${list.note ?: ExplorerSurvivors.NO_SURVIVORS}"
                     RerunSelection.Refusal.ALL_DELETED -> "Nothing to rerun: every survivor's file was deleted"
                     RerunSelection.Refusal.ALL_UNSPLITTABLE -> "Nothing to rerun: every survivor's name contains '${RerunPlan.SEPARATOR}'"
                 },
             )
             is RerunSelection.Chosen -> result
         }
-        val byIds = picked.byIds
-        val settings = picked.plan.settings(base)!!
+        val (settings, count) = when (picked) {
+            is RerunSelection.ByIds -> picked.plan.settings(base) to "${picked.plan.ids.size} mutants"
+            is RerunSelection.ByFiles -> picked.plan.settings(base) to "${picked.plan.files.size} files (all their mutants)"
+        }
         val notes = buildList {
-            add(if (byIds) "${(picked.plan as RerunPlan.Mutants).ids.size} mutants" else "${(picked.plan as RerunPlan.Files).files.size} files (all their mutants)")
+            add(count)
             if (stale) add("the target is outdated, so some survivors may no longer exist")
             list.entry?.let { e ->
                 if (e.sampled) add("its last run was sampled, so unsampled survivors are not listed")

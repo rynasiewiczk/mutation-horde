@@ -12,10 +12,18 @@ object RerunSelection {
     sealed interface Result
 
     /**
-     * [plan] is a [RerunPlan.Mutants] or [RerunPlan.Files], with [RerunPlan.skipped] left empty. [missingFiles] (distinct)
-     * and [unsplittable] (distinct names: ids when [byIds], else paths) are what was left out.
+     * [plan] has [RerunPlan.skipped] empty. [missingFiles] (distinct) and [unsplittable] (distinct names: ids when
+     * [ByIds], else paths) are what was left out.
      */
-    data class Chosen(val plan: RerunPlan, val byIds: Boolean, val missingFiles: List<String>, val unsplittable: List<String>) : Result
+    sealed interface Chosen : Result {
+        val plan: RerunPlan
+        val missingFiles: List<String>
+        val unsplittable: List<String>
+    }
+
+    data class ByIds(override val plan: RerunPlan.Mutants, override val missingFiles: List<String>, override val unsplittable: List<String>) : Chosen
+
+    data class ByFiles(override val plan: RerunPlan.Files, override val missingFiles: List<String>, override val unsplittable: List<String>) : Chosen
 
     data class Refused(val reason: Refusal) : Result
 
@@ -31,7 +39,9 @@ object RerunSelection {
         // The separator cannot be escaped, so a name holding it would split into wrong parts.
         val (kept, unsplittable) = present.partition { RerunPlan.SEPARATOR !in (if (byIds) it.id else it.file) }
         if (kept.isEmpty()) return Refused(Refusal.ALL_UNSPLITTABLE)
-        val plan = if (byIds) RerunPlan.Mutants(kept.map { it.id }, emptyList()) else RerunPlan.Files(kept.map { it.file }.distinct(), emptyList())
-        return Chosen(plan, byIds, gone.map { it.file }.distinct(), unsplittable.map { if (byIds) it.id else it.file }.distinct())
+        val missing = gone.map { it.file }.distinct()
+        val left = unsplittable.map { if (byIds) it.id else it.file }.distinct()
+        return if (byIds) ByIds(RerunPlan.Mutants(kept.map { it.id }, emptyList()), missing, left)
+        else ByFiles(RerunPlan.Files(kept.map { it.file }.distinct(), emptyList()), missing, left)
     }
 }

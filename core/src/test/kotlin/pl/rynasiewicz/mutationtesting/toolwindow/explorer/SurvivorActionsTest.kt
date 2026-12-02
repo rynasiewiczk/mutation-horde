@@ -71,7 +71,7 @@ class SurvivorActionsTest {
 
     @Test
     fun `a rerun plan for a row uses its id, file and original text`() {
-        val caps = pl.rynasiewicz.mutationtesting.console.RerunCapabilities.of(setOf(pl.rynasiewicz.mutationtesting.config.Capability.MUTANT_TARGET))
+        val caps = pl.rynasiewicz.mutationtesting.console.RerunCapabilities(setOf(pl.rynasiewicz.mutationtesting.config.Capability.MUTANT_TARGET), idsInArgv = true)
         val plan = SurvivorActions.rerunPlan(row, listOf("test/a_test.dart"), caps, unsavedBuffer = false) { true }
             as pl.rynasiewicz.mutationtesting.console.RerunPlan.Mutant
         val settings = plan.settings(pl.rynasiewicz.mutationtesting.runconfig.RunSettings())
@@ -100,14 +100,14 @@ class SurvivorActionsTest {
         assertEquals(listOf("test/a_test.dart"), SurvivorActions.rerunTests(row, emptyList(), entry))
         assertEquals(listOf("test/named_test.dart"), SurvivorActions.rerunTests(row, listOf("test/named_test.dart"), entry))
         assertEquals(emptyList<String>(), SurvivorActions.rerunTests(row, emptyList(), null))
-        val caps = pl.rynasiewicz.mutationtesting.console.RerunCapabilities.of(setOf(pl.rynasiewicz.mutationtesting.config.Capability.MUTANT_TARGET))
+        val caps = pl.rynasiewicz.mutationtesting.console.RerunCapabilities(setOf(pl.rynasiewicz.mutationtesting.config.Capability.MUTANT_TARGET), idsInArgv = true)
         val plan = SurvivorActions.rerunPlan(row, SurvivorActions.rerunTests(row, emptyList(), entry), caps, unsavedBuffer = false) { true }
         assertTrue(plan is pl.rynasiewicz.mutationtesting.console.RerunPlan.Mutant, plan.toString())
     }
 
     @Test
     fun `a rerun passes the run's flaky tests to the adapter`() {
-        val caps = pl.rynasiewicz.mutationtesting.console.RerunCapabilities.of(setOf(pl.rynasiewicz.mutationtesting.config.Capability.MUTANT_TARGET))
+        val caps = pl.rynasiewicz.mutationtesting.console.RerunCapabilities(setOf(pl.rynasiewicz.mutationtesting.config.Capability.MUTANT_TARGET), idsInArgv = true)
         val plan = SurvivorActions.rerunPlan(row, listOf("t"), caps, unsavedBuffer = false, flaky = listOf("t/a_test.dart: x")) { true }
             as pl.rynasiewicz.mutationtesting.console.RerunPlan.Mutant
         assertEquals(listOf("t/a_test.dart: x"), plan.settings(pl.rynasiewicz.mutationtesting.runconfig.RunSettings()).rerunFlaky)

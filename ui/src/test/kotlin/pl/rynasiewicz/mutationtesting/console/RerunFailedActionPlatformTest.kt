@@ -49,7 +49,7 @@ class RerunFailedActionPlatformTest : BasePlatformTestCase() {
         configuration.settings = RunSettings(workspace = "app", target = "lib", sample = 3)
         val properties = MutationConsoleProperties(
             configuration, DefaultRunExecutor.getRunExecutorInstance(), MutantLocator(ReportPaths(root, null)),
-            configuration.settings, ReportPaths(root, null), RerunCapabilities.of(capabilities),
+            configuration.settings, ReportPaths(root, null), RerunCapabilities(capabilities, idsInArgv = true),
         )
         properties.lastRun = last
         val container = TextConsoleBuilderFactory.getInstance().createBuilder(project).console.also { Disposer.register(testRootDisposable, it) }

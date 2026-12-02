@@ -91,7 +91,7 @@ class ExplorerSurvivorsTest {
         val statuses = listOf("Killed", "Timeout", "CompileError", "Ignored", "RuntimeError", "Survived", "NoCoverage")
         val list = rows("lib/a.dart", entry("r1", "lib/a.dart") to report("lib/a.dart" to statuses.mapIndexed { i, s -> mutant("$i", 1, s, column = i + 1) }))
         val caps = setOf(Capability.MUTANT_TARGET, Capability.STABLE_IDS)
-        val plan = SurvivorRun.plan(list, null, false, pl.rynasiewicz.mutationtesting.console.RerunCapabilities.of(caps), RunSettings(workspace = "ws", target = "lib/a.dart"))
+        val plan = SurvivorRun.plan(list, null, false, pl.rynasiewicz.mutationtesting.console.RerunCapabilities(caps, idsInArgv = true), RunSettings(workspace = "ws", target = "lib/a.dart"))
         assertEquals("5,6", plan.settings?.mutants)
     }
 

@@ -475,7 +475,7 @@ class ExplorerModelTest {
             pl.rynasiewicz.mutationtesting.config.Capability.MUTANT_TARGET,
             pl.rynasiewicz.mutationtesting.config.Capability.STABLE_IDS,
         )
-        val plan = SurvivorRun.plan(SurvivorList(null, "run r1", null, rows), null, stale = false, pl.rynasiewicz.mutationtesting.console.RerunCapabilities.of(capabilities), base)
+        val plan = SurvivorRun.plan(SurvivorList(null, "run r1", null, rows), null, stale = false, pl.rynasiewicz.mutationtesting.console.RerunCapabilities(capabilities, idsInArgv = true), base)
         val request = request(plan.settings!!)
         assertEquals("lib/a.dart", request.target)
         assertEquals("test/a_test.dart", request.tests)

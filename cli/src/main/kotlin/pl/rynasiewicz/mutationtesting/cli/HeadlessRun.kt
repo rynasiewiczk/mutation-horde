@@ -5,6 +5,7 @@ import pl.rynasiewicz.mutationtesting.config.ConfigLoader
 import pl.rynasiewicz.mutationtesting.config.ConfigSchema
 import pl.rynasiewicz.mutationtesting.config.Thresholds
 import pl.rynasiewicz.mutationtesting.config.Workspace
+import pl.rynasiewicz.mutationtesting.console.RerunCapabilities
 import pl.rynasiewicz.mutationtesting.controller.AdapterEvent
 import pl.rynasiewicz.mutationtesting.controller.CancelToken
 import pl.rynasiewicz.mutationtesting.controller.CaptureOutcome
@@ -300,7 +301,7 @@ class HeadlessRun(
         workspace: Workspace, history: HistoryStore, entry: HistoryEntry, baseline: HistoryEntry?, keys: List<String>,
         context: RunContext, commands: CommandRunner, printer: Printer, cancel: CancelToken,
     ): Confirmation {
-        if (Capability.MUTANT_TARGET !in workspace.adapter?.capabilities.orEmpty()) {
+        if (!RerunCapabilities.of(workspace.adapter).singleMutant) {
             return Confirmation(keys, listOf("newly survived mutants were not re-run: the adapter does not declare mutantTarget"))
         }
         val report = runCatching { history.report(entry) }.getOrElse {
@@ -317,15 +318,15 @@ class HeadlessRun(
         for (key in toRun) {
             val verdict = runCatching {
                 MutantRerun.run(
-                    commands, workspace, context, printer, cancel, report, byKey[key], entry, entry.flakyTests.orEmpty().toSet(), baselineKillers(history, baseline, key),
+                    commands, workspace, context, printer, cancel, report, byKey[key], entry, entry.flakyTests.orEmpty().toSet(), { baselineKillers(history, baseline, key) },
                 ) { warnings += "re-run of $key: $it" }
-            }.getOrElse { MutantRerun.Inconclusive("the re-run failed: ${it.message ?: it}") }
+            }.getOrElse { MutantRerun.Inconclusive("the re-run failed: ${it.message ?: it}", ran = false) }
             when (verdict) {
                 is MutantRerun.Survived -> regressions += key
                 is MutantRerun.Detected -> if (verdict.status == MutantStatus.Timeout) warnings += "re-run of $key: the re-run timed the mutant out, which counts as detected"
                 is MutantRerun.Inconclusive -> {
                     regressions += key
-                    warnings += "newly survived mutant $key was not re-run: ${verdict.why}"
+                    warnings += if (verdict.ran) "re-run of $key decided nothing: ${verdict.why}" else "newly survived mutant $key was not re-run: ${verdict.why}"
                 }
             }
         }

@@ -31,7 +31,7 @@ class MutantRerunTest {
     fun `every status has an outcome and keeps its underlying status`() {
         assertEquals(MutantRerun.Detected(MutantStatus.Killed), judge(mutant("Killed", "t1")))
         assertEquals(MutantRerun.Detected(MutantStatus.Killed), judge(mutant("Killed")), "a kill with no killedBy is still detected")
-        assertEquals(MutantRerun.Survived(), judge(mutant("Survived")))
+        assertEquals(MutantRerun.Survived, judge(mutant("Survived")))
         assertEquals(MutantRerun.Detected(MutantStatus.Timeout), judge(mutant("Timeout")))
         val noCoverage = judge(mutant("NoCoverage")) as MutantRerun.Inconclusive
         assertEquals("no selected test reached it", noCoverage.why)
@@ -86,6 +86,49 @@ class MutantRerunTest {
         assertTrue("Re-run inconclusive: " in (judge(killed, partial = true) as MutantRerun.Inconclusive).message)
     }
 
+    private fun testFiles(id: String, name: String) = ConfigJson.read("""{"test/a_test.dart":{"tests":[{"id":"$id","name":"$name"}]}}""")
+
+    /** A finished re-run of m1 that was Killed by [killer], its final report carrying [rerunFiles]. */
+    private fun killedRun(killer: String, rerunFiles: com.fasterxml.jackson.databind.JsonNode?): Pair<RunResult, pl.rynasiewicz.mutationtesting.report.ReconciledRun> {
+        val node = ProtocolFixtures.mutant("m1", 1, "Killed").also { n -> n.putArray("killedBy").add(killer) }
+        val rerunReport = ProtocolFixtures.report("2", node).also { r -> rerunFiles?.let { r.set<ObjectNode>("testFiles", it) } }
+        val events = listOf<AdapterEvent>(AdapterEvent.MutantTested(FileMutant(ProtocolFixtures.FILE, MutantResult.fromJson(node))))
+        val result = RunResult(finished, events, invalid = false)
+        return result to pl.rynasiewicz.mutationtesting.report.Reconciler.reconcile(events, MutationReport.read(rerunReport), false)
+    }
+
+    @Test
+    fun `a run that numbers its tests per run is resolved through the re-run's own testFiles, not the stored run's`() {
+        // Id "0" is the flaky test "a" in the stored run and the stable test "b" in the re-run.
+        val (result, reconciled) = killedRun("0", testFiles("0", "b"))
+        assertEquals(MutantRerun.Detected(MutantStatus.Killed), MutantRerun.judgeRun("m1", result, reconciled, setOf("a"), testFiles("0", "a")))
+        // And the other way round: stable in the stored run, flaky in the re-run.
+        val (flakyResult, flakyReconciled) = killedRun("0", testFiles("0", "a"))
+        assertTrue(MutantRerun.judgeRun("m1", flakyResult, flakyReconciled, setOf("a"), testFiles("0", "b")) is MutantRerun.Inconclusive)
+    }
+
+    @Test
+    fun `a run with no reconciled report is judged from its last mutantTested event`() {
+        val (result, _) = killedRun("a", null)
+        assertTrue(MutantRerun.judgeRun("m1", result, null, setOf("a"), null) is MutantRerun.Inconclusive)
+        assertEquals(MutantRerun.Detected(MutantStatus.Killed), MutantRerun.judgeRun("m1", result, null, emptySet(), null))
+        assertTrue((MutantRerun.judgeRun("other", result, null, emptySet(), null) as MutantRerun.Inconclusive).noResult)
+    }
+
+    @Test
+    fun `a partial reconciled run is inconclusive, and the flaky set reaches the verdict`() {
+        val (result, reconciled) = killedRun("t1", testFiles("t1", "a"))
+        assertTrue(MutantRerun.judgeRun("m1", result, reconciled.copy(partial = true), emptySet(), null) is MutantRerun.Inconclusive)
+        assertTrue(MutantRerun.judgeRun("m1", result, reconciled, setOf("a"), null) is MutantRerun.Inconclusive)
+        assertEquals(MutantRerun.Detected(MutantStatus.Killed), MutantRerun.judgeRun("m1", result, reconciled, emptySet(), null))
+    }
+
+    @Test
+    fun `a verdict reached after the run says it ran, one reached before does not`() {
+        assertTrue((judge(null) as MutantRerun.Inconclusive).ran)
+        assertTrue(!(MutantRerun.run(CommandRunner(noLaunch, RunSlots(), lock), workspace, context, RecordingObserver(), CancelToken(), report, null, HistoryEntry(), emptySet(), { null }) {} as MutantRerun.Inconclusive).ran)
+    }
+
     private val noLaunch = ProcessLauncher { _, _, _ -> error("nothing may launch") }
     private val lock = object : EditorLock {
         override fun lock(files: List<Path>) = Unit
@@ -97,7 +140,7 @@ class MutantRerunTest {
     private val context = RunContext(Path.of("."), emptyMap(), { null })
 
     private fun run(mutant: FileMutant?, entry: HistoryEntry = HistoryEntry(), cancel: CancelToken = CancelToken()) =
-        MutantRerun.run(CommandRunner(noLaunch, RunSlots(), lock), workspace, context, RecordingObserver(), cancel, report, mutant, entry, emptySet(), null) {}
+        MutantRerun.run(CommandRunner(noLaunch, RunSlots(), lock), workspace, context, RecordingObserver(), cancel, report, mutant, entry, emptySet(), { null }) {}
 
     @Test
     fun `nothing runs for a mutant missing from the stored report, with no recorded test, or after cancel`() {

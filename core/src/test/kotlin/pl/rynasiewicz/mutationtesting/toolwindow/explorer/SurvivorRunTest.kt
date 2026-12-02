@@ -25,7 +25,7 @@ class SurvivorRunTest {
         capabilities: Set<Capability> = byIds,
         settings: RunSettings? = base,
         exists: (String) -> Boolean = { true },
-    ) = SurvivorRun.plan(list, runReason, stale, RerunCapabilities.of(capabilities), settings, exists)
+    ) = SurvivorRun.plan(list, runReason, stale, RerunCapabilities(capabilities, idsInArgv = true), settings, exists)
 
     @Test
     fun `survivors run by id as an unsampled subset`() {

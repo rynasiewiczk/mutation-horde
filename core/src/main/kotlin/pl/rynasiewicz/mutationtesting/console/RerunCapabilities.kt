@@ -8,6 +8,7 @@ import pl.rynasiewicz.mutationtesting.config.Capability
  * What a rerun may rely on, as two rules that both read `mutantTarget` and must not be confused.
  * [singleMutant]: one mutant reaches the adapter through the `MUTATION_RERUN` file, so `mutantTarget` is enough.
  * [mutantIds]: several ids travel in `${mutants}` of the run argv, so that variable is needed too.
+ * [idsInArgv] says every run argv passes `${mutants}`; derive it with [of], never assume it.
  * An audit run is not a rerun and does not read these (`AuditRun.supported`).
  */
 class RerunCapabilities(val declared: Set<Capability>, private val idsInArgv: Boolean) {
@@ -23,8 +24,5 @@ class RerunCapabilities(val declared: Set<Capability>, private val idsInArgv: Bo
     companion object {
         fun of(adapter: Adapter?): RerunCapabilities =
             RerunCapabilities(adapter?.capabilities.orEmpty().toSet(), adapter != null && ArgvRules.runUses(adapter, "mutants"))
-
-        /** [declared] as they are, with `${mutants}` available to every run argv. */
-        fun of(declared: Set<Capability>): RerunCapabilities = RerunCapabilities(declared, idsInArgv = true)
     }
 }

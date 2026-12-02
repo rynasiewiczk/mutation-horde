@@ -77,12 +77,11 @@ sealed interface RerunPlan {
                 )
                 is RerunSelection.Chosen -> {
                     val skipped = picked.missingFiles.map { "Skipped $it: the file no longer exists" } + picked.unsplittable.map {
-                        if (picked.byIds) "Skipped mutant $it: its id contains '$SEPARATOR'" else "Skipped $it: its path contains '$SEPARATOR'"
+                        if (picked is RerunSelection.ByIds) "Skipped mutant $it: its id contains '$SEPARATOR'" else "Skipped $it: its path contains '$SEPARATOR'"
                     }
-                    when (val plan = picked.plan) {
-                        is Mutants -> plan.copy(skipped = skipped)
-                        is Files -> plan.copy(skipped = skipped)
-                        else -> plan
+                    when (picked) {
+                        is RerunSelection.ByIds -> picked.plan.copy(skipped = skipped)
+                        is RerunSelection.ByFiles -> picked.plan.copy(skipped = skipped)
                     }
                 }
             }

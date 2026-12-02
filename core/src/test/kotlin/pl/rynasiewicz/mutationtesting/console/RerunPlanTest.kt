@@ -34,7 +34,7 @@ class RerunPlanTest {
     )
 
     private fun plan(run: ReconciledRun?, capabilities: Set<Capability>, invalid: Boolean = false, exists: (String) -> Boolean = { true }) =
-        RerunPlan.of(LastRun(run, invalid), RerunCapabilities.of(capabilities), exists)
+        RerunPlan.of(LastRun(run, invalid), RerunCapabilities(capabilities, idsInArgv = true), exists)
 
     @Test
     fun `only Survived and NoCoverage are rerun, never Timeout or a statusMap-failed status`() {
@@ -113,7 +113,7 @@ class RerunPlanTest {
         tests: List<String> = listOf("test/a_test.dart"),
         unsaved: Boolean = false,
         exists: (String) -> Boolean = { true },
-    ) = RerunPlan.ofMutant(status, "m1", "lib/a.dart", "a + b", tests, RerunCapabilities.of(capabilities), unsaved, exists = exists)
+    ) = RerunPlan.ofMutant(status, "m1", "lib/a.dart", "a + b", tests, RerunCapabilities(capabilities, idsInArgv = true), unsaved, exists = exists)
 
     @Test
     fun `mutantTarget alone selects the one-mutant plan, with its covering tests and re-run text`() {
