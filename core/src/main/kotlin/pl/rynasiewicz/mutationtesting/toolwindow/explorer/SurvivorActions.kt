@@ -1,7 +1,7 @@
 package pl.rynasiewicz.mutationtesting.toolwindow.explorer
 
-import pl.rynasiewicz.mutationtesting.config.Capability
 import pl.rynasiewicz.mutationtesting.console.MutantUrl
+import pl.rynasiewicz.mutationtesting.console.RerunCapabilities
 import pl.rynasiewicz.mutationtesting.console.RerunPlan
 import pl.rynasiewicz.mutationtesting.controller.MutantStatus
 import pl.rynasiewicz.mutationtesting.controller.RerunTests
@@ -43,7 +43,7 @@ object SurvivorActions {
      * The plan behind "Re-run this mutant". [tests] are the workspace paths of the tests that covered
      * the mutant; [unsavedBuffer] says whether its file has edits not yet on disk.
      */
-    fun rerunPlan(row: SurvivorRow, tests: List<String>, capabilities: Set<Capability>, unsavedBuffer: Boolean, flaky: List<String> = emptyList(), exists: (String) -> Boolean): RerunPlan =
+    fun rerunPlan(row: SurvivorRow, tests: List<String>, capabilities: RerunCapabilities, unsavedBuffer: Boolean, flaky: List<String> = emptyList(), exists: (String) -> Boolean): RerunPlan =
         RerunPlan.ofMutant(status(row), row.mutantId, row.file, row.original, tests, capabilities, unsavedBuffer, flaky, exists)
 
     /**

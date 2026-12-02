@@ -1,8 +1,5 @@
 package pl.rynasiewicz.mutationtesting.console
 
-import pl.rynasiewicz.mutationtesting.config.Adapter
-import pl.rynasiewicz.mutationtesting.config.ArgvRules
-import pl.rynasiewicz.mutationtesting.config.Capability
 import pl.rynasiewicz.mutationtesting.controller.MutantStatus
 import pl.rynasiewicz.mutationtesting.report.MutantState
 import pl.rynasiewicz.mutationtesting.report.ReconciledRun
@@ -49,23 +46,14 @@ sealed interface RerunPlan {
         const val SEPARATOR = ","
         private val UNDETECTED = setOf(MutantStatus.Survived, MutantStatus.NoCoverage)
 
-        /**
-         * The capabilities a rerun may rely on: [adapter]'s declared ones, without `mutantTarget`
-         * when no run argv passes `${mutants}`, since the ids would never reach the adapter.
-         */
-        fun capabilities(adapter: Adapter?): Set<Capability> {
-            val declared = adapter?.capabilities.orEmpty().toSet()
-            return if (adapter != null && ArgvRules.runUses(adapter, "mutants")) declared else declared - Capability.MUTANT_TARGET
-        }
-
         /** [exists] tells whether a workspace-relative file is still there. */
-        fun of(last: LastRun, capabilities: Set<Capability>, exists: (String) -> Boolean): RerunPlan {
+        fun of(last: LastRun, capabilities: RerunCapabilities, exists: (String) -> Boolean): RerunPlan {
             val run = last.run ?: return Disabled("the last run produced no result")
             if (run.partial) return Disabled("the last run was partial")
             if (last.invalid) return Disabled("the last run was invalid")
             val undetected = run.mutants.filter { it.state == MutantState.REPORTED && it.mutant.mutant.status in UNDETECTED }.map { it.mutant }
-            val byIds = Capability.MUTANT_TARGET in capabilities && Capability.STABLE_IDS in capabilities
-            if (!byIds && Capability.FILE_TARGET !in capabilities) return Disabled("the adapter takes neither mutant ids nor a file target")
+            val byIds = capabilities.byIds
+            if (!byIds && !capabilities.fileTarget) return Disabled("the adapter takes neither mutant ids nor a file target")
             val (present, gone) = undetected.partition { exists(it.file) }
             // The separator cannot be escaped, so a name holding it would split into wrong parts.
             val (kept, unsplittable) = present.partition { SEPARATOR !in (if (byIds) it.mutant.id else it.file) }
@@ -89,7 +77,7 @@ sealed interface RerunPlan {
             file: String,
             original: String,
             tests: List<String>,
-            capabilities: Set<Capability>,
+            capabilities: RerunCapabilities,
             unsavedBuffer: Boolean,
             flaky: List<String> = emptyList(),
             exists: (String) -> Boolean,
@@ -97,11 +85,11 @@ sealed interface RerunPlan {
             if (status !in RERUNNABLE) return Disabled("only a Survived or Timeout mutant can be rerun")
             if (!exists(file)) return Disabled("$file no longer exists")
             if (unsavedBuffer) return Disabled("$file has unsaved changes; save it first")
-            if (Capability.MUTANT_TARGET in capabilities) {
+            if (capabilities.singleMutant) {
                 if (tests.isEmpty()) return Disabled("nothing covers this mutant")
                 return Mutant(id, file, original, tests, flaky)
             }
-            if (Capability.FILE_TARGET in capabilities) return Files(listOf(file), emptyList())
+            if (capabilities.fileTarget) return Files(listOf(file), emptyList())
             return Disabled("the adapter takes neither a mutant nor a file target")
         }
 

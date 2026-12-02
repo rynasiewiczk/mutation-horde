@@ -7,6 +7,7 @@ import pl.rynasiewicz.mutationtesting.config.Adapter
 import pl.rynasiewicz.mutationtesting.config.Capability
 import pl.rynasiewicz.mutationtesting.controller.FileMutant
 import pl.rynasiewicz.mutationtesting.controller.MutantResult
+import pl.rynasiewicz.mutationtesting.controller.MutantStatus
 import pl.rynasiewicz.mutationtesting.protocol.ProtocolFixtures
 import pl.rynasiewicz.mutationtesting.report.MutantState
 import pl.rynasiewicz.mutationtesting.report.ReconciledRun
@@ -33,7 +34,7 @@ class RerunPlanTest {
     )
 
     private fun plan(run: ReconciledRun?, capabilities: Set<Capability>, invalid: Boolean = false, exists: (String) -> Boolean = { true }) =
-        RerunPlan.of(LastRun(run, invalid), capabilities, exists)
+        RerunPlan.of(LastRun(run, invalid), RerunCapabilities.of(capabilities), exists)
 
     @Test
     fun `only Survived and NoCoverage are rerun, never Timeout or a statusMap-failed status`() {
@@ -115,17 +116,9 @@ class RerunPlanTest {
     }
 
     @Test
-    fun `mutantTarget counts only when every run argv passes mutants`() {
-        val caps = listOf(Capability.MUTANT_TARGET, Capability.STABLE_IDS)
-        assertEquals(both, RerunPlan.capabilities(Adapter(run = listOf("a", "\${mutants}"), capabilities = caps)))
-        assertEquals(setOf(Capability.STABLE_IDS), RerunPlan.capabilities(Adapter(run = listOf("a", "\${target}"), capabilities = caps)))
-        assertEquals(setOf(Capability.STABLE_IDS), RerunPlan.capabilities(Adapter(run = listOf("a", "\$\${mutants}"), capabilities = caps)))
-    }
-
-    @Test
     fun `a mutantTarget adapter whose argv has no mutants variable still gets the one-mutant plan`() {
         val adapter = Adapter(run = listOf("a", "\${target}"), capabilities = listOf(Capability.MUTANT_TARGET))
-        assertTrue(single(capabilities = adapter.capabilities.orEmpty().toSet()) is RerunPlan.Mutant)
+        assertTrue(RerunPlan.ofMutant(MutantStatus.Survived, "m1", "lib/a.dart", "a", listOf("t"), RerunCapabilities.of(adapter), false) { true } is RerunPlan.Mutant)
     }
 
     private fun single(
@@ -134,7 +127,7 @@ class RerunPlanTest {
         tests: List<String> = listOf("test/a_test.dart"),
         unsaved: Boolean = false,
         exists: (String) -> Boolean = { true },
-    ) = RerunPlan.ofMutant(status, "m1", "lib/a.dart", "a + b", tests, capabilities, unsaved, exists = exists)
+    ) = RerunPlan.ofMutant(status, "m1", "lib/a.dart", "a + b", tests, RerunCapabilities.of(capabilities), unsaved, exists = exists)
 
     @Test
     fun `mutantTarget alone selects the one-mutant plan, with its covering tests and re-run text`() {

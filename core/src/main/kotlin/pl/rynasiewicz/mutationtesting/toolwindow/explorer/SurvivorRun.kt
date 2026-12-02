@@ -1,6 +1,6 @@
 package pl.rynasiewicz.mutationtesting.toolwindow.explorer
 
-import pl.rynasiewicz.mutationtesting.config.Capability
+import pl.rynasiewicz.mutationtesting.console.RerunCapabilities
 import pl.rynasiewicz.mutationtesting.console.RerunPlan
 import pl.rynasiewicz.mutationtesting.runconfig.RunSettings
 
@@ -26,7 +26,7 @@ object SurvivorRun {
         list: SurvivorList,
         runReason: String?,
         stale: Boolean,
-        capabilities: Set<Capability>,
+        capabilities: RerunCapabilities,
         base: RunSettings?,
         exists: (String) -> Boolean = { true },
     ): Plan {
@@ -34,8 +34,8 @@ object SurvivorRun {
         if (runReason != null) return disabled(runReason)
         if (base == null) return disabled("Select a folder or file to run")
         if (list.rows.isEmpty()) return disabled("Nothing to rerun: ${list.note ?: ExplorerSurvivors.NO_SURVIVORS}")
-        val byIds = Capability.MUTANT_TARGET in capabilities && Capability.STABLE_IDS in capabilities
-        if (!byIds && Capability.FILE_TARGET !in capabilities) return disabled("The adapter takes neither mutant ids nor a file target")
+        val byIds = capabilities.byIds
+        if (!byIds && !capabilities.fileTarget) return disabled("The adapter takes neither mutant ids nor a file target")
         val (present, deleted) = list.rows.partition { exists(it.file) }
         if (present.isEmpty()) return disabled("Nothing to rerun: every survivor's file was deleted")
         // The separator cannot be escaped, so a name holding it would split into wrong parts.

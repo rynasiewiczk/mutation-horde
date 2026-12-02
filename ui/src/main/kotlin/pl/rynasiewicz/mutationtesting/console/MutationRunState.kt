@@ -77,7 +77,7 @@ class MutationRunState(
         val targetFiles = ProtectedFiles.of(root, request.target) { DefaultDiscovery.sourceFiles(workspace, root) }.files
         if (workspace.adapter?.mutatesInPlace == true && targetFiles.isEmpty()) throw ExecutionException(RunPreparation.NOTHING_TO_PROTECT)
         val paths = ReportPaths(root, workspace.adapter?.reportRoot)
-        val capabilities = RerunPlan.capabilities(workspace.adapter)
+        val capabilities = RerunCapabilities.of(workspace.adapter)
         val properties = MutationConsoleProperties(configuration, executor, MutantLocator(paths), settings, paths, capabilities)
         val handler = MutationProcessHandler { handler, cancel -> properties.lastRun = run(handler, cancel, request, reports, targetFiles) }
         val console = SMTestRunnerConnectionUtil.createAndAttachConsole(MutationConsoleProperties.FRAMEWORK, handler, properties)

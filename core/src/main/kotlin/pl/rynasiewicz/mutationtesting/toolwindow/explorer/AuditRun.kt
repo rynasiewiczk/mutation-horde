@@ -30,12 +30,18 @@ object AuditRun {
     /** The newest audit [entry] for a path and one `file:line reason` line per ignore no longer needed. */
     data class Results(val entry: HistoryEntry?, val lines: List<String>, val notAudited: Int = 0)
 
+    /**
+     * Whether an adapter with the [declared] capabilities can audit: `audit` and `ignores`. An audit run is a full
+     * run of the selection with `MUTATION_AUDIT=1`, never ids or a re-run file, so it needs nothing from [pl.rynasiewicz.mutationtesting.console.RerunCapabilities].
+     */
+    fun supported(declared: Set<Capability>): Boolean = Capability.AUDIT in declared && Capability.IGNORES in declared
+
     /** Whether the button is shown at all: an adapter without `audit` has nothing to audit. */
-    fun offered(capabilities: Set<Capability>): Boolean = Capability.AUDIT in capabilities && Capability.IGNORES in capabilities
+    fun offered(capabilities: Set<Capability>): Boolean = supported(capabilities)
 
     /** [runReason] is why Run is disabled for the selection; [base] its Run settings. */
     fun plan(base: RunSettings?, runReason: String?, capabilities: Set<Capability>): Plan = when {
-        Capability.AUDIT !in capabilities || Capability.IGNORES !in capabilities -> Plan(null, "The adapter does not support audit runs")
+        !supported(capabilities) -> Plan(null, "The adapter does not support audit runs")
         runReason != null -> Plan(null, runReason)
         base == null -> Plan(null, "Select a folder or file to run")
         else -> Plan(base.copy(audit = true), null)

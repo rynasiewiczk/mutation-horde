@@ -5,7 +5,6 @@ import com.intellij.execution.testframework.actions.AbstractRerunFailedTestsActi
 import com.intellij.execution.testframework.sm.runner.SMTRunnerConsoleProperties
 import com.intellij.execution.testframework.sm.runner.SMTestLocator
 import com.intellij.execution.ui.ConsoleView
-import pl.rynasiewicz.mutationtesting.config.Capability
 import pl.rynasiewicz.mutationtesting.report.ReconciledRun
 import pl.rynasiewicz.mutationtesting.report.ReportPaths
 import pl.rynasiewicz.mutationtesting.runconfig.MutationRunConfiguration
@@ -18,7 +17,7 @@ class MutationConsoleProperties(
     private val locator: SMTestLocator,
     val settings: RunSettings,
     override val paths: ReportPaths,
-    val capabilities: Set<Capability>,
+    val capabilities: RerunCapabilities,
 ) : SMTRunnerConsoleProperties(configuration, FRAMEWORK, executor), RelatedTestSource {
     @Volatile
     var lastRun: LastRun? = null

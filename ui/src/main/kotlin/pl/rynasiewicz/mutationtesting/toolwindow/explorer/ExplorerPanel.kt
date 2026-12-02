@@ -663,7 +663,7 @@ class ExplorerPanel(private val project: Project) : SimpleToolWindowPanel(true, 
         val unsaved = com.intellij.openapi.vfs.LocalFileSystem.getInstance().findFileByNioFile(workspaceRoot.resolve(row.file))
             ?.let { com.intellij.openapi.fileEditor.FileDocumentManager.getInstance().isFileModified(it) } == true
         val plan = SurvivorActions.rerunPlan(
-            row, tests, adapter?.capabilities.orEmpty().toSet(), unsaved, flaky,
+            row, tests, pl.rynasiewicz.mutationtesting.console.RerunCapabilities.of(adapter), unsaved, flaky,
         ) { file -> java.nio.file.Files.exists(workspaceRoot.resolve(file)) }
         val base = pl.rynasiewicz.mutationtesting.runconfig.RunSettings(workspace = selected.workspace)
         val settings = when (plan) {
@@ -769,7 +769,7 @@ class ExplorerPanel(private val project: Project) : SimpleToolWindowPanel(true, 
             survivorList,
             ExplorerLaunch.disabledReason(runState()),
             selected?.target?.staleness?.reason?.stale == true,
-            pl.rynasiewicz.mutationtesting.console.RerunPlan.capabilities(adapter),
+            pl.rynasiewicz.mutationtesting.console.RerunCapabilities.of(adapter),
             runSettings(),
         ) { file -> selected == null || java.nio.file.Files.exists(wsRoot(selected.workspace).resolve(file)) }
     }
