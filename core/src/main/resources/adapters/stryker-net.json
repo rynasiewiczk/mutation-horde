@@ -65,6 +65,7 @@
       "prepare": ["dotnet", "build", "${adapterDir}/src/StrykerNetAdapter/StrykerNetAdapter.csproj", "-c", "Release", "-nodeReuse:false", "-nologo", "-v", "quiet"],
       "describe": ["dotnet", "${adapterDir}/src/StrykerNetAdapter/bin/Release/net8.0/stryker-net-adapter.dll", "describe", "--workspace", "${workspaceRoot}", "--target-framework", "${answer:targetFramework}"],
       "listTargets": ["dotnet", "${adapterDir}/src/StrykerNetAdapter/bin/Release/net8.0/stryker-net-adapter.dll", "listTargets", "--workspace", "${workspaceRoot}"],
+      "listImports": ["dotnet", "${adapterDir}/src/StrykerNetAdapter/bin/Release/net8.0/stryker-net-adapter.dll", "listImports", "--workspace", "${workspaceRoot}"],
       "run": [
         "dotnet", "${adapterDir}/src/StrykerNetAdapter/bin/Release/net8.0/stryker-net-adapter.dll", "run",
         "--workspace", "${workspaceRoot}", "--target", "${target}", "--tests", "${tests}", "--jobs", "${jobs}",

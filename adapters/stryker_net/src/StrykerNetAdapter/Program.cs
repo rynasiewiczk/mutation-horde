@@ -3,7 +3,7 @@ using System.Text.Json.Nodes;
 
 namespace StrykerNetAdapter;
 
-/// <summary>Entry point: `describe --workspace DIR [--target-framework TFM]`, `listTargets --workspace DIR`, `run ...` (see RunOptions; `--baseline-dir` opts into Stryker.NET's baseline mode), `cleanup --workspace DIR`.</summary>
+/// <summary>Entry point: `describe --workspace DIR [--target-framework TFM]`, `listTargets --workspace DIR`, `listImports --workspace DIR`, `run ...` (see RunOptions; `--baseline-dir` opts into Stryker.NET's baseline mode), `cleanup --workspace DIR`.</summary>
 public static class Program
 {
     public static int Main(string[] args)
@@ -32,6 +32,10 @@ public static class Program
                     }).ToArray());
                     stdout.WriteLine(targets.ToJsonString());
                     return 0;
+                case "listImports":
+                    if (!Directory.Exists(workspace)) throw new AdapterException($"list imports: the workspace {workspace} is not a directory");
+                    stdout.WriteLine(ProjectGraph.Json(ProjectGraph.Of(workspace, stderr.WriteLine)));
+                    return 0;
                 case "run":
                     return StrykerNetAdapter.Run.Execute(new RunOptions(
                         workspace,
@@ -50,7 +54,7 @@ public static class Program
                     if (Cleanup.Rebuild(Path.GetFullPath(workspace), runner) is { } warning) stderr.WriteLine($"stryker-net adapter: warning: {warning}");
                     return 0;
                 default:
-                    throw new AdapterException($"unknown command '{command}': expected describe, listTargets, run or cleanup");
+                    throw new AdapterException($"unknown command '{command}': expected describe, listTargets, listImports, run or cleanup");
             }
         }
         catch (AdapterException e)
