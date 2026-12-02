@@ -14,7 +14,7 @@ data class LastReport(val file: Path, val name: String)
  */
 object ExplorerLastReport {
     fun of(history: RunHistory, path: String, reportRoot: String?, reportsDir: Path, workspace: String, zone: ZoneId = ZoneId.systemDefault()): LastReport? {
-        val entry = RunResolver.resolve(history, history.entries.filter { it.scored }, path, reportRoot) ?: return null
+        val entry = TargetRuns.of(history, path, reportRoot).shown ?: return null
         return LastReport(reportsDir.resolve(entry.report), "${ExplorerSurvivors.header(entry, zone)} ($workspace)")
     }
 }

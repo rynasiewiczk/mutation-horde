@@ -35,17 +35,6 @@ object ExplorerLaunch {
     fun configName(settings: RunSettings): String =
         NAME_PREFIX + (settings.target ?: settings.workspace) + settings.since?.let { " (since $it)" }.orEmpty()
 
-    /** What the Run action can see: whether a target is selected, its related tests, and those still ticked. */
-    data class RunState(val selected: Boolean, val relatedTests: Int, val keptTests: Int)
-
-    /** Why Run is disabled for [state], as a sentence naming what to do; null when Run is available. */
-    fun disabledReason(state: RunState): String? = when {
-        !state.selected -> "Select a folder or file to run"
-        state.relatedTests == 0 -> "The selection has no related tests; add a test that covers it, then Refresh"
-        state.keptTests == 0 -> "Tick at least one related test to run"
-        else -> null
-    }
-
     /** The tooltip description of a toolbar action, by its text. */
     fun description(action: String): String = DESCRIPTIONS.getValue(action)
 

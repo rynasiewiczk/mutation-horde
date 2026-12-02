@@ -33,7 +33,7 @@ import pl.rynasiewicz.mutationtesting.console.RunStoredListener
 import pl.rynasiewicz.mutationtesting.controller.Watch
 import pl.rynasiewicz.mutationtesting.discovery.DefaultDiscovery
 import pl.rynasiewicz.mutationtesting.discovery.Ownership
-import pl.rynasiewicz.mutationtesting.history.HistoryStore
+import pl.rynasiewicz.mutationtesting.history.history
 import pl.rynasiewicz.mutationtesting.runconfig.RunRequest
 import pl.rynasiewicz.mutationtesting.toolwindow.explorer.RunHistory
 import pl.rynasiewicz.mutationtesting.toolwindow.explorer.ScoreLabel
@@ -72,7 +72,7 @@ class Decorations(private val projectRoot: () -> Path?, private val trusted: () 
         val config = ConfigLoader.load(root, emptyList()).config ?: return emptyList()
         return config.workspaces.orEmpty().map { workspace ->
             val wsRoot = RunRequest.workspaceRoot(root, workspace)
-            val history = HistoryStore(wsRoot.resolve(workspace.storage!!.reports!!), workspace.name!!, workspace.storage!!).asRunHistory()
+            val history = workspace.history(root).asRunHistory()
             DecoratedWorkspace(wsRoot, workspace.adapter?.reportRoot, workspace.results!!.thresholds!!, history) { DefaultDiscovery.owns(workspace, it) }
         }
     }

@@ -13,7 +13,7 @@ import pl.rynasiewicz.mutationtesting.discovery.DefaultDiscovery
 import pl.rynasiewicz.mutationtesting.discovery.Discovery
 import pl.rynasiewicz.mutationtesting.discovery.LearnedMapping
 import pl.rynasiewicz.mutationtesting.discovery.RelatedTests
-import pl.rynasiewicz.mutationtesting.history.HistoryStore
+import pl.rynasiewicz.mutationtesting.history.historyAt
 import java.nio.file.Files
 import java.nio.file.Path
 
@@ -46,7 +46,7 @@ object WorkspaceDiscovery {
     }
 
     private fun learned(workspace: Workspace, root: Path) = workspace.storage?.reports?.let { reports ->
-        val history = HistoryStore(root.resolve(reports), workspace.name!!, workspace.storage!!)
+        val history = workspace.historyAt(root)
         LearnedMapping(root, workspace.adapter?.reportRoot)
             .learn(history, workspace.tests?.learn != false, Watch.fingerprint(root, workspace.watch.orEmpty())).links
     }.orEmpty()

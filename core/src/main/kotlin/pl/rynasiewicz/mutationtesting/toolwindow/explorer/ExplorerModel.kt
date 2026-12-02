@@ -159,8 +159,7 @@ object ExplorerModel {
     const val FALLBACK_NOTE = "no related tests, cannot run"
 
     fun roots(workspaces: List<WorkspaceView>): List<ExplorerRoot> = workspaces.map { view ->
-        val entries = view.history.entries.filter { it.scored }
-        val targets = view.discovery.targets.sortedBy { it.path }.map { target(view, entries, it.path, it.tests) }
+        val targets = view.discovery.targets.sortedBy { it.path }.map { target(view, it.path, it.tests) }
         ExplorerRoot(view.name, targets, view.discovery.problems, nest(view, "", targets))
     }
 
@@ -222,12 +221,13 @@ object ExplorerModel {
         }
     }
 
-    private fun target(view: WorkspaceView, entries: List<HistoryEntry>, path: String, tests: List<RelatedTest>): ExplorerTarget {
-        val scored = RunResolver.resolve(view.history, entries, path, view.reportRoot)
-        val full = RunResolver.resolve(view.history, entries.filter { !it.partial }, path, view.reportRoot)
-        val partial = RunResolver.resolve(view.history, view.history.entries.filter { it.partial && !it.audit }, path, view.reportRoot)
+    private fun target(view: WorkspaceView, path: String, tests: List<RelatedTest>): ExplorerTarget {
+        val runs = TargetRuns.of(view.history, path, view.reportRoot)
+        val scored = runs.shown
+        val full = runs.full
+        val partial = runs.partial
         fun metricsOf(entry: HistoryEntry) = Metrics.of(view.history.report(entry).mutants.filter { ReportKeys.encloses(path, ReportKeys.toWorkspace(it.file, view.reportRoot)) }.map { it.mutant.status })
-        val usable = RunResolver.resolve(view.history, entries.filter { !it.narrowedRun }, path, view.reportRoot)
+        val usable = runs.usable
         val shownEntry = full ?: usable
         val sampledNewer = usable?.takeIf { full != null && it !== full && it.sampled }
         val score = attempted(view, path, scored) ?: shownEntry?.let { entry ->

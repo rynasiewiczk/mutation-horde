@@ -7,6 +7,7 @@ import pl.rynasiewicz.mutationtesting.report.Metrics
 import pl.rynasiewicz.mutationtesting.toolwindow.explorer.ExplorerModel
 import pl.rynasiewicz.mutationtesting.toolwindow.explorer.RunHistory
 import pl.rynasiewicz.mutationtesting.toolwindow.explorer.RunResolver
+import pl.rynasiewicz.mutationtesting.toolwindow.explorer.TargetRuns
 import pl.rynasiewicz.mutationtesting.toolwindow.explorer.ScoreLabel
 import java.nio.file.Path
 
@@ -81,7 +82,7 @@ object SurvivorHighlights {
     fun of(workspacePath: String, text: CharSequence, contentHash: String, runs: RunHistory, reportRoot: String?): List<Highlight> {
         val documentText = text.toString().replace("\r\n", "\n")
         val key = ReportKeys.toReport(workspacePath, reportRoot) ?: return emptyList()
-        val entry = RunResolver.resolveSurvivors(runs, workspacePath, reportRoot) ?: return emptyList()
+        val entry = TargetRuns.of(runs, workspacePath, reportRoot).survivors ?: return emptyList()
         val report = runs.report(entry).takeIf { key in it.files } ?: return emptyList()
         val recorded = entry.sources[workspacePath] ?: entry.watched[workspacePath]
         if (recorded != null && recorded != contentHash) return emptyList()
@@ -102,11 +103,10 @@ object SurvivorHighlights {
 object FolderScores {
     fun label(path: String, runs: RunHistory, reportRoot: String?, thresholds: Thresholds): ScoreLabel? {
         val scored = runs.entries.filter { it.scored }
-        val full = scored.filter { !it.partial }
         val usable = scored.filter { !it.narrowedRun }
         // A sampled run never stands in for a full run of the same file; it scores only what no full run covers.
         // A narrowed run reports mutants as surviving that the full suite kills, so it never counts.
-        fun pick(target: String) = RunResolver.resolve(runs, full, target, reportRoot) ?: RunResolver.resolve(runs, usable, target, reportRoot)
+        fun pick(target: String) = TargetRuns.of(runs, target, reportRoot).counted
         // Only a path some run covers is scored; a folder whose files were run piecemeal stays unscored.
         pick(path) ?: return null
         val files = usable.flatMap { entry ->

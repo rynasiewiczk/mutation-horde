@@ -1,23 +1,18 @@
 package pl.rynasiewicz.mutationtesting.toolwindow.explorer
 
 import org.junit.jupiter.api.Assertions.assertEquals
-import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import pl.rynasiewicz.mutationtesting.controller.StaleReason
-import java.nio.file.Files
-import java.nio.file.Path
 
 class ExplorerStatusTest {
     private val all = RowStatus.entries.associateWith(ExplorerStatus::presentation)
 
     @Test
-    fun `the presentation mapping has no else branch`() {
-        val source = Files.readString(Path.of("src/main/kotlin/pl/rynasiewicz/mutationtesting/toolwindow/explorer/ExplorerStatus.kt"))
-        val block = source.substringAfter("fun table(").substringBefore("fun parentScoredLabel")
-        assertTrue(block.contains("RowStatus.RUNNING ->"))
-        assertFalse(Regex("""\belse\s*->""").containsMatchIn(block))
+    fun `every status has a presentation that says what to do next`() {
+        RowStatus.entries.forEach { assertTrue(all.getValue(it).tooltipAction.isNotBlank(), it.name) }
+        assertEquals(RowStatus.entries.size, all.size)
     }
 
     @Test
@@ -36,7 +31,7 @@ class ExplorerStatusTest {
         assertEquals(severities.sortedDescending(), severities)
         assertEquals(severities.size, severities.toSet().size)
         val fresh = all.getValue(RowStatus.FRESH).severity
-        listOf(RowStatus.PARENT_SCORED, RowStatus.DISMISSED, RowStatus.RUNNING).forEach {
+        listOf(RowStatus.PARENT_SCORED, RowStatus.DISMISSED).forEach {
             assertEquals(fresh, all.getValue(it).severity)
         }
     }
@@ -53,7 +48,6 @@ class ExplorerStatusTest {
         assertEquals("Imports may have changed", labels[RowStatus.IMPORTS_MAYBE])
         assertEquals("No related tests found", labels[RowStatus.NO_RELATED_TESTS])
         assertEquals("Changes dismissed", labels[RowStatus.DISMISSED])
-        assertEquals("Running…", labels[RowStatus.RUNNING])
         assertNull(labels[RowStatus.FRESH])
         assertEquals("No own tests · scored via lib/x/", ExplorerStatus.parentScoredLabel("lib/x"))
         assertEquals("Write a test, or add a related-test pattern", all.getValue(RowStatus.NO_RELATED_TESTS).tooltipAction)
@@ -67,11 +61,6 @@ class ExplorerStatusTest {
         listOf(RowStatus.TESTS_ADDED, RowStatus.SETTINGS_CHANGED, RowStatus.IMPORTS_MAYBE).forEach { assertEquals(StatusIcon.INFORMATION, icon(it)) }
         listOf(RowStatus.SOURCE_CHANGED, RowStatus.TESTS_CHANGED, RowStatus.PARTIAL_ONLY).forEach { assertEquals(StatusIcon.WARNING, icon(it)) }
         assertEquals(StatusIcon.SCORE, icon(RowStatus.FRESH))
-    }
-
-    @Test
-    fun `a file with no related tests keeps its name ungreyed`() {
-        assertFalse(all.getValue(RowStatus.NO_RELATED_TESTS).greyName)
     }
 
     @Test

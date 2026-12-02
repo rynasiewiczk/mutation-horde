@@ -31,7 +31,4 @@ object StatusStyle {
             ScoreLevel.LOW -> ERROR
         }
     }
-
-    /** Whether [status] shows its score as approximate (any non-fresh status that still has a score). */
-    fun approximate(status: RowStatus): Boolean = status != RowStatus.FRESH && status != RowStatus.NOT_RUN && status != RowStatus.NO_RELATED_TESTS
 }

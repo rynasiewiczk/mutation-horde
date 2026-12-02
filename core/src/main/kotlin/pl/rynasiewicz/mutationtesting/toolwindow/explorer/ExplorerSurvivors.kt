@@ -82,7 +82,7 @@ object ExplorerSurvivors {
     private val SHORT_DATE: DateTimeFormatter = DateTimeFormatter.ofPattern("d MMM HH:mm", java.util.Locale.ENGLISH)
 
     fun rows(history: RunHistory, path: String, reportRoot: String?, zone: ZoneId = ZoneId.systemDefault()): SurvivorList {
-        val entry = RunResolver.resolveSurvivors(history, path, reportRoot)
+        val entry = TargetRuns.of(history, path, reportRoot).survivors
             ?: return SurvivorList(null, null, NO_RUN, emptyList())
         val report = history.report(entry)
         val runDelta = RunDelta.between(RunDelta.previous(history.entries, entry), entry)

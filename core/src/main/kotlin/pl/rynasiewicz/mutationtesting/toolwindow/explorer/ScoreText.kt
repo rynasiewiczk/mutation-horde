@@ -2,7 +2,7 @@ package pl.rynasiewicz.mutationtesting.toolwindow.explorer
 
 /**
  * The score column text for a row: the score as the last full run measured it, marked as approximate when
- * the row is not fresh. A running row keeps the text of its underlying status; only its badge changes.
+ * the row is not fresh ([ExplorerStatus.approximate]).
  */
 object ScoreText {
     const val REPORT_MISSING = "Report missing or unreadable"
@@ -12,13 +12,13 @@ object ScoreText {
     /**
      * [score] is the formatted percentage of the entry the row shows, null when there is none (no run, no
      * related tests, a partial run without an older full score) or when its report is missing or unreadable.
-     * [status] is the row's underlying status, never [RowStatus.RUNNING].
+     * [status] is the row's status.
      */
     fun text(status: RowStatus, score: String?, sampled: Boolean = false): String = when {
         score == null -> ""
         status == RowStatus.NOT_RUN || status == RowStatus.NO_RELATED_TESTS -> ""
-        status == RowStatus.FRESH -> score + if (sampled) SAMPLED else ""
-        else -> APPROXIMATE + score
+        ExplorerStatus.approximate(status) -> APPROXIMATE + score
+        else -> score + if (sampled) SAMPLED else ""
     }
 
     /** The note for a sampled run newer than the shown full run, given its formatted [score] and, when known, its [sampleSize]. */

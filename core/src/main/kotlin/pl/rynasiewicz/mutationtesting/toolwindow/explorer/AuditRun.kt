@@ -65,7 +65,7 @@ object AuditRun {
     fun tooltip(entry: HistoryEntry): String = ExplorerSurvivors.runTooltip(entry)
 
     fun results(history: RunHistory, path: String, reportRoot: String?): Results {
-        val entry = RunResolver.resolve(history, history.entries.filter { it.audit }, path, reportRoot)
+        val entry = TargetRuns.of(history, path, reportRoot).audit
             ?: return Results(null, emptyList())
         val lines = history.report(entry).files.flatMap { (key, file) ->
             val workspacePath = ReportKeys.toWorkspace(key, reportRoot)

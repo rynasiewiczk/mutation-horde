@@ -36,9 +36,9 @@ class StatusStyleTest {
         val grey = StatusStyle.badgeColor(StatusTone.MUTED)
         ScoreLevel.entries.forEach { assertEquals(grey, StatusStyle.scoreColor(it, approximate = true)) }
         assertEquals(3, ScoreLevel.entries.map { StatusStyle.scoreColor(it, approximate = false) }.toSet().size)
-        assertFalse(StatusStyle.approximate(RowStatus.FRESH))
-        assertTrue(StatusStyle.approximate(RowStatus.SOURCE_CHANGED))
-        assertTrue(StatusStyle.approximate(RowStatus.DISMISSED))
+        assertFalse(ExplorerStatus.approximate(RowStatus.FRESH))
+        assertTrue(ExplorerStatus.approximate(RowStatus.SOURCE_CHANGED))
+        assertTrue(ExplorerStatus.approximate(RowStatus.DISMISSED))
     }
 
     @Test

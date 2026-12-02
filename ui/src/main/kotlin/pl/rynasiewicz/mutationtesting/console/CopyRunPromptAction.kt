@@ -11,7 +11,7 @@ import com.intellij.openapi.project.DumbAwareAction
 import pl.rynasiewicz.mutationtesting.config.ConfigLoader
 import pl.rynasiewicz.mutationtesting.controller.PromptException
 import pl.rynasiewicz.mutationtesting.decoration.ReportKeys
-import pl.rynasiewicz.mutationtesting.history.HistoryStore
+import pl.rynasiewicz.mutationtesting.history.history
 import pl.rynasiewicz.mutationtesting.runconfig.MutationRuns
 import pl.rynasiewicz.mutationtesting.runconfig.RunRequest
 import pl.rynasiewicz.mutationtesting.runconfig.WorkspaceDiscovery
@@ -62,7 +62,7 @@ class CopyRunPromptAction : DumbAwareAction("Copy as Prompt", "Copies the worksp
                     ?: throw PromptException("Workspace \"${properties.settings.workspace}\" is not in the mutation config. Edit the run configuration or add the workspace.")
                 val wsRoot = RunRequest.workspaceRoot(projectRoot, workspace)
                 val tests = WorkspaceDiscovery.of(project.service<MutationRuns>().slots, workspace, wsRoot).select(target).tests
-                val history = HistoryStore(wsRoot.resolve(workspace.storage!!.reports!!), workspace.name!!, workspace.storage!!)
+                val history = workspace.history(projectRoot)
                 ExplorerPrompt.text(workspace, target, tests, history, wsRoot)
             }, TITLE, true, project)
         }

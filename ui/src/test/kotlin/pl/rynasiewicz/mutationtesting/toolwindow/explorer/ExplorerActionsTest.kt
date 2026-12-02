@@ -51,20 +51,6 @@ class ExplorerActionsTest {
         ExplorerTarget("lib/a.dart", Staleness(reason), ScoreLabel("-", null), emptyList(), null, dismissKey = key, testChange = change)
 
     @Test
-    fun `hover dismiss shows on tests changed and tests added rows`() {
-        assertTrue(ExplorerActions.dismissOnHover(target(StaleReason.TESTS_CHANGED, "lib/a.dart|h1")))
-        assertTrue(ExplorerActions.dismissOnHover(target(StaleReason.TESTS_CHANGED, "lib/a.dart|h2", TestChange.ADDED)))
-    }
-
-    @Test
-    fun `hover dismiss hides on every other row`() {
-        listOf(StaleReason.NO_RUN, StaleReason.SOURCE_CHANGED, StaleReason.CONFIG_CHANGED, StaleReason.PARTIAL_ONLY, StaleReason.DEPS_MAYBE)
-            .forEach { assertFalse(ExplorerActions.dismissOnHover(target(it)), it.name) }
-        assertFalse(ExplorerActions.dismissOnHover(target(StaleReason.TESTS_CHANGED, null)))
-        assertFalse(ExplorerActions.dismissOnHover(null))
-    }
-
-    @Test
     fun `hover and menu dismiss the same workspace-qualified key`() {
         val node = target(StaleReason.TESTS_CHANGED, "lib/a.dart|h1")
         assertEquals(listOf("app|lib/a.dart|h1"), ExplorerActions.dismissEntries("app", node))

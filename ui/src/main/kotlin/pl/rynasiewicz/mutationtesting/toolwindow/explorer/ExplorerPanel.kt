@@ -42,6 +42,7 @@ import pl.rynasiewicz.mutationtesting.protocol.ProtocolSchema
 import pl.rynasiewicz.mutationtesting.discovery.Discovery
 import pl.rynasiewicz.mutationtesting.history.AttemptStore
 import pl.rynasiewicz.mutationtesting.history.HistoryStore
+import pl.rynasiewicz.mutationtesting.history.history
 import pl.rynasiewicz.mutationtesting.runconfig.MutationRuns
 import pl.rynasiewicz.mutationtesting.runconfig.RunRequest
 import pl.rynasiewicz.mutationtesting.runconfig.WorkspaceDiscovery
@@ -183,7 +184,7 @@ class ExplorerPanel(private val project: Project) : SimpleToolWindowPanel(true, 
             object : DumbAwareAction("Run", ExplorerLaunch.description("Run"), AllIcons.Actions.Execute) {
                 override fun actionPerformed(e: AnActionEvent) = run()
                 override fun update(e: AnActionEvent) {
-                    val reason = ExplorerLaunch.disabledReason(runState())
+                    val reason = runReason()
                     e.presentation.isEnabled = reason == null && runSettings() != null
                     e.presentation.description = reason ?: ExplorerLaunch.description("Run")
                 }
@@ -199,7 +200,7 @@ class ExplorerPanel(private val project: Project) : SimpleToolWindowPanel(true, 
                     ExplorerLaunch.launch(project, ExplorerActions.sinceSettings(run, base) ?: return)
                 }
                 override fun update(e: AnActionEvent) {
-                    val reason = ExplorerLaunch.disabledReason(runState())
+                    val reason = runReason()
                     e.presentation.isEnabled = reason == null && runSettings() != null
                     e.presentation.description = reason ?: ExplorerLaunch.description(ExplorerActions.RUN_SINCE)
                 }
@@ -345,7 +346,7 @@ class ExplorerPanel(private val project: Project) : SimpleToolWindowPanel(true, 
             WorkspaceView(
                 workspace.name!!,
                 WorkspaceDiscovery.of(slots, workspace, wsRoot),
-                history(workspace, wsRoot).asRunHistory(),
+                history(workspace).asRunHistory(),
                 Watch.fingerprint(wsRoot, workspace.watch.orEmpty(), hashes),
                 slots.isRunning(workspace.name!!),
                 workspace.results!!.thresholds!!,
@@ -421,8 +422,7 @@ class ExplorerPanel(private val project: Project) : SimpleToolWindowPanel(true, 
         show(ExplorerModel.roots(views.values.toList()))
     }
 
-    private fun history(workspace: Workspace, wsRoot: Path) =
-        HistoryStore(wsRoot.resolve(workspace.storage!!.reports!!), workspace.name!!, workspace.storage!!)
+    private fun history(workspace: Workspace): HistoryStore = workspace.history(root)
 
     private fun show(roots: List<ExplorerRoot>) {
         all = roots
@@ -533,7 +533,7 @@ class ExplorerPanel(private val project: Project) : SimpleToolWindowPanel(true, 
     private fun publishSurvivors(selected: Selected?, list: SurvivorList, audit: AuditRun.Results?) {
         survivorList = list
         survivors.setListData(list.rows.toTypedArray())
-        val runReason = ExplorerLaunch.disabledReason(runState()) ?: if (runSettings() == null) "No runnable target is selected" else null
+        val runReason = runReason() ?: if (runSettings() == null) "No runnable target is selected" else null
         val empty = ExplorerSurvivors.emptyText(selected != null, list, runReason)
         survivors.emptyText.text = empty.text
         when (empty.runLink) {
@@ -651,20 +651,12 @@ class ExplorerPanel(private val project: Project) : SimpleToolWindowPanel(true, 
     }
 
     private fun rerunMutant(row: SurvivorRow) {
+        val selection = selection() ?: return
         val selected = selected() ?: return
-        val adapter = workspace(selected.workspace).adapter
-        val view = loaded.views[selected.workspace]
         val workspaceRoot = wsRoot(selected.workspace)
-        val paths = pl.rynasiewicz.mutationtesting.report.ReportPaths(workspaceRoot, view?.reportRoot)
-        val named = actionState.state.survivorTests(row).map { workspaceRoot.relativize(paths.resolve(it.file)).joinToString("/") }
-        val tests = SurvivorActions.rerunTests(row, named, survivorList.entry)
-        // The rerun's baseline tolerates the tests the run found flaky, as the run's own did.
-        val flaky = ExplorerBadges.flaky(survivorList.warnings, survivorList.flakyNames)?.names.orEmpty()
         val unsaved = com.intellij.openapi.vfs.LocalFileSystem.getInstance().findFileByNioFile(workspaceRoot.resolve(row.file))
             ?.let { com.intellij.openapi.fileEditor.FileDocumentManager.getInstance().isFileModified(it) } == true
-        val plan = SurvivorActions.rerunPlan(
-            row, tests, pl.rynasiewicz.mutationtesting.console.RerunCapabilities.of(adapter), unsaved, flaky,
-        ) { file -> java.nio.file.Files.exists(workspaceRoot.resolve(file)) }
+        val plan = selection.rerun(row, survivorList, actionState.state.survivorTests(row), unsaved) { file -> java.nio.file.Files.exists(workspaceRoot.resolve(file)) }
         val base = pl.rynasiewicz.mutationtesting.runconfig.RunSettings(workspace = selected.workspace)
         val settings = plan.settings(base) ?: run {
             com.intellij.notification.NotificationGroupManager.getInstance().getNotificationGroup(NOTIFICATION_GROUP)
@@ -722,51 +714,40 @@ class ExplorerPanel(private val project: Project) : SimpleToolWindowPanel(true, 
 
     private fun workspace(name: String) = loaded.config?.workspaces.orEmpty().first { it.name == name }
 
-    /** Null when nothing is selected or no test would run, which also disables Run. */
-    private fun runSettings(): pl.rynasiewicz.mutationtesting.runconfig.RunSettings? {
+    /** The adapter of the named workspace, looked up from the loaded config. */
+    private fun adapterOf(workspace: String) = loaded.config?.workspaces.orEmpty().firstOrNull { it.name == workspace }?.adapter
+
+    /** What the actions can do for the selected row, or null when nothing is selected. */
+    private fun selection(): ExplorerSelection? {
         val selected = selected() ?: return null
-        val discovery = loaded.discoveries[selected.workspace] ?: return null
-        return ExplorerRunSettings.settings(selected.workspace, selected.target.path, discovery, unticked())
+        val view = loaded.views[selected.workspace] ?: return null
+        return ExplorerSelection(selected.workspace, wsRoot(selected.workspace), adapterOf(selected.workspace), view, selected.target, unticked())
     }
 
-    /** "Run Outdated" over the selected folder or file, or over the whole workspace when its root is selected. */
-    private fun runState(): ExplorerLaunch.RunState {
-        val selected = selected() ?: return ExplorerLaunch.RunState(selected = false, relatedTests = 0, keptTests = 0)
-        val related = selected.target.tests.map { it.path }
-        return ExplorerLaunch.RunState(selected = true, relatedTests = related.size, keptTests = (related - unticked()).size)
-    }
+    /** Null when nothing is selected or no test would run, which also disables Run. */
+    private fun runSettings(): pl.rynasiewicz.mutationtesting.runconfig.RunSettings? = selection()?.run()
+
+    /** Why Run is disabled, or null when it is available. */
+    private fun runReason(): String? =
+        selection()?.runDisabledReason ?: ExplorerSelection.disabledReason(ExplorerSelection.RunState(selected = false, relatedTests = 0, keptTests = 0))
 
     /** The ignore-marker comment style of the selected workspace's adapter. */
-    private fun selectedDialect(): pl.rynasiewicz.mutationtesting.config.IgnoreMarkerDialect {
-        val selected = selected() ?: return pl.rynasiewicz.mutationtesting.config.IgnoreMarkerDialect.MUTATION_IGNORE
-        return loaded.config?.workspaces.orEmpty().firstOrNull { it.name == selected.workspace }?.adapter?.ignoreMarkerDialect
-            ?: pl.rynasiewicz.mutationtesting.config.IgnoreMarkerDialect.MUTATION_IGNORE
-    }
+    private fun selectedDialect(): pl.rynasiewicz.mutationtesting.config.IgnoreMarkerDialect =
+        selected()?.let { adapterOf(it.workspace)?.ignoreMarkerDialect } ?: pl.rynasiewicz.mutationtesting.config.IgnoreMarkerDialect.MUTATION_IGNORE
 
     /** The capabilities the selected workspace's adapter declares; empty without a selection. */
-    private fun selectedCapabilities(): Set<pl.rynasiewicz.mutationtesting.config.Capability> {
-        val selected = selected() ?: return emptySet()
-        return loaded.config?.workspaces.orEmpty().firstOrNull { it.name == selected.workspace }?.adapter?.capabilities.orEmpty().toSet()
-    }
+    private fun selectedCapabilities(): Set<pl.rynasiewicz.mutationtesting.config.Capability> =
+        selected()?.let { adapterOf(it.workspace)?.capabilities.orEmpty().toSet() }.orEmpty()
 
-    /** The "Audit Ignores" button's plan for the selection: its Run settings marked audit, when the adapter supports it. */
-    private fun auditPlan(): AuditRun.Plan {
-        val selected = selected()
-        val adapter = selected?.let { s -> loaded.config?.workspaces.orEmpty().firstOrNull { it.name == s.workspace }?.adapter }
-        return AuditRun.plan(runSettings(), ExplorerLaunch.disabledReason(runState()), adapter?.capabilities.orEmpty().toSet())
-    }
+    /** The "Audit Ignores" button's plan for the selection. */
+    private fun auditPlan(): AuditRun.Plan =
+        selection()?.audit() ?: AuditRun.plan(null, runReason(), emptySet())
 
-    /** One plan behind both "Run Survivors" entries: the selection's pane rows, its Run state and settings. */
+    /** One plan behind both "Run Survivors" entries. */
     private fun survivorRunPlan(): SurvivorRun.Plan {
-        val selected = selected()
-        val adapter = selected?.let { s -> loaded.config?.workspaces.orEmpty().firstOrNull { it.name == s.workspace }?.adapter }
-        return SurvivorRun.plan(
-            survivorList,
-            ExplorerLaunch.disabledReason(runState()),
-            selected?.target?.staleness?.reason?.stale == true,
-            pl.rynasiewicz.mutationtesting.console.RerunCapabilities.of(adapter),
-            runSettings(),
-        ) { file -> selected == null || java.nio.file.Files.exists(wsRoot(selected.workspace).resolve(file)) }
+        val selection = selection()
+        return selection?.survivorRun(survivorList) { file -> java.nio.file.Files.exists(wsRoot(selection.workspace).resolve(file)) }
+            ?: SurvivorRun.plan(survivorList, runReason(), false, pl.rynasiewicz.mutationtesting.console.RerunCapabilities.of(null), null)
     }
 
     private fun staleSettings(): pl.rynasiewicz.mutationtesting.runconfig.RunSettings? =
@@ -813,7 +794,7 @@ class ExplorerPanel(private val project: Project) : SimpleToolWindowPanel(true, 
         val wsRoot = wsRoot(selected.workspace)
         val path = selected.target.path
         val report = view?.let { v ->
-            RunResolver.resolve(v.history, v.history.entries.filter { it.scored }, path, v.reportRoot)
+            TargetRuns.of(v.history, path, v.reportRoot).shown
                 ?.let { runCatching { RelatedTests.forTarget(v.history.report(it), path, v.reportRoot) }.getOrNull() }
         }.orEmpty()
         return ExplorerTestLines.resolve(path, selected.target.tests.map { it.path }, report) { file ->
@@ -842,7 +823,7 @@ class ExplorerPanel(private val project: Project) : SimpleToolWindowPanel(true, 
         val wsRoot = RunRequest.workspaceRoot(root, workspace)
         val ticked = selected.target.tests.map { it.path } - unticked()
         try {
-            CopyPasteManager.getInstance().setContents(StringSelection(ExplorerPrompt.text(workspace, selected.target.path, ticked, history(workspace, wsRoot), wsRoot)))
+            CopyPasteManager.getInstance().setContents(StringSelection(ExplorerPrompt.text(workspace, selected.target.path, ticked, history(workspace), wsRoot)))
             ExplorerLaunch.notifyPromptCopied(project)
         } catch (e: Exception) {
             showPromptFailure(project, root, ExplorerPrompt.failure(e, LOG::warn), COPY_TITLE)
@@ -915,34 +896,32 @@ class ExplorerPanel(private val project: Project) : SimpleToolWindowPanel(true, 
                     item.problems.forEach { append("  $it", SimpleTextAttributes.ERROR_ATTRIBUTES) }
                 }
                 is Selected -> {
-                    val t = item.target
-                    val status = ExplorerBadges.status(t)
-                    val presentation = ExplorerStatus.presentation(status)
-                    val statusIcon = when (presentation.icon) {
+                    val label = RowLabel.of(item.target)
+                    val statusIcon = when (label.icon) {
                         StatusIcon.TEST_UNKNOWN -> AllIcons.RunConfigurations.TestUnknown
                         StatusIcon.TEST_NOT_RAN -> AllIcons.RunConfigurations.TestNotRan
                         StatusIcon.INFORMATION -> AllIcons.General.Information
                         StatusIcon.WARNING -> AllIcons.General.Warning
                         StatusIcon.SCORE -> AllIcons.RunConfigurations.TestPassed
                     }
-                    icon = if (t is ExplorerFolder) folderIcon(statusIcon, presentation.icon, t) else statusIcon
-                    append(t.name, if (t is ExplorerFolder) SimpleTextAttributes.REGULAR_BOLD_ATTRIBUTES else SimpleTextAttributes.REGULAR_ATTRIBUTES)
-                    toolTipText = "<html>" + com.intellij.openapi.util.text.StringUtil.escapeXmlEntities(if (t is ExplorerTarget) ExplorerBadges.tooltip(t, t.score.tooltip) else ExplorerBadges.tooltip(t.staleness, t.score.tooltip)).replace("\n", "<br>") + "</html>"
-                    val score = ScoreText.display(status, t.score)
-                    if (score.isNotEmpty()) append("  $score", SimpleTextAttributes(SimpleTextAttributes.STYLE_PLAIN, themeColour(StatusStyle.scoreColor(t.score.level, StatusStyle.approximate(status)))))
-                    val badge = if (t is ExplorerFolder) ExplorerBadges.rollUp(t) else ExplorerBadges.badge(t as ExplorerTarget)
-                    val tone = StatusStyle.badgeColor(presentation.tone)
-                    badge?.let { append("  $it", if (t is ExplorerFolder || tone == null) SimpleTextAttributes.GRAYED_ITALIC_ATTRIBUTES else SimpleTextAttributes(SimpleTextAttributes.STYLE_ITALIC, themeColour(tone))) }
-                    (t as? ExplorerTarget)?.reuseNote?.let { append("  $it", SimpleTextAttributes.GRAYED_ATTRIBUTES) }
-                    if (row == hovered() && ExplorerActions.dismissOnHover(t)) append("  Dismiss", SimpleTextAttributes.LINK_PLAIN_ATTRIBUTES, DISMISS_TAG)
+                    icon = if (label.folder) folderIcon(statusIcon, label.icon, label.folderCheck) else statusIcon
+                    append(item.target.name, if (label.bold) SimpleTextAttributes.REGULAR_BOLD_ATTRIBUTES else SimpleTextAttributes.REGULAR_ATTRIBUTES)
+                    toolTipText = "<html>" + com.intellij.openapi.util.text.StringUtil.escapeXmlEntities(label.tooltip).replace("\n", "<br>") + "</html>"
+                    if (label.score.isNotEmpty()) append("  ${label.score}", SimpleTextAttributes(SimpleTextAttributes.STYLE_PLAIN, themeColour(StatusStyle.scoreColor(label.scoreLevel, label.approximate))))
+                    label.badge?.let { badge ->
+                        val colour = label.badgeTone?.let(StatusStyle::badgeColor)
+                        append("  $badge", if (colour == null) SimpleTextAttributes.GRAYED_ITALIC_ATTRIBUTES else SimpleTextAttributes(SimpleTextAttributes.STYLE_ITALIC, themeColour(colour)))
+                    }
+                    label.note?.let { append("  $it", SimpleTextAttributes.GRAYED_ATTRIBUTES) }
+                    if (row == hovered() && label.dismissable) append("  Dismiss", SimpleTextAttributes.LINK_PLAIN_ATTRIBUTES, DISMISS_TAG)
                 }
             }
         }
 
         /** The folder icon with the status icon as a small bottom-right overlay; a folder with nothing to flag stays plain. */
-        private fun folderIcon(status: javax.swing.Icon, kind: StatusIcon, folder: ExplorerFolder): javax.swing.Icon {
+        private fun folderIcon(status: javax.swing.Icon, kind: StatusIcon, check: ScoreLevel?): javax.swing.Icon {
             if (kind == StatusIcon.SCORE) {
-                val level = FolderCheck.level(folder) ?: return AllIcons.Nodes.Folder
+                val level = check ?: return AllIcons.Nodes.Folder
                 return checks.getOrPut(level) {
                     val check = if (level == ScoreLevel.HIGH) PassedBadge else com.intellij.util.IconUtil.scale(AllIcons.General.Warning, null, OVERLAY_SCALE)
                     com.intellij.ui.LayeredIcon(2).apply {

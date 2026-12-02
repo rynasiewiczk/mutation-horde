@@ -18,24 +18,23 @@ data class StatusPresentation(
     val tone: StatusTone,
     val label: String?,
     val tooltipAction: String,
-    /** False for a file with no related tests: its name is not greyed, because it needs the user. */
-    val greyName: Boolean = true,
     /** Set from the severity order by [ExplorerStatus.presentation], higher needs attention sooner. */
     val severity: Int = 0,
 )
 
 /**
  * Every state a row can show. Sorting and roll-ups use a row's underlying state, not [PARENT_SCORED] (which
- * takes its parent's state when the parent run is outdated) or [RUNNING] (which overrides only label and tooltip).
+ * takes its parent's state when the parent run is outdated). The Explorer is a results view: progress of a
+ * run is in the run console, so no row is marked as running.
  */
 enum class RowStatus {
     NO_RELATED_TESTS, SOURCE_CHANGED, TESTS_CHANGED, SETTINGS_CHANGED, PARTIAL_ONLY, IMPORTS_MAYBE, TESTS_ADDED, NOT_RUN, FRESH,
-    PARENT_SCORED, DISMISSED, RUNNING,
+    PARENT_SCORED, DISMISSED,
 }
 
 /** The presentation of each [RowStatus] and the mapping from a [StaleReason] to one. */
 object ExplorerStatus {
-    /** Highest need first: the order of decision 5. Statuses outside it (parent-scored, dismissed, running) sort as fresh. */
+    /** Highest need first: the order of decision 5. Statuses outside it (parent-scored, dismissed) sort as fresh. */
     private val SEVERITY_ORDER = listOf(
         RowStatus.FRESH, RowStatus.NOT_RUN, RowStatus.TESTS_ADDED, RowStatus.IMPORTS_MAYBE, RowStatus.PARTIAL_ONLY,
         RowStatus.SETTINGS_CHANGED, RowStatus.TESTS_CHANGED, RowStatus.SOURCE_CHANGED, RowStatus.NO_RELATED_TESTS,
@@ -48,7 +47,7 @@ object ExplorerStatus {
     private fun table(state: RowStatus): StatusPresentation = when (state) {
         RowStatus.NO_RELATED_TESTS -> StatusPresentation(
             StatusIcon.TEST_UNKNOWN, StatusTone.ERROR, "No related tests found",
-            "Write a test, or add a related-test pattern", greyName = false,
+            "Write a test, or add a related-test pattern",
         )
         RowStatus.SOURCE_CHANGED -> StatusPresentation(
             StatusIcon.WARNING, StatusTone.WARNING, "Outdated: source changed", "Rerun to refresh the score",
@@ -72,7 +71,7 @@ object ExplorerStatus {
             StatusIcon.TEST_NOT_RAN, StatusTone.MUTED, "Not run yet", "Run mutation testing on it",
         )
         RowStatus.FRESH -> StatusPresentation(
-            StatusIcon.SCORE, StatusTone.NONE, null, "Nothing to do", greyName = false,
+            StatusIcon.SCORE, StatusTone.NONE, null, "Nothing to do",
         )
         RowStatus.PARENT_SCORED -> StatusPresentation(
             StatusIcon.SCORE, StatusTone.MUTED, "No own tests", "Run the parent folder to refresh the score",
@@ -80,10 +79,10 @@ object ExplorerStatus {
         RowStatus.DISMISSED -> StatusPresentation(
             StatusIcon.SCORE, StatusTone.MUTED, "Changes dismissed", "Rerun for an exact score",
         )
-        RowStatus.RUNNING -> StatusPresentation(
-            StatusIcon.SCORE, StatusTone.MUTED, "Running…", "Wait for the run to finish",
-        )
     }
+
+    /** Whether [status] shows its score as approximate (`~`): any non-fresh status that still has a score. The one `~` rule. */
+    fun approximate(status: RowStatus): Boolean = status != RowStatus.FRESH && status != RowStatus.NOT_RUN && status != RowStatus.NO_RELATED_TESTS
 
     /** The label of a parent-scored file: "No own tests · scored via X/". */
     fun parentScoredLabel(parent: String): String = "${presentation(RowStatus.PARENT_SCORED).label} · scored via $parent/"

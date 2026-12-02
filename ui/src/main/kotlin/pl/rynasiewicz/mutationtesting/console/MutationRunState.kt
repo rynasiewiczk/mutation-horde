@@ -33,7 +33,7 @@ import pl.rynasiewicz.mutationtesting.discovery.DefaultDiscovery
 import pl.rynasiewicz.mutationtesting.discovery.Discovery
 import pl.rynasiewicz.mutationtesting.history.AttemptStore
 import pl.rynasiewicz.mutationtesting.history.HistoryEntry
-import pl.rynasiewicz.mutationtesting.history.HistoryStore
+import pl.rynasiewicz.mutationtesting.history.historyAt
 import pl.rynasiewicz.mutationtesting.history.RecordResult
 import pl.rynasiewicz.mutationtesting.history.RunDelta
 import pl.rynasiewicz.mutationtesting.report.ReportPaths
@@ -110,7 +110,7 @@ class MutationRunState(
                 audit = request.audit,
                 rerun = request.rerun,
             )
-            val history = HistoryStore(reports, workspace.name!!, workspace.storage!!)
+            val history = workspace.historyAt(request.workspaceRoot)
             val describeCache = project.service<ProjectDescribeCache>().cache
             val discovery = { discovered ?: WorkspaceDiscovery.of(slots, workspace, request.workspaceRoot).also { discovered = it } }
             val intent = RunIntent(
