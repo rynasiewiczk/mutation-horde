@@ -26,6 +26,7 @@ import pl.rynasiewicz.mutationtesting.controller.ProtectedFiles
 import pl.rynasiewicz.mutationtesting.controller.RunIntent
 import pl.rynasiewicz.mutationtesting.controller.RunPreparation
 import pl.rynasiewicz.mutationtesting.controller.RunContext
+import pl.rynasiewicz.mutationtesting.controller.MutantRerun
 import pl.rynasiewicz.mutationtesting.controller.RunOutcome
 import pl.rynasiewicz.mutationtesting.controller.RunSlots
 import pl.rynasiewicz.mutationtesting.discovery.DefaultDiscovery
@@ -36,7 +37,6 @@ import pl.rynasiewicz.mutationtesting.history.HistoryStore
 import pl.rynasiewicz.mutationtesting.history.RecordResult
 import pl.rynasiewicz.mutationtesting.history.RunDelta
 import pl.rynasiewicz.mutationtesting.report.ReportPaths
-import pl.rynasiewicz.mutationtesting.toolwindow.explorer.SurvivorActions
 import pl.rynasiewicz.mutationtesting.runconfig.MutationRunConfiguration
 import pl.rynasiewicz.mutationtesting.runconfig.RunRequest
 import pl.rynasiewicz.mutationtesting.runconfig.WorkspaceDiscovery
@@ -146,16 +146,18 @@ class MutationRunState(
             }
             request.variables[RunSettings.MUTANTS]?.takeIf { request.rerun != null }?.let { id ->
                 val found = result.reconciled?.mutants?.firstOrNull { it.mutant.mutant.id == id }?.mutant?.mutant
-                val unfinished = result.run.outcome !is RunOutcome.Finished || result.reconciled?.partial == true
                 val warn = { text: String ->
                     com.intellij.notification.NotificationGroupManager.getInstance().getNotificationGroup(MutationTerms.NOTIFICATION_GROUP_ID)
                         ?.createNotification(text, com.intellij.notification.NotificationType.WARNING)?.notify(project)
                     Unit
                 }
-                when (val report = SurvivorActions.rerunReport(found?.status, unfinished, found?.raw?.get("statusReason")?.asText())) {
-                    is SurvivorActions.RerunReport.Settled -> project.messageBus.syncPublisher(MutantRerunListener.TOPIC).rerun(workspace.name!!, id, report.status)
-                    is SurvivorActions.RerunReport.Inconclusive -> warn(report.message)
-                    SurvivorActions.RerunReport.NoResult -> warn(SurvivorActions.NO_RERUN_RESULT)
+                val verdict = MutantRerun.judge(
+                    result.run.outcome, result.reconciled?.partial == true, found, request.rerun!!.flaky.toSet(), MutantRerun.testNames(result.reconciled?.testFiles),
+                )
+                when (verdict) {
+                    is MutantRerun.Survived -> project.messageBus.syncPublisher(MutantRerunListener.TOPIC).rerun(workspace.name!!, id, verdict.status)
+                    is MutantRerun.Detected -> project.messageBus.syncPublisher(MutantRerunListener.TOPIC).rerun(workspace.name!!, id, verdict.status)
+                    is MutantRerun.Inconclusive -> warn(verdict.message)
                 }
             }
             if (result.record is RecordResult.Stored) project.messageBus.syncPublisher(RunStoredListener.TOPIC).runStored(workspace.name!!)

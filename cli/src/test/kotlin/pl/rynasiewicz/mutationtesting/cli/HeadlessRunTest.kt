@@ -806,7 +806,7 @@ class HeadlessRunTest {
             writeConfig(capabilities = rerunnable)
             root.resolve("runs").toFile().deleteRecursively()
             assertEquals(5, ratchetAgainstKilledBaseline(rerunOf(status)), "$status: $err")
-            assertTrue(err.toString().contains("ended $status"), err.toString())
+            assertTrue(err.toString().contains(if (status == "NoCoverage") "no selected test reached it" else "ended $status"), err.toString())
         }
     }
 

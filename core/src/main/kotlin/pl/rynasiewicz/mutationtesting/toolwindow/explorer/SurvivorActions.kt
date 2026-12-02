@@ -58,43 +58,9 @@ object SurvivorActions {
         if (status == MutantStatus.Killed || status == MutantStatus.Timeout) list.copy(rows = list.rows.filterNot { it.mutantId == mutantId })
         else list
 
-    /** What a one-mutant rerun settled, for the Explorer and the balloon. */
-    sealed interface RerunReport {
-        /** The rerun answered: [status] is Killed, Timeout or Survived. */
-        data class Settled(val status: MutantStatus) : RerunReport
-
-        /** The rerun could not decide, so the mutant stays listed; [message] is the balloon text. */
-        data class Inconclusive(val message: String) : RerunReport
-
-        /** The rerun came back without a result for the mutant. */
-        data object NoResult : RerunReport
-    }
-
-    /** Text of a kill that only flaky tests caused, as an adapter words it. */
-    private const val FLAKY_KILL = "killed only by flaky test"
-
-    /**
-     * Reads a one-mutant rerun: [status] is the mutant's result (null when none came back), [unfinished] says the run
-     * ended early or was partial, [statusReason] the adapter's reason for it. Only a Killed (by a stable test),
-     * Timeout or Survived result settles anything; anything else leaves the mutant listed, with a reason.
-     */
-    fun rerunReport(status: MutantStatus?, unfinished: Boolean, statusReason: String?): RerunReport {
-        fun inconclusive(why: String) = RerunReport.Inconclusive("Re-run inconclusive: $why. The mutant stays in the list.")
-        return when {
-            unfinished -> inconclusive("the re-run did not finish")
-            status == null -> RerunReport.NoResult
-            status == MutantStatus.Killed && statusReason?.startsWith(FLAKY_KILL) == true -> inconclusive("only flaky tests killed it")
-            status in setOf(MutantStatus.Killed, MutantStatus.Timeout, MutantStatus.Survived) -> RerunReport.Settled(status)
-            else -> inconclusive("the mutant ended $status")
-        }
-    }
-
     /** The diff popup's content for [row] against the file's current text; a row without a span has nothing to diff. */
     fun diff(row: SurvivorRow, currentSource: CharSequence): MutantDiff {
         val location = row.location ?: return MutantDiff.SourceChanged
         return MutantDiff.of(currentSource, location, row.rawReplacement ?: row.replacement, row.original)
     }
-
-    /** Shown when a one-mutant rerun came back without a result for it. */
-    const val NO_RERUN_RESULT = "Mutant not rerun: the source changed since the run, or the mutant is gone. Run the file again to refresh its mutants."
 }

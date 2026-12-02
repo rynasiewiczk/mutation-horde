@@ -93,23 +93,6 @@ class SurvivorActionsTest {
     }
 
     @Test
-    fun `a rerun settles only with an answer from a finished run`() {
-        val settled = SurvivorActions.RerunReport.Settled(MutantStatus.Killed)
-        assertEquals(settled, SurvivorActions.rerunReport(MutantStatus.Killed, unfinished = false, statusReason = null))
-        assertEquals(SurvivorActions.RerunReport.Settled(MutantStatus.Timeout), SurvivorActions.rerunReport(MutantStatus.Timeout, false, null))
-        assertEquals(SurvivorActions.RerunReport.Settled(MutantStatus.Survived), SurvivorActions.rerunReport(MutantStatus.Survived, false, null))
-        assertEquals(SurvivorActions.RerunReport.NoResult, SurvivorActions.rerunReport(null, false, null))
-        for (bad in listOf(MutantStatus.RuntimeError, MutantStatus.CompileError, MutantStatus.NoCoverage, MutantStatus.Ignored)) {
-            val report = SurvivorActions.rerunReport(bad, false, null) as SurvivorActions.RerunReport.Inconclusive
-            assertTrue(report.message.startsWith("Re-run inconclusive:") && report.message.contains(bad.name), report.message)
-        }
-        // A partial re-run decides nothing, whatever result it carries.
-        assertTrue(SurvivorActions.rerunReport(MutantStatus.Killed, unfinished = true, statusReason = null) is SurvivorActions.RerunReport.Inconclusive)
-        assertTrue(SurvivorActions.rerunReport(null, unfinished = true, statusReason = null) is SurvivorActions.RerunReport.Inconclusive)
-        assertTrue(SurvivorActions.rerunReport(MutantStatus.Killed, false, "killed only by flaky test(s): a") is SurvivorActions.RerunReport.Inconclusive)
-    }
-
-    @Test
     fun `a survivor the report links to no test is re-run against the tests its run used`() {
         val entry = pl.rynasiewicz.mutationtesting.history.HistoryEntry(
             tests = mapOf("test/a_test.dart" to pl.rynasiewicz.mutationtesting.controller.UsedTest("h", listOf(row.file)), "test/z_test.dart" to pl.rynasiewicz.mutationtesting.controller.UsedTest("h", listOf("lib/other.dart"))),
