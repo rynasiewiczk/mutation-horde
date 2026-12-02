@@ -40,7 +40,7 @@ class PostFinishCheck(
                     lines += "${ws.name}:"
                     if (ws.descriptor == null) lines += "  $NO_DESCRIPTOR"
                     ws.prerequisites.filter { it.status != PrerequisiteCheck.Status.OK }.forEach {
-                        lines += "  ${it.prerequisite.description}: ${it.status}${it.detail?.let { d -> " ($d)" }.orEmpty()}. ${it.hint}"
+                        lines += "  " + PrerequisiteReport.line(null, it, detail = true)
                     }
                     when (val result = ws.verification) {
                         is WizardVerification.Result.Skipped -> lines += "  Verification skipped: ${result.reason}"

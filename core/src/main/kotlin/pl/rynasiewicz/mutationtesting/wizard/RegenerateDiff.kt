@@ -37,13 +37,6 @@ data class ManualMerge(val adapter: String, val dir: Path, val reason: String, v
     }
 }
 
-/** Whether the Preview step is still probing prerequisites; the spinner shows only while [PROBING]. */
-enum class PrerequisiteProbe {
-    PROBING, DONE, FAILED;
-
-    val spinnerVisible: Boolean get() = this == PROBING
-}
-
 /**
  * What a re-run would change, computed before anything is written: the config files and extracted
  * adapter files that differ, warnings for a renamed workspace or a moved root, and adapters left to a

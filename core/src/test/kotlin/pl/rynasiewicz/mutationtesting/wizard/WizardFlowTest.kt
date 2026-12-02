@@ -422,44 +422,90 @@ class WizardFlowTest {
     private val missing = VersionProbe { _, _, _ -> VersionProbe.Output.NotStarted }
 
     @Test
-    fun `a MISSING tool is a preview warning with its hint and Finish stays enabled`() {
+    fun `a missing tool is a preview note in plain words with its hint, and Finish stays enabled`() {
         dartPackage()
         val flow = toPreview(WizardFlow(project, AdapterDescriptors.bundled(), mainRoot = project, cores = 8, probe = missing))
 
-        val warnings = flow.prerequisiteCheck().run()
+        val notes = flow.prerequisiteNotes()
 
         val flutter = AdapterDescriptors.bundled().single { it.id == "dart_mutant" }.prerequisites.first { it.id == "flutter" }
-        assertTrue(warnings.any { flutter.description in it && "MISSING" in it && flutter.hint in it }, warnings.toString())
+        assertTrue(notes.any { flutter.description in it && "Not found" in it && flutter.hint in it }, notes.toString())
+        assertTrue(notes.none { "MISSING" in it || "TOO_OLD" in it }, notes.toString())
         assertTrue(flow.canFinish())
     }
 
     @Test
-    fun `the prerequisite check probes the rows as they were when it was taken`() {
+    fun `reaching Preview starts no process`() {
         dartPackage()
-        val flow = toPreview(WizardFlow(project, AdapterDescriptors.bundled(), mainRoot = project, cores = 8, probe = missing))
-        val check = flow.prerequisiteCheck()
+        var calls = 0
+        val counting = VersionProbe { _, _, _ -> calls++; VersionProbe.Output.NotStarted }
+        val flow = WizardFlow(project, AdapterDescriptors.bundled(), mainRoot = project, cores = 8, probe = counting)
+        flow.next()
+        flow.next()
+        val before = calls
 
-        flow.back()
-        flow.back()
-        flow.setChecked(flow.rows.single(), false)
-        flow.addCustom("later", "other")
+        flow.next()
+        flow.prerequisiteNotes()
 
-        val warnings = check.run()
-        assertTrue(warnings.isNotEmpty() && warnings.all { it.startsWith(flow.rows.first().name + ":") }, warnings.toString())
+        assertEquals(WizardFlow.Step.PREVIEW, flow.step)
+        assertEquals(before, calls)
     }
 
     @Test
-    fun `a throwing probe becomes one warning line, nothing thrown`() {
+    fun `a row still being checked reads Checking and the note shows only then`() {
+        dartPackage()
+        lateinit var flow: WizardFlow
+        val seen = mutableListOf<List<String>>()
+        var armed = false
+        val spying = VersionProbe { _, _, _ ->
+            if (armed) seen += flow.prerequisiteNotes()
+            VersionProbe.Output.NotStarted
+        }
+        flow = WizardFlow(project, AdapterDescriptors.bundled(), mainRoot = project, cores = 8, probe = spying)
+        flow.next()
+        armed = true
+
+        flow.prerequisites!!.recheck()
+
+        assertTrue(seen.isNotEmpty())
+        val during = seen.first()
+        assertTrue(during.any { it.endsWith(": Checking…") }, during.toString())
+        assertTrue(PrerequisiteReport.STILL_CHECKING_NOTE in during, during.toString())
+        val after = flow.prerequisiteNotes()
+        assertTrue(after.none { "Checking…" in it } && PrerequisiteReport.STILL_CHECKING_NOTE !in after, after.toString())
+    }
+
+    @Test
+    fun `a guide task finishing after Preview opened updates the notes, Finish enabled throughout`() {
+        dartPackage()
+        var found = false
+        val probe = VersionProbe { _, _, _ ->
+            if (found) VersionProbe.Output.Exited(0, "Flutter 99.0.0 channel stable", "") else VersionProbe.Output.NotStarted
+        }
+        val flow = toPreview(WizardFlow(project, AdapterDescriptors.bundled(), mainRoot = project, cores = 8, probe = probe))
+        assertTrue(flow.prerequisiteNotes().any { "Not found" in it })
+        assertTrue(flow.canFinish())
+
+        found = true
+        flow.prerequisites!!.recheck()
+
+        assertTrue(flow.prerequisiteNotes().none { "Not found" in it }, flow.prerequisiteNotes().toString())
+        assertTrue(flow.canFinish())
+    }
+
+    @Test
+    fun `a throwing probe becomes one note line, nothing thrown`() {
         dartPackage()
         val boom = VersionProbe { _, _, _ -> throw IllegalStateException("probe exploded") }
         val flow = toPreview(WizardFlow(project, AdapterDescriptors.bundled(), mainRoot = project, cores = 8, probe = boom))
 
         assertTrue("probe exploded" in flow.prerequisiteNote.orEmpty(), flow.prerequisiteNote)
-        val warnings = flow.prerequisiteCheck().run()
+        val notes = flow.prerequisiteNotes()
 
-        assertEquals(1, warnings.size, warnings.toString())
-        assertTrue("probe exploded" in warnings.single(), warnings.toString())
+        assertEquals(1, notes.size, notes.toString())
+        assertTrue("probe exploded" in notes.single(), notes.toString())
     }
+
     @Test
     fun `a failed extraction lists every planned adapter and file not written`() {
         dartPackage(project.resolve("a"))
@@ -509,17 +555,6 @@ class WizardFlowTest {
         assertTrue(flow.canNext())
         flow.next()
         assertEquals(WizardFlow.Step.SETTINGS, flow.step)
-    }
-
-    @Test
-    fun `Preview warnings are unchanged by the prerequisites step`() {
-        dartPackage()
-        val flow = toPreview(WizardFlow(project, AdapterDescriptors.bundled(), mainRoot = project, cores = 8, probe = missing))
-
-        val warnings = flow.prerequisiteCheck().run()
-
-        assertTrue(warnings.isNotEmpty() && warnings.all { "MISSING" in it || "TOO_OLD" in it }, warnings.toString())
-        assertTrue(flow.canFinish())
     }
 
     @Test

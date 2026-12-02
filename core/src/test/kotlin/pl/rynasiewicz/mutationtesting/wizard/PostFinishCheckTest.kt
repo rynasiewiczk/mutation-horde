@@ -114,7 +114,7 @@ class PostFinishCheckTest {
         val report = check(Launcher(), trusted = false).run(project, finished)
 
         val java = AdapterDescriptors.bundled().single { it.id == "pit-maven" }.prerequisites.first { it.id == "java" }
-        assertTrue("${java.description}: MISSING" in report.text, report.text)
+        assertTrue("${java.description}: Not found" in report.text, report.text)
         assertTrue(java.hint in report.text, report.text)
     }
 
@@ -157,15 +157,15 @@ class PostFinishCheckTest {
         val ws = report.workspaces.single()
         assertEquals(listOf(PrerequisiteCheck.Status.OK), ws.prerequisites.map { it.status })
         assertTrue(setupStep(report).ok)
-        assertFalse("MISSING" in report.text, report.text)
-        assertFalse("WILL_RUN_IN_SETUP" in report.text, report.text)
+        assertFalse("Not found" in report.text, report.text)
+        assertFalse("Created during setup" in report.text, report.text)
     }
 
     @Test
     fun `a failed setup shows the prerequisite MISSING and setup FAILED`() {
         val report = check(Launcher(exitCode = 1)).run(project, finishedWithDart("adapterPubGet"))
 
-        assertTrue("${pubGet.description}: MISSING" in report.text, report.text)
+        assertTrue("${pubGet.description}: Not found" in report.text, report.text)
         assertTrue("FAILED ${WizardVerification.SETUP}" in report.text, report.text)
         assertFalse(report.ok)
     }
@@ -174,7 +174,7 @@ class PostFinishCheckTest {
     fun `an untrusted project reports the prerequisite as WILL_RUN_IN_SETUP`() {
         val report = check(Launcher(), trusted = false).run(project, finishedWithDart("adapterPubGet"))
 
-        assertTrue("${pubGet.description}: WILL_RUN_IN_SETUP" in report.text, report.text)
+        assertTrue("${pubGet.description}: Created during setup" in report.text, report.text)
         assertFalse(report.ok)
     }
 
@@ -184,7 +184,7 @@ class PostFinishCheckTest {
 
         assertTrue(setupStep(report).ok)
         assertEquals(listOf(PrerequisiteCheck.Status.MISSING), report.workspaces.single().prerequisites.map { it.status })
-        assertTrue("${pubGet.description}: MISSING" in report.text, report.text)
+        assertTrue("${pubGet.description}: Not found" in report.text, report.text)
         assertFalse(report.ok)
     }
 

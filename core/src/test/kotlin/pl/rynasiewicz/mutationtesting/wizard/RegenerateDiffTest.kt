@@ -185,11 +185,4 @@ class RegenerateDiffTest {
         assertTrue(texts.isNotEmpty())
         assertTrue(texts.none { "\${" in it }, texts.toString())
     }
-
-    @Test
-    fun `the spinner shows only while prerequisites are probing`() {
-        assertTrue(PrerequisiteProbe.PROBING.spinnerVisible)
-        assertTrue(!PrerequisiteProbe.DONE.spinnerVisible)
-        assertTrue(!PrerequisiteProbe.FAILED.spinnerVisible)
-    }
 }

@@ -28,7 +28,7 @@ data class SetupSummary(val ok: Boolean, val headline: String, val workspaces: L
             val out = mutableListOf<Line>()
             if (ws.descriptor == null) out += Line(Mark.WARNING, "Custom adapter: prerequisites were not checked")
             ws.prerequisites.filter { it.status != PrerequisiteCheck.Status.OK }.forEach {
-                out += Line(Mark.WARNING, "${it.prerequisite.description}: ${PrerequisiteGuide.statusLabel(it)}. ${it.hint}".trim())
+                out += Line(Mark.WARNING, PrerequisiteReport.line(null, it))
             }
             when (val r = ws.verification) {
                 is WizardVerification.Result.Skipped -> out += Line(Mark.WARNING, "Not verified: ${r.reason}")

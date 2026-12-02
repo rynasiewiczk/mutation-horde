@@ -31,6 +31,8 @@ class PrerequisiteGuide(
         val run: RunAction?,
         /** What the last Run reported: exit code and stderr tail, timeout or error; null when it succeeded or never ran. */
         val runMessage: String? = null,
+        /** True while this row is being probed again, so [status] is stale. */
+        val checking: Boolean = false,
     ) {
         val status: PrerequisiteCheck.Status get() = result.status
 
@@ -41,6 +43,8 @@ class PrerequisiteGuide(
         val copyText: String? get() = command.takeIf { it.isNotEmpty() }?.joinToString(" ") { if (it.any(Char::isWhitespace)) "\"$it\"" else it }
     }
 
+    /** Replaced whole, from the background task that probes; read from any thread, e.g. the EDT. */
+    @Volatile
     var rows: List<Row> = check()
         private set
 
@@ -58,6 +62,7 @@ class PrerequisiteGuide(
 
     /** Re-probes every row; earlier Run messages are dropped. */
     fun recheck() {
+        rows = rows.map { it.copy(checking = true) }
         rows = check()
     }
 
@@ -74,6 +79,7 @@ class PrerequisiteGuide(
                 replace(row, row.copy(runMessage = UNTRUSTED))
                 return true
             }
+            replace(row, row.copy(checking = true))
             val message = try {
                 when (val outcome = runner.run(row.command, row.workspace.root, Duration.ofSeconds(TIMEOUT_SECONDS.toLong()))) {
                     is InstallRunner.Outcome.TimedOut -> "${row.copyText} timed out after $TIMEOUT_SECONDS s and was stopped"

@@ -220,30 +220,11 @@ class WizardFlow(
     }
 
     /**
-     * A prerequisite check over the chosen workspaces as they are now. Take it on the thread that owns
-     * the flow; [PrerequisiteProbe.run] starts processes and touches no flow state, so it may run on
-     * any thread while the rows change. Its warnings never block Finish; the same check runs again
-     * after Finish.
+     * The Preview step's prerequisite notes, read from the guide's rows as they are now (no process is
+     * started): a row still being checked reads "Checking…". Warn only; the same check runs after Finish.
      */
-    fun prerequisiteCheck(): PrerequisiteProbe =
-        PrerequisiteProbe(checked().mapNotNull { row -> row.descriptor?.let { Triple(row.name, projectRoot.resolve(row.root), it) } }, os, probe)
-
-    class PrerequisiteProbe internal constructor(
-        private val workspaces: List<Triple<String, Path, AdapterDescriptor>>,
-        private val os: Os,
-        private val probe: VersionProbe,
-    ) {
-        /** One warning per failed prerequisite, with its hint; a check that throws is one warning line. */
-        fun run(): List<String> = try {
-            workspaces.flatMap { (name, root, descriptor) ->
-                PrerequisiteCheck.check(descriptor, root, os, probe)
-                    .filter { it.status != PrerequisiteCheck.Status.OK }
-                    .map { "$name: ${it.prerequisite.description}: ${it.status}${it.detail?.let { d -> " ($d)" }.orEmpty()}. ${it.hint}" }
-            }
-        } catch (e: Exception) {
-            listOf("Prerequisites could not be checked: ${e.message ?: e}")
-        }
-    }
+    fun prerequisiteNotes(): List<String> =
+        listOfNotNull(prerequisiteError) + PrerequisiteReport.previewNotes(prerequisites?.rows.orEmpty())
 
     /** The full config the generator splits: every built-in default, plus the asked values. */
     private fun model(): ObjectNode {
