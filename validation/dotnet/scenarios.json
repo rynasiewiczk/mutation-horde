@@ -464,6 +464,81 @@
           }
         ]
       }
+    },
+    {
+      "id": "reused-result",
+      "workspace": "shop",
+      "target": "src/Shop/Shipping.cs,src/Shop/Rules/Limits.cs",
+      "steps": [
+        {
+          "run": true,
+          "flags": [
+            "--reuse"
+          ]
+        },
+        {
+          "run": true,
+          "flags": [
+            "--reuse"
+          ]
+        },
+        {
+          "run": true,
+          "flags": [
+            "--reuse"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "cross-file-outdated",
+      "workspace": "shop",
+      "target": "src/Shop/Shipping.cs,src/Shop/Rules/Limits.cs",
+      "steps": [
+        {
+          "run": true,
+          "flags": [
+            "--reuse"
+          ]
+        },
+        {
+          "patch": "patches/limits-comment.patch"
+        },
+        {
+          "commit": true
+        },
+        {
+          "run": true,
+          "flags": [
+            "--reuse"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "cross-file-unrelated-edit",
+      "workspace": "shop",
+      "target": "src/Shop/Shipping.cs,src/Shop/Rules/Limits.cs",
+      "steps": [
+        {
+          "run": true,
+          "flags": [
+            "--reuse"
+          ]
+        },
+        {
+          "patch": "patches/tax-comment.patch"
+        },
+        {
+          "commit": true
+        },
+        {
+          "run": true,
+          "flags": [
+            "--reuse"
+          ]
+        }
+      ]
     }
   ]
 }

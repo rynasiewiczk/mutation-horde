@@ -1,0 +1,8 @@
+--- a/src/Shop/Rules/Limits.cs
++++ b/src/Shop/Rules/Limits.cs
+@@ -4,4 +4,5 @@
+ {
+     /// <summary>A compile-time constant: the compiler inlines it into every use, so the compiled Shipping has no reference to Limits.</summary>
++    // Reviewed: the threshold is a flat amount.
+     public const int Threshold = 500;
+ }

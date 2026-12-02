@@ -511,7 +511,7 @@
     },
     {
       "id": "cross-file-unrelated-edit",
-      "intent": "An edit to an unrelated file leaves the result of Shipping reused.",
+      "intent": "An edit to an unrelated file leaves the result of Shipping reused, except where the graph is project level (Stryker.NET), which re-tests the whole project.",
       "units": [
         {
           "unit": "Shipping",

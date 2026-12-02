@@ -1,0 +1,8 @@
+--- a/src/Shop/Nested/Deep/Tax.cs
++++ b/src/Shop/Nested/Deep/Tax.cs
+@@ -5,4 +5,5 @@
++    // Reviewed: unrelated to shipping.
+     public static int Rate(int amount)
+     {
+         return amount * 25 / 100;
+     }

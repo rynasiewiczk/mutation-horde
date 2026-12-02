@@ -55,6 +55,13 @@
           "--workspace",
           "${workspaceRoot}"
         ],
+        "listImports": [
+          "dotnet",
+          "${workspaceRoot}/.mutation/adapters/stryker_net/src/StrykerNetAdapter/bin/Release/net8.0/stryker-net-adapter.dll",
+          "listImports",
+          "--workspace",
+          "${workspaceRoot}"
+        ],
         "run": [
           "dotnet",
           "${workspaceRoot}/.mutation/adapters/stryker_net/src/StrykerNetAdapter/bin/Release/net8.0/stryker-net-adapter.dll",
