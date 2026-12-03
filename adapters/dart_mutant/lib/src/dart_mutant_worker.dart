@@ -273,18 +273,22 @@ class DartMutantWorker implements ShardWorker {
       cmd,
       workingDirectory: packageRoot,
       runInShell: true,
-      environment: shardEnvironment(
-        path: Platform.environment['PATH'] ?? '',
-        shimDir: shimDir,
-        tests: options.tests,
-        eventsPath: eventsPath,
-        lib: options.lib,
-        timeoutSeconds: timeoutSeconds,
-        testConcurrency: testConcurrency,
-        ignoreFile: ignoreFile,
-        audit: audit,
-        lcovPath: _lcovPath,
-        flakyPath: _flakyPath,
+      includeParentEnvironment: false,
+      environment: childEnvironment(
+        Platform.environment,
+        shardEnvironment(
+          path: Platform.environment['PATH'] ?? '',
+          shimDir: shimDir,
+          tests: options.tests,
+          eventsPath: eventsPath,
+          lib: options.lib,
+          timeoutSeconds: timeoutSeconds,
+          testConcurrency: testConcurrency,
+          ignoreFile: ignoreFile,
+          audit: audit,
+          lcovPath: _lcovPath,
+          flakyPath: _flakyPath,
+        ),
       ),
     );
     processes.started(process.pid);
@@ -396,7 +400,8 @@ class DartMutantWorker implements ShardWorker {
 /// every shard; null leaves [ignoreFileEnv] out, which disables ignores. An
 /// [audit] run leaves it out too, so the shim tests every mutant; reconcile
 /// still matches the ignores to report which are no longer needed, and the
-/// shim sees [auditEnv] so an inherited rules file is not loaded. [lcovPath]
+/// shim sees [auditEnv]. The child never inherits a shim variable; see
+/// [childEnvironment]. [lcovPath]
 /// is this shard's own coverage report; the shim skips mutants it proves
 /// unreached, so an audit run leaves it out too.
 Map<String, String> shardEnvironment({
@@ -427,6 +432,27 @@ Map<String, String> shardEnvironment({
     if (audit) auditEnv: '1',
     if (lcovPath != null && !audit) lcovEnv: lcovPath,
     if (flakyPath != null) flakyEnv: flakyPath,
+  };
+}
+
+/// The shim's own variables: only [shardEnvironment] may set them, so an
+/// inherited copy never skips a mutant (ADR 0027).
+const shimEnv = {ignoreFileEnv, lcovEnv, auditEnv, flakyEnv};
+
+/// The environment dart_mutant starts with: [parent] without any [shimEnv]
+/// name and without a name [shard] sets (names compared ignoring case, as on
+/// Windows), then [shard].
+Map<String, String> childEnvironment(
+  Map<String, String> parent,
+  Map<String, String> shard,
+) {
+  final dropped = {
+    for (final k in [...shimEnv, ...shard.keys]) k.toUpperCase(),
+  };
+  return {
+    for (final e in parent.entries)
+      if (!dropped.contains(e.key.toUpperCase())) e.key: e.value,
+    ...shard,
   };
 }
 

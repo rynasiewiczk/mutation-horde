@@ -58,4 +58,54 @@ void main() {
     expect(dartFilesUnder(d.path, 'lib'), ['lib/x/a.dart']);
     expect(dartFilesUnder(d.path, 'none'), isEmpty);
   });
+
+  group('childEnvironment', () {
+    Map<String, String> shard({String? ignoreFile, bool audit = false}) =>
+        shardEnvironment(
+          path: '/p',
+          shimDir: '/shim',
+          tests: const [],
+          eventsPath: '/tmp/e',
+          lib: 'lib',
+          timeoutSeconds: 1,
+          testConcurrency: 1,
+          ignoreFile: ignoreFile,
+          audit: audit,
+        );
+
+    test('an inherited rules file never reaches a normal run without one', () {
+      final e = childEnvironment({'MUTATION_IGNORE_FILE': '/evil'}, shard());
+      expect(e.containsKey('MUTATION_IGNORE_FILE'), isFalse);
+    });
+
+    test('an inherited coverage file never reaches an audit', () {
+      final e = childEnvironment({'mutation_lcov': '/l'}, shard(audit: true));
+      expect(
+        e.keys.map((k) => k.toUpperCase()),
+        isNot(contains('MUTATION_LCOV')),
+      );
+    });
+
+    test('inherited audit and flaky values are dropped in any case', () {
+      final e = childEnvironment({
+        'Mutation_Audit': '1',
+        'MUTATION_FLAKY': '/f',
+      }, shard());
+      expect(
+        e.keys.map((k) => k.toUpperCase()),
+        isNot(contains('MUTATION_AUDIT')),
+      );
+      expect(e.containsKey('MUTATION_FLAKY'), isFalse);
+    });
+
+    test('unrelated variables are kept and shard values win', () {
+      final e = childEnvironment({
+        'HOME': '/h',
+        'PATH': '/old',
+      }, shard(ignoreFile: '/abs/i.json'));
+      expect(e['HOME'], '/h');
+      expect(e['PATH'], startsWith('/shim'));
+      expect(e['MUTATION_IGNORE_FILE'], '/abs/i.json');
+    });
+  });
 }
