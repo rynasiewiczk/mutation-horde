@@ -183,6 +183,10 @@ _Avoid_: Related tests (for the seeds), own tests (`FileInputs.ownTests` keeps t
 Everything a run is judged against, gathered once before it starts and identically by the IDE and the CLI: the run fingerprint, the tests the run uses, the Reuse request (inputs and closures of every target file) and the closure digests stored with the run. A Diff run, a sampled run, an Audit run and a narrowed run have a fingerprint and used tests but no Reuse request and no closures (such a run is never a reuse source). A full run that did not ask for reuse still stores closures, so a later run can reuse it. Not the adapter's `prepare` command (ADR 0027).
 _Avoid_: Run preparation, reuse wiring
 
+**Ring**: the linear encoding of one package (PIT) or project (Stryker.NET) in `listImports` output: a cycle through its files plus one edge per importing file to each imported ring. Every closure equals the all-to-all closure and the output stays linear; `staleness.transitiveDepth` counts its hops.
+
+**List imports**: the adapter command that prints the import graph as JSON (`listImports`); reuse and import-driven Outdated need it.
+
 **Hop**:
 One carry-over of a Reused result from one run to the next without a fresh test. A file's hop count
 rises by one each time its results are carried over; at 5 hops (`MAX_REUSE_HOPS`) the file is tested again.

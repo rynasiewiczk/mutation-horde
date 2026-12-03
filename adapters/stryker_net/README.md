@@ -249,3 +249,7 @@ generated `-f` file. No other reporter that sends data over the network is enabl
   supported with Live events**; a red initial test run says so in one warning. A NuGet restore of uncached packages inside
   Stryker's build also fails under it (not proven either way, see the spike).
 - **If the reporter sends nothing** (reporter absent or changed), the run still completes from the final report with one warning.
+
+## Limits
+
+- **Folder targets.** A target that is a folder becomes one `--mutate` glob equal to the folder, which matches no file: the run exits 0 and every mutant reads "Removed by mutate filter" (Ignored, so there is no score). A target equal to a project's own folder is refused ("is not in a C# source project"). Name the files instead. Tracked in IDEAS.md.

@@ -292,17 +292,29 @@ Tests are judged by one rule: every test the run uses is a seed of every target 
 - Closure hashes are of file content as read. If checkouts differ in line endings between OSes, keep history per
   OS or normalise line endings in the checkout.
 
-**Granularity and measured gain per adapter.** The import graph is as fine as the adapter can make it without a compiler front end, so reuse differs by adapter:
+**Granularity and measured gain per adapter.** The import graph is as fine as the adapter can make it without a compiler front end:
 
-| Adapter | Graph | Edge | Gain on the measured workspace |
-|---|---|---|---|
-| dart_mutant | file | each `import` | not measured here |
-| pit-maven, pit-gradle | package (Java and Kotlin) | own package, and each imported package | 93% with no change, 0% after any edit |
-| stryker-net | project | own project and its `ProjectReference` closure | 34% with no change, 0% after any edit |
+| Adapter | Graph | Edge |
+|---|---|---|
+| dart_mutant | file | each `import` |
+| pit-maven, pit-gradle | package (Java and Kotlin) | own package, and each imported package |
+| stryker-net | project | own project and its `ProjectReference` closure |
 
-Source: `validation/measurement/RESULTS.md` (script `validation/measurement/measure.py`): PIT 501 mutants and Stryker.NET 650 mutants, each in 51 files, median of 3 runs. Edits were one appended comment line in a leaf file, a hub file or a test file; each left 0 of 51 files reused on both adapters. The reasons: every test the run uses is a seed of every closure (ADR 0030, amendment 2026-11-29), and every test reaches every source file, so any edit reaches every closure. Reuse also skips only mutant execution: PIT still compiles and runs its coverage stage, Stryker.NET still builds and runs its initial tests, which is why an unchanged rerun saves 34% on Stryker.NET and not more. On these two adapters expect reuse only for an unchanged rerun (a re-run after a failed CI step, a retry); do not expect Dart-level reuse after an edit. `listImports` still ships for them so that import-driven Outdated works.
+Measured gain (`validation/measurement/RESULTS.md`, script `validation/measurement/measure.py`; a synthetic workspace of 51 files with 501 mutants on pit-maven and 650 on stryker-net; median of 3; pit-gradle and dart_mutant not measured):
 
-With `staleness.transitiveDepth` 1 a coarse edge flags the whole package or project as Outdated for any edit inside it, and on PIT and Stryker.NET `transitiveDepth` counts ring hops, not import steps.
+| Adapter | Unchanged rerun | After a leaf, hub or test edit |
+|---|---|---|
+| pit-maven | 93% faster, 51 of 51 files reused | 0 of 51 reused, no gain |
+| stryker-net | 34% faster, 50 of 51 files reused | 0 of 51 reused, no gain (timings differ by up to 30% either way, which is noise) |
+
+Read these numbers for what they show:
+- **The 0% after an edit is the seeding rule, not the graph.** Every test the run uses seeds every closure (ADR 0030, amendment 2026-11-29), and the measured run is unrestricted, so an edit to any test, or to any source a test imports, tests every file again. That holds on dart_mutant too. The measurement therefore does not say whether package or project edges cost anything; only a run restricted to a few files with selected tests would. Package or project edges can only add to what the seeding rule already invalidates.
+- **The unchanged-rerun gain is the tool not starting.** When every file is reused the adapter is not started, so the time is the controller's own. One file with no mutants is tested on every run, and that starts the adapter, with its build and initial test run: on stryker-net `Core.cs` (`Base() => 3`) has none, which is why 50 of 51 saved 34% and not more. Real Java and C# code has interfaces, records and data classes with no mutants, so expect the stryker-net figure on both adapters.
+- The numbers belong to one synthetic workspace on one machine: cheap tests, so fixed tool overhead dominates.
+
+On PIT and Stryker.NET, expect reuse for an unchanged rerun (a retry after a failed CI step), not after an edit. `listImports` still ships for them so import-driven Outdated works.
+
+`staleness.transitiveDepth` counts hops of the graph the adapter prints. On PIT and Stryker.NET each package or project is printed as a ring (one chain through its files, plus the edges to the rings it imports), so a depth below the package or project size can miss dependants of an edited file, which then lack the Outdated badge. Reuse is not affected: it follows closures to the end, whatever the depth.
 
 ## Caveats
 

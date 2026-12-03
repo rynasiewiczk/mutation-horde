@@ -1,4 +1,5 @@
 """Exit codes of measure.py: a crash, a missing scenario or a small workspace never reads as a below-20% result."""
+import json
 import os
 import sys
 import tempfile
@@ -39,7 +40,48 @@ class ExitCodes(unittest.TestCase):
             self.assertEqual(measure.EXIT_FAIL, measure.main(["--adapter", "pit-maven"]))
 
 
+class CrashCodes(unittest.TestCase):
+    def test_corrupt_results_file_is_a_failure_not_below(self):
+        with tempfile.TemporaryDirectory() as out,                 mock.patch.object(measure, "measure", side_effect=lambda *a: result("pit-maven", 0.1)),                 mock.patch.object(measure.os.path, "isfile", return_value=True):
+            with open(os.path.join(out, "results.json"), "w") as f:
+                f.write("{not json")
+            self.assertEqual(measure.EXIT_FAIL, measure.main(["--adapter", "pit-maven", "--out", out]))
+
+    def test_old_row_missing_a_scenario_is_a_failure(self):
+        old = result("stryker-net", 0.5)
+        del old["scenarios"]["hub"]
+        with tempfile.TemporaryDirectory() as out,                 mock.patch.object(measure, "measure", side_effect=lambda *a: result("pit-maven", 0.5)),                 mock.patch.object(measure.os.path, "isfile", return_value=True):
+            with open(os.path.join(out, "results.json"), "w") as f:
+                json.dump([old], f)
+            self.assertEqual(measure.EXIT_FAIL, measure.main(["--adapter", "pit-maven", "--out", out]))
+
+
+class RunOnce(unittest.TestCase):
+    def test_nonzero_exit_raises(self):
+        done = mock.Mock(returncode=4, stdout="out", stderr="err")
+        with mock.patch.object(measure.subprocess, "run", return_value=done):
+            with self.assertRaises(measure.Failure):
+                measure.run_once(".", "t", False, "r.json")
+
+    def test_zero_exit_returns_output(self):
+        done = mock.Mock(returncode=0, stdout="a", stderr="b")
+        with mock.patch.object(measure.subprocess, "run", return_value=done):
+            self.assertEqual("ab", measure.run_once(".", "t", True, "r.json")[1])
+
+
 class Measure(unittest.TestCase):
+    def run_with_mutants(self, count):
+        with tempfile.TemporaryDirectory() as work,                 mock.patch.object(measure, "prepare"),                 mock.patch.object(measure, "run_once", return_value=(1.0, "Reused 1 of 1 files")),                 mock.patch.object(measure, "mutants_in", return_value=count),                 mock.patch.object(measure, "entry_bytes", return_value=0),                 mock.patch.object(measure, "reset"), mock.patch.object(measure, "edit"):
+            return measure.measure("pit-maven", 1, work)
+
+    def test_exactly_200_mutants_passes(self):
+        self.assertEqual(200, self.run_with_mutants(200)["mutants"])
+
+    def test_samples_are_kept(self):
+        r = self.run_with_mutants(300)
+        self.assertEqual(4, len(r["seedSamples"]))
+        self.assertEqual(1, len(r["scenarios"]["leaf"]["samples"]))
+
     def test_workspace_below_200_mutants_fails(self):
         with tempfile.TemporaryDirectory() as work, \
                 mock.patch.object(measure, "prepare"), \
@@ -65,6 +107,9 @@ class Measure(unittest.TestCase):
         for s in measure.SCENARIOS:
             self.assertIn(f"| {s} |", text)
 
+    def test_a_tiny_negative_gain_renders_as_zero(self):
+        self.assertNotIn("-0%", measure.render([result("pit-maven", -0.0004)], 3))
+
 
 class Generated(unittest.TestCase):
     def test_workspaces_are_deterministic_and_large_enough(self):
@@ -73,6 +118,8 @@ class Generated(unittest.TestCase):
                 info = gen(a)
                 gen(b)
                 self.assertEqual(self.tree(a), self.tree(b))
+                sources = [k for k in self.tree(a) if k.replace("\\", "/").count("/K") and "Test" not in k]
+                self.assertGreaterEqual(len(sources), measure.PACKAGES * measure.CLASSES)
                 for key in ("leaf", "hub", "test"):
                     self.assertTrue(os.path.isfile(os.path.join(a, info[key])), info[key])
 

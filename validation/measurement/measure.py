@@ -204,18 +204,19 @@ def measure(adapter, repeats, workdir):
             m = re.search(r"Reused (\d+) of (\d+) files", out)
             if not m:
                 raise Failure(f"{adapter} {s} run {i + 1}: no 'Reused N of M files' line in the output:\n{out[-1500:]}")
-            rows[s].append({"wall": wall, "reused": int(m.group(1)), "files": int(m.group(2))})
+            rows[s].append({"wall": wall, "seed": seed_wall, "reused": int(m.group(1)), "files": int(m.group(2))})
             print(f"{adapter} {s} #{i + 1}: seed {seed_wall:.1f}s reuse {wall:.1f}s reused {m.group(1)}/{m.group(2)}", flush=True)
     if mutants < MIN_MUTANTS:
         raise Failure(f"{adapter}: workspace has {mutants} mutants, below the required {MIN_MUTANTS}")
     full = statistics.median(seeds)
     result = {"adapter": adapter, "mutants": mutants, "files": rows["none"][0]["files"], "fullRunSeconds": round(full, 1),
-              "historyBytes": history, "scenarios": {}}
+              "historyBytes": history, "seedSamples": [round(x, 1) for x in seeds], "scenarios": {}}
     for s in SCENARIOS:
         wall = statistics.median(r["wall"] for r in rows[s])
         result["scenarios"][s] = {"reuseSeconds": round(wall, 1), "gain": round(1 - wall / full, 3),
                                   "reusedFiles": statistics.median(r["reused"] for r in rows[s]),
-                                  "files": rows[s][0]["files"]}
+                                  "files": rows[s][0]["files"],
+                                  "samples": [{"reuse": round(r["wall"], 1), "seed": round(r["seed"], 1)} for r in rows[s]]}
     return result
 
 
@@ -223,7 +224,11 @@ def render(results, repeats):
     lines = ["# Reuse measurement", "",
              f"Source: `validation/measurement/measure.py`, median of {repeats} runs, one appended comment line per edit.",
              "Gain = 1 - (reuse run wall time / full run wall time without `--reuse`). A run's wall time includes the tool's own",
-             "compile, coverage and build stages, which reuse does not skip.", ""]
+             "compile, coverage and build stages whenever the adapter is started at all; when every file is reused the adapter is",
+             "not started and the time is the controller's own. The full-run time is the median of every seed run (one per",
+             "scenario and repeat). Run to run noise is large: runs of the same command that reuse nothing differ by 30% or",
+             "more, so a gain within +-30% is zero. Raw samples are in `results.json`. The numbers describe this synthetic",
+             "workspace on one machine, not a typical project.", ""]
     for r in results:
         lines += [f"## {r['adapter']}", "",
                   f"Workspace: {r['mutants']} mutants in {r['files']} files; full run without `--reuse`: {r['fullRunSeconds']} s; "
@@ -231,7 +236,7 @@ def render(results, repeats):
                   "| Scenario | Reuse run (s) | Gain | Files reused |", "|---|---|---|---|"]
         for s in SCENARIOS:
             v = r["scenarios"][s]
-            lines.append(f"| {s} | {v['reuseSeconds']} | {v['gain'] * 100:.0f}% | {v['reusedFiles']:.0f} of {v['files']} |")
+            lines.append(f"| {s} | {v['reuseSeconds']} | {round(v['gain'] * 100):d}% | {v['reusedFiles']:.0f} of {v['files']} |")
         lines.append("")
     return "\n".join(lines)
 
@@ -244,6 +249,10 @@ def save(out, fresh, repeats):
     merged = {r["adapter"]: r for r in old}
     merged.update({r["adapter"]: r for r in fresh})
     rows = [merged[k] for k in GENERATORS if k in merged]
+    for r in rows:
+        missing = [x for x in SCENARIOS if x not in r.get("scenarios", {})]
+        if missing:
+            raise Failure(f"{r['adapter']}: scenario missing from the results: {', '.join(missing)}")
     with open(path, "w", encoding="utf-8") as f:
         json.dump(rows, f, indent=2)
     with open(os.path.join(out, "RESULTS.md"), "w", encoding="utf-8") as f:
@@ -272,8 +281,8 @@ def main(argv):
         for ad in adapters:
             results.append(measure(ad, a.repeats, workdir))
             save(a.out, results, a.repeats)
-    except (Failure, check.ManifestError, OSError) as e:
-        print(f"measurement failed: {e}", file=sys.stderr)
+    except Exception as e:  # any crash is EXIT_FAIL, never the below-20% code Python uses for an uncaught exception
+        print(f"measurement failed: {type(e).__name__}: {e}", file=sys.stderr)
         return EXIT_FAIL
     finally:
         if a.keep:
