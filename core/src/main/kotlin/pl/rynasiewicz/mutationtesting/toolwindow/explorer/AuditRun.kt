@@ -30,7 +30,10 @@ object AuditRun {
     data class Plan(val settings: RunSettings?, val disabledReason: String?)
 
     /** The newest audit [entry] for a path and one `file:line reason` line per ignore no longer needed. */
-    data class Results(val entry: HistoryEntry?, val lines: List<String>, val notAudited: Int = 0, val notReached: Int = 0)
+    data class Results(val entry: HistoryEntry?, val lines: List<String>, val notAudited: Int = 0, val notReached: Int = 0,
+        /** Ignores per verdict among those shown; empty for a report without verdicts. */
+        val verdicts: Map<AuditVerdict, Int> = emptyMap(),
+    )
 
     /**
      * Whether an adapter with the [declared] capabilities can audit: `audit` and `ignores`. An audit run is a full
@@ -104,6 +107,6 @@ object AuditRun {
                 }
             }
         }
-        return Results(entry, lines, notAudited, notReached)
+        return Results(entry, lines, notAudited, notReached, shown.groupingBy { it.verdict }.eachCount())
     }
 }
