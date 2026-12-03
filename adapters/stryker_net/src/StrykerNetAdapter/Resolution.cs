@@ -26,7 +26,7 @@ public static partial class Resolution
     public static StrykerTarget Resolve(SolutionModel model, string target, string? targetFramework, IReadOnlyList<string> tests)
     {
         var source = model.SourceProjects
-            .Where(p => target.StartsWith(Folder(p) + "/", StringComparison.OrdinalIgnoreCase) || Folder(p).Length == 0)
+            .Where(p => target.StartsWith(Folder(p) + "/", StringComparison.OrdinalIgnoreCase) || string.Equals(target, Folder(p), StringComparison.OrdinalIgnoreCase) || Folder(p).Length == 0)
             .OrderByDescending(p => Folder(p).Length)
             .FirstOrDefault()
             ?? throw new AdapterException($"{target} is not in a C# source project");

@@ -228,11 +228,14 @@ public static class Run
         Path.Combine(Path.GetDirectoryName(Path.GetFullPath(reportPath))!, "stryker");
 
     /// <summary>A `--mutate` glob from the target's path inside its project, never a `..` form; Stryker.NET resolves it against the project folder, so a same-named file elsewhere is not mutated.</summary>
-    private static string MutateGlob(ProjectInfo source, string target)
+    internal static string MutateGlob(ProjectInfo source, string target)
     {
         var folder = source.Path.Contains('/') ? source.Path[..source.Path.LastIndexOf('/')] : "";
-        var inProject = folder.Length == 0 ? target : target[(folder.Length + 1)..];
-        return inProject;
+        // A folder target that is the project's own folder, or above it, covers the whole project.
+        if (folder.Length > 0 && (target == folder || folder.StartsWith(target + "/", StringComparison.Ordinal))) return "**/*.cs";
+        var inProject = folder.Length == 0 || !target.StartsWith(folder + "/", StringComparison.Ordinal) ? target : target[(folder.Length + 1)..];
+        // A folder inside the project (no file extension) is a glob over its sources; a bare folder name matches nothing.
+        return Path.GetExtension(inProject).Length == 0 && inProject.IndexOfAny(['*', '?']) < 0 ? inProject.TrimEnd('/') + "/**/*.cs" : inProject;
     }
 
     private static JsonObject FailedReport(IEnumerable<string> targets, string reason) => new()

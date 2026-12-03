@@ -55,8 +55,9 @@ public static class RuleAttribution
         foreach (var (key, value) in stryker["files"]?.AsObject() ?? [])
         {
             var relative = Mapping.Rebase(root, key);
-            var target = relative is null ? null : targets.FirstOrDefault(t => string.Equals(t, relative, comparison));
+            var target = relative is null || !Mapping.InTargets(targets, relative) ? null : targets.FirstOrDefault(t => string.Equals(t, relative, comparison)) ?? relative;
             if (target is null || value is not JsonObject file) continue;
+            foreach (var rule in rules.Rules.Where(r => r.Path is not null && pathRegexes[r.Index].IsMatch(target))) scoped.Add(rule.Index);
             var projectRelative = Glob.RebaseTo(target, projectFolder) ?? target;
             var source = (string?)file["source"] ?? "";
             var masked = new Lazy<string>(() => CallMatcher.Mask(source));

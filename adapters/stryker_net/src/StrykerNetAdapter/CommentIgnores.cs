@@ -22,7 +22,7 @@ public static partial class CommentIgnores
         foreach (var (key, value) in stryker["files"]?.AsObject() ?? [])
         {
             var relative = Mapping.Rebase(root, key);
-            var target = relative is null ? null : targets.FirstOrDefault(t => string.Equals(t, relative, comparison));
+            var target = relative is null || !Mapping.InTargets(targets, relative) ? null : targets.FirstOrDefault(t => string.Equals(t, relative, comparison)) ?? relative;
             if (target is null || value is not JsonObject file) continue;
             var source = (string?)file["source"] ?? "";
             var spans = CallMatcher.Comments(source);
