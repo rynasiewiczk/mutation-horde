@@ -1,4 +1,5 @@
 using System.Text;
+using System.Text.Json.Nodes;
 using Xunit;
 
 namespace StrykerNetAdapter.Tests;
@@ -125,68 +126,38 @@ public class FlakyTests
     private static UnmutatedRun Ok(params (string Name, string Outcome)[] tests) =>
         new(tests.Any(t => t.Outcome is "Failed" or "Error" or "Timeout" or "Aborted") ? 1 : 0, Run(tests));
 
-    [Fact]
-    public void ATestThatPassesInOneRunAndFailsInTheOtherIsFlaky()
+    private static JsonArray SharedCases()
     {
-        var v = FlakyComparison.Combine([Ok(("N.C.T", "Passed"), ("N.C.U", "Passed")), Ok(("N.C.T", "Failed"), ("N.C.U", "Passed"))]);
-        Assert.True(v.Green);
-        Assert.Equal(["N.C.T"], v.Flaky);
+        var dir = new DirectoryInfo(AppContext.BaseDirectory);
+        while (dir is not null && !File.Exists(Path.Combine(dir.FullName, "contract", "unmutated-run-cases.json"))) dir = dir.Parent;
+        return JsonNode.Parse(File.ReadAllText(Path.Combine(dir!.FullName, "contract", "unmutated-run-cases.json")))!["cases"]!.AsArray();
     }
 
-    [Fact]
-    public void ATestInOnlyOneRunIsFlaky()
+    public static IEnumerable<object[]> SharedCaseNames() => SharedCases().Select(c => new object[] { (string)c!["name"]! });
+
+    private static UnmutatedRun SharedRun(JsonNode run)
     {
-        var v = FlakyComparison.Combine([Ok(("N.C.T", "Passed")), Ok(("N.C.T", "Passed"), ("N.C.U", "Passed"))]);
-        Assert.Equal(["N.C.U"], v.Flaky);
+        var outcomes = run["outcomes"] as JsonObject;
+        var trx = outcomes is null ? null : new TrxRun(
+            outcomes.ToDictionary(o => o.Key, o => (string)o.Value! switch { "passed" => TestOutcome.Passed, "failed" => TestOutcome.Failed, _ => TestOutcome.NotRun }, StringComparer.Ordinal),
+            Aborted: false);
+        return new UnmutatedRun((int)run["exitCode"]!, trx);
     }
+
+    private static string[] Names(JsonNode? array) => array!.AsArray().Select(n => (string)n!).ToArray();
 
     [Theory]
-    [InlineData("NotExecuted", "Passed")]
-    [InlineData("Inconclusive", "Failed")]
-    [InlineData("Passed", "NotExecuted")]
-    public void NotRunInOneRunAndRunInTheOtherIsFlaky(string first, string second)
+    [MemberData(nameof(SharedCaseNames))]
+    public void SharedUnmutatedRunCase(string name)
     {
-        var v = FlakyComparison.Combine([Ok(("N.C.T", first)), Ok(("N.C.T", second))]);
-        Assert.Equal(["N.C.T"], v.Flaky);
-    }
-
-    [Fact]
-    public void ATestSkippedInEveryRunIsNotFlaky() =>
-        Assert.Empty(FlakyComparison.Combine([Ok(("N.C.T", "NotExecuted")), Ok(("N.C.T", "Inconclusive"))]).Flaky);
-
-    [Fact]
-    public void ATestFailingInEveryRunIsABaselineFailureNotFlakiness()
-    {
-        var v = FlakyComparison.Combine([Ok(("N.C.T", "Failed"), ("N.C.U", "Passed")), Ok(("N.C.T", "Error"), ("N.C.U", "Passed"))]);
-        Assert.False(v.Green);
-        Assert.Equal(["N.C.T"], v.Failures);
-        Assert.Empty(v.Flaky);
-    }
-
-    [Fact]
-    public void WithThreeRunsRedMeansFailedInAllOfThem()
-    {
-        var v = FlakyComparison.Combine([Ok(("N.C.T", "Failed")), Ok(("N.C.T", "Passed")), Ok(("N.C.T", "Failed"))]);
-        Assert.True(v.Green);
-        Assert.Equal(["N.C.T"], v.Flaky);
-    }
-
-    [Fact]
-    public void ACrashedRunIsDroppedWithAWarning()
-    {
-        var v = FlakyComparison.Combine([new UnmutatedRun(1, null), Ok(("N.C.T", "Passed")), Ok(("N.C.T", "Failed"))]);
-        Assert.True(v.Green);
-        Assert.Equal(["N.C.T"], v.Flaky);
-        Assert.Contains("run 1 crashed", Assert.Single(v.Warnings));
-    }
-
-    [Fact]
-    public void EveryRunCrashedIsRedWithItsOwnReason()
-    {
-        var v = FlakyComparison.Combine([new UnmutatedRun(1, null), new UnmutatedRun(1, null)]);
-        Assert.False(v.Green);
-        Assert.True(v.AllCrashed);
-        Assert.Empty(v.Failures);
+        var c = SharedCases().Single(x => (string)x!["name"]! == name)!;
+        var v = FlakyComparison.Combine(c["runs"]!.AsArray().Select(r => SharedRun(r!)).ToList());
+        var expect = c["expect"]!;
+        Assert.Equal((bool)expect["green"]!, v.Green);
+        Assert.Equal(Names(expect["flaky"]), v.Flaky);
+        Assert.Equal(Names(expect["warnings"]), v.Warnings);
+        Assert.Equal(Names(expect["failures"]), v.Failures);
+        Assert.Equal((bool)expect["allCrashed"]!, v.AllCrashed);
     }
 
     [Fact]
@@ -195,20 +166,5 @@ public class FlakyTests
         var aborted = new UnmutatedRun(1, Parse(Trx([Test("N.C.T", "Passed")], summary: "Aborted")));
         Assert.True(aborted.Crashed);
         Assert.False(Ok(("N.C.T", "Failed")).Crashed);
-    }
-
-    [Fact]
-    public void OneUsableRunWithAFailureIsRed()
-    {
-        var v = FlakyComparison.Combine([new UnmutatedRun(1, null), Ok(("N.C.T", "Failed"))]);
-        Assert.False(v.Green);
-        Assert.Equal(["N.C.T"], v.Failures);
-    }
-
-    [Fact]
-    public void FlakyNamesAreSortedAndUnique()
-    {
-        var v = FlakyComparison.Combine([Ok(("N.B", "Passed"), ("N.A", "Passed")), Ok(("N.B", "Failed"), ("N.A", "Failed")), Ok(("N.B", "Passed"), ("N.A", "Passed"))]);
-        Assert.Equal(["N.A", "N.B"], v.Flaky);
     }
 }
