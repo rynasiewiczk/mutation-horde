@@ -265,6 +265,15 @@ class FingerprintTest {
     }
 
     @Test
+    fun `a stamp recorded in history is not reported gone while the adapter is not described`(@TempDir dir: Path) {
+        stamp(dir, "1.0.0", "h1")
+        val before = stamped(dir)
+        val undescribed = Fingerprint.of(workspace("/p"), dir, emptyMap(), 1, Os.LINUX, workspaceRoot = dir).keys
+        assertFalse(undescribed.containsKey(Fingerprint.ADAPTER_FILES))
+        assertNull(configStaleness(before, undescribed))
+    }
+
+    @Test
     fun `a stamp recorded in history and gone now is CONFIG_CHANGED`(@TempDir dir: Path) {
         stamp(dir, "1.0.0", "h1")
         val before = stamped(dir)
