@@ -43,7 +43,9 @@ void main() {
 
   test('shardEnvironment leaves ignores and lcov out of an audit run', () {
     final e = env(ignoreFile: '/abs/rules', lcovPath: '/abs/l', audit: true);
-    expect(e.length, 6);
+    expect(e.length, 7);
+    expect(e.containsKey('MUTATION_IGNORE_FILE'), isFalse);
+    expect(e['MUTATION_AUDIT'], '1');
     expect(env(ignoreFile: '/abs/rules', lcovPath: '/abs/l').length, 8);
   });
 

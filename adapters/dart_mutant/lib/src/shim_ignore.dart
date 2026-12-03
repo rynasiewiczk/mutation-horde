@@ -26,14 +26,16 @@ class ShimIgnores {
   final List<IgnoreRule> rules;
 }
 
-/// The ignores enabled by [env], or null when [ignoreFileEnv] is unset.
+/// The ignores enabled by [env], or null when [ignoreFileEnv] is unset or
+/// the run is an audit: an audit tests every mutant, so a rules file
+/// inherited from the parent environment must not skip any (ADR 0027).
 /// [read] returns the file's text, or null when it does not exist.
 ShimIgnores? loadShimIgnores(
   Map<String, String> env, {
   required String? Function(String path) read,
 }) {
   final path = env[ignoreFileEnv];
-  if (path == null) return null;
+  if (path == null || auditRequested(env)) return null;
   return ShimIgnores(parseIgnoreRules(read(path)).rules);
 }
 

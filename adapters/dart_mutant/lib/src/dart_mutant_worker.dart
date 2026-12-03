@@ -395,7 +395,8 @@ class DartMutantWorker implements ShardWorker {
 /// [ignoreFile] is the real tree's rules file, the same absolute path for
 /// every shard; null leaves [ignoreFileEnv] out, which disables ignores. An
 /// [audit] run leaves it out too, so the shim tests every mutant; reconcile
-/// still matches the ignores to report which are no longer needed. [lcovPath]
+/// still matches the ignores to report which are no longer needed, and the
+/// shim sees [auditEnv] so an inherited rules file is not loaded. [lcovPath]
 /// is this shard's own coverage report; the shim skips mutants it proves
 /// unreached, so an audit run leaves it out too.
 Map<String, String> shardEnvironment({
@@ -423,6 +424,7 @@ Map<String, String> shardEnvironment({
     'MUTATION_TIMEOUT': '$timeoutSeconds',
     'MUTATION_TEST_CONCURRENCY': '$testConcurrency',
     if (ignoreFile != null && !audit) ignoreFileEnv: ignoreFile,
+    if (audit) auditEnv: '1',
     if (lcovPath != null && !audit) lcovEnv: lcovPath,
     if (flakyPath != null) flakyEnv: flakyPath,
   };

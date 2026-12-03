@@ -30,6 +30,41 @@ ShimIgnores _load(String? rules) => loadShimIgnores({
 }, read: (path) => rules)!;
 
 void main() {
+  group('an inherited rules file in an audit run', () {
+    String? read(String path) => '{"version": 1, "rules": []}';
+
+    test('is not loaded when the run is an audit', () {
+      final env = {ignoreFileEnv: '/inherited/i.json', auditEnv: '1'};
+      expect(loadShimIgnores(env, read: read), isNull);
+    });
+
+    test('is loaded as before on a normal run', () {
+      final env = {ignoreFileEnv: '/inherited/i.json'};
+      expect(loadShimIgnores(env, read: read), isNotNull);
+    });
+
+    test('absent, nothing is loaded', () {
+      expect(loadShimIgnores({auditEnv: '1'}, read: read), isNull);
+      expect(loadShimIgnores(const {}, read: read), isNull);
+    });
+
+    test('the shard environment marks an audit run for the shim', () {
+      Map<String, String> env({required bool audit}) => shardEnvironment(
+        path: '',
+        shimDir: '/shim',
+        tests: const [],
+        eventsPath: '/tmp/e',
+        lib: 'lib',
+        timeoutSeconds: 1,
+        testConcurrency: 1,
+        ignoreFile: null,
+        audit: audit,
+      );
+      expect(auditRequested(env(audit: true)), isTrue);
+      expect(env(audit: false).containsKey(auditEnv), isFalse);
+    });
+  });
+
   group('shardEnvironment', () {
     Map<String, String> env(String? ignoreFile, {bool audit = false}) =>
         shardEnvironment(
