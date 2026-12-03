@@ -34,8 +34,9 @@ public static class RuleAttribution
     /// unattributable rules. Edits <paramref name="stryker"/> in place; mutants of files outside <paramref name="targets"/> are not touched.
     /// </summary>
     public static void Apply(JsonObject stryker, string root, IReadOnlyList<string> targets, string projectFolder,
-        IgnoreRules rules, JsonObject? user, Action<string> warn, bool audit = false)
+        IgnoreRules rules, JsonObject? user, Action<string> warn, bool audit = false, bool narrowed = false)
     {
+        var auditIgnored = 0;
         var comparison = OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
         var userExcludes = ConfigMerge.ExcludePatterns(user).Select(p => Glob.Path(p[1..])).ToList();
         var userMethods = (user?["ignore-methods"] as JsonArray ?? []).Select(n => (string?)n).OfType<string>().ToList();
@@ -78,8 +79,15 @@ public static class RuleAttribution
                 if (reason == Mapping.MutationTypeFilterReason) continue;
                 if (audit)
                 {
-                    // Nothing was withheld from Stryker.NET, so a matched mutant was tested: its status stays, only the reason says if the ignore is still needed.
-                    if (hits.Count > 0 && AuditReason(hits[0].Source, status) is { } label) mutant["statusReason"] = label;
+                    // Nothing was withheld from Stryker.NET, so a matched mutant was tested: its status stays; the reason and verdict say if the ignore is still needed.
+                    if (hits.Count == 0) continue;
+                    if (AuditReason(hits[0].Source, status, narrowed) is { } label) mutant["statusReason"] = label;
+                    if (AuditVerdict(status, narrowed) is { } verdict)
+                    {
+                        mutant["auditVerdict"] = verdict;
+                        mutant["auditIgnore"] = hits[0].AuditId;
+                    }
+                    if (status == "Ignored") auditIgnored++;
                     continue;
                 }
                 if (status == "Ignored" && reason == MutateFilterReason)
@@ -113,6 +121,8 @@ public static class RuleAttribution
 
         foreach (var rule in rules.Rules.Where(r => relabelled.ContainsKey(r.Index)))
             warn($"stryker-net: {rule.Source} has a mutator filter, which Stryker.NET cannot apply: its {relabelled[rule.Index]} mutant(s) were tested, then relabelled Ignored");
+        if (auditIgnored > 0)
+            warn($"stryker-net: an audit run reported {auditIgnored} mutant(s) an ignore covers as Ignored; their audit verdict is inconclusive");
         if (unmatchedMutate > 0)
             warn($"stryker-net: {unmatchedMutate} mutant(s) removed by Stryker.NET's mutate filter match neither {IgnoreRules.FileName} nor {UserMutateSource}; they stay as Stryker.NET reported them");
         if (overMatched > 0)
@@ -126,11 +136,23 @@ public static class RuleAttribution
     }
 
     /// <summary>The audit label of a tested mutant (as on Dart and PIT); null for CompileError, RuntimeError and anything not tested.</summary>
-    public static string? AuditReason(string source, string? status) => status switch
+    public static string? AuditReason(string source, string? status, bool narrowed = false) => status switch
     {
         "Killed" => $"ignore {source} no longer needed",
-        "Timeout" => $"ignore {source} (timed out) no longer needed",
-        "Survived" or "NoCoverage" => $"ignore {source} still needed",
+        // Detected for the score, but too weak to delete an ignore on (ADR 0027).
+        "Timeout" => $"ignore {source} (timed out, not proven)",
+        "Survived" => narrowed ? $"ignore {source} not proven needed (narrowed tests)" : $"ignore {source} still needed",
+        "NoCoverage" => $"ignore {source} not reached by the selected tests",
+        _ => null,
+    };
+
+    /// <summary>The `auditVerdict` of a mutant an ignore covers in an audit run (ADR 0027); null for Pending or no status.</summary>
+    public static string? AuditVerdict(string? status, bool narrowed = false) => status switch
+    {
+        "Killed" => "noLongerNeeded",
+        "Survived" => narrowed ? "inconclusive" : "stillNeeded",
+        "NoCoverage" => "uncovered",
+        "Timeout" or "CompileError" or "RuntimeError" or "Ignored" => "inconclusive",
         _ => null,
     };
 

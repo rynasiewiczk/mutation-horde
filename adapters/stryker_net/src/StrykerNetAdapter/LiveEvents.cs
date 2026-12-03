@@ -13,7 +13,7 @@ namespace StrykerNetAdapter;
 /// </summary>
 internal sealed class LiveEvents(
     string root, IReadOnlyList<string> targets, string projectFolder, IgnoreRules ignore, JsonObject? user, bool audit, bool filtered,
-    IReadOnlyList<string> droppedTestFolders, Run.EventWriter events)
+    IReadOnlyList<string> droppedTestFolders, Run.EventWriter events, bool narrowed = false)
 {
     private readonly ConcurrentQueue<string> _warnings = new();
     private readonly Dictionary<string, string> _emitted = new(StringComparer.Ordinal);
@@ -110,7 +110,7 @@ internal sealed class LiveEvents(
         if (onlyFiles is not null)
             foreach (var key in copy["files"]!.AsObject().Select(f => f.Key).Where(k => !onlyFiles.Contains(k)).ToList())
                 copy["files"]!.AsObject().Remove(key);
-        RuleAttribution.Apply(copy, root, targets, projectFolder, ignore, user, _ => { }, audit);
+        RuleAttribution.Apply(copy, root, targets, projectFolder, ignore, user, _ => { }, audit, narrowed);
         CommentIgnores.Apply(copy, root, targets, _ => { });
         return Mapping.Map(copy, root, targets, filtered, _ => { }, droppedTestFolders);
     }

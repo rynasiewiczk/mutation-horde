@@ -9,6 +9,10 @@ public sealed record IgnoreRule(int Index, string? Path, string? Call, IReadOnly
 {
     public string Source => $"{IgnoreRules.FileName}#{Index}";
 
+    /// <summary>The `auditIgnore` id: the rule's file and content, not its index, so a rule inserted above it keeps the id.</summary>
+    public string AuditId => $"{IgnoreRules.FileName}:{(Path is not null ? "path=" + Path : "call=" + Call)}"
+        + (HasMutatorFilter && Mutators.Count > 0 ? " mutators=" + string.Join(",", Mutators) : "");
+
     /// <summary>The status reason of a mutant this rule ignores.</summary>
     public string StatusReason => $"{Reason} (ignored by {Source})";
 }

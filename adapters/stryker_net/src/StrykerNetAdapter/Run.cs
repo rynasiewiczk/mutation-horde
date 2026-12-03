@@ -28,6 +28,8 @@ public static class Run
 {
     public const string FilteredNoCoverageReason = "not covered by the selected tests";
     public const string AuditEnvName = "MUTATION_AUDIT";
+    /// <summary>`1` on an audit run over hand-narrowed tests: a survivor then proves nothing (ADR 0027).</summary>
+    public const string TestsNarrowedEnvName = "MUTATION_TESTS_NARROWED";
     public const string BaselineRunsEnvName = "MUTATION_BASELINE_RUNS";
     public const string RerunEnvName = "MUTATION_RERUN";
     private const string ReportRelative = "reports/mutation-report.json";
@@ -55,13 +57,14 @@ public static class Run
                 warnings.Add($"not run: Stryker.NET does not run Microsoft.Testing.Platform test projects {string.Join(", ", target.SkippedMtp.Select(p => p.Path))}");
 
             var audit = Environment.GetEnvironmentVariable(AuditEnvName) == "1";
+            var narrowed = audit && Environment.GetEnvironmentVariable(TestsNarrowedEnvName) == "1";
             var ignore = IgnoreRules.Read(root);
             warnings.AddRange(ignore.Warnings);
 
             var output = OutputDirectory(options.ReportPath);
             if (Directory.Exists(output)) Directory.Delete(output, recursive: true);
             var args = new List<string> { "stryker", "--output", output, "-r", "json" };
-            live = options.Live ? StartLive(root, targets, target, ignore, audit, events) : null;
+            live = options.Live ? StartLive(root, targets, target, ignore, audit, narrowed, events) : null;
             if (live is not null) args.AddRange(["-r", "RealTimeDashboard", "--dashboard-api-key", LiveApiKey]);
             args.AddRange(Resolution.Arguments(target, root, output, MutatorSelection.IgnoreList(options.Mutators, warnings.Add), warnings.Add, audit ? null : ignore, live?.Endpoint.Url));
             foreach (var t in targets) args.AddRange(["-m", MutateGlob(target.Source, t)]);
@@ -138,7 +141,7 @@ public static class Run
                 : throw new AdapterException($"Stryker.NET wrote no report to {reportFile} (exit code {result.ExitCode})");
             if (withBaseline && baselineDir is not null) Baseline.Keep(output, baselineDir);
             RuleAttribution.Apply(stryker, root, targets, Resolution.Folder(target.Source), ignore,
-                ConfigMerge.ReadUser(Resolution.WorkingDirectory(target, root)), warnings.Add, audit);
+                ConfigMerge.ReadUser(Resolution.WorkingDirectory(target, root)), warnings.Add, audit, narrowed);
             var commentIgnored = CommentIgnores.Apply(stryker, root, targets, warnings.Add);
             // Stryker.NET honours its own comments in an audit run too; they cannot be tested, so say so.
             int? unaudited = audit && commentIgnored > 0 ? commentIgnored : null;
@@ -194,11 +197,11 @@ public static class Run
         public void Dispose() => Endpoint.Dispose();
     }
 
-    private static LiveSource StartLive(string root, IReadOnlyList<string> targets, StrykerTarget target, IgnoreRules ignore, bool audit, EventWriter events)
+    private static LiveSource StartLive(string root, IReadOnlyList<string> targets, StrykerTarget target, IgnoreRules ignore, bool audit, bool narrowed, EventWriter events)
     {
         var user = ConfigMerge.ReadUser(Resolution.WorkingDirectory(target, root));
         var dropped = target.SkippedMtp.Select(p => p.Path[..Math.Max(0, p.Path.LastIndexOf('/'))]).ToList();
-        var liveEvents = new LiveEvents(root, targets, Resolution.Folder(target.Source), ignore, user, audit, target.TestCaseFilter is not null, dropped, events);
+        var liveEvents = new LiveEvents(root, targets, Resolution.Folder(target.Source), ignore, user, audit, target.TestCaseFilter is not null, dropped, events, narrowed);
         return new LiveSource(new LiveEndpoint(liveEvents.Consume), liveEvents);
     }
 

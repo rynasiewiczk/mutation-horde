@@ -25,10 +25,10 @@ public class RuleAttributionTests
 
     private static IgnoreRules Rules(params string[] rules) => IgnoreRules.Parse("{\"rules\":[" + string.Join(",", rules) + "]}");
 
-    private static List<string> Apply(JsonObject report, IgnoreRules rules, JsonObject? user = null, string[]? targets = null, string folder = "src/Core", bool audit = false)
+    private static List<string> Apply(JsonObject report, IgnoreRules rules, JsonObject? user = null, string[]? targets = null, string folder = "src/Core", bool audit = false, bool narrowed = false)
     {
         var warnings = new List<string>();
-        RuleAttribution.Apply(report, "/ws", targets ?? ["src/Core/Calculator.cs"], folder, rules, user, warnings.Add, audit);
+        RuleAttribution.Apply(report, "/ws", targets ?? ["src/Core/Calculator.cs"], folder, rules, user, warnings.Add, audit, narrowed);
         return warnings;
     }
 
@@ -149,19 +149,65 @@ public class RuleAttributionTests
     }
 
     [Theory]
-    [InlineData("Killed", "ignore mutation-ignore.json#0 no longer needed")]
-    [InlineData("Timeout", "ignore mutation-ignore.json#0 (timed out) no longer needed")]
-    [InlineData("Survived", "ignore mutation-ignore.json#0 still needed")]
-    [InlineData("NoCoverage", "ignore mutation-ignore.json#0 still needed")]
-    [InlineData("CompileError", null)]
-    [InlineData("RuntimeError", null)]
-    public void An_audit_run_keeps_the_status_and_only_relabels_the_reason(string status, string? label)
+    [InlineData("Killed", "ignore mutation-ignore.json#0 no longer needed", "noLongerNeeded")]
+    [InlineData("Timeout", "ignore mutation-ignore.json#0 (timed out, not proven)", "inconclusive")]
+    [InlineData("Survived", "ignore mutation-ignore.json#0 still needed", "stillNeeded")]
+    [InlineData("NoCoverage", "ignore mutation-ignore.json#0 not reached by the selected tests", "uncovered")]
+    [InlineData("CompileError", null, "inconclusive")]
+    [InlineData("RuntimeError", null, "inconclusive")]
+    public void An_audit_run_keeps_the_status_and_sets_the_reason_and_verdict(string status, string? label, string verdict)
     {
         var report = Report(Key, Source, Mutant("1", status, "orig", 5, 22));
         var warnings = Apply(report, Rules("{\"call\":\"Audit.Log\",\"reason\":\"audit\"}"), audit: true);
         Assert.Equal(status, (string?)At(report, "1")["status"]);
         Assert.Equal(label ?? "orig", (string?)At(report, "1")["statusReason"]);
+        Assert.Equal(verdict, (string?)At(report, "1")["auditVerdict"]);
+        Assert.Equal("mutation-ignore.json:call=Audit.Log", (string?)At(report, "1")["auditIgnore"]);
         Assert.Empty(warnings);
+    }
+
+    [Fact]
+    public void An_Ignored_mutant_in_an_audit_run_is_inconclusive_with_one_warning()
+    {
+        var report = Report(Key, Source, Mutant("1", "Ignored", "x", 5, 22), Mutant("2", "Ignored", "x", 5, 23));
+        var warnings = Apply(report, Rules("{\"call\":\"Audit.Log\",\"reason\":\"audit\"}"), audit: true);
+        Assert.Equal("inconclusive", (string?)At(report, "1")["auditVerdict"]);
+        Assert.Single(warnings, w => w.Contains("Ignored"));
+    }
+
+    [Fact]
+    public void A_Pending_mutant_has_no_verdict()
+    {
+        var report = Report(Key, Source, Mutant("1", "Pending", null, 5, 22));
+        Apply(report, Rules("{\"call\":\"Audit.Log\",\"reason\":\"audit\"}"), audit: true);
+        Assert.Null(At(report, "1")["auditVerdict"]);
+    }
+
+    [Fact]
+    public void Narrowed_tests_make_a_survivor_inconclusive_but_not_a_kill()
+    {
+        var report = Report(Key, Source, Mutant("s", "Survived", null, 5, 22), Mutant("k", "Killed", null, 5, 23));
+        Apply(report, Rules("{\"call\":\"Audit.Log\",\"reason\":\"audit\"}"), audit: true, narrowed: true);
+        Assert.Equal("inconclusive", (string?)At(report, "s")["auditVerdict"]);
+        Assert.DoesNotContain("still needed", (string?)At(report, "s")["statusReason"] ?? "");
+        Assert.Equal("noLongerNeeded", (string?)At(report, "k")["auditVerdict"]);
+    }
+
+    [Fact]
+    public void A_rule_id_is_unchanged_when_a_rule_is_inserted_above_it()
+    {
+        var report = Report(Key, Source, Mutant("1", "Killed", null, 5, 22));
+        Apply(report, Rules("{\"path\":\"src/Other/*.cs\",\"reason\":\"x\"}", "{\"path\":\"src/Core/Calculator.cs\",\"mutators\":[\"Arithmetic\"],\"reason\":\"noise\"}"), audit: true);
+        Assert.Equal("mutation-ignore.json:path=src/Core/Calculator.cs mutators=Arithmetic", (string?)At(report, "1")["auditIgnore"]);
+    }
+
+    [Fact]
+    public void A_normal_run_carries_no_verdict()
+    {
+        var report = Report(Key, Source, Mutant("1", "Killed", null, 5, 22));
+        Apply(report, Rules("{\"call\":\"Audit.Log\",\"reason\":\"audit\"}"));
+        Assert.Null(At(report, "1")["auditVerdict"]);
+        Assert.Null(At(report, "1")["auditIgnore"]);
     }
 
     [Fact]
