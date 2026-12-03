@@ -33,6 +33,15 @@ Entry format: `- **Name** (source, date): what and why.`
 - **Per-test closure digests.** Reuse seeds every closure with every test the run uses, so on a run of several files an edit to any of them tests every file again. A closure digest per used test would let a file ignore tests that never reach it. Only worth it if measurement shows the coarse rule is costly.
 - **`coveredBy`-based attribution.** Attribute tests to files by the mutants' `coveredBy` instead of seeding all of them. Same condition.
 
+## Follow-ups from the reuse parity track (2026-12-03)
+
+- **Leaf-edit gain is 0% on PIT and Stryker.NET** (measurement, `validation/measurement/RESULTS.md`, 501 and 650 mutants): below the 20% line, so the go/no-go follow-up is open. Causes: every test seeds every closure, and every test reaches every source file. Options, cheapest first: per-test closure digests (see "Finer reuse on multi-file runs"), then a namespace-level C# graph inside the project closure, then a class-level graph for Java and Kotlin. Re-measure with `measure.py` after each step; the target is a leaf-edit gain of at least 20%.
+- **Namespace-level C# graph** (reuse parity spec, Out of scope): the dependency-free middle step between project level and Roslyn.
+- **Flaky-only kill reuse** (reuse parity spec, Out of scope): `Reuse.kt` ignores `flakyTests`, so a kill by a test that flipped in the baseline is not carried across hops.
+- **`cross-file-outdated` cannot tell an import edge from a package or seed edge** (Phase 1 review, finding 4): a fixture where the edited file is reached only through an import would pin the edge kind.
+- **Stryker.NET folder targets** (found by the measurement, 2026-12-03): `Run.MutateGlob` turns a folder target into one `--mutate` glob equal to the folder, which matches no file (all mutants read "Removed by mutate filter"), and `Resolution.Resolve` rejects a target equal to the project folder ("is not in a C# source project"). The measurement names every source file. Fix: expand a folder to `folder/**/*.cs`, and accept the project folder.
+- **Extra manifests** (reuse parity spec, Out of scope): `src/*/resources/**`, `.mvn/*.config`, `buildSrc/src/**`, `lombok.config`, other `*.props`/`*.targets`, `.editorconfig`, `*.globalconfig`, `*.runsettings`, `NuGet.config`.
+
 ## Considered and rejected
 
 - **MSP as *the* contract** (controller spec, StrykerJS spike): MSP returns no final report, so
