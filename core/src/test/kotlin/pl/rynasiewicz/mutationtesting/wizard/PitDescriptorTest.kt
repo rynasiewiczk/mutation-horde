@@ -36,7 +36,7 @@ class PitDescriptorTest {
         val adapter = descriptor(id).workspace["adapter"]
         assertEquals("1.1.2", adapter["minAdapterVersion"].asText())
         val hint = descriptor(id).prerequisites.filterIsInstance<Prerequisite.BuildFileContains>().single { it.id == "listener" }.hint
-        assertTrue("pit-listener:1.1.2" in hint || "<version>1.1.2</version>" in hint, hint)
+        assertTrue("pit-listener:1.1.3" in hint || "<version>1.1.3</version>" in hint, hint)
         assertTrue("1.0.0</version>" !in hint.replace("<version>1.30.1</version>", "") && "pit-listener:1.0.0" !in hint, hint)
     }
 
@@ -73,7 +73,7 @@ class PitDescriptorTest {
         val argv = adapter["listImports"].map { it.asText() }
         assertEquals(
             listOf(
-                "java", "-cp", "\${adapterDir}/listener/build/libs/pit-listener-1.1.2.jar",
+                "java", "-cp", "\${adapterDir}/listener/build/libs/pit-listener-1.1.3.jar",
                 "pl.rynasiewicz.mutationtesting.pit.ListImports", "--workspace", "\${workspaceRoot}",
             ),
             argv,
@@ -301,7 +301,7 @@ class PitDescriptorTest {
             val argv = os.first.map { it.asText() }
             assertEquals(listOf("java", "-cp"), argv.take(2))
             assertEquals("pl.rynasiewicz.mutationtesting.pit.Launcher", argv[3])
-            assertTrue(argv[2].endsWith("/listener/build/libs/pit-listener-1.1.2.jar"), argv.toString())
+            assertTrue(argv[2].endsWith("/listener/build/libs/pit-listener-1.1.3.jar"), argv.toString())
             assertTrue(argv.any { it == "--build=" + id.removePrefix("pit-") }, argv.toString())
             assertTrue(argv.any { it == "--tests=\${tests}" }, argv.toString())
             val pit = argv.drop(argv.indexOf("--") + 1)

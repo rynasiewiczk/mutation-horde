@@ -95,7 +95,7 @@ Known gaps: the CLI prints no "newly killed" line, so the oracle has `newlySurvi
   `wizard-fixtures/pit-maven/configured/expected.json` counts this fixture's sources (`targets`): adding a unit changes it.
   Parity Phase 2 (mobile_mutationparity_20261122): MathUtil, Audit and Checkout were added for the ignore, inline-marker, `call`-rule and
   stale-ignore scenarios (the ignore machinery is PIT-side now, so those catalogue entries are applicable to `pit-maven`); the audit run has no
-  scenario (the CLI cannot start one). The fixture pom and `.mutation-controller.json` carry listener 1.1.2, `minAdapterVersion` and
+  scenario (the CLI cannot start one). The fixture pom and `.mutation-controller.json` carry listener 1.1.3, `minAdapterVersion` and
   `ignoreMarkerDialect: pit`: a fixture still on listener 1.0.0 runs without the ignore machinery and silently passes nothing.
   Flaky parity (mobile_mutationflakyparity_20261122 Phase 3): `Flaky` (counter file `flaky.counter` in the project directory, ignored by git; `FlakyTest` alternates only when `MUTATION_UNMUTATED_RUN` is set, which the launcher sets for the Unmutated test runs, so the golden asserts real statuses) plus the `flaky` toggle `FlakyTest.java.toggle-flaky` and the `broken` toggle `DiscountTest.java.toggle-broken` back the `flaky-test`, `red-unmutated-run` (N = 2) and `red-suite-single-run` (N = 1, PIT's own red-suite check) scenarios. `flaky-test` asserts the `flaky test:` warning the controller derives from the `flakyTests` event. The fixture `.mutation-controller.json` carries the launcher `run`, the `jar` prepare step and `baselineRuns`; keep it in step with `pit-maven.json`.
   Full `validate.sh --adapter pit-maven` run: 17 PASS in about 7 minutes (2026-11-23).

@@ -67,6 +67,14 @@ final class FlakyBaseline {
           ? new Verdict(false, List.of(), warnings, failed(only), false)
           : new Verdict(true, List.of(), warnings, List.of(), false);
     }
+    boolean unreadable = false;
+    for (int i = 0; i < runs.size(); i++) {
+      if (!runs.get(i).crashed() && runs.get(i).outcomes == null) {
+        warnings.add("Unmutated test run " + (i + 1) + " wrote no readable test report; flaky test detection is off");
+        unreadable = true;
+      }
+    }
+    if (unreadable) return new Verdict(true, List.of(), warnings, List.of(), false);
     Map<String, Outcome> first = usable.get(0).outcomes;
     Set<String> flaky = new TreeSet<>();
     Set<String> failures = null;

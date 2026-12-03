@@ -56,7 +56,7 @@ dependencies {
     testRuntimeOnly("org.junit.platform:junit-platform-launcher")
     testImplementation("junit:junit:4.13.2")
     testRuntimeOnly("org.junit.vintage:junit-vintage-engine:5.13.4")
-    pitest("pl.rynasiewicz.mutationtesting:pit-listener:1.1.2")
+    pitest("pl.rynasiewicz.mutationtesting:pit-listener:1.1.3")
 }
 
 intellijPlatform {
