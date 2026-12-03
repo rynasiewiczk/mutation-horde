@@ -2,6 +2,7 @@ package pl.rynasiewicz.mutationtesting.console
 
 import com.intellij.execution.Location
 import com.intellij.execution.PsiLocation
+import com.intellij.openapi.application.ReadAction
 import com.intellij.execution.testframework.sm.runner.SMTestLocator
 import com.intellij.openapi.fileEditor.FileDocumentManager
 import com.intellij.openapi.fileEditor.OpenFileDescriptor
@@ -21,17 +22,34 @@ import pl.rynasiewicz.mutationtesting.report.ReportPaths
 class MutantLocator(private val paths: ReportPaths) : SMTestLocator {
     override fun getLocation(protocol: String, path: String, project: Project, scope: GlobalSearchScope): List<Location<*>> {
         if (protocol != MutantUrl.PROTOCOL) return emptyList()
-        val url = MutantUrl.parse(path)
-        val file = runCatching { paths.resolve(url.file) }.getOrNull() ?: return emptyList()
-        val vf = LocalFileSystem.getInstance().refreshAndFindFileByNioFile(file)?.takeIf { it.isValid && !it.isDirectory } ?: return emptyList()
-        val psi = PsiManager.getInstance(project).findFile(vf) ?: return emptyList()
-        val line = url.line ?: return listOf(PsiLocation(psi))
-        val document = FileDocumentManager.getInstance().getDocument(vf) ?: return emptyList()
-        if (line < 1 || line > document.lineCount) return emptyList()
-        val start = document.getLineStartOffset(line - 1)
-        val offset = (start + (url.column ?: 1) - 1).coerceIn(start, document.getLineEndOffset(line - 1))
-        return listOf(OffsetLocation(project, psi.findElementAt(offset) ?: psi, vf, offset))
+        val target = target(path) ?: return emptyList()
+        // A language without frontend PSI (C# in Rider) has no file element: the folder stands in as the
+        // location's element, and navigation still opens the file at the offset.
+        val psiManager = PsiManager.getInstance(project)
+        val element: PsiElement = psiManager.findFile(target.file)
+            ?: target.file.parent?.let(psiManager::findDirectory)
+            ?: return emptyList()
+        val offset = target.offset ?: return listOf(PsiLocation(element))
+        return listOf(OffsetLocation(project, element.containingFile?.findElementAt(offset) ?: element, target.file, offset))
     }
+
+    /** The file and offset a `mutant://` path names, without PSI; null when the file is gone or the line is outside it. */
+    fun target(path: String): Target? {
+        val url = MutantUrl.parse(path)
+        val file = runCatching { paths.resolve(url.file) }.getOrNull() ?: return null
+        val vf = LocalFileSystem.getInstance().refreshAndFindFileByNioFile(file)?.takeIf { it.isValid && !it.isDirectory } ?: return null
+        val line = url.line ?: return Target(vf, null)
+        // Document access needs a read action; the Explorer calls this on the EDT, where Rider's strict check throws without one.
+        return ReadAction.compute<Target?, RuntimeException> {
+            val document = FileDocumentManager.getInstance().getDocument(vf) ?: return@compute null
+            if (line < 1 || line > document.lineCount) return@compute null
+            val start = document.getLineStartOffset(line - 1)
+            Target(vf, (start + (url.column ?: 1) - 1).coerceIn(start, document.getLineEndOffset(line - 1)))
+        }
+    }
+
+    /** [offset] is null for a path with no position. */
+    class Target(val file: VirtualFile, val offset: Int?)
 
     /** Navigates to the exact offset, not to the start of the element that holds it. */
     class OffsetLocation(private val project: Project, element: PsiElement, private val vf: VirtualFile, val offset: Int) :

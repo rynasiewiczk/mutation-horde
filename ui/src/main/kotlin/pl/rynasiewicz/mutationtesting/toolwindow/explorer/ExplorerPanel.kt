@@ -103,7 +103,7 @@ class ExplorerPanel(private val project: Project) : SimpleToolWindowPanel(true, 
                 ?.let { "<html>" + com.intellij.openapi.util.text.StringUtil.escapeXmlEntities(model.getElementAt(it).tooltip).replace("\n", "<br>") + "</html>" }
     }
     private val survivorsHeader = header("Survivors", AllIcons.RunConfigurations.TestFailed)
-    private val auditResults = JBLabel("", AllIcons.RunConfigurations.TestIgnored, javax.swing.SwingConstants.LEFT).apply { isVisible = false }
+    private val auditResults = JBLabel("", AllIcons.General.InspectionsEye, javax.swing.SwingConstants.LEFT).apply { isVisible = false }
     /** Run warnings and the adapter-update notice, one banner above the survivors list ([SurvivorBanner]). */
     private val bannerHost = JPanel(BorderLayout()).apply { isVisible = false }
     private var warningsExpanded = false
@@ -207,7 +207,7 @@ class ExplorerPanel(private val project: Project) : SimpleToolWindowPanel(true, 
                 override fun getActionUpdateThread() = ActionUpdateThread.EDT
             },
             toolbarAction(ExplorerActions.RUN_OUTDATED, ExplorerActions.spec(ExplorerActions.RUN_OUTDATED).icon, enabled = { staleSettings() != null }) { ExplorerLaunch.launch(project, staleSettings() ?: return@toolbarAction) },
-            object : DumbAwareAction(AuditRun.TEXT, AuditRun.DESCRIPTION, AllIcons.RunConfigurations.TestIgnored) {
+            object : DumbAwareAction(AuditRun.TEXT, AuditRun.DESCRIPTION, AllIcons.General.InspectionsEye) {
                 override fun actionPerformed(e: AnActionEvent) {
                     ExplorerLaunch.launch(project, auditPlan().settings ?: return)
                 }
@@ -317,6 +317,8 @@ class ExplorerPanel(private val project: Project) : SimpleToolWindowPanel(true, 
                     publishSurvivors(selected(), SurvivorActions.afterRerun(survivorList, id, status), null)
                 }
             })
+        project.messageBus.connect(this)
+            .subscribe(pl.rynasiewicz.mutationtesting.console.SetupVerifiedListener.TOPIC, pl.rynasiewicz.mutationtesting.console.SetupVerifiedListener { reload() })
         ApplicationManager.getApplication().messageBus.connect(this)
             .subscribe(com.intellij.ide.trustedProjects.TrustedProjectsListener.TOPIC, ExplorerSetup.trustListener(project) { reload() })
         state.connectFiles(project, this, project.service<ProjectHashCache>().cache) { refresh ->
@@ -947,6 +949,7 @@ class ExplorerPanel(private val project: Project) : SimpleToolWindowPanel(true, 
                 is ExplorerRoot -> {
                     append(item.workspace, SimpleTextAttributes.REGULAR_BOLD_ATTRIBUTES)
                     item.problems.forEach { append("  $it", SimpleTextAttributes.ERROR_ATTRIBUTES) }
+                    if (item.nodes.isEmpty() && item.problems.isEmpty()) append("  ${ExplorerModel.NO_TARGETS_TEXT}", SimpleTextAttributes.GRAYED_ATTRIBUTES)
                 }
                 is Selected -> {
                     val label = RowLabel.of(item.target)

@@ -198,6 +198,9 @@ object ExplorerModel {
 
     const val LOADING_TEXT = "Building target tree…"
 
+    /** Shown beside a workspace that has no targets and no reported problem. */
+    const val NO_TARGETS_TEXT = "no targets found"
+
     /** The message shown for an empty tree: [LOADING_TEXT] until the first load lands, then the no-match text for [query]; null when neither applies. */
     fun emptyText(query: String, loading: Boolean = false): String? =
         if (loading) LOADING_TEXT else query.trim().takeIf { it.isNotEmpty() }?.let { "No targets match '$it'" }

@@ -26,9 +26,17 @@ object WorkspaceDiscovery {
         val runner = CommandRunner(JavaProcessLauncher(), slots, NoLock)
         when (val outcome = runner.listTargets(it, RunContext(root, emptyMap(), System::getenv), Silent)) {
             is CaptureOutcome.Printed -> Discovery.fromListTargets(outcome.output)
-            else -> Discovery(emptyList(), emptyList())
+            else -> Discovery(emptyList(), emptyList(), problems = listOf(failure(outcome)))
         }
     }.of(workspace, root)
+
+    /** Why `listTargets` gave no targets, so an empty workspace in the Explorer says so instead of showing nothing. */
+    internal fun failure(outcome: CaptureOutcome): String = when (outcome) {
+        is CaptureOutcome.Failed -> "listTargets failed (exit ${outcome.exitCode}); refresh after the adapter is built"
+        is CaptureOutcome.TimedOut -> "listTargets timed out"
+        is CaptureOutcome.ConfigProblem -> "listTargets: ${outcome.message}"
+        is CaptureOutcome.Printed -> "listTargets printed nothing usable"
+    }
 
     /**
      * The opt-in transitive-import check for one target path, or null when `staleness.transitiveDepth`

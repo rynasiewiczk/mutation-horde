@@ -484,6 +484,8 @@ class WizardDialog(private val project: Project, private val flow: WizardFlow) :
                     override fun run(indicator: ProgressIndicator) {
                         val verification = WizardVerification(CommandRunner(JavaProcessLauncher(), RunSlots(), NoLock), { project.isTrustedForMutationRuns() })
                         val report = PostFinishCheck(verification).run(base, finished)
+                        // The adapter is built by now: views that listed targets before it existed must list them again.
+                        project.messageBus.syncPublisher(pl.rynasiewicz.mutationtesting.console.SetupVerifiedListener.TOPIC).setupVerified()
                         com.intellij.openapi.application.ApplicationManager.getApplication().invokeLater {
                             SetupResultDialog(project, report).show()
                         }
