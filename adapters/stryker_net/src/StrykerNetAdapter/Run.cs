@@ -333,8 +333,8 @@ public static class Mapping
                 warn($"dropped report file outside the workspace: {key}");
                 continue;
             }
-            var target = targets.FirstOrDefault(t => string.Equals(t, relative, PathComparison));
-            if (target is null) continue;
+            if (!InTargets(targets, relative)) continue;
+            var target = targets.FirstOrDefault(t => string.Equals(t, relative, PathComparison)) ?? relative;
             var file = value!.DeepClone().AsObject();
             if (file["mutants"] is JsonArray all)
                 foreach (var removed in all.Where(m => (string?)m!["statusReason"] == MutationTypeFilterReason).ToList())
@@ -365,6 +365,10 @@ public static class Mapping
         }
         return report;
     }
+
+    /// <summary>Whether the workspace-relative file is a target or lies under a folder target.</summary>
+    public static bool InTargets(IReadOnlyList<string> targets, string relative) =>
+        targets.Any(t => string.Equals(t, relative, PathComparison) || relative.StartsWith(t + "/", PathComparison));
 
     /// <summary>A copy of a mapped report without its Pending mutants, which Stryker.NET leaves when a run ends early; <paramref name="removed"/> counts them.</summary>
     public static JsonObject WithoutPending(JsonObject report, out int removed)
