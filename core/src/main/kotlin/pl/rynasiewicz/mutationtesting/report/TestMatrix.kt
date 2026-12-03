@@ -19,8 +19,9 @@ class TestMatrix private constructor(val rows: List<TestRow>, val reportsKillers
     val neverKill: List<TestRow> get() = rows.filter { it.kills == 0 }
 
     companion object {
-        fun of(report: MutationReport): TestMatrix {
-            val live = report.mutants.map { it.mutant }.filter { it.status != MutantStatus.Ignored }
+        /** [inScope] takes a mutant's report file key; the counts cover only the mutants it accepts (a target's own). */
+        fun of(report: MutationReport, inScope: (String) -> Boolean = { true }): TestMatrix {
+            val live = report.mutants.filter { inScope(it.file) }.map { it.mutant }.filter { it.status != MutantStatus.Ignored }
             val reportsKillers = live.none { it.status == MutantStatus.Killed } || live.any { it.raw.has("killedBy") }
             val reportsCoverage = live.isEmpty() || live.any { it.raw.has("coveredBy") }
             val kills = live.flatMap { ids(it.raw["killedBy"]) }.groupingBy { it }.eachCount()

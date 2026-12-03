@@ -33,6 +33,9 @@ object AuditRun {
     data class Results(val entry: HistoryEntry?, val lines: List<String>, val notAudited: Int = 0, val notReached: Int = 0,
         /** Ignores per verdict among those shown; empty for a report without verdicts. */
         val verdicts: Map<AuditVerdict, Int> = emptyMap(),
+        /** Old-format (no `auditVerdict`) mutants: removable lines, and ones the audit could not decide. */
+        val legacyRemovable: Int = 0,
+        val legacyNotAudited: Int = 0,
     )
 
     /**
@@ -92,6 +95,8 @@ object AuditRun {
             "${ignore.id} ${reasonOf(first).orEmpty()}".trimEnd()
         }.toMutableList()
         var notAudited = shown.count { it.verdict == AuditVerdict.inconclusive }
+        var legacyNotAudited = 0
+        val verdictLines = lines.size
         val notReached = shown.count { it.verdict == AuditVerdict.uncovered }
         // Without (an older adapter or history, read until protocolVersion 2): the reason text, mutant by mutant. A
         // timed-out mutant is not proof (ADR 0027), so it counts as not audited.
@@ -101,12 +106,12 @@ object AuditRun {
             file.mutants.filter { it.auditVerdict(audit = true) == null }.forEach { m ->
                 val reason = reasonOf(m) ?: return@forEach
                 when {
-                    m.status == MutantStatus.Timeout || TIMED_OUT in reason -> if (reason.endsWith(NO_LONGER_NEEDED)) notAudited++
+                    m.status == MutantStatus.Timeout || TIMED_OUT in reason -> if (reason.endsWith(NO_LONGER_NEEDED)) { notAudited++; legacyNotAudited++ }
                     m.status == MutantStatus.Killed && reason.endsWith(NO_LONGER_NEEDED) -> lines += "$workspacePath:${m.location.start.line} $reason"
-                    NOT_AUDITED in reason -> notAudited++
+                    NOT_AUDITED in reason -> { notAudited++; legacyNotAudited++ }
                 }
             }
         }
-        return Results(entry, lines, notAudited, notReached, shown.groupingBy { it.verdict }.eachCount())
+        return Results(entry, lines, notAudited, notReached, shown.groupingBy { it.verdict }.eachCount(), lines.size - verdictLines, legacyNotAudited)
     }
 }

@@ -23,7 +23,7 @@ class AuditPaneTest {
                 " · 1 ignore not reached by the selected tests · 2 not audited",
             m.summary,
         )
-        assertEquals("Last audit: 5 Nov · 1 ignore still needed", model(mapOf(stillNeeded to 1)).summary)
+        assertEquals("Last audit: 5 Nov · every ignore is still needed", model(mapOf(stillNeeded to 1)).summary)
     }
 
     @Test
@@ -59,8 +59,7 @@ class AuditPaneTest {
     @Test
     fun `every ignore inconclusive never says every ignore is still needed`() {
         val m = model(mapOf(inconclusive to 4))
-        assertFalse("every" in m.summary.orEmpty())
-        assertFalse("still needed" in m.summary.orEmpty())
+        assertEquals("Last audit: 5 Nov · 4 ignores inconclusive", m.summary)
     }
 
     @Test
@@ -100,9 +99,40 @@ class AuditPaneTest {
 
     @Test
     fun `forPath tells a deleted report from an unreadable one and is null before any audit`() {
-        val failing = Fake(entry) { error("secret path") }
+        val failing = Fake(entry) { throw java.io.IOException("secret path") }
         assertEquals(AuditPane.MISSING, AuditPane.forPath(failing, file, null, { false })!!.note)
         assertEquals(AuditPane.UNREADABLE, AuditPane.forPath(failing, file, null, { true })!!.note)
         assertNull(AuditPane.forPath(Fake(entry.copy(audit = false)) { report() }, file, null, { true }))
+    }
+
+    @Test
+    fun `one inconclusive ignore is counted once, not also as not audited`() {
+        val history = Fake(entry) { report(audited("1", 1, "Timeout", "inconclusive")) }
+        assertEquals("Last audit: ${AuditPane.forPath(history, file, null, { true })!!.summary!!.substringAfter("Last audit: ").substringBefore(" · ")} · 1 ignore inconclusive", AuditPane.forPath(history, file, null, { true })!!.summary)
+    }
+
+    @Test
+    fun `entry-level unaudited and a partial run are shown`() {
+        val partial = entry.copy(unaudited = 2, partialRun = true)
+        val m = AuditPane.forPath(Fake(partial) { report(audited("1", 1, "Killed", "noLongerNeeded")) }, file, null, { true })!!
+        assertTrue(m.summary!!.endsWith("1 ignore no longer needed · ${AuditPane.PARTIAL} · 2 not audited"), m.summary)
+    }
+
+    @Test
+    fun `an old-format report shows its removable rows, never the no-match note`() {
+        val legacy = pl.rynasiewicz.mutationtesting.protocol.ProtocolFixtures.mutant("1", 1, "Killed").also { it.put("statusReason", "ignore $file:1 no longer needed") }
+        val m = AuditPane.forPath(Fake(entry) { report(legacy) }, file, null, { true })!!
+        assertNull(m.note)
+        assertEquals(listOf("$file:1 ignore $file:1 no longer needed"), m.rows)
+        assertTrue("1 ignore no longer needed" in m.summary!!, m.summary)
+    }
+
+    @Test
+    fun `every ignore still needed only when nothing else is open, and mixed counts list each`() {
+        assertTrue(model(mapOf(stillNeeded to 2)).summary!!.endsWith(AuditPane.ALL_NEEDED))
+        assertTrue(model(mapOf(stillNeeded to 2), notAudited = 1).summary!!.contains("every audited ignore is still needed"))
+        val mixed = model(mapOf(stillNeeded to 2, uncovered to 1)).summary!!
+        assertFalse("every" in mixed, mixed)
+        assertTrue("2 ignores still needed" in mixed && "1 ignore not reached by the selected tests" in mixed, mixed)
     }
 }

@@ -103,6 +103,9 @@ class ExplorerPanel(private val project: Project) : SimpleToolWindowPanel(true, 
                 ?.let { "<html>" + com.intellij.openapi.util.text.StringUtil.escapeXmlEntities(model.getElementAt(it).tooltip).replace("\n", "<br>") + "</html>" }
     }
     private val survivorsHeader = header("Survivors", AllIcons.RunConfigurations.TestFailed)
+    /** The audit block: a collapsible group whose open state outlives refreshes. */
+    private val auditHost = JPanel(BorderLayout()).apply { isVisible = false }
+    private val auditDecorator = com.intellij.ui.HideableDecorator(auditHost, "Ignore audit", false)
     private val auditResults = JBLabel("", AllIcons.General.InspectionsEye, javax.swing.SwingConstants.LEFT).apply { isVisible = false }
     /** Run warnings and the adapter-update notice, one banner above the survivors list ([SurvivorBanner]). */
     private val bannerHost = JPanel(BorderLayout()).apply { isVisible = false }
@@ -154,10 +157,12 @@ class ExplorerPanel(private val project: Project) : SimpleToolWindowPanel(true, 
             add(JBScrollPane(tests).apply { border = com.intellij.util.ui.JBUI.Borders.empty() }, BorderLayout.CENTER)
         }
         survivors.cellRenderer = SurvivorRenderer()
+        auditDecorator.setContentComponent(auditResults)
+        auditDecorator.setOn(true)
         val survivorsPane = JPanel(BorderLayout()).apply {
             add(JPanel(BorderLayout()).apply { add(survivorsHeader, BorderLayout.NORTH); add(bannerHost, BorderLayout.CENTER) }, BorderLayout.NORTH)
             add(JBScrollPane(survivors).apply { border = com.intellij.util.ui.JBUI.Borders.empty() }, BorderLayout.CENTER)
-            add(auditResults, BorderLayout.SOUTH)
+            add(auditHost, BorderLayout.SOUTH)
         }
         val right = com.intellij.ui.OnePixelSplitter(true, SURVIVORS_SHARE).apply { firstComponent = testsPane; secondComponent = survivorsPane }
         search.addDocumentListener(object : DocumentAdapter() {
@@ -526,14 +531,22 @@ class ExplorerPanel(private val project: Project) : SimpleToolWindowPanel(true, 
         ApplicationManager.getApplication().executeOnPooledThread {
             val list = runCatching { ExplorerSurvivors.rows(view.history, path, view.reportRoot) }
                 .getOrElse { LOG.warn("Could not read the run report for $path", it); SurvivorList(null, null, ExplorerSurvivors.UNREADABLE, emptyList()) }
-            val audit = runCatching { AuditRun.results(view.history, path, view.reportRoot) }.getOrNull()
+            val reports = runCatching { wsRoot(selected.workspace).resolve(workspace(selected.workspace).storage!!.reports!!) }.getOrNull()
+            val audit = try {
+                AuditPane.forPath(view.history, path, view.reportRoot, { e -> reports?.resolve(e.report)?.let { Files.isRegularFile(it) } == true })
+            } catch (e: com.intellij.openapi.progress.ProcessCanceledException) {
+                throw e
+            } catch (e: Exception) {
+                LOG.warn("Could not build the audit pane for $path", e)
+                AuditPane.unreadable()
+            }
             ApplicationManager.getApplication().invokeLater {
                 if (generation == survivorGeneration && !project.isDisposed) publishSurvivors(selected, list, audit)
             }
         }
     }
 
-    private fun publishSurvivors(selected: Selected?, list: SurvivorList, audit: AuditRun.Results?) {
+    private fun publishSurvivors(selected: Selected?, list: SurvivorList, audit: AuditPane.Model?) {
         survivorList = list
         survivors.setListData(list.rows.toTypedArray())
         val runReason = runReason() ?: if (runSettings() == null) "No runnable target is selected" else null
@@ -546,9 +559,9 @@ class ExplorerPanel(private val project: Project) : SimpleToolWindowPanel(true, 
         }
         survivorsHeader.text = if (selected == null) "Survivors" else SurvivorActions.title(list)
         survivorsHeader.toolTipText = list.entry?.takeIf { selected != null }?.let(ExplorerSurvivors::runTooltip)
-        val auditLines = audit?.let { AuditRun.text(it) }
+        val auditLines = audit?.let { listOfNotNull(it.summary) + it.rows + listOfNotNull(it.moreText, it.note) }
+        auditHost.isVisible = auditLines != null
         auditResults.isVisible = auditLines != null
-        auditResults.toolTipText = audit?.entry?.let(AuditRun::tooltip)
         auditResults.text = auditLines?.joinToString("<br>", "<html>", "</html>") { com.intellij.openapi.util.text.StringUtil.escapeXmlEntities(it) }.orEmpty()
         showBanner()
         refreshActionState(selected)
@@ -621,8 +634,7 @@ class ExplorerPanel(private val project: Project) : SimpleToolWindowPanel(true, 
         // Asked outside the write command: VCS may check the file out (and show its own dialog) to make it writable.
         val status = com.intellij.openapi.vfs.ReadonlyStatusHandler.getInstance(project).ensureFilesWritable(listOf(file))
         if (status.hasReadonlyFiles()) {
-            // The platform shows its own dialog (and gives no message) when the user cancels it; stay silent then.
-            if (!status.readonlyFilesMessage.isNullOrBlank()) refusal("${row.file} is read-only, so nothing was written.")
+            // The platform has already told the user why (its dialog, or the VCS); it cannot tell a cancel from a refusal.
             return
         }
         val markerDocument = object : IgnoreMarker.MarkerDocument {
@@ -853,7 +865,7 @@ class ExplorerPanel(private val project: Project) : SimpleToolWindowPanel(true, 
         val shown = TargetRuns.of(view.history, path, view.reportRoot).shown
         val result = if (shown == null) PerTestView.Unavailable(ExplorerPerTest.NO_RUN)
         else runCatching { view.history.report(shown) }.fold(
-            { ExplorerPerTest.of(pl.rynasiewicz.mutationtesting.report.TestMatrix.of(it), selected.workspace) },
+            { ExplorerPerTest.forTarget(it, path, view.reportRoot, selected.workspace) },
             { PerTestView.Unavailable(ExplorerPerTest.UNREADABLE) },
         )
         when (result) {

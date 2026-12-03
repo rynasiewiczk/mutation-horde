@@ -18,14 +18,21 @@ object ExplorerPerTest {
     const val UNREADABLE = "The last report could not be read"
     const val NO_TESTS = "The last report lists no tests"
 
-    fun noKillers(adapter: String) = "$adapter doesn't report which test killed a mutant"
+    fun noKillers(workspace: String) = "The $workspace adapter doesn't report which test killed a mutant"
 
     fun title(target: String) = "Per-Test View: ${target.substringAfterLast('/')}"
 
-    fun of(matrix: TestMatrix, adapter: String): PerTestView {
+    /** The view of [report] for [path]: only its mutants count, and test files are workspace paths through [reportRoot]. */
+    fun forTarget(report: pl.rynasiewicz.mutationtesting.report.MutationReport, path: String, reportRoot: String?, workspace: String): PerTestView =
+        of(
+            TestMatrix.of(report) { pl.rynasiewicz.mutationtesting.decoration.ReportKeys.encloses(path, pl.rynasiewicz.mutationtesting.decoration.ReportKeys.toWorkspace(it, reportRoot)) },
+            workspace,
+        ) { pl.rynasiewicz.mutationtesting.decoration.ReportKeys.toWorkspace(it, reportRoot) }
+
+    fun of(matrix: TestMatrix, workspace: String, toWorkspace: (String) -> String = { it }): PerTestView {
         if (matrix.rows.isEmpty()) return PerTestView.Unavailable(NO_TESTS)
-        if (!matrix.reportsKillers) return PerTestView.Unavailable(noKillers(adapter))
-        val killers = matrix.rows.filter { it.kills > 0 }.map { PerTestItem("${it.name}: kills ${it.kills}", it.file) }
+        if (!matrix.reportsKillers) return PerTestView.Unavailable(noKillers(workspace))
+        val killers = matrix.rows.filter { it.kills > 0 }.map { PerTestItem("${it.name}: kills ${it.kills}", toWorkspace(it.file)) }
         val never = matrix.neverKill
         if (never.isEmpty() || !matrix.listsAllTests) return PerTestView.Entries(killers)
         val rows = never.map {
@@ -34,7 +41,7 @@ object ExplorerPerTest {
                 it.covered == 0 -> "${it.name}: covers nothing"
                 else -> "${it.name}: covers ${it.covered}"
             }
-            PerTestItem(text, it.file)
+            PerTestItem(text, toWorkspace(it.file))
         }
         val caveat = if (matrix.reportsCoverage) emptyList() else listOf(PerTestItem("(${ExplorerTestLines.NO_COVERAGE})", null))
         return PerTestView.Entries(killers + PerTestItem("Killed no mutants (${never.size})", null) + caveat + rows)

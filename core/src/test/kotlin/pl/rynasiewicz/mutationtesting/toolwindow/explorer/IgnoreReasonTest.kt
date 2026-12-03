@@ -1,7 +1,6 @@
 package pl.rynasiewicz.mutationtesting.toolwindow.explorer
 
 import org.junit.jupiter.api.Assertions.assertEquals
-import org.junit.jupiter.api.Assertions.assertNotNull
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Test
 import pl.rynasiewicz.mutationtesting.config.IgnoreMarkerDialect
@@ -37,8 +36,8 @@ class IgnoreReasonTest {
 
     @Test
     fun `precheck refuses a changed or missing line before any reason is typed`() {
-        assertNotNull(IgnoreMarker.precheck("a\nc\n", 2, "b", null))
-        assertNotNull(IgnoreMarker.precheck("a\n", 5, "a", null))
+        assertEquals(IgnoreMarker.FILE_CHANGED, IgnoreMarker.precheck("a\nc\n", 2, "b", null))
+        assertEquals(IgnoreMarker.FILE_CHANGED, IgnoreMarker.precheck("a\n", 5, "a", null))
     }
 
     @Test

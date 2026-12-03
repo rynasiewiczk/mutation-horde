@@ -73,7 +73,7 @@ object IgnoreMarker {
     const val NO_STRYKER_TYPE = "No Stryker mutator type is known for this mutant"
     const val FILE_CHANGED = "The file changed since the run; run it again before ignoring this mutant"
 
-    fun tooLong() = "Keep the reason under $MAX_REASON characters"
+    fun tooLong() = "Use $MAX_REASON characters or fewer"
 
     private fun oneLine(reason: String) = reason.split(' ', '\n', '\r', '\t').filter { it.isNotEmpty() }.joinToString(" ")
 
