@@ -50,6 +50,46 @@ class AuditRunTest {
     }
 
     @Test
+    fun `a config rule killed in one file and surviving in another is not removable from either file`() {
+        val rule = "mutation-ignore.json:path=lib/**"
+        val tree = ProtocolFixtures.report("2")
+        val files = tree["files"] as ObjectNode
+        val a = files[file] as ObjectNode
+        (a.putArray("mutants") as ArrayNode).add(audited("1", 1, "Killed", "noLongerNeeded", rule, "ignore mutation-ignore.json#0 no longer needed"))
+        val b = a.deepCopy().also { (it.putArray("mutants") as ArrayNode).add(audited("2", 2, "Survived", "stillNeeded", rule, "ignore mutation-ignore.json#0 still needed")) }
+        files.set<ObjectNode>("lib/other.dart", b)
+        val history = FakeHistory(listOf(HistoryEntry(runId = "x", target = "lib", finishedAtMillis = 5, audit = true) to MutationReport.read(tree)))
+        assertTrue(AuditRun.results(history, file, reportRoot = null).lines.isEmpty())
+        assertTrue(AuditRun.results(history, "lib", reportRoot = null).lines.isEmpty())
+    }
+
+    @Test
+    fun `a removable config rule's line names the rule`() {
+        val rule = "mutation-ignore.json:path=lib/**"
+        val results = auditOf(audited("1", 4, "Killed", "noLongerNeeded", rule, "ignore mutation-ignore.json#0 no longer needed"))
+        assertEquals(listOf("$rule ignore mutation-ignore.json#0 no longer needed"), results.lines)
+    }
+
+    @Test
+    fun `not audited counts undecided ignores, not mutants`() {
+        val results = auditOf(
+            audited("1", 1, "CompileError", "inconclusive", "$file:1"),
+            audited("2", 1, "CompileError", "inconclusive", "$file:1"),
+            audited("3", 3, "Survived", "stillNeeded", "$file:3"),
+            audited("4", 3, "Timeout", "inconclusive", "$file:3"),
+        )
+        assertEquals(1, results.notAudited)
+    }
+
+    @Test
+    fun `an ignore not reached by the selected tests is counted and keeps every-ignore off`() {
+        val results = auditOf(audited("1", 1, "NoCoverage", "uncovered", "$file:1"))
+        assertEquals(1, results.notReached)
+        val line = AuditRun.text(results)!![0]
+        assertTrue("every ignore" !in line && line.endsWith("· 1 not reached by the selected tests"), line)
+    }
+
+    @Test
     fun `a Timeout with a verdict is inconclusive, never removable, and counted not audited`() {
         val results = auditOf(audited("1", 1, "Timeout", "inconclusive", "$file:1", "ignore $file:1 (timed out, not proven)"))
         assertTrue(results.lines.isEmpty())
@@ -127,7 +167,7 @@ class AuditRunTest {
     }
 
     @Test
-    fun `a Timeout ignore is removable too and is counted, while other statuses are not listed`() {
+    fun `a legacy Timeout ignore is not removable and counts as not audited`() {
         val withTimeout = HistoryEntry(runId = "r3", target = file, finishedAtMillis = 3, audit = true) to report(
             mutant("1", 1, "Killed", "ignore $file:1 no longer needed"),
             mutant("2", 2, "Timeout", "ignore $file:2 (timed out) no longer needed"),
@@ -137,12 +177,13 @@ class AuditRunTest {
             mutant("6", 6, "Survived", "ignore $file:6 no longer needed"),
         )
         val results = AuditRun.results(FakeHistory(listOf(withTimeout)), file, reportRoot = null)
-        assertEquals(listOf("$file:1 ignore $file:1 no longer needed", "$file:2 ignore $file:2 (timed out) no longer needed"), results.lines)
-        assertTrue(AuditRun.text(results)!![0].endsWith("2 ignores are no longer needed"))
+        assertEquals(listOf("$file:1 ignore $file:1 no longer needed"), results.lines)
+        assertEquals(1, results.notAudited)
+        assertTrue(AuditRun.text(results)!![0].endsWith("1 ignore is no longer needed · 1 not audited"))
     }
 
     @Test
-    fun `a PIT ignore is removable for Killed or Timeout, whatever file or marker names it`() {
+    fun `a legacy PIT ignore is removable for Killed only, whatever file or marker names it`() {
         val pit = HistoryEntry(runId = "r4", target = file, finishedAtMillis = 4, audit = true) to report(
             mutant("1", 1, "Killed", "ignore mutation-ignore.json#2 no longer needed"),
             mutant("2", 2, "Timeout", "ignore $file:7 (timed out) no longer needed"),
@@ -152,7 +193,7 @@ class AuditRunTest {
         )
         val results = AuditRun.results(FakeHistory(listOf(pit)), file, reportRoot = null)
         assertEquals(
-            listOf("$file:1 ignore mutation-ignore.json#2 no longer needed", "$file:2 ignore $file:7 (timed out) no longer needed"),
+            listOf("$file:1 ignore mutation-ignore.json#2 no longer needed"),
             results.lines,
         )
     }

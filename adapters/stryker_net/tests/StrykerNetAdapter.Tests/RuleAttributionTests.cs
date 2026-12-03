@@ -202,6 +202,14 @@ public class RuleAttributionTests
     }
 
     [Fact]
+    public void A_rule_id_ignores_mutator_order()
+    {
+        var a = Rules("{\"path\":\"x\",\"mutators\":[\"Arithmetic\",\"Equality\"],\"reason\":\"r\"}").Rules.Single().AuditId;
+        var b = Rules("{\"path\":\"x\",\"mutators\":[\"Equality\",\"Arithmetic\"],\"reason\":\"r\"}").Rules.Single().AuditId;
+        Assert.Equal(a, b);
+    }
+
+    [Fact]
     public void A_normal_run_carries_no_verdict()
     {
         var report = Report(Key, Source, Mutant("1", "Killed", null, 5, 22));

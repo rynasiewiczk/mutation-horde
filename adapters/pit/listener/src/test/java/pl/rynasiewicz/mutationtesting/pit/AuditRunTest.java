@@ -172,6 +172,14 @@ class AuditRunTest {
   }
 
   @Test
+  void aRuleIdIgnoresMutatorOrderAndEmptyPatterns() {
+    String a = IgnoreRules.parse("{\"rules\":[{\"path\":\"x\",\"mutators\":[\"MATH\",\"INCREMENTS\"],\"reason\":\"r\"}]}").rules.get(0).auditId();
+    String b = IgnoreRules.parse("{\"rules\":[{\"path\":\"x\",\"mutators\":[\" INCREMENTS\",\"\",\"MATH\"],\"reason\":\"r\"}]}").rules.get(0).auditId();
+    assertEquals(a, b);
+    assertTrue(a.endsWith("mutators=INCREMENTS,MATH"), a);
+  }
+
+  @Test
   void aRuleIdIsUnchangedWhenARuleIsInsertedAboveIt() throws Exception {
     String above = "{\"rules\":[{\"path\":\"src/other/**\",\"reason\":\"r\"},"
         + "{\"path\":\"src/main/java/p/J.java\",\"mutators\":[\"MATH\"],\"reason\":\"cosmetic\"}]}";

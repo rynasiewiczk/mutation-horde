@@ -23,17 +23,14 @@ object AuditRun {
     /** The reason wording the adapter gives an ignored mutant whose test could not say. */
     private const val NOT_AUDITED = "not audited"
 
-    /**
-     * The statuses that count as detecting a mutant an ignore covers, for a report without `auditVerdict` (older adapter
-     * or history; ADR 0031 keeps this path until protocolVersion 2). With a verdict a Timeout is inconclusive (ADR 0027).
-     */
-    private val LEGACY_DETECTED = setOf(MutantStatus.Killed, MutantStatus.Timeout)
+    /** The reason wording of a timed-out mutant in a report written before `auditVerdict`. */
+    private const val TIMED_OUT = "(timed out)"
 
     /** [settings] is null exactly when [disabledReason] is set. */
     data class Plan(val settings: RunSettings?, val disabledReason: String?)
 
     /** The newest audit [entry] for a path and one `file:line reason` line per ignore no longer needed. */
-    data class Results(val entry: HistoryEntry?, val lines: List<String>, val notAudited: Int = 0)
+    data class Results(val entry: HistoryEntry?, val lines: List<String>, val notAudited: Int = 0, val notReached: Int = 0)
 
     /**
      * Whether an adapter with the [declared] capabilities can audit: `audit` and `ignores`. An audit run is a full
@@ -57,13 +54,14 @@ object AuditRun {
         val entry = results.entry ?: return null
         val n = results.lines.size
         val unaudited = ((entry.unaudited ?: 0) + results.notAudited).takeIf { it > 0 }
+        val reached = results.notReached.takeIf { it > 0 }
         // With ignores the audit could not test, "every ignore" would claim more than it checked.
         val verdict = if (entry.partialRun) "Partial run, some ignores may be untested" else when (n) {
-            0 -> if (unaudited == null) "every ignore is still needed" else "every audited ignore is still needed"
+            0 -> if (unaudited == null && reached == null) "every ignore is still needed" else "every audited ignore is still needed"
             1 -> "1 ignore is no longer needed"
             else -> "$n ignores are no longer needed"
         }
-        val skipped = unaudited?.let { " · $it not audited" }.orEmpty()
+        val skipped = unaudited?.let { " · $it not audited" }.orEmpty() + reached?.let { " · $it not reached by the selected tests" }.orEmpty()
         return listOf("Last audit: ${ExplorerSurvivors.shortDate(entry, zone, now)} · $verdict$skipped") + results.lines
     }
 
@@ -74,27 +72,38 @@ object AuditRun {
     fun results(history: RunHistory, path: String, reportRoot: String?): Results {
         val entry = TargetRuns.of(history, path, reportRoot).audit
             ?: return Results(null, emptyList())
-        val lines = mutableListOf<String>()
-        var notAudited = 0
-        for ((key, file) in history.report(entry).files) {
+        val report = history.report(entry)
+        // With verdicts: one verdict per ignore over the whole report, since a config rule spans files and one
+        // survivor anywhere keeps it needed; an ignore is shown when any of its mutants lies under [path].
+        val structured = report.files.flatMap { (key, file) ->
+            val workspacePath = ReportKeys.toWorkspace(key, reportRoot)
+            file.mutants.mapNotNull { m -> m.auditVerdict(audit = true)?.let { Triple(workspacePath, m, it) } }
+        }
+        val audited = structured.map { (p, m, v) -> AuditIgnores.Audited(m.auditIgnore, p, m.location.start.line, v) }
+        fun idOf(a: AuditIgnores.Audited) = a.ignore ?: "${a.file}:${a.line}"
+        val shown = AuditIgnores.perIgnore(audited).values.filter { ignore ->
+            audited.any { idOf(it) == ignore.id && ReportKeys.encloses(path, it.file) }
+        }
+        val lines = shown.filter { it.verdict == AuditVerdict.noLongerNeeded }.map { ignore ->
+            val first = structured[audited.indexOfFirst { idOf(it) == ignore.id }].second
+            "${ignore.id} ${reasonOf(first).orEmpty()}".trimEnd()
+        }.toMutableList()
+        var notAudited = shown.count { it.verdict == AuditVerdict.inconclusive }
+        val notReached = shown.count { it.verdict == AuditVerdict.uncovered }
+        // Without (an older adapter or history, read until protocolVersion 2): the reason text, mutant by mutant. A
+        // timed-out mutant is not proof (ADR 0027), so it counts as not audited.
+        for ((key, file) in report.files) {
             val workspacePath = ReportKeys.toWorkspace(key, reportRoot)
             if (!ReportKeys.encloses(path, workspacePath)) continue
-            val (structured, legacy) = file.mutants.partition { it.auditVerdict(audit = true) != null }
-            // With verdicts: one line per ignore, the strongest evidence among its mutants deciding.
-            val audited = structured.map { AuditIgnores.Audited(it.auditIgnore, workspacePath, it.location.start.line, it.auditVerdict(audit = true)!!) }
-            AuditIgnores.perIgnore(audited).values.filter { it.verdict == AuditVerdict.noLongerNeeded }.forEach { ignore ->
-                val first = structured.first { (it.auditIgnore ?: "$workspacePath:${it.location.start.line}") == ignore.id }
-                lines += "$workspacePath:${ignore.line} ${reasonOf(first).orEmpty()}".trimEnd()
-            }
-            notAudited += audited.count { it.verdict == AuditVerdict.inconclusive }
-            // Without: the reason text says it, mutant by mutant; a timed-out mutant counts as detected there.
-            legacy.forEach { m ->
-                val reason = reasonOf(m)
-                if (m.status in LEGACY_DETECTED && reason?.endsWith(NO_LONGER_NEEDED) == true) lines += "$workspacePath:${m.location.start.line} $reason"
-                // An ignored mutant that came back CompileError or RuntimeError says no more about its ignore.
-                if (reason?.contains(NOT_AUDITED) == true) notAudited++
+            file.mutants.filter { it.auditVerdict(audit = true) == null }.forEach { m ->
+                val reason = reasonOf(m) ?: return@forEach
+                when {
+                    m.status == MutantStatus.Timeout || TIMED_OUT in reason -> if (reason.endsWith(NO_LONGER_NEEDED)) notAudited++
+                    m.status == MutantStatus.Killed && reason.endsWith(NO_LONGER_NEEDED) -> lines += "$workspacePath:${m.location.start.line} $reason"
+                    NOT_AUDITED in reason -> notAudited++
+                }
             }
         }
-        return Results(entry, lines, notAudited)
+        return Results(entry, lines, notAudited, notReached)
     }
 }

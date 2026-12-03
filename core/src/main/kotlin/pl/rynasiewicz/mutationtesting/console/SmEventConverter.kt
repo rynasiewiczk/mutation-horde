@@ -9,6 +9,7 @@ import pl.rynasiewicz.mutationtesting.controller.AdapterEvent
 import pl.rynasiewicz.mutationtesting.controller.AuditVerdict
 import pl.rynasiewicz.mutationtesting.controller.FileMutant
 import pl.rynasiewicz.mutationtesting.controller.FlakyNames
+import pl.rynasiewicz.mutationtesting.controller.MutantResult
 import pl.rynasiewicz.mutationtesting.controller.MutantStatus
 import pl.rynasiewicz.mutationtesting.controller.PartialReason
 import pl.rynasiewicz.mutationtesting.controller.RunOutcome
@@ -191,8 +192,9 @@ class SmEventConverter(workspace: Workspace, private val audit: Boolean = false,
             val id = m.mutant.mutant.id
             val live = results[id]
             val verdict = m.mutant.mutant.auditVerdict(audit)
-            if (live != null && live == m.mutant.mutant.status && verdict != null && verdict != verdicts[id]) {
-                sink(SmEvent.TestOutput(leafId(m.mutant), "Audit verdict (final report): $verdict\n"))
+            if (live != null && live == m.mutant.mutant.status && verdict != verdicts[id]) {
+                warnUnknownVerdict(m.mutant.mutant)
+                sink(SmEvent.TestOutput(leafId(m.mutant), "Audit verdict (final report): ${verdict ?: "none"}\n"))
             }
             when {
                 m.state == MutantState.LOST && live != null -> sink(SmEvent.TestOutput(leafId(m.mutant), "$LOST_NOTE\n"))
@@ -245,16 +247,20 @@ class SmEventConverter(workspace: Workspace, private val audit: Boolean = false,
         return id
     }
 
+    /** One warning per run for an `auditVerdict` value this controller does not know (read as inconclusive). */
+    private fun warnUnknownVerdict(r: MutantResult) {
+        if (!audit || !r.unknownAuditVerdict || unknownVerdictWarned) return
+        unknownVerdictWarned = true
+        warning("an adapter sent an auditVerdict this controller does not know; such mutants are shown as inconclusive")
+    }
+
     private fun finished(m: FileMutant, lost: Boolean): SmEvent.TestFinished {
         val r = m.mutant
         val status = r.status
         val display = if (status == MutantStatus.Pending) Display.IGNORED else mapping.display(ReportStatus.valueOf(status.name))
         val reason = r.raw["statusReason"]?.asText()
         val loc = r.location
-        if (audit && r.unknownAuditVerdict && !unknownVerdictWarned) {
-            unknownVerdictWarned = true
-            warning("an adapter sent an auditVerdict this controller does not know; such mutants are shown as inconclusive")
-        }
+        warnUnknownVerdict(r)
         val ignore = if (status == MutantStatus.Ignored && reason != null) IgnoreReason.parse(reason) else null
         val output = buildString {
             appendLine("Status: $status" + if (lost) " ($LOST_NOTE)" else "")

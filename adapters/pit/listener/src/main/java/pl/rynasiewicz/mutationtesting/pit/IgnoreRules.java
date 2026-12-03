@@ -193,7 +193,7 @@ final class IgnoreRules {
           boolean given = patterns.stream().anyMatch(p -> !p.trim().isEmpty());
           Set<String> classes = MutatorSelection.classNames(patterns, source + " mutators", warnings);
           rules.add(new Rule(i, (String) path, call == null ? null : ((String) call).trim(), classes, given, ((String) reason).trim(),
-              patterns.stream().map(String::trim).filter(p -> !p.isEmpty()).collect(java.util.stream.Collectors.toList())));
+              patterns.stream().map(String::trim).filter(p -> !p.isEmpty()).sorted().collect(java.util.stream.Collectors.toList())));
         }
       }
       if (problem != null) warnings.add("pit: " + source + ": " + problem + "; the rule is ignored");

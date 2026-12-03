@@ -630,6 +630,15 @@ void main() {
       final m = all(r).single;
       expect(m['status'], 'RuntimeError');
       expect(m['auditVerdict'], 'inconclusive');
+      expect(m['statusReason'], isNot(contains('no longer needed')));
+    });
+
+    test('audit: a rule id ignores mutator order and empty patterns', () {
+      String idOf(String mutators) => parseIgnoreRules(
+        '{"rules": [{"path": "lib/a.dart", "mutators": $mutators, "reason": "r"}]}',
+      ).rules.single.auditId;
+      expect(idOf('["b", "a"]'), idOf('["a", " b ", ""]'));
+      expect(idOf('["b", "a"]'), endsWith('mutators=a,b'));
     });
 
     test('audit with narrowed tests: Survived is inconclusive', () {

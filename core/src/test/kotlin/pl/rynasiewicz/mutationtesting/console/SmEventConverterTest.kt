@@ -62,6 +62,26 @@ class SmEventConverterTest {
     }
 
     @Test
+    fun `an unknown verdict seen only in the final report warns once`() {
+        val c = converter(audit = true)
+        val live = audited("1", "Killed", "noLongerNeeded")
+        c.event(AdapterEvent.MutantTested(live))
+        val final = ProtocolFixtures.mutant("1", 1, "Killed").also { it.put("auditVerdict", "probablyFine") }
+        c.finish(RunEnd.Reconciled(Reconciler.reconcile(listOf(AdapterEvent.MutantTested(live)), report(final), false), invalid = false, sampleSize = null))
+        assertEquals(1, outputs().count { it.startsWith("Warning:") && "auditVerdict" in it }, outputs().toString())
+        assertTrue(of<SmEvent.TestOutput>().any { "Audit verdict (final report): inconclusive" in it.text })
+    }
+
+    @Test
+    fun `a final report without the live verdict says it has none`() {
+        val c = converter(audit = true)
+        val live = audited("1", "Killed", "stillNeeded")
+        c.event(AdapterEvent.MutantTested(live))
+        c.finish(RunEnd.Reconciled(Reconciler.reconcile(listOf(AdapterEvent.MutantTested(live)), report(ProtocolFixtures.mutant("1", 1, "Killed")), false), invalid = false, sampleSize = null))
+        assertTrue(of<SmEvent.TestOutput>().any { "Audit verdict (final report): none" in it.text }, events.toString())
+    }
+
+    @Test
     fun `the final report's verdict wins over the live event's`() {
         val c = converter(audit = true)
         val live = audited("1", "Killed", "stillNeeded")

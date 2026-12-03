@@ -288,7 +288,10 @@ Reconciled reconcile({
             mutant['auditIgnore'] = match.auditId;
           }
           if (status == 'Ignored') auditIgnored++;
-          if (status == 'Killed') {
+          if (status == 'Killed' && !live) {
+            mutant['statusReason'] =
+                'ignore ${match.source}: killed, not confirmed by a live event';
+          } else if (status == 'Killed') {
             mutant['statusReason'] = 'ignore ${match.source} no longer needed';
           } else if (status == 'Timeout') {
             // Detected for the score, but too weak to delete an ignore on.

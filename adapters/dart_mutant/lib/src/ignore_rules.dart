@@ -37,8 +37,14 @@ class IgnoreRule {
   /// rule inserted above it leaves the id unchanged across runs.
   String get auditId => [
     '$ignoreRulesFileName:${path != null ? 'path' : 'call'}=${path ?? call}',
-    if (mutators.isNotEmpty) 'mutators=${mutators.join(',')}',
+    if (_patterns.isNotEmpty) 'mutators=${_patterns.join(',')}',
   ].join(' ');
+
+  /// [mutators] trimmed, without empty entries, sorted: the same rule gives the
+  /// same id whatever order its file lists them in.
+  List<String> get _patterns =>
+      [for (final m in mutators) m.trim()].where((m) => m.isNotEmpty).toList()
+        ..sort();
 }
 
 /// A rule or marker the run cannot apply, reported as a warning.
