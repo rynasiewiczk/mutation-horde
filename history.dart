@@ -22,6 +22,7 @@ class HistoryRow {
     this.wallSeconds,
     this.timeoutSeconds,
     this.sampleSize,
+    this.auditCell = false,
   });
 
   final DateTime date;
@@ -58,13 +59,17 @@ class HistoryRow {
   final int? timeoutSeconds;
   final int? sampleSize;
 
+  /// The Audit cell says `yes`; false on rows written before the column.
+  final bool auditCell;
+
   bool get sampled =>
       sampleSize != null || (extraArgs?.contains('--sample') ?? false);
   bool get failed => outcome != 'ok';
 
   /// An audit run (ignores tested, not skipped); its counts are not the
-  /// folder's real result. The adapter marks it in Extra args.
-  bool get audit => extraArgs?.startsWith('[audit]') ?? false;
+  /// folder's real result. The adapter marks it in the Audit column; older
+  /// rows carry an `[audit]` prefix in Extra args instead.
+  bool get audit => auditCell || (extraArgs?.startsWith('[audit]') ?? false);
 
   /// A diff run (only changed lines mutated); its counts cover those lines
   /// alone, so it is never a folder's result. The adapter marks it in Extra args.
@@ -110,7 +115,20 @@ final _legacy = <int, List<String>>{
     'Timeout (s)',
     'Sample',
   ],
+  19: _current,
+  20: [..._current, 'Audit'],
 };
+
+final _current = [
+  ..._base.sublist(0, 9),
+  'Ignored',
+  ..._base.sublist(9),
+  'Shards',
+  'Wall (s)',
+  'Timeout (s)',
+  'Sample',
+  'NoCoverage',
+];
 
 /// Every well-formed data row in [markdown]; anything else is skipped. A row
 /// is read by the names of the header row above it when the widths agree,
@@ -200,5 +218,6 @@ HistoryRow? _parseRow(Map<String, String> c) {
     wallSeconds: int.tryParse(c['Wall (s)'] ?? ''),
     timeoutSeconds: int.tryParse(c['Timeout (s)'] ?? ''),
     sampleSize: int.tryParse(c['Sample'] ?? ''),
+    auditCell: c['Audit'] == 'yes',
   );
 }

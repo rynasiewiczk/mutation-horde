@@ -2,8 +2,8 @@
 /// reads the columns by these names.
 const historyHeaderRow =
     '| Date (UTC) | Folder | Nested | Commit | Tests | Mutants | Killed | Survived | Timeout | '
-    'Ignored | Errors | Score | Extra args | Outcome | Shards | Wall (s) | Timeout (s) | Sample | NoCoverage |\n'
-    '|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|';
+    'Ignored | Errors | Score | Extra args | Outcome | Shards | Wall (s) | Timeout (s) | Sample | NoCoverage | Audit |\n'
+    '|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|';
 
 /// The sentence of the preamble that defines Ignored; its presence marks a
 /// migrated file.
@@ -44,9 +44,10 @@ String migrateHistory(String text) {
   return out;
 }
 
-/// The Extra args cell's prefix on an audit run's row; `history.dart` skips
-/// such rows when it picks a folder's latest run.
-const auditMark = '[audit]';
+/// The Audit cell of an audit run's row; `history.dart` skips such rows when
+/// it picks a folder's latest run. Other runs leave the cell empty. Rows
+/// written before the column carry an `[audit]` prefix in Extra args.
+const auditCell = 'yes';
 
 /// The Extra args cell's mark on a diff run's row (only the changed lines were
 /// mutated); `history.dart` skips such rows like audit rows, because the score
@@ -106,7 +107,6 @@ String historyRow({
     n('CompileError') + n('RuntimeError'),
     score,
     [
-      if (audit) auditMark,
       if (diff) diffMark,
       if (extra.isNotEmpty) extra,
       ?unavailable,
@@ -117,6 +117,7 @@ String historyRow({
     timeoutSeconds ?? '-',
     sampleSize ?? '-',
     n('NoCoverage'),
+    audit ? auditCell : '',
   ];
   return '| ${cells.join(' | ')} |';
 }

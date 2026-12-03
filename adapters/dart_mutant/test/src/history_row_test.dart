@@ -50,16 +50,7 @@ void main() {
   });
 
   group('migrateHistory', () {
-    const old = '''
-# Mutation testing history
-
-Appended by `tool/mutation/run.sh`, one row per folder run. Score = (killed + timeout) /
-(killed + survived + timeout). Commit gets `+dirty` when the folder had uncommitted changes.
-
-| Date (UTC) | Folder | Nested | Commit | Tests | Mutants | Killed | Survived | Timeout | Errors | Score | Extra args | Outcome |
-|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| 2026-10-26 21:05 | `lib/account` | yes | bdad2f5 | 4 | 50 | 40 | 10 | 0 | 0 | 80% | - | ok |
-''';
+    const old = '''\n# Mutation testing history\n\nAppended by `tool/mutation/run.sh`, one row per folder run. Score = (killed + timeout) /\n(killed + survived + timeout). Commit gets `+dirty` when the folder had uncommitted changes.\n\n| Date (UTC) | Folder | Nested | Commit | Tests | Mutants | Killed | Survived | Timeout | Errors | Score | Extra args | Outcome |\n|---|---|---|---|---|---|---|---|---|---|---|---|---|\n| 2026-10-26 21:05 | `lib/account` | yes | bdad2f5 | 4 | 50 | 40 | 10 | 0 | 0 | 80% | - | ok |\n''';
 
     test('replaces the header row and prose in place, keeping rows', () {
       final out = migrateHistory(old);
@@ -84,8 +75,8 @@ Appended by `tool/mutation/run.sh`, one row per folder run. Score = (killed + ti
     });
   });
 
-  test('an audit run marks its row in the Extra args cell', () {
-    String extra({required bool audit, String args = ''}) => historyRow(
+  test('an audit run marks the Audit cell, not Extra args', () {
+    List<String> cells({required bool audit, String args = ''}) => historyRow(
       at: DateTime.utc(2026),
       folder: 'lib',
       nested: false,
@@ -97,10 +88,14 @@ Appended by `tool/mutation/run.sh`, one row per folder run. Score = (killed + ti
       shards: 1,
       wall: Duration.zero,
       audit: audit,
-    ).split(' | ')[12];
-    expect(extra(audit: true), auditMark);
-    expect(extra(audit: true, args: '--sample 5'), '$auditMark --sample 5');
-    expect(extra(audit: false), '-');
+    ).split('|').map((c) => c.trim()).toList();
+    final names = historyHeaderRow.split('\n').first.split('|').map((c) => c.trim()).toList();
+    final audit = names.indexOf('Audit'), extra = names.indexOf('Extra args');
+    expect(audit, greaterThan(0));
+    expect(cells(audit: true)[audit], auditCell);
+    expect(cells(audit: true)[extra], '-');
+    expect(cells(audit: true, args: '--sample 5')[extra], '--sample 5');
+    expect(cells(audit: false)[audit], '');
   });
 
   test('a diff run is marked in Extra args and latestPerFolder skips it', () {
@@ -121,7 +116,7 @@ Appended by `tool/mutation/run.sh`, one row per folder run. Score = (killed + ti
         ).split(' | ')[12];
     expect(extra(diff: true), diffMark);
     expect(extra(diff: true, args: '--sample 5'), '$diffMark --sample 5');
-    expect(extra(diff: true, audit: true), '$auditMark $diffMark');
+    expect(extra(diff: true, audit: true), diffMark);
     expect(extra(), '-');
 
     String row(DateTime at, {required bool diff}) => historyRow(
@@ -170,7 +165,7 @@ Appended by `tool/mutation/run.sh`, one row per folder run. Score = (killed + ti
     );
     expect(
       row,
-      '| 2026-10-31 09:05 | `lib/navigation` | no | abc1234+dirty | 2 | 7 | 2 | 1 | 1 | 1 | 1 | 60% | - | ok | 4 | 312 | 160 | 20 | 1 |',
+      '| 2026-10-31 09:05 | `lib/navigation` | no | abc1234+dirty | 2 | 7 | 2 | 1 | 1 | 1 | 1 | 60% | - | ok | 4 | 312 | 160 | 20 | 1 |  |',
     );
   });
 
@@ -238,8 +233,8 @@ Appended by `tool/mutation/run.sh`, one row per folder run. Score = (killed + ti
     );
 
     test('timeout and sample are written, or - when unset', () {
-      expect(row(timeout: 160, sample: 20), endsWith('| 160 | 20 | 0 |'));
-      expect(row(), endsWith('| - | - | 0 |'));
+      expect(row(timeout: 160, sample: 20), endsWith('| 160 | 20 | 0 |  |'));
+      expect(row(), endsWith('| - | - | 0 |  |'));
     });
 
     test('the header and prose name both columns', () {
@@ -252,15 +247,7 @@ Appended by `tool/mutation/run.sh`, one row per folder run. Score = (killed + ti
     });
 
     test('an old header is migrated and old rows stay unknown', () {
-      const old = '''
-# Mutation testing history
-
-Score = (killed + timeout) / (killed + survived + timeout).
-
-| Date (UTC) | Folder | Nested | Commit | Tests | Mutants | Killed | Survived | Timeout | Ignored | Errors | Score | Extra args | Outcome | Shards | Wall (s) |
-|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| 2026-11-01 08:02 | `lib/a` | yes | abc | 3 | 4 | 3 | 1 | 0 | 0 | 0 | 75% | - | ok | 2 | 30 |
-''';
+      const old = '''\n# Mutation testing history\n\nScore = (killed + timeout) / (killed + survived + timeout).\n\n| Date (UTC) | Folder | Nested | Commit | Tests | Mutants | Killed | Survived | Timeout | Ignored | Errors | Score | Extra args | Outcome | Shards | Wall (s) |\n|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|\n| 2026-11-01 08:02 | `lib/a` | yes | abc | 3 | 4 | 3 | 1 | 0 | 0 | 0 | 75% | - | ok | 2 | 30 |\n''';
       final migrated = migrateHistory(old);
       expect(migrated, contains(historyHeaderRow));
       final appended =
@@ -301,7 +288,7 @@ Score = (killed + timeout) / (killed + survived + timeout).
       final cells = row(['Killed', 'Survived', 'NoCoverage']).split(' | ');
       expect(cells[7], '1'); // Survived excludes NoCoverage
       expect(cells[11], '33%');
-      expect(cells.last, '1 |');
+      expect(cells[cells.length - 2], '1');
     });
 
     test('records unavailable coverage in Extra args', () {

@@ -141,7 +141,7 @@ tested. A mutant that is killed even though an ignore covers it gets the reason
 `ignore <source> no longer needed`. One that survives keeps `Survived`, with
 `ignore <source> still needed`. The Survivors pane lists the ignores that are no longer needed.
 An audit run never becomes the shown score. It does not count for staleness or run-to-run
-changes, and its HISTORY.md row is marked `[audit]` in Extra args. The controller asks for audit
+changes, and its HISTORY.md row says `yes` in the Audit column (rows written before the column carry `[audit]` in Extra args). The controller asks for audit
 mode with `MUTATION_AUDIT=1`, and only for adapters with the `audit` capability.
 
 ## History
