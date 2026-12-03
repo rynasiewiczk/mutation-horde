@@ -152,7 +152,9 @@ class DartMutantWorker implements ShardWorker {
       measuredBaseline = clock.elapsed;
       stdout.writeln('shard $index baseline ${clock.elapsed.inSeconds}s');
     }
-    final verdict = combineBaselines(runs, reported: reported);
+    final verdict = reported
+        ? combineBaselines(runs)
+        : BaselineVerdict(green: runs.every((r) => r.exitCode == 0));
     final newlyFlaky = newlyFlakyReport(flakyTests, verdict.flaky);
     if (newlyFlaky.event != null) _appendEvent(newlyFlaky.event!);
     for (final t in newlyFlaky.names) {

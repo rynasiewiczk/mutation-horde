@@ -208,11 +208,12 @@ void main() {
             ),
         ];
         final expected = c['expect'] as Map<String, dynamic>;
-        final v = combineBaselines(runs, reported: true);
+        final v = combineBaselines(runs);
         expect(v.green, expected['green']);
         expect(v.flaky, expected['flaky']);
         expect(v.warnings, expected['warnings']);
         expect(v.failures, expected['failures']);
+        expect(v.allCrashed, expected['allCrashed']);
       });
     }
 
@@ -220,7 +221,7 @@ void main() {
       final v = combineBaselines([
         ok({'t': pass, 'u': pass}),
         red({'t': fail, 'u': pass}),
-      ], reported: true);
+      ]);
       expect(jsonDecode(flakyTestsEvent(v.flaky)!), {
         'type': 'flakyTests',
         'names': ['t'],
@@ -248,22 +249,18 @@ void main() {
         final v = combineBaselines([
           red({'t': fail}),
           red({'t': fail}),
-        ], reported: true);
+        ]);
         expect(v.green, isFalse);
         expect(flakyTestsEvent(v.flaky), isNull);
       },
     );
+  });
 
-    test('one run, no reports: the exit code decides', () {
-      expect(
-        combineBaselines([const BaselineRun(exitCode: 0)], reported: false),
-        isA<BaselineVerdict>().having((v) => v.green, 'green', isTrue),
-      );
-      final v = combineBaselines([
-        const BaselineRun(exitCode: 1),
-      ], reported: false);
-      expect(v.green, isFalse);
-      expect(v.flaky, isEmpty);
+  group('baselineRunsFrom', () {
+    test('defaults to 2 and reads the environment', () {
+      expect(baselineRunsFrom({}), 2);
+      expect(baselineRunsFrom({baselineRunsEnv: '1'}), 1);
+      expect(baselineRunsFrom({baselineRunsEnv: '3'}), 3);
     });
 
     test('rejects values below 1 or not a number', () {

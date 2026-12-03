@@ -61,6 +61,7 @@ class BaselineVerdict {
     this.flaky = const [],
     this.warnings = const [],
     this.failures = const [],
+    this.allCrashed = false,
   });
 
   /// False when the baseline is red: a test failed in every run, or a run
@@ -76,6 +77,9 @@ class BaselineVerdict {
   /// Sorted names of tests that failed in every run; non-empty when red for
   /// that reason.
   final List<String> failures;
+
+  /// Every run crashed: red for that reason, with no failing test to name.
+  final bool allCrashed;
 }
 
 /// Combines a shard's baseline [runs]. A run that exits non-zero with a
@@ -86,27 +90,22 @@ class BaselineVerdict {
 /// crashed, when a test fails in every usable run, or when only one usable run
 /// remains and it names a failure. With 3 or more usable runs each is compared
 /// with the first usable run and the failure sets are intersected, so a test
-/// is red only when it failed in all of them.
-/// With [reported] false no reports were requested, so exit codes decide.
-/// Pure.
-BaselineVerdict combineBaselines(
-  List<BaselineRun> runs, {
-  required bool reported,
-}) {
-  if (!reported || runs.length < 2) {
-    return BaselineVerdict(green: runs.every((r) => r.exitCode == 0));
-  }
+/// is red only when it failed in all of them. The caller decides by exit code
+/// alone when no report was requested. Pure.
+BaselineVerdict combineBaselines(List<BaselineRun> runs) {
   final warnings = <String>[
     for (var i = 0; i < runs.length; i++)
       if (runs[i].crashed)
-        'baseline run ${i + 1} crashed (exit code ${runs[i].exitCode}, no '
+        'Unmutated test run ${i + 1} crashed (exit code ${runs[i].exitCode}, no '
             'failing test named); dropped from the flaky comparison',
   ];
   final usable = <(int, BaselineRun)>[
     for (var i = 0; i < runs.length; i++)
       if (!runs[i].crashed) (i + 1, runs[i]),
   ];
-  if (usable.isEmpty) return BaselineVerdict(green: false, warnings: warnings);
+  if (usable.isEmpty) {
+    return BaselineVerdict(green: false, warnings: warnings, allCrashed: true);
+  }
   if (usable.length == 1) {
     final only = usable.single.$2;
     if (only.exitCode != 0) {
@@ -127,8 +126,9 @@ BaselineVerdict combineBaselines(
       green: true,
       warnings: [
         ...warnings,
-        'baseline run ${unreadable.join(', ')} wrote no readable test report; '
-            'flaky test detection is off',
+        for (final n in unreadable)
+          'Unmutated test run $n wrote no readable test report; '
+              'flaky test detection is off',
       ],
     );
   }
