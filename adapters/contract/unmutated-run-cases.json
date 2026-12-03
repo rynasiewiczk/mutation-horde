@@ -571,6 +571,163 @@
     ],
     "allCrashed": false
    }
+  },
+  {
+   "name": "two runs with no report give one warning each, in run order",
+   "runs": [
+    {
+     "exitCode": 0,
+     "outcomes": null
+    },
+    {
+     "exitCode": 0,
+     "outcomes": null
+    }
+   ],
+   "expect": {
+    "green": true,
+    "flaky": [],
+    "warnings": [
+     "Unmutated test run 1 wrote no readable test report; flaky test detection is off",
+     "Unmutated test run 2 wrote no readable test report; flaky test detection is off"
+    ],
+    "failures": [],
+    "allCrashed": false
+   }
+  },
+  {
+   "name": "crash warnings come before report warnings",
+   "runs": [
+    {
+     "exitCode": 0,
+     "outcomes": null
+    },
+    {
+     "exitCode": 1,
+     "outcomes": null
+    },
+    {
+     "exitCode": 0,
+     "outcomes": {
+      "T": "passed"
+     }
+    }
+   ],
+   "expect": {
+    "green": true,
+    "flaky": [],
+    "warnings": [
+     "Unmutated test run 2 crashed (exit code 1, no failing test named); dropped from the flaky comparison",
+     "Unmutated test run 1 wrote no readable test report; flaky test detection is off"
+    ],
+    "failures": [],
+    "allCrashed": false
+   }
+  },
+  {
+   "name": "a run with no report as the first usable run",
+   "runs": [
+    {
+     "exitCode": 0,
+     "outcomes": null
+    },
+    {
+     "exitCode": 0,
+     "outcomes": {
+      "T": "passed"
+     }
+    }
+   ],
+   "expect": {
+    "green": true,
+    "flaky": [],
+    "warnings": [
+     "Unmutated test run 1 wrote no readable test report; flaky test detection is off"
+    ],
+    "failures": [],
+    "allCrashed": false
+   }
+  },
+  {
+   "name": "a crash and one usable run with no report is green without the report warning",
+   "runs": [
+    {
+     "exitCode": 1,
+     "outcomes": null
+    },
+    {
+     "exitCode": 0,
+     "outcomes": null
+    }
+   ],
+   "expect": {
+    "green": true,
+    "flaky": [],
+    "warnings": [
+     "Unmutated test run 1 crashed (exit code 1, no failing test named); dropped from the flaky comparison"
+    ],
+    "failures": [],
+    "allCrashed": false
+   }
+  },
+  {
+   "name": "a run with no report beside a readable red run is green",
+   "runs": [
+    {
+     "exitCode": 0,
+     "outcomes": null
+    },
+    {
+     "exitCode": 1,
+     "outcomes": {
+      "T": "failed"
+     }
+    }
+   ],
+   "expect": {
+    "green": true,
+    "flaky": [],
+    "warnings": [
+     "Unmutated test run 1 wrote no readable test report; flaky test detection is off"
+    ],
+    "failures": [],
+    "allCrashed": false
+   }
+  },
+  {
+   "name": "the warning names the run's own exit code",
+   "runs": [
+    {
+     "exitCode": 137,
+     "outcomes": null
+    },
+    {
+     "exitCode": 0,
+     "outcomes": {
+      "T": "passed"
+     }
+    }
+   ],
+   "expect": {
+    "green": true,
+    "flaky": [],
+    "warnings": [
+     "Unmutated test run 1 crashed (exit code 137, no failing test named); dropped from the flaky comparison"
+    ],
+    "failures": [],
+    "allCrashed": false
+   }
+  },
+  {
+   "name": "no runs is red as all crashed",
+   "runs": [],
+   "expect": {
+    "green": false,
+    "flaky": [],
+    "warnings": [],
+    "failures": [],
+    "allCrashed": true
+   }
   }
  ]
 }
