@@ -82,4 +82,47 @@ class IgnoreMarkerTest {
         listOf(row, row.copy(noCoverage = true)).forEach { assertFalse(IgnoreMarker.offered(it, others)) }
         assertFalse(IgnoreMarker.offered(row, emptySet()))
     }
+
+    private class FakeDocument(override var text: String, override val writable: Boolean = true) : IgnoreMarker.MarkerDocument {
+        var inserts = 0
+        override fun insert(offset: Int, text: String) {
+            inserts++
+            this.text = this.text.substring(0, offset) + text + this.text.substring(offset)
+        }
+    }
+
+    @Test
+    fun `apply on a line that no longer matches inserts nothing and says the file changed`() {
+        val doc = FakeDocument("void f() {\n  h();\n}\n")
+        val result = IgnoreMarker.apply(doc, 2, "  g();", null, "r")
+        assertTrue(result is IgnoreMarker.Applied.Refused && "changed" in result.message, result.toString())
+        assertEquals(0, doc.inserts)
+    }
+
+    @Test
+    fun `apply on a read-only document inserts nothing and says it is read-only`() {
+        val doc = FakeDocument("void f() {\n  g();\n}\n", writable = false)
+        val result = IgnoreMarker.apply(doc, 2, "  g();", null, "r")
+        assertTrue(result is IgnoreMarker.Applied.Refused && "read-only" in result.message, result.toString())
+        assertEquals(0, doc.inserts)
+    }
+
+    @Test
+    fun `apply on a matching line inserts the indented marker once and points at its line start`() {
+        val doc = FakeDocument("void f() {\n  g();\n}\n")
+        val result = IgnoreMarker.apply(doc, 2, "  g();", null, "why") as IgnoreMarker.Applied.Inserted
+        assertEquals("void f() {\n  // mutation-ignore next-line : why\n  g();\n}\n", doc.text)
+        assertEquals(1, doc.inserts)
+        assertEquals(11, result.offset)
+    }
+
+    @Test
+    fun `apply reads the document when it runs, so an edit after the dialog opened makes it stale`() {
+        val doc = FakeDocument("void f() {\n  g();\n}\n")
+        val seenWhenDialogOpened = doc.text
+        doc.text = "void f() {\n  g(1);\n}\n"
+        assertTrue(IgnoreMarker.insertion(seenWhenDialogOpened, 2, "  g();", null, "r") is IgnoreMarker.Insertion.Ok)
+        assertTrue(IgnoreMarker.apply(doc, 2, "  g();", null, "r") is IgnoreMarker.Applied.Refused)
+        assertEquals(0, doc.inserts)
+    }
 }

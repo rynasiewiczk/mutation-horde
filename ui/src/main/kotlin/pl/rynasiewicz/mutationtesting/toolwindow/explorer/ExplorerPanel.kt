@@ -601,7 +601,7 @@ class ExplorerPanel(private val project: Project) : SimpleToolWindowPanel(true, 
         }
     }
 
-    /** Asks for a reason and inserts the marker above [row]'s line in the open document, as one undoable edit. */
+    /** Asks for a reason, inserts the marker above [row]'s line as one undoable edit, and moves the caret to it. */
     private fun ignoreSurvivor(row: SurvivorRow) {
         val selected = selected() ?: return
         val file = com.intellij.openapi.vfs.LocalFileSystem.getInstance().refreshAndFindFileByNioFile(wsRoot(selected.workspace).resolve(row.file))
@@ -614,11 +614,23 @@ class ExplorerPanel(private val project: Project) : SimpleToolWindowPanel(true, 
             }) ?: return
         val dialect = selectedDialect()
         val filter = IgnoreMarker.filterFor(dialect, row.mutator, row.ignoreTarget.filter)
-        when (val result = IgnoreMarker.insertion(document.text, row.ignoreTarget.line, row.lineText, filter, reason, dialect)) {
-            is IgnoreMarker.Insertion.Refused -> Messages.showErrorDialog(project, result.message, "Ignore Mutant")
-            is IgnoreMarker.Insertion.Ok -> com.intellij.openapi.command.WriteCommandAction.runWriteCommandAction(project, "Ignore Mutant", null, {
-                document.insertString(result.offset, result.text)
-            })
+        // Asked outside the write command: VCS may check the file out (and show its own dialog) to make it writable.
+        if (com.intellij.openapi.vfs.ReadonlyStatusHandler.getInstance(project).ensureFilesWritable(listOf(file)).hasReadonlyFiles()) {
+            return Messages.showErrorDialog(project, IgnoreMarker.READ_ONLY, "Ignore Mutant")
+        }
+        val markerDocument = object : IgnoreMarker.MarkerDocument {
+            override val text: String get() = document.text
+            override val writable: Boolean get() = document.isWritable
+            override fun insert(offset: Int, text: String) = document.insertString(offset, text)
+        }
+        // The line check and the insert share one write command, so the document cannot change between them.
+        val result = com.intellij.openapi.command.WriteCommandAction.writeCommandAction(project).withName("Ignore Mutant")
+            .compute<IgnoreMarker.Applied, RuntimeException> {
+                IgnoreMarker.apply(markerDocument, row.ignoreTarget.line, row.lineText, filter, reason, dialect)
+            }
+        when (result) {
+            is IgnoreMarker.Applied.Refused -> Messages.showErrorDialog(project, result.message, "Ignore Mutant")
+            is IgnoreMarker.Applied.Inserted -> com.intellij.openapi.fileEditor.OpenFileDescriptor(project, file, result.offset).navigate(true)
         }
     }
 

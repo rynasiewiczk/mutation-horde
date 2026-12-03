@@ -97,6 +97,44 @@ object IgnoreMarker {
         return Insertion.Ok(offset, "$indent$comment\n")
     }
 
+    /** The slice of an editor document [apply] needs; the UI adapts the platform `Document` to it. */
+    interface MarkerDocument {
+        val text: String
+        val writable: Boolean
+        fun insert(offset: Int, text: String)
+    }
+
+    sealed interface Applied {
+        /** The marker is in; [offset] is the start of its line, where the caret goes. */
+        data class Inserted(val offset: Int) : Applied
+        data class Refused(val message: String) : Applied
+    }
+
+    const val READ_ONLY = "The file is read-only; nothing was written"
+
+    /**
+     * [insertion] checked against [document]'s text as it is now, then inserted, in one step: a caller
+     * running this inside one write command cannot see the file change between the check and the insert.
+     * A read-only document is refused before anything is written.
+     */
+    fun apply(
+        document: MarkerDocument,
+        line: Int,
+        expectedLine: String,
+        filter: String?,
+        reason: String,
+        dialect: IgnoreMarkerDialect = IgnoreMarkerDialect.MUTATION_IGNORE,
+    ): Applied {
+        if (!document.writable) return Applied.Refused(READ_ONLY)
+        return when (val result = insertion(document.text, line, expectedLine, filter, reason, dialect)) {
+            is Insertion.Refused -> Applied.Refused(result.message)
+            is Insertion.Ok -> {
+                document.insert(result.offset, result.text)
+                Applied.Inserted(result.offset)
+            }
+        }
+    }
+
     private fun writable(side: String): Boolean =
         side == side.trim() && side.none { it in ",:*?\n\r" } && ARROW !in side
 
