@@ -94,10 +94,18 @@ An ignore rule or inline marker that matched no mutant in the files a run covere
 about it and does not fail.
 _Avoid_: Unused ignore, dead rule, Outdated (that word is for targets)
 
+**Audit verdict**:
+What an Audit run says about one ignore, from the adapter's `auditVerdict` on each mutant it covers; the strongest
+wins: Still needed (`stillNeeded`, a survivor) > Inconclusive (`inconclusive`: error, timeout, or a survivor of
+narrowed tests) > Not reached by the selected tests (`uncovered`) > No longer needed (`noLongerNeeded`, every
+mutant killed). Only No longer needed means the ignore can be removed.
+_Avoid_: Uncovered (in UI text), unknown
+
 **Audit run**:
 A run with every ignored mutant tested, to find the ignores that are no longer needed (the mutant
-is now killed or timed out: a Timeout counts as detected). It never becomes the shown score, a staleness baseline
-or a run-to-run change. An ignore the adapter cannot test, such as a Stryker.NET comment ignore, is counted as
+is now killed). A Timeout is detected for the score but only Inconclusive for the audit (ADR 0027). It never
+becomes the shown score, a staleness baseline or a run-to-run change. A run whose tests the user narrowed by hand
+cannot prove an ignore still needed (narrowed tests). An ignore the adapter cannot test, such as a Stryker.NET comment ignore, is counted as
 not audited (`runFinished.unaudited`) and never reported as still needed.
 _Avoid_: Verify run, check ignores, dry run
 

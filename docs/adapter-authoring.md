@@ -144,6 +144,20 @@ whole-file run.
 `@JsonProperty`; code never retypes the string. `config/ArgvRules.kt` is the gate that refuses `${timeout}` and
 `${mutants}` in an argv unless the adapter declares `mutantTimeout` / `mutantTarget`.
 
+**Audit verdict (contract).** In an Audit run (`MUTATION_AUDIT=1`) every mutant an ignore covers carries two
+optional report fields, on `mutantTested` and in the final report (the report wins):
+- `auditVerdict`: `noLongerNeeded` (Killed), `stillNeeded` (Survived), `uncovered` (NoCoverage) or `inconclusive`
+  (CompileError, RuntimeError, Timeout, Ignored, and a Killed the adapter cannot confirm). A Pending mutant has none.
+  With `MUTATION_TESTS_NARROWED=1` a Survived mutant is `inconclusive`: the tests were narrowed by hand, so a
+  survivor proves nothing. A Timeout still counts as detected for the score.
+- `auditIgnore`: the ignore's id, an inline marker's `<path>:<line>` (workspace-relative, `/`) or a config rule's
+  id built from its file and content (not its index), so it stays the same across runs.
+
+The controller groups mutants by `auditIgnore` and takes the strongest verdict per ignore: `stillNeeded` >
+`inconclusive` > `uncovered` > `noLongerNeeded`. An unknown `auditVerdict` value is read as `inconclusive` with one
+warning per run. An older adapter that sends neither field is still read by its `statusReason` text, grouped by
+marker line; that fallback stays until `protocolVersion` 2. The fields are ignored outside an Audit run.
+
 ## 4. Variables and environment
 
 ### Argv variables
