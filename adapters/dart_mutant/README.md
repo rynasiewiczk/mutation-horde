@@ -68,3 +68,7 @@ dart pub get && dart test     # unit tests, from this folder
 
 The contract test runs real dart_mutant on `lib/navigation/compass_math.dart`:
 `cd ../../ui && ./gradlew adapterContractTest`.
+
+## Unmutated test runs (flaky tests)
+
+With `baselineRuns` N >= 2 each shard runs its tests N times first. Comparing the runs is the pure step every adapter shares: it must pass all cases in `adapters/contract/unmutated-run-cases.json`. The unreported single-run case (N = 1) decides by exit code in the worker, outside the combine.

@@ -127,6 +127,8 @@ configuration check (`runconfig/RunConfigCheck.kt`).
 | `changedLines` | With `MUTATION_CHANGED_LINES`, drops mutants outside the changed lines before testing. | Cheaper diff runs. Without it a diff run tests every mutant in the changed files, and the controller cuts the report afterwards. |
 | `mutatorSelection` | With `MUTATION_MUTATORS`, applies the workspace's include/exclude globs over mutator names. | Mutator selection. The descriptor must then declare `mutatorSelection` as `generation` or `pre-test-filter` (section 5). |
 
+**Rule for `baselineRuns`:** an adapter that declares it must load and pass the Unmutated-run cases in `adapters/contract/unmutated-run-cases.json` (`unmutated-run-cases.json`, one test per case in its own combine test). A case is `{name, runs: [{exitCode, outcomes}], expect: {green, flaky, warnings, failures, allCrashed}}`; outcomes map a test name to `passed`, `failed` or `notRun` (`notRun` equals absent), `null` means the run wrote no report; names compare and sort by UTF-16 code units. Warning wording is normative. Parse reports and decide `reported` outside the combine.
+
 **Rerun signal (contract).** For Re-run this mutant, an adapter declaring `mutantTarget` finds the mutant in the
 file named by the `MUTATION_RERUN` environment variable (section 4): JSON `{"id", "original", "flaky": [...]}`,
 where `original` is the source text the mutant's span must still hold. A missing, unreadable or malformed file

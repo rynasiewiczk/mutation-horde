@@ -191,6 +191,8 @@ Observed in the spike and not overridden:
 
 ## Unmutated test runs (flaky tests)
 
+Comparing the runs is the pure step every adapter shares: it must pass all cases in `adapters/contract/unmutated-run-cases.json`.
+
 With the `baselineRuns` capability the controller sets `MUTATION_BASELINE_RUNS=N`. Absent or 1 runs nothing extra: Stryker.NET's own initial run is the only baseline, so detection is opt-in. For N >= 2 the adapter runs `dotnet test` N times on each test project before Stryker.NET starts, with Stryker's `--framework`, its `--filter` (the run's `testSelection` ANDed with a user `test-case-filter`) and a TRX logger writing `unmutated/run<k>_<project>.trx` beside the report. **Cost: N extra builds and test runs on top of Stryker's own initial run.** A value below 1 or not a number is a warning and counts as 1; a single-mutant re-run (`MUTATION_RERUN`) runs none.
 
 - A test is flaky when its outcome differs between runs or it ran in only one; the names (`Namespace.Class.Method`, the `testFiles` name form) go out in one `flakyTests` event before Stryker starts. Statuses never change because of flakiness.

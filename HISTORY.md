@@ -89,3 +89,5 @@ Semantics change (Stryker.NET parity, 2026-11-28): the adapter now merges the us
 | 2026-11-18 06:41 | `lib/location` | yes | 1738a973 | 53 | 0 | 0 | 0 | 0 | 0 | 0 | - | - | failed:5 files | 2 | 452 | 160 | - | 0 |
 | 2026-11-22 11:12 | `lib/account` | yes | 50556caa | 5 | 74 | 68 | 0 | 0 | 0 | 6 | 100% | - | ok | 2 | 1745 | 160 | - | 0 |
 | 2026-11-28 13:59 | `lib/camera/camera_optics.dart` | yes | 619bcf67 | 27 | 0 | 0 | 0 | 0 | 0 | 0 | - | - | failed:1 files | 2 | 485 | 160 | - | 0 |
+
+Semantics change (unmutated-run cases, 2026-12-03): dart_mutant now words a crashed run "Unmutated test run N crashed ..." (was "baseline run N"), names failing tests and reports every-run-crashed when one usable run remains, and PIT (listener 1.1.3) and Stryker.NET warn "Unmutated test run N wrote no readable test report; flaky test detection is off" instead of failing on a missing report. Plugin 0.12.7.
