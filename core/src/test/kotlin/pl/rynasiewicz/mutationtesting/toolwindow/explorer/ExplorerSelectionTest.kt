@@ -34,10 +34,17 @@ class ExplorerSelectionTest {
         tests: List<RelatedTest> = listOf(test),
         unticked: Set<String> = emptySet(),
         running: Boolean = false,
+        isRunning: () -> Boolean = { running },
     ): ExplorerSelection {
         val view = WorkspaceView("app", discovery, NoRuns, emptyMap(), running, Thresholds(), null)
         val node = ExplorerTarget("lib/a.dart", Staleness(StaleReason.SOURCE_CHANGED), ScoreLabel("-", null), tests, null)
-        return ExplorerSelection("app", Path.of("ws").toAbsolutePath(), Adapter(run = run, capabilities = capabilities), view, node, unticked)
+        return ExplorerSelection("app", Path.of("ws").toAbsolutePath(), Adapter(run = run, capabilities = capabilities), view, node, unticked, isRunning)
+    }
+
+    @Test
+    fun `the run gate asks the live state, not the loaded view`() {
+        assertNull(selection(running = true, isRunning = { false }).runDisabledReason)
+        assertEquals("A run is already in progress in this workspace", selection(running = false, isRunning = { true }).runDisabledReason)
     }
 
     private fun survivors() = SurvivorList(null, null, null, listOf(SurvivorRow("lib/a.dart", "lib/a.dart", "m1", 1, 1, "M", "a", "b", false, null)))

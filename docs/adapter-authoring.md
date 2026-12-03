@@ -201,7 +201,10 @@ rules (`$defs/adapterReport`, `ContractSuite`):
 - Mutant ids are unique.
 
 Optional fields the controller uses: `testFiles` (feeds the Per-test view, learned discovery and the Confirm re-run's covered set: when any `coveredBy` id of a mutant is unlisted, the re-run falls back to the related tests or the full test set), `coveredBy`
-and `killedBy` on each mutant (`report/TestMatrix.kt`), and `statusReason` (shown with the status).
+and `killedBy` on each mutant (`report/TestMatrix.kt`), and `statusReason` (shown with the status). The controller's
+"killed only by flaky tests" decision resolves each `killedBy` id to a test name through `testFiles` and matches that
+name against the flaky set, so an adapter that reports `killedBy` without listing the test in `testFiles` is never
+judged flaky-killed.
 
 **Scoring** (`report/Score.kt`, as mutation-testing-metrics defines it): Killed and Timeout are detected,
 Survived and NoCoverage undetected, CompileError and RuntimeError invalid, Ignored left out. A score with an

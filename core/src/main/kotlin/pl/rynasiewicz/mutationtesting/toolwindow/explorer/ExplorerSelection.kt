@@ -21,6 +21,8 @@ class ExplorerSelection(
     private val view: WorkspaceView,
     val node: ExplorerNode,
     private val unticked: Set<String>,
+    /** Asked when an action is decided, not read from [view], so a run that starts or ends after the last reload counts. */
+    private val isRunning: () -> Boolean = { view.running },
 ) {
     /** What the Run action can see: whether a target is selected, its related tests, those still ticked, and whether a run is going. */
     data class RunState(val selected: Boolean, val relatedTests: Int, val keptTests: Int, val running: Boolean = false)
@@ -34,7 +36,7 @@ class ExplorerSelection(
     val runDisabledReason: String?
         get() {
             val related = node.tests.map { it.path }
-            return disabledReason(RunState(true, related.size, (related - unticked).size, view.running))
+            return disabledReason(RunState(true, related.size, (related - unticked).size, isRunning()))
         }
 
     /** Whether "Audit Ignores" is shown at all for this workspace's adapter. */
@@ -50,7 +52,7 @@ class ExplorerSelection(
      * the mutant; [unsaved] says whether its file has edits not yet on disk. Disabled while a run is in progress.
      */
     fun rerun(row: SurvivorRow, list: SurvivorList, coveringTests: List<RelatedTest>, unsaved: Boolean, exists: (String) -> Boolean): RerunPlan {
-        if (view.running) return RerunPlan.Disabled(RUN_IN_PROGRESS)
+        if (isRunning()) return RerunPlan.Disabled(RUN_IN_PROGRESS)
         val paths = ReportPaths(workspaceRoot, view.reportRoot)
         val named = coveringTests.map { workspaceRoot.relativize(paths.resolve(it.file)).joinToString("/") }
         val tests = SurvivorActions.rerunTests(row, named, list.entry)

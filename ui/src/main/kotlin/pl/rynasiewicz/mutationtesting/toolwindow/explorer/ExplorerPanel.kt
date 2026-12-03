@@ -721,7 +721,9 @@ class ExplorerPanel(private val project: Project) : SimpleToolWindowPanel(true, 
     private fun selection(): ExplorerSelection? {
         val selected = selected() ?: return null
         val view = loaded.views[selected.workspace] ?: return null
-        return ExplorerSelection(selected.workspace, wsRoot(selected.workspace), adapterOf(selected.workspace), view, selected.target, unticked())
+        return ExplorerSelection(selected.workspace, wsRoot(selected.workspace), adapterOf(selected.workspace), view, selected.target, unticked()) {
+            project.service<MutationRuns>().slots.isRunning(selected.workspace)
+        }
     }
 
     /** Null when nothing is selected or no test would run, which also disables Run. */

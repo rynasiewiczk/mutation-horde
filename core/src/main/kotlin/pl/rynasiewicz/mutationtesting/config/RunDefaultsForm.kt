@@ -44,17 +44,21 @@ class RunDefaultsForm(private val committed: String, private val local: String?,
             }
     }
 
-    /** True when [edit] differs from the loaded value or asks for a reset. */
-    fun modified(edit: Edit): Boolean = edit.reset || edit.text.trim() != fields.first { it.field == edit.field }.original
+    /** True when [edit] differs from [original] (the loaded value unless the page has applied an edit since) or asks for a reset. */
+    fun modified(edit: Edit, original: String = fields.first { it.field == edit.field }.original): Boolean =
+        edit.reset || edit.text.trim() != original
 
     /** The text a field shows after Reset to project value. */
     fun resetText(field: Field): String = LocalOverridesWriter.projectValue(committed, workspace, field)?.toString().orEmpty()
 
-    /** The writes for the modified [edits]; a blank text or a requested reset removes the override. */
+    /**
+     * The writes for [edits]. A blank text removes the override; so does the project value, which is what Reset to
+     * project value puts in the field. A value typed after a reset is written as typed.
+     */
     fun changes(edits: List<Edit>): List<LocalOverridesWriter.Change> =
-        edits.filter(::modified).map { LocalOverridesWriter.Change(workspace, it.field, it.text.trim().takeIf { text -> text.isNotEmpty() && !it.reset }) }
+        edits.map { LocalOverridesWriter.Change(workspace, it.field, it.text.trim().takeIf(String::isNotEmpty)) }
 
-    /** Writes the modified [edits] to the local text. */
+    /** Writes [edits] to the local text. */
     fun apply(edits: List<Edit>): LocalOverridesWriter.Result {
         val changes = changes(edits)
         return if (changes.isEmpty()) LocalOverridesWriter.Result.Unchanged else LocalOverridesWriter.applyAll(committed, local, changes)

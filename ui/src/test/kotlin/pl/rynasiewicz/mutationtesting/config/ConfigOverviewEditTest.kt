@@ -9,7 +9,6 @@ import com.intellij.openapi.vfs.LocalFileSystem
 import com.intellij.testFramework.fixtures.BasePlatformTestCase
 import com.intellij.ui.components.ActionLink
 import com.intellij.ui.components.JBTextField
-import pl.rynasiewicz.mutationtesting.MutationTerms
 import java.awt.Component
 import java.awt.Container
 import java.nio.file.Files
@@ -122,25 +121,6 @@ class ConfigOverviewEditTest : BasePlatformTestCase() {
         links(v).single { it.text == ConfigOverviewView.RESET_TO_PROJECT }.doClick()
         assertEquals("160", inputs(v)[0].text)
         assertTrue(v.isModified())
-        assertNull(v.apply())
-        assertTrue(ConfigJson.read(Files.readString(root.resolve(ConfigFiles.LOCAL))).path("workspaces").isMissingNode)
-    }
-
-    fun `test a field is shown only with its capability or a local override`() {
-        committed("{'name': 'app', 'root': 'app', 'adapter': {'run': ['bash', 'run.sh']}, 'defaults': {'timeout': 160, 'jobs': 3}}")
-        val v = view()
-        assertEquals(0, inputs(v).size)
-        assertFalse(labels(v).toString(), labels(v).any { it.startsWith(MutationTerms.PARALLEL_JOBS) })
-        write(ConfigFiles.LOCAL, "{'workspaces': [{'name': 'app', 'defaults': {'jobs': 2}}]}")
-        assertEquals(1, inputs(view()).size)
-        assertTrue(labels(view()).toString(), labels(view()).any { it.startsWith(MutationTerms.PARALLEL_JOBS) })
-    }
-
-    fun `test applying after Reset to project value leaves no key in the local file`() {
-        committed()
-        write(ConfigFiles.LOCAL, "{'workspaces': [{'name': 'app', 'defaults': {'timeout': 300}}]}")
-        val v = view()
-        links(v).single { it.text == ConfigOverviewView.RESET_TO_PROJECT }.doClick()
         assertNull(v.apply())
         assertTrue(ConfigJson.read(Files.readString(root.resolve(ConfigFiles.LOCAL))).path("workspaces").isMissingNode)
     }

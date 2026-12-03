@@ -83,7 +83,7 @@ class ConfigOverviewView(
     ) {
         var resetRequested = false
 
-        val modified get() = resetRequested || input.text.trim() != original
+        val modified get() = form.modified(edit, original)
 
         val edit get() = RunDefaultsForm.Edit(field, input.text, resetRequested)
 

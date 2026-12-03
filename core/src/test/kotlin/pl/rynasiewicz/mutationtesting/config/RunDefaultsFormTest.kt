@@ -89,14 +89,32 @@ class RunDefaultsFormTest {
     }
 
     @Test
-    fun `changes lists set, reset and nothing for an unchanged field`() {
+    fun `changes keeps a typed value, even after a reset, and blanks the rest`() {
         val local = q("{'workspaces': [{'name': 'app', 'defaults': {'sample': 5}}]}")
         val form = form(committed(), local)
-        val changes = form.changes(listOf(Edit(Field.TIMEOUT, "300"), Edit(Field.SAMPLE, "5", reset = true), Edit(Field.JOBS, "")))
+        val changes = form.changes(listOf(Edit(Field.TIMEOUT, "300"), Edit(Field.SAMPLE, "45", reset = true), Edit(Field.JOBS, " ")))
         assertEquals(
-            listOf(LocalOverridesWriter.Change("app", Field.TIMEOUT, "300"), LocalOverridesWriter.Change("app", Field.SAMPLE, null)),
+            listOf(
+                LocalOverridesWriter.Change("app", Field.TIMEOUT, "300"),
+                LocalOverridesWriter.Change("app", Field.SAMPLE, "45"),
+                LocalOverridesWriter.Change("app", Field.JOBS, null),
+            ),
             changes,
         )
+    }
+
+    @Test
+    fun `a value typed after a reset is written, not dropped`() {
+        val local = q("{'workspaces': [{'name': 'app', 'defaults': {'timeout': 300}}]}")
+        val written = form(committed(), local).apply(listOf(Edit(Field.TIMEOUT, "45", reset = true))) as LocalOverridesWriter.Result.Written
+        assertEquals(45, ConfigJson.read(written.text).at("/workspaces/0/defaults/timeout").asInt())
+    }
+
+    @Test
+    fun `modified compares with the given original when the page has applied an edit`() {
+        val form = form(committed())
+        assertFalse(form.modified(Edit(Field.TIMEOUT, "300"), original = "300"))
+        assertTrue(form.modified(Edit(Field.TIMEOUT, "160"), original = "300"))
     }
 
     @Test
