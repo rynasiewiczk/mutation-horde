@@ -601,22 +601,26 @@ class ExplorerPanel(private val project: Project) : SimpleToolWindowPanel(true, 
         }
     }
 
-    /** Asks for a reason, inserts the marker above [row]'s line as one undoable edit, and moves the caret to it. */
+    /** Refuses early when the marker cannot be written, asks for a reason, inserts the marker as one undoable edit. */
     private fun ignoreSurvivor(row: SurvivorRow) {
         val selected = selected() ?: return
         val file = com.intellij.openapi.vfs.LocalFileSystem.getInstance().refreshAndFindFileByNioFile(wsRoot(selected.workspace).resolve(row.file))
         val document = file?.let { com.intellij.openapi.fileEditor.FileDocumentManager.getInstance().getDocument(it) }
-            ?: return Messages.showErrorDialog(project, "Cannot open ${row.file}", "Ignore Mutant")
-        val reason = Messages.showInputDialog(project, "Why is this mutant not worth killing?\n" + row.text, "Ignore Mutant", null, "",
-            object : com.intellij.openapi.ui.InputValidator {
-                override fun checkInput(input: String?) = !input.isNullOrBlank()
-                override fun canClose(input: String?) = checkInput(input)
-            }) ?: return
+            ?: return refusal("${row.file} no longer exists.")
         val dialect = selectedDialect()
         val filter = IgnoreMarker.filterFor(dialect, row.mutator, row.ignoreTarget.filter)
+        IgnoreMarker.precheck(document.text, row.ignoreTarget.line, row.lineText, filter, dialect)?.let {
+            return refusal("${row.file}:${row.ignoreTarget.line}: $it.")
+        }
+        val dialog = IgnoreReasonDialog(project, row.text, row.ignoreTarget.line, filter, dialect)
+        if (!dialog.showAndGet()) return
+        val reason = dialog.reason
         // Asked outside the write command: VCS may check the file out (and show its own dialog) to make it writable.
-        if (com.intellij.openapi.vfs.ReadonlyStatusHandler.getInstance(project).ensureFilesWritable(listOf(file)).hasReadonlyFiles()) {
-            return Messages.showErrorDialog(project, IgnoreMarker.READ_ONLY, "Ignore Mutant")
+        val status = com.intellij.openapi.vfs.ReadonlyStatusHandler.getInstance(project).ensureFilesWritable(listOf(file))
+        if (status.hasReadonlyFiles()) {
+            // The platform shows its own dialog (and gives no message) when the user cancels it; stay silent then.
+            if (!status.readonlyFilesMessage.isNullOrBlank()) refusal("${row.file} is read-only, so nothing was written.")
+            return
         }
         val markerDocument = object : IgnoreMarker.MarkerDocument {
             override val text: String get() = document.text
@@ -629,9 +633,16 @@ class ExplorerPanel(private val project: Project) : SimpleToolWindowPanel(true, 
                 IgnoreMarker.apply(markerDocument, row.ignoreTarget.line, row.lineText, filter, reason, dialect)
             }
         when (result) {
-            is IgnoreMarker.Applied.Refused -> Messages.showErrorDialog(project, result.message, "Ignore Mutant")
+            is IgnoreMarker.Applied.Refused -> refusal("${row.file}: ${result.message}.")
             is IgnoreMarker.Applied.Inserted -> com.intellij.openapi.fileEditor.OpenFileDescriptor(project, file, result.offset).navigate(true)
         }
+    }
+
+    /** A non-modal balloon in the plugin's notification group; the user's work is untouched. */
+    private fun refusal(message: String) {
+        com.intellij.notification.NotificationGroupManager.getInstance().getNotificationGroup(NOTIFICATION_GROUP)
+            ?.createNotification("Mutant not ignored", message, com.intellij.notification.NotificationType.WARNING)
+            ?.notify(project)
     }
 
     private fun openSurvivor(row: SurvivorRow): Boolean {

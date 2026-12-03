@@ -68,6 +68,47 @@ object IgnoreMarker {
         return Target(source.substring(0, start).count { it == '\n' } + 1, filter)
     }
 
+    const val MAX_REASON = 120
+    const val NEEDS_REASON = "Enter a reason"
+    const val NO_STRYKER_TYPE = "No Stryker mutator type is known for this mutant"
+    const val FILE_CHANGED = "The file changed since the run; run it again before ignoring this mutant"
+
+    fun tooLong() = "Keep the reason under $MAX_REASON characters"
+
+    private fun oneLine(reason: String) = reason.split(' ', '\n', '\r', '\t').filter { it.isNotEmpty() }.joinToString(" ")
+
+    /** The inline message for [reason] as typed, or null when it can be written. */
+    fun validateReason(reason: String): String? {
+        val text = oneLine(reason)
+        return when {
+            text.isEmpty() -> NEEDS_REASON
+            text.length > MAX_REASON -> tooLong()
+            else -> null
+        }
+    }
+
+    /**
+     * The refusal for a marker that could not be written whatever the reason is, or null. Asked before
+     * the reason dialog opens so a typed reason is never lost to a refusal that was knowable up front.
+     */
+    fun precheck(
+        document: String,
+        line: Int,
+        expectedLine: String,
+        filter: String?,
+        dialect: IgnoreMarkerDialect = IgnoreMarkerDialect.MUTATION_IGNORE,
+    ): String? = (insertion(document, line, expectedLine, filter, "x", dialect) as? Insertion.Refused)?.message
+
+    /** The comment [insertion] would write (without indentation), with a placeholder while [reason] is blank. */
+    fun preview(filter: String?, reason: String, dialect: IgnoreMarkerDialect = IgnoreMarkerDialect.MUTATION_IGNORE): String {
+        val text = oneLine(reason).ifEmpty { "<reason>" }
+        val head = filter?.let { " $it" }.orEmpty()
+        return when (dialect) {
+            IgnoreMarkerDialect.STRYKER -> "// Stryker disable once$head : $text"
+            else -> "// mutation-ignore next-line$head : $text"
+        }
+    }
+
     /**
      * The marker for [line] (1-based) of [document], indented like that line. Refused when [reason]
      * is blank, or when the line no longer reads [expectedLine] (the file changed since the run).
@@ -80,18 +121,18 @@ object IgnoreMarker {
         reason: String,
         dialect: IgnoreMarkerDialect = IgnoreMarkerDialect.MUTATION_IGNORE,
     ): Insertion {
-        val oneLine = reason.split(' ', '\n', '\r', '\t').filter { it.isNotEmpty() }.joinToString(" ")
-        if (oneLine.isEmpty()) return Insertion.Refused("An ignore needs a reason")
+        validateReason(reason)?.let { return Insertion.Refused(it) }
+        val oneLine = oneLine(reason)
         val lines = document.split('\n')
         if (line < 1 || line > lines.size || lines[line - 1].removeSuffix("\r") != expectedLine.removeSuffix("\r")) {
-            return Insertion.Refused("The file changed since the run; run it again before ignoring this mutant")
+            return Insertion.Refused(FILE_CHANGED)
         }
         val offset = lines.take(line - 1).sumOf { it.length + 1 }
         val indent = lines[line - 1].takeWhile { it == ' ' || it == '\t' }
         val head = filter?.let { " $it" }.orEmpty()
         val comment = when (dialect) {
             IgnoreMarkerDialect.STRYKER ->
-                if (filter == null) return Insertion.Refused("No Stryker mutator type is known for this mutant") else "// Stryker disable once$head : $oneLine"
+                if (filter == null) return Insertion.Refused(NO_STRYKER_TYPE) else "// Stryker disable once$head : $oneLine"
             else -> "// mutation-ignore next-line$head : $oneLine"
         }
         return Insertion.Ok(offset, "$indent$comment\n")
