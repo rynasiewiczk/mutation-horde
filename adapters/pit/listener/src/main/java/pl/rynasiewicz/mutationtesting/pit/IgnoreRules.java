@@ -31,9 +31,16 @@ final class IgnoreRules {
     private final Pattern callMethod;
     private final Set<String> mutatorClasses;
     private final boolean mutatorsGiven;
+    private final List<String> mutatorPatterns;
 
     Rule(int index, String path, String call, Set<String> mutatorClasses, boolean mutatorsGiven,
         String reason) {
+      this(index, path, call, mutatorClasses, mutatorsGiven, reason, List.of());
+    }
+
+    Rule(int index, String path, String call, Set<String> mutatorClasses, boolean mutatorsGiven,
+        String reason, List<String> mutatorPatterns) {
+      this.mutatorPatterns = mutatorPatterns;
       this.index = index;
       this.path = path;
       this.call = call;
@@ -50,6 +57,12 @@ final class IgnoreRules {
     @Override
     public String source() {
       return FILE + "#" + index;
+    }
+
+    @Override
+    public String auditId() {
+      String id = FILE + ":" + (path != null ? "path=" + path : "call=" + call);
+      return mutatorPatterns.isEmpty() ? id : id + " mutators=" + String.join(",", mutatorPatterns);
     }
 
     @Override
@@ -179,7 +192,8 @@ final class IgnoreRules {
           for (Object x : (List<?>) mutators) patterns.add((String) x);
           boolean given = patterns.stream().anyMatch(p -> !p.trim().isEmpty());
           Set<String> classes = MutatorSelection.classNames(patterns, source + " mutators", warnings);
-          rules.add(new Rule(i, (String) path, call == null ? null : ((String) call).trim(), classes, given, ((String) reason).trim()));
+          rules.add(new Rule(i, (String) path, call == null ? null : ((String) call).trim(), classes, given, ((String) reason).trim(),
+              patterns.stream().map(String::trim).filter(p -> !p.isEmpty()).collect(java.util.stream.Collectors.toList())));
         }
       }
       if (problem != null) warnings.add("pit: " + source + ": " + problem + "; the rule is ignored");

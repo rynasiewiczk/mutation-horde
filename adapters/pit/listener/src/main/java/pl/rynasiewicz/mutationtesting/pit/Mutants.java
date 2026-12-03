@@ -42,24 +42,61 @@ final class Mutants {
     return json(d, result, source, smap, null);
   }
 
+  /** The ignore covering a mutant tested in an Audit run: its [source] for reasons, its [id] (`auditIgnore`), and whether the tests were [narrowed]. */
+  static final class Audit {
+    private final String source;
+    private final String id;
+    private final boolean narrowed;
+
+    Audit(String source, String id, boolean narrowed) {
+      this.source = source;
+      this.id = id;
+      this.narrowed = narrowed;
+    }
+
+    String source() {
+      return source;
+    }
+
+    String id() {
+      return id;
+    }
+
+    boolean narrowed() {
+      return narrowed;
+    }
+  }
+
   /**
    * The statusReason of a mutant an ignore covers that was tested in an audit run: whether the
    * ignore is still needed, for the statuses that say so; null for the others, which keep their
-   * own reason. A Timeout counts as detected, marked in the wording only.
+   * own reason. A Timeout is detected for the score but too weak to delete an ignore on (ADR 0027).
    */
-  static String auditReason(String reportStatus, String ignoreSource) {
+  static String auditReason(String reportStatus, String ignoreSource, boolean narrowed) {
     switch (reportStatus) {
       case "Killed": return "ignore " + ignoreSource + " no longer needed";
-      case "Timeout": return "ignore " + ignoreSource + " (timed out) no longer needed";
-      case "Survived":
-      case "NoCoverage": return "ignore " + ignoreSource + " still needed";
+      case "Timeout": return "ignore " + ignoreSource + " (timed out, not proven)";
+      case "Survived": return narrowed
+          ? "ignore " + ignoreSource + " not proven needed (narrowed tests)"
+          : "ignore " + ignoreSource + " still needed";
+      case "NoCoverage": return "ignore " + ignoreSource + " not reached by the selected tests";
       default: return null;
     }
   }
 
-  /** The same, with [auditSource] naming the ignore that covers the mutant in an audit run, or null. */
+  /** The `auditVerdict` of a tested mutant an ignore covers (ADR 0027 "Verdict per status"). */
+  static String auditVerdict(String reportStatus, boolean narrowed) {
+    switch (reportStatus) {
+      case "Killed": return "noLongerNeeded";
+      case "Survived": return narrowed ? "inconclusive" : "stillNeeded";
+      case "NoCoverage": return "uncovered";
+      default: return "inconclusive";
+    }
+  }
+
+  /** The same, with [audit] naming the ignore that covers the mutant in an audit run, or null. */
   static String json(MutationDetails d, Optional<MutationResult> result, List<String> source,
-      Supplier<Smap> smap, String auditSource) {
+      Supplier<Smap> smap, Audit audit) {
     int pitLine = d.getLineNumber();
     int line = pitLine > source.size() ? smap.get().callSite(pitLine) : pitLine;
     int endColumn = line >= 1 && line <= source.size() ? source.get(line - 1).length() + 1 : 2;
@@ -81,13 +118,17 @@ final class Mutants {
     MutationResult r = result.get();
     String reportStatus = Statuses.reportStatus(r.getStatus());
     b.append(",\"status\":").append(Json.str(reportStatus));
-    String audited = auditSource == null ? null : auditReason(reportStatus, auditSource);
+    String audited = audit == null ? null : auditReason(reportStatus, audit.source(), audit.narrowed());
     if (audited != null) {
       b.append(",\"statusReason\":").append(Json.str(audited));
     } else if (r.getStatus() == DetectionStatus.EQUIVALENT) {
       b.append(",\"statusReason\":\"equivalent\"");
     } else if (r.getKillingTest().isPresent()) {
       b.append(",\"statusReason\":").append(Json.str(r.getKillingTest().get()));
+    }
+    if (audit != null) {
+      b.append(",\"auditVerdict\":").append(Json.str(auditVerdict(reportStatus, audit.narrowed())));
+      b.append(",\"auditIgnore\":").append(Json.str(audit.id()));
     }
     b.append(",\"testsCompleted\":").append(r.getNumberOfTestsRun());
     b.append(",\"killedBy\":").append(Json.strs(r.getKillingTests()));

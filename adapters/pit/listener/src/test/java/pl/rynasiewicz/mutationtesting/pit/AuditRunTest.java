@@ -88,25 +88,98 @@ class AuditRunTest {
   }
 
   @Test
-  void aTimeoutIsDetectedTooAndMarkedTimedOut() throws Exception {
+  void aTimeoutIsDetectedButNotProven() throws Exception {
     ControllerRun run = run(RULE, AUDIT, SOURCE);
     MutationDetails d = mutant(1, 3);
     PlanInterceptorFactory.plan(run, List.of(d), "controller");
     String m = json(run, d, DetectionStatus.TIMED_OUT);
     assertTrue(m.contains("\"status\":\"Timeout\""), m);
-    assertTrue(m.contains("\"statusReason\":\"ignore mutation-ignore.json#0 (timed out) no longer needed\""), m);
+    assertTrue(m.contains("\"statusReason\":\"ignore mutation-ignore.json#0 (timed out, not proven)\""), m);
+    assertTrue(m.contains("\"auditVerdict\":\"inconclusive\""), m);
   }
 
   @Test
-  void aSurvivedOrNoCoverageMutantMeansTheIgnoreIsStillNeeded() throws Exception {
+  void aSurvivedMutantMeansTheIgnoreIsStillNeeded() throws Exception {
     ControllerRun run = run(RULE, AUDIT, SOURCE);
     MutationDetails d = mutant(1, 3);
     PlanInterceptorFactory.plan(run, List.of(d), "controller");
-    for (DetectionStatus s : List.of(DetectionStatus.SURVIVED, DetectionStatus.NO_COVERAGE)) {
+    String m = json(run, d, DetectionStatus.SURVIVED);
+    assertTrue(m.contains("\"statusReason\":\"ignore mutation-ignore.json#0 still needed\""), m);
+    assertTrue(m.contains("\"status\":\"Survived\""), m);
+  }
+
+  @Test
+  void aNoCoverageMutantIsNotReachedNotStillNeeded() throws Exception {
+    ControllerRun run = run(RULE, AUDIT, SOURCE);
+    MutationDetails d = mutant(1, 3);
+    PlanInterceptorFactory.plan(run, List.of(d), "controller");
+    String m = json(run, d, DetectionStatus.NO_COVERAGE);
+    assertTrue(m.contains("\"status\":\"NoCoverage\""), m);
+    assertFalse(m.contains("still needed"), m);
+  }
+
+  @Test
+  void everyStatusGetsItsAuditVerdict() throws Exception {
+    ControllerRun run = run(RULE, AUDIT, SOURCE);
+    MutationDetails d = mutant(1, 3);
+    PlanInterceptorFactory.plan(run, List.of(d), "controller");
+    Map<DetectionStatus, String> expected = new LinkedHashMap<>();
+    expected.put(DetectionStatus.KILLED, "noLongerNeeded");
+    expected.put(DetectionStatus.SURVIVED, "stillNeeded");
+    expected.put(DetectionStatus.NO_COVERAGE, "uncovered");
+    expected.put(DetectionStatus.NON_VIABLE, "inconclusive");
+    expected.put(DetectionStatus.RUN_ERROR, "inconclusive");
+    expected.put(DetectionStatus.MEMORY_ERROR, "inconclusive");
+    expected.put(DetectionStatus.TIMED_OUT, "inconclusive");
+    expected.put(DetectionStatus.EQUIVALENT, "inconclusive");
+    expected.forEach((s, v) -> {
       String m = json(run, d, s);
-      assertTrue(m.contains("\"statusReason\":\"ignore mutation-ignore.json#0 still needed\""), m);
-      assertTrue(m.contains("\"status\":\"" + Statuses.reportStatus(s) + "\""), m);
-    }
+      assertTrue(m.contains("\"auditVerdict\":\"" + v + "\""), s + ": " + m);
+      assertTrue(m.contains("\"auditIgnore\":\"mutation-ignore.json:path=src/main/java/p/J.java mutators=MATH\""), s + ": " + m);
+    });
+  }
+
+  @Test
+  void anIgnoredMutantInAnAuditWarnsOnce() throws Exception {
+    ControllerRun run = run(RULE, AUDIT, SOURCE);
+    MutationDetails d = mutant(1, 3);
+    PlanInterceptorFactory.plan(run, List.of(d), "controller");
+    run.takeMarkerWarnings();
+    json(run, d, DetectionStatus.EQUIVALENT);
+    json(run, d, DetectionStatus.EQUIVALENT);
+    List<String> warnings = run.takeMarkerWarnings();
+    assertEquals(1, warnings.stream().filter(w -> w.contains("Ignored")).count(), warnings.toString());
+  }
+
+  @Test
+  void aPendingMutantHasNoVerdict() throws Exception {
+    ControllerRun run = run(RULE, AUDIT, SOURCE);
+    MutationDetails d = mutant(1, 3);
+    PlanInterceptorFactory.plan(run, List.of(d), "controller");
+    assertFalse(run.mutant(d, Optional.empty()).contains("auditVerdict"));
+  }
+
+  @Test
+  void narrowedTestsMakeASurvivorInconclusiveButNotAKill() throws Exception {
+    Map<String, String> env = Map.of("MUTATION_AUDIT", "1", "MUTATION_TESTS_NARROWED", "1");
+    ControllerRun run = run(RULE, env, SOURCE);
+    MutationDetails d = mutant(1, 3);
+    PlanInterceptorFactory.plan(run, List.of(d), "controller");
+    String survived = json(run, d, DetectionStatus.SURVIVED);
+    assertTrue(survived.contains("\"auditVerdict\":\"inconclusive\""), survived);
+    assertFalse(survived.contains("still needed"), survived);
+    assertTrue(json(run, d, DetectionStatus.KILLED).contains("\"auditVerdict\":\"noLongerNeeded\""));
+  }
+
+  @Test
+  void aRuleIdIsUnchangedWhenARuleIsInsertedAboveIt() throws Exception {
+    String above = "{\"rules\":[{\"path\":\"src/other/**\",\"reason\":\"r\"},"
+        + "{\"path\":\"src/main/java/p/J.java\",\"mutators\":[\"MATH\"],\"reason\":\"cosmetic\"}]}";
+    ControllerRun run = run(above, AUDIT, SOURCE);
+    MutationDetails d = mutant(1, 3);
+    PlanInterceptorFactory.plan(run, List.of(d), "controller");
+    String m = json(run, d, DetectionStatus.KILLED);
+    assertTrue(m.contains("\"auditIgnore\":\"mutation-ignore.json:path=src/main/java/p/J.java mutators=MATH\""), m);
   }
 
   @Test
@@ -153,6 +226,7 @@ class AuditRunTest {
     PlanInterceptorFactory.plan(run, List.of(d), "controller");
     String m = json(run, d, DetectionStatus.KILLED);
     assertTrue(m.contains("\"statusReason\":\"ignore " + JAVA + ":3 no longer needed\""), m);
+    assertTrue(m.contains("\"auditIgnore\":\"" + JAVA + ":3\""), m);
   }
 
   @Test
@@ -164,6 +238,7 @@ class AuditRunTest {
     assertTrue(events("mutantTested").get(0).contains("\"status\":\"Ignored\""));
     String m = json(run, d, DetectionStatus.KILLED);
     assertFalse(m.contains("needed"), m);
+    assertFalse(m.contains("auditVerdict") || m.contains("auditIgnore"), m);
   }
 
   @Test

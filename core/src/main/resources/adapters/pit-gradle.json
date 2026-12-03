@@ -65,7 +65,7 @@
         "build.gradle"
       ],
       "pattern": "pl\\.rynasiewicz\\.mutationtesting:pit-listener",
-      "hint": "Add to build.gradle.kts (Groovy DSL: the same blocks in Groovy syntax):\n\nplugins {\n    id(\"info.solidsoft.pitest\") version \"1.19.0\"\n}\ndependencies {\n    pitest(\"pl.rynasiewicz.mutationtesting:pit-listener:1.1.3\")\n}\npitest {\n    pitestVersion = \"1.30.1\"\n    junit5PluginVersion = \"1.2.3\"\n    // Every class in the build; the listener keeps only mutants in the controller's target.\n    targetClasses = listOf(\"*\")\n    outputFormats = listOf(\"CONTROLLER_EVENTS\")\n    timestampedReports = false\n    // Applies the workspace mutator selection to the mutators PIT generates.\n    mutationEngine = \"controller\"\n    // An include that names no known mutator leaves no mutants; that must not fail the build.\n    failWhenNoMutations = false\n    pluginConfiguration.putAll(provider {\n        listOf(\"eventsFile\", \"reportPath\", \"workspaceRoot\", \"target\", \"tests\")\n            .associateWith { providers.gradleProperty(it).getOrElse(\"\") } +\n            // Kotlin's parameter null checks are equivalent mutants.\n            mapOf(\"excludeDescriptions\" to \"removed call to kotlin/jvm/internal/Intrinsics::.*\")\n    })\n}\nval describe by tasks.registering(JavaExec::class) {\n    classpath = configurations[\"pitest\"]\n    mainClass = \"pl.rynasiewicz.mutationtesting.pit.Describe\"\n    args(\"--mutators\", pitest.mutators.getOrElse(emptySet()).joinToString(\",\"), \"--input\", buildFile.absolutePath)\n}"
+      "hint": "Add to build.gradle.kts (Groovy DSL: the same blocks in Groovy syntax):\n\nplugins {\n    id(\"info.solidsoft.pitest\") version \"1.19.0\"\n}\ndependencies {\n    pitest(\"pl.rynasiewicz.mutationtesting:pit-listener:1.1.4\")\n}\npitest {\n    pitestVersion = \"1.30.1\"\n    junit5PluginVersion = \"1.2.3\"\n    // Every class in the build; the listener keeps only mutants in the controller's target.\n    targetClasses = listOf(\"*\")\n    outputFormats = listOf(\"CONTROLLER_EVENTS\")\n    timestampedReports = false\n    // Applies the workspace mutator selection to the mutators PIT generates.\n    mutationEngine = \"controller\"\n    // An include that names no known mutator leaves no mutants; that must not fail the build.\n    failWhenNoMutations = false\n    pluginConfiguration.putAll(provider {\n        listOf(\"eventsFile\", \"reportPath\", \"workspaceRoot\", \"target\", \"tests\")\n            .associateWith { providers.gradleProperty(it).getOrElse(\"\") } +\n            // Kotlin's parameter null checks are equivalent mutants.\n            mapOf(\"excludeDescriptions\" to \"removed call to kotlin/jvm/internal/Intrinsics::.*\")\n    })\n}\nval describe by tasks.registering(JavaExec::class) {\n    classpath = configurations[\"pitest\"]\n    mainClass = \"pl.rynasiewicz.mutationtesting.pit.Describe\"\n    args(\"--mutators\", pitest.mutators.getOrElse(emptySet()).joinToString(\",\"), \"--input\", buildFile.absolutePath)\n}"
     },
     {
       "id": "controllerEngine",
@@ -123,7 +123,7 @@
       "listImports": [
         "java",
         "-cp",
-        "${adapterDir}/listener/build/libs/pit-listener-1.1.3.jar",
+        "${adapterDir}/listener/build/libs/pit-listener-1.1.4.jar",
         "pl.rynasiewicz.mutationtesting.pit.ListImports",
         "--workspace",
         "${workspaceRoot}"
@@ -131,7 +131,7 @@
       "run": [
         "java",
         "-cp",
-        "${adapterDir}/listener/build/libs/pit-listener-1.1.3.jar",
+        "${adapterDir}/listener/build/libs/pit-listener-1.1.4.jar",
         "pl.rynasiewicz.mutationtesting.pit.Launcher",
         "--build=gradle",
         "--wrapper=${workspaceRoot}/gradlew",
@@ -181,7 +181,7 @@
         "run": [
           "java",
           "-cp",
-          "${adapterDir}/listener/build/libs/pit-listener-1.1.3.jar",
+          "${adapterDir}/listener/build/libs/pit-listener-1.1.4.jar",
           "pl.rynasiewicz.mutationtesting.pit.Launcher",
           "--build=gradle",
           "--wrapper=${workspaceRoot}/gradlew.bat",

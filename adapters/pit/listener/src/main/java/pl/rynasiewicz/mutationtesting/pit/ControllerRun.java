@@ -19,6 +19,7 @@ import java.util.Set;
 import java.util.TreeMap;
 import java.util.TreeSet;
 import java.util.stream.Collectors;
+import org.pitest.mutationtest.DetectionStatus;
 import org.pitest.classpath.ClassPath;
 import org.pitest.coverage.TestInfo;
 import org.pitest.mutationtest.MutationResult;
@@ -52,11 +53,15 @@ final class ControllerRun {
   private final Map<String, Smap> smaps = new HashMap<>();
   static final String RERUN_ENV = "MUTATION_RERUN";
   static final String AUDIT_ENV = "MUTATION_AUDIT";
+  /** `1` on an Audit run over hand-narrowed tests: a survivor then proves nothing (ADR 0027). */
+  static final String TESTS_NARROWED_ENV = "MUTATION_TESTS_NARROWED";
 
   private final CallSlices calls;
   private final boolean mutantRun;
   private final Rerun rerun;
   private final boolean audit;
+  private final boolean testsNarrowed;
+  private boolean warnedAuditIgnored;
   private final String baselineHandoff;
   private Set<String> extraClasses = Set.of();
   private boolean unionDecided;
@@ -119,6 +124,7 @@ final class ControllerRun {
     this.mutantRun = rerun != null && !rerun.isBlank();
     this.rerun = mutantRun ? readRerun(rerun) : null;
     this.audit = "1".equals(env.get(AUDIT_ENV));
+    this.testsNarrowed = audit && "1".equals(env.get(TESTS_NARROWED_ENV));
     this.baselineHandoff = env.get(Launcher.HANDOFF_ENV);
   }
 
@@ -589,10 +595,11 @@ final class ControllerRun {
   }
 
   String mutant(MutationDetails d, Optional<MutationResult> result) {
-    String auditSource = null;
+    Mutants.Audit auditOf = null;
     if (audit && result.isPresent()) {
       Ignore ignore = ignoredBy(d);
-      if (ignore != null) auditSource = ignore.source();
+      if (ignore != null) auditOf = new Mutants.Audit(ignore.source(), ignore.auditId(), testsNarrowed);
+      if (ignore != null && result.get().getStatus() == DetectionStatus.EQUIVALENT) warnAuditIgnored();
     }
     result.ifPresent(r -> {
       synchronized (this) {
@@ -600,7 +607,14 @@ final class ControllerRun {
         testIds.addAll(r.getCoveringTests());
       }
     });
-    return Mutants.json(d, result, lines(path(d)), () -> smap(d.getClassName().asJavaName()), auditSource);
+    return Mutants.json(d, result, lines(path(d)), () -> smap(d.getClassName().asJavaName()), auditOf);
+  }
+
+  /** An Audit run tests every mutant, so an Ignored one is unexpected; its verdict is inconclusive. Warned once per run. */
+  private synchronized void warnAuditIgnored() {
+    if (warnedAuditIgnored) return;
+    warnedAuditIgnored = true;
+    markerWarnings.add("pit: an Audit run reported a mutant an ignore covers as Ignored; its audit verdict is inconclusive");
   }
 
   /**
