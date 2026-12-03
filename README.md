@@ -20,6 +20,11 @@ dependency), `cli/` (the `mutation-controller` launcher, depends on `core` only)
 IntelliJ plugin, depends on `core`). Run `./gradlew test` from `tool/mutation/` for all three, or
 `./gradlew :ui:buildPlugin` for the plugin zip.
 
+Module map of the logic both front-ends share, all in `core/`: `controller/RunPreparation` (one run
+preparation), `console/RerunSelection` and `RerunCapabilities` (rerun planning), `controller/MutantRerun` (judges
+a one-mutant rerun), `config/ConfigLayers` (committed/local split), `config/RunDefaultsForm` (the settings page's
+Run defaults fields) and `wizard/DescriptorTemplate`, `PrerequisiteReport`, `StepOutcome` (the setup wizard).
+
 dart_mutant ignores `--glob` and runs tests from `--path`, so the finest scope is a
 folder. Each mutant runs only the tests `tool/related_tests.dart` selects for the
 scoped files (every test that imports them, directly or transitively), not the whole

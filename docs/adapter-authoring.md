@@ -132,12 +132,27 @@ file named by the `MUTATION_RERUN` environment variable (section 4): JSON `{"id"
 where `original` is the source text the mutant's span must still hold. A missing, unreadable or malformed file
 is an error, never a whole-file run. The run argv no longer carries `--mutant`/`--original`/`--flaky`.
 
+**Two rerun capability rules.** Both read `mutantTarget`, so keep them apart (`console/RerunCapabilities.kt`).
+`singleMutant` (Re-run this mutant, through the `MUTATION_RERUN` file) needs only `mutantTarget`. `mutantIds`
+(Rerun Failed and Run Survivors with several ids, through `${mutants}` in the run argv) needs `mutantTarget` and a
+run argv that uses `${mutants}`. Applying the second rule to the first turns every Re-run this mutant into a
+whole-file run.
+
+**Capability names.** A capability's name in the config and a descriptor is `Capability.wireName`, read from its
+`@JsonProperty`; code never retypes the string. `config/ArgvRules.kt` is the gate that refuses `${timeout}` and
+`${mutants}` in an argv unless the adapter declares `mutantTimeout` / `mutantTarget`.
+
 ## 4. Variables and environment
 
 ### Argv variables
 
 Expanded in every command and `env` value by `config/Variables.kt` (`Variables.KNOWN`). `${env:NAME}` reads
 an environment variable; `$${` is a literal `${`. An unknown name is a config error.
+
+The wizard expands a descriptor's templates with one `wizard/DescriptorTemplate`: `${name}` is replaced from the
+answers (an unknown name is an error, listed by `unknownVariables`), `$${x}` stays `${x}` in the generated config for
+the runtime to expand and is literal in a prerequisite argv, and on Windows the first element of an argv gets `.exe`
+only where the descriptor names `windows.executable`.
 
 | Variable | Value |
 |---|---|
