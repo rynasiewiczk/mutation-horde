@@ -104,9 +104,10 @@ class RunPreparationTest {
         since: String? = null,
         reuse: Boolean = true,
         rerun: RerunTarget? = null,
+        restricted: Boolean = true,
     ) = RunIntent(
         workspace, root, target, RunContext(root, mapOf("target" to target.orEmpty()), { null }, journal = root.resolve("reports/app.journal"), audit = audit, rerun = rerun),
-        sampleSize = sample, subset = subset, testsRestricted = true, testProvenance = mapOf(testPath to listOf("x")), narrowed = narrowed, since = since, reuse = reuse,
+        sampleSize = sample, subset = subset, testsRestricted = restricted, testProvenance = mapOf(testPath to listOf("x")), narrowed = narrowed, since = since, reuse = reuse,
     )
 
     private fun ready(prepared: Prepared) = (prepared as Prepared.Ready).spec
@@ -190,6 +191,13 @@ class RunPreparationTest {
             assertNull((mode as? RunMode.Full)?.reuse)
             assertFalse("imports" in launched)
         }
+    }
+
+    @Test
+    fun `the prepared context says whether the tests were narrowed by hand`() {
+        sources()
+        assertTrue(ready(preparation().prepare(intent(), observer)).context.testsNarrowed)
+        assertFalse(ready(preparation().prepare(intent(restricted = false), observer)).context.testsNarrowed)
     }
 
     @Test

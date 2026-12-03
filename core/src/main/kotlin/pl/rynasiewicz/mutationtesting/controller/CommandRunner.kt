@@ -1,5 +1,6 @@
 package pl.rynasiewicz.mutationtesting.controller
 
+import pl.rynasiewicz.mutationtesting.config.Adapter
 import pl.rynasiewicz.mutationtesting.config.forOs
 import pl.rynasiewicz.mutationtesting.config.Os
 import pl.rynasiewicz.mutationtesting.config.ArgvRules
@@ -74,6 +75,8 @@ data class RunContext(
     val journal: Path? = null,
     /** An audit run: the adapter gets [CommandRunner.AUDIT_ENV] and tests ignored mutants. */
     val audit: Boolean = false,
+    /** The user narrowed the tests by hand; an [audit] run then gives the adapter [CommandRunner.TESTS_NARROWED_ENV]. */
+    val testsNarrowed: Boolean = false,
     /** The file the adapter gets as [CommandRunner.CHANGED_LINES_ENV]; set by the controller only for adapters declaring changedLines. */
     val changedLinesFile: Path? = null,
     /**
@@ -428,13 +431,16 @@ class CommandRunner(
         )
         val variables = Variables(values, context.env)
         val nested = workspace.nestedRoots.takeIf { it.isNotEmpty() }?.let { mapOf(NESTED_ROOTS_ENV to it.joinToString("\n")) }.orEmpty()
-        val audit = if (context.audit) mapOf(AUDIT_ENV to "1") else emptyMap()
+        val audit = if (context.audit) mapOf(AUDIT_ENV to "1") + narrowedEnv(context, adapter) else emptyMap()
         val rerun = context.rerunFile?.let { mapOf(RERUN_ENV to it.toAbsolutePath().toString()) }.orEmpty()
         val changed = context.changedLinesFile?.let { mapOf(CHANGED_LINES_ENV to it.toAbsolutePath().toString()) }.orEmpty()
         val mutators = MutatorEnv.value(workspace)?.let { mapOf(MutatorEnv.NAME to it) }.orEmpty()
         val baseline = workspace.baselineRuns?.takeIf { Capability.BASELINE_RUNS in adapter.capabilities.orEmpty() }?.let { mapOf(BASELINE_RUNS_ENV to it.toString()) }.orEmpty()
         return variables.expandArgv(if (parallel) argv else ArgvRules.withoutJobs(argv)) to nested + audit + changed + rerun + mutators + baseline + adapter.env.orEmpty().filterKeys { !isControllerEnv(it) }.mapValues { variables.expand(it.value) }
     }
+
+    private fun narrowedEnv(context: RunContext, adapter: Adapter) =
+        if (context.testsNarrowed && Capability.AUDIT in adapter.capabilities.orEmpty()) mapOf(TESTS_NARROWED_ENV to "1") else emptyMap()
 
     /** A controller-only name cannot come from `adapter.env`, whatever its letter case (Windows names ignore case). */
     private fun isControllerEnv(name: String) = CONTROLLER_ENV.any { it.equals(name, ignoreCase = true) }
@@ -458,6 +464,8 @@ class CommandRunner(
         const val NESTED_ROOTS_ENV = "MUTATION_NESTED_ROOTS"
         /** Set to `1` for an audit run, only for an adapter with the `audit` capability (ADR 0027). */
         const val AUDIT_ENV = "MUTATION_AUDIT"
+        /** Set to `1` for an audit run over hand-narrowed tests, only for an adapter with `audit`: a survivor then proves nothing (ADR 0027). */
+        const val TESTS_NARROWED_ENV = "MUTATION_TESTS_NARROWED"
         const val BASELINE_RUNS_ENV = "MUTATION_BASELINE_RUNS"
         const val CHANGED_LINES_ENV = "MUTATION_CHANGED_LINES"
         /** The JSON file `{"id", "original", "flaky": [...]}` of a single-mutant run, set only for an adapter with `mutantTarget`. */
@@ -467,7 +475,7 @@ class CommandRunner(
          * Variables only the controller sets; an inherited copy must not reach any command. Every `*_ENV` constant of
          * this class and [MutatorEnv.NAME] belongs here (a test scans for a missing one).
          */
-        internal val CONTROLLER_ENV = setOf(NESTED_ROOTS_ENV, AUDIT_ENV, CHANGED_LINES_ENV, RERUN_ENV, BASELINE_RUNS_ENV, MutatorEnv.NAME)
+        internal val CONTROLLER_ENV = setOf(NESTED_ROOTS_ENV, AUDIT_ENV, TESTS_NARROWED_ENV, CHANGED_LINES_ENV, RERUN_ENV, BASELINE_RUNS_ENV, MutatorEnv.NAME)
 
         const val TIMEOUT = "timeout"
         private const val JOBS = "jobs"

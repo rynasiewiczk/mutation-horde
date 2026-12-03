@@ -135,6 +135,7 @@ class CommandRunnerTest {
         CommandRunner.NESTED_ROOTS_ENV to "stale",
         CommandRunner.RERUN_ENV to "/stale/rerun.json",
         CommandRunner.BASELINE_RUNS_ENV to "9",
+        CommandRunner.TESTS_NARROWED_ENV to "1",
         MutatorEnv.NAME to "{}",
         "PATH" to "/bin",
     )
@@ -311,6 +312,20 @@ class CommandRunnerTest {
         val plain = FakeLauncher(mapOf("run" to ok(), "cleanup" to Script()))
         runner(plain).run(workspace(capabilities = listOf(Capability.AUDIT)), context(), RecordingObserver())
         assertEquals(null, plain.launches.first { it.argv.first() == "run" }.env[CommandRunner.AUDIT_ENV])
+    }
+
+    @Test
+    fun `MUTATION_TESTS_NARROWED is set only for an audit run over narrowed tests on an audit adapter`() {
+        fun narrowed(context: RunContext, caps: List<Capability> = listOf(Capability.AUDIT)): String? {
+            val launcher = FakeLauncher(mapOf("run" to ok(), "cleanup" to Script()))
+            runner(launcher).run(workspace(capabilities = caps), context, RecordingObserver())
+            return launcher.launches.firstOrNull { it.argv.first() == "run" }?.childEnv(mapOf(CommandRunner.TESTS_NARROWED_ENV to "1"))?.get(CommandRunner.TESTS_NARROWED_ENV)
+        }
+        assertEquals("1", narrowed(context().copy(audit = true, testsNarrowed = true)))
+        assertEquals(null, narrowed(context().copy(testsNarrowed = true)), "normal run")
+        assertEquals(null, narrowed(context().copy(audit = true, testsNarrowed = true), caps = listOf(Capability.IGNORES)), "no audit capability")
+        assertEquals(null, narrowed(context().copy(audit = true)), "all tests")
+        assertTrue(CommandRunner.TESTS_NARROWED_ENV in CommandRunner.CONTROLLER_ENV)
     }
 
     @Test

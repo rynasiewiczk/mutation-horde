@@ -114,7 +114,7 @@ class RunPreparation(
         }
         if (changed != null && changed.isEmpty) return Prepared.NothingChanged(changed.outside)
 
-        val context = intent.context.copy(targetFiles = protect.files)
+        val context = intent.context.copy(targetFiles = protect.files, testsNarrowed = intent.testsRestricted)
         val full = changed == null && !intent.subset && intent.sampleSize == null && !context.audit && !intent.narrowed && context.rerun == null
         val declaresImports = commands.declaresListImports(workspace)
         if (full && intent.reuse && !declaresImports) observer.output(ReuseInputs.NO_IMPORTS_NOTE)

@@ -186,6 +186,7 @@ workspace cannot override what the controller decides.
 |---|---|---|
 | `MUTATION_NESTED_ROOTS` | other workspaces' roots lie inside this one | Newline-separated workspace-relative `/` paths. An adapter that walks its root skips these trees. |
 | `MUTATION_AUDIT` | audit run, adapter declares `audit` | `1`. |
+| `MUTATION_TESTS_NARROWED` | audit run over tests the user narrowed by hand, adapter declares `audit` | `1`. A Survived mutant then gets `auditVerdict: inconclusive`. |
 | `MUTATION_CHANGED_LINES` | diff run, adapter declares `changedLines` | Absolute path of a JSON file `{"<path>": [[start, end], ...]}`, 1-based inclusive lines (`ChangedLines.kt`). |
 | `MUTATION_MUTATORS` | a selection is configured, adapter declares `mutatorSelection` | JSON `{"include": [globs], "exclude": [globs]}`; exclude wins. |
 | `MUTATION_RERUN` | single-mutant run, adapter declares `mutantTarget` | Absolute path of a temp JSON file `{"id", "original", "flaky": []}` naming the mutant to run; deleted when the run ends. |
