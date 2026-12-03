@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:test/test.dart';
 
 import '../../lib/src/diff.dart';
+import '../../lib/src/ignore_rules.dart';
 import '../../lib/src/reconcile.dart';
 import '../../lib/src/shim_ignore.dart';
 
@@ -681,6 +682,64 @@ void main() {
         audit: true,
       );
       expect(all(r).single.containsKey('auditVerdict'), isFalse);
+    });
+
+    test('audit: a matched mutant names its marker as auditIgnore', () {
+      final r = _run(
+        [reportMutant()],
+        [tested(edit(), 'Killed')],
+        ignores: ignores,
+        source: marked,
+        audit: true,
+      );
+      expect(all(r).single['auditIgnore'], '$_file:2');
+    });
+
+    test('audit: a backslash workspace path with spaces gives a / id', () {
+      final r = reconcile(
+        report: {
+          'files': {
+            r'C:\my ws\lib\a.dart': {
+              'language': 'dart',
+              'mutants': [reportMutant()],
+            },
+          },
+        },
+        events: [tested(edit(), 'Killed')],
+        workspaceRoot: r'C:\my ws',
+        readSource: (path) => marked,
+        ignores: ignores,
+        audit: true,
+      );
+      expect(all(r).single['auditIgnore'], '$_file:2');
+    });
+
+    test('audit: a config rule id survives a rule inserted above it', () {
+      final ruleText = (String extra) =>
+          '{"rules": [$extra{"path": "lib/a.dart", "reason": "generated"}]}';
+      String idWith(String extra) {
+        final rules = parseIgnoreRules(ruleText(extra)).rules;
+        final r = _run(
+          [_reportMutant(lt, lt + 1, '<=')],
+          [_tested(_edit(_mutated(lt, lt + 1, '<=')), 'Killed')],
+          ignores: ShimIgnores(rules),
+          audit: true,
+        );
+        return _only(r)['auditIgnore'] as String;
+      }
+
+      final before = idWith('');
+      expect(before, startsWith(ignoreRulesFileName));
+      expect(idWith('{"path": "other/**", "reason": "x"},'), before);
+    });
+
+    test('non-audit run: no mutant carries an auditIgnore', () {
+      final r = run(
+        [reportMutant(status: 'Survived')],
+        [ignoredEventFor(edit())],
+        with_: ignores,
+      );
+      expect(all(r).single.containsKey('auditIgnore'), isFalse);
     });
 
     test('non-audit run: no mutant carries an auditVerdict', () {

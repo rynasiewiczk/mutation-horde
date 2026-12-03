@@ -19,6 +19,9 @@ class IgnoreMatch {
 
   /// `mutation-ignore.json#<index>` or `<path>:<line>`.
   String get source => rule?.source ?? marker!.source;
+
+  /// The `auditIgnore` id: the marker's `<path>:<line>` or [IgnoreRule.auditId].
+  String get auditId => rule?.auditId ?? marker!.source;
 }
 
 /// The ignore covering [edit] of [source] (the unmutated file text), or null:

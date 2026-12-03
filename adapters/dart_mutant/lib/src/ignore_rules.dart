@@ -32,6 +32,13 @@ class IgnoreRule {
 
   /// `mutation-ignore.json#<index>`, shown wherever the ignore is reported.
   final String source;
+
+  /// The rule's `auditIgnore` id: its file and content, not its index, so a
+  /// rule inserted above it leaves the id unchanged across runs.
+  String get auditId => [
+    '$ignoreRulesFileName:${path != null ? 'path' : 'call'}=${path ?? call}',
+    if (mutators.isNotEmpty) 'mutators=${mutators.join(',')}',
+  ].join(' ');
 }
 
 /// A rule or marker the run cannot apply, reported as a warning.

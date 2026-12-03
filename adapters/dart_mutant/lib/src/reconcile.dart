@@ -283,7 +283,10 @@ Reconciled reconcile({
             live: live,
             testsNarrowed: testsNarrowed,
           );
-          if (verdict != null) mutant['auditVerdict'] = verdict;
+          if (verdict != null) {
+            mutant['auditVerdict'] = verdict;
+            mutant['auditIgnore'] = match.auditId;
+          }
           if (status == 'Ignored') auditIgnored++;
           if (status == 'Killed') {
             mutant['statusReason'] = 'ignore ${match.source} no longer needed';
