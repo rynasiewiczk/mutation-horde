@@ -1,0 +1,68 @@
+[
+  {
+    "adapter": "pit-maven",
+    "mutants": 501,
+    "files": 51,
+    "fullRunSeconds": 74.3,
+    "historyBytes": 64500,
+    "scenarios": {
+      "none": {
+        "reuseSeconds": 5.1,
+        "gain": 0.932,
+        "reusedFiles": 51,
+        "files": 51
+      },
+      "leaf": {
+        "reuseSeconds": 74.7,
+        "gain": -0.005,
+        "reusedFiles": 0,
+        "files": 51
+      },
+      "hub": {
+        "reuseSeconds": 74.6,
+        "gain": -0.004,
+        "reusedFiles": 0,
+        "files": 51
+      },
+      "test": {
+        "reuseSeconds": 74.5,
+        "gain": -0.003,
+        "reusedFiles": 0,
+        "files": 51
+      }
+    }
+  },
+  {
+    "adapter": "stryker-net",
+    "mutants": 650,
+    "files": 51,
+    "fullRunSeconds": 44.4,
+    "historyBytes": 77009,
+    "scenarios": {
+      "none": {
+        "reuseSeconds": 29.5,
+        "gain": 0.337,
+        "reusedFiles": 50,
+        "files": 51
+      },
+      "leaf": {
+        "reuseSeconds": 42.1,
+        "gain": 0.054,
+        "reusedFiles": 0,
+        "files": 51
+      },
+      "hub": {
+        "reuseSeconds": 57.7,
+        "gain": -0.299,
+        "reusedFiles": 0,
+        "files": 51
+      },
+      "test": {
+        "reuseSeconds": 43.7,
+        "gain": 0.017,
+        "reusedFiles": 0,
+        "files": 51
+      }
+    }
+  }
+]
