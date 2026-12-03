@@ -257,6 +257,7 @@ class ExplorerPanel(private val project: Project) : SimpleToolWindowPanel(true, 
                 runSurvivors,
                 action("Copy as Prompt", AllIcons.Actions.Copy, enabled = { selected() != null }) { copyPrompt() },
                 eventAction("Open Test", AllIcons.RunConfigurations.Junit, enabled = { canOpenTest() }) { openTestFor(it) },
+                eventAction("Per-Test View", AllIcons.Actions.ListFiles, enabled = { actionState.state.canOpenLastReport }) { perTestView(it) },
                 action("Open Last Report", AllIcons.Actions.ListFiles, enabled = { actionState.state.canOpenLastReport }) { openLastReport() },
                 action(
                     ExplorerActions.DISMISS, ExplorerActions.spec(ExplorerActions.DISMISS).icon,
@@ -839,6 +840,33 @@ class ExplorerPanel(private val project: Project) : SimpleToolWindowPanel(true, 
                 .setRenderer(com.intellij.ui.SimpleListCellRenderer.create("") { t -> "${t.path}:${t.line}" + if (t.kills > 0) "  (killed ${t.kills})" else "" })
                 .setItemChosenCallback { ExplorerNavigation.open(project, wsRoot, it.path, it.line) }
                 .createPopup().showInBestPositionFor(e.dataContext)
+        }
+    }
+
+    /** Tests of the last scored run by kills; a row opens its test file. Unavailable cases are a balloon, not a one-row popup. */
+    private fun perTestView(e: AnActionEvent) {
+        val selected = selected() ?: return
+        val view = loaded.views[selected.workspace] ?: return
+        val path = selected.target.path
+        val shown = TargetRuns.of(view.history, path, view.reportRoot).shown
+        val result = if (shown == null) PerTestView.Unavailable(ExplorerPerTest.NO_RUN)
+        else runCatching { view.history.report(shown) }.fold(
+            { ExplorerPerTest.of(pl.rynasiewicz.mutationtesting.report.TestMatrix.of(it), selected.workspace) },
+            { PerTestView.Unavailable(ExplorerPerTest.UNREADABLE) },
+        )
+        when (result) {
+            is PerTestView.Unavailable -> com.intellij.notification.NotificationGroupManager.getInstance().getNotificationGroup(NOTIFICATION_GROUP)
+                ?.createNotification("Per-Test View", result.reason + ".", com.intellij.notification.NotificationType.INFORMATION)?.notify(project)
+            is PerTestView.Entries -> {
+                val wsRoot = wsRoot(selected.workspace)
+                val rows = result.items
+                com.intellij.openapi.ui.popup.JBPopupFactory.getInstance().createPopupChooserBuilder(rows)
+                    .setTitle(ExplorerPerTest.title(path))
+                    .setAdText(path)
+                    .setRenderer(com.intellij.ui.SimpleListCellRenderer.create("") { it.text })
+                    .setItemChosenCallback { item -> item.file?.let { ExplorerNavigation.open(project, wsRoot, it, 1) } }
+                    .createPopup().showInBestPositionFor(e.dataContext)
+            }
         }
     }
 
