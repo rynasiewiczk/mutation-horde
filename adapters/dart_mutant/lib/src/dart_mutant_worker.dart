@@ -31,6 +31,7 @@ class DartMutantWorker implements ShardWorker {
     required this.processes,
     this.ignoreFile,
     this.audit = false,
+    this.testsNarrowed = false,
     SharedBaseline? baselines,
     FlakyRegistry? flakyTests,
     TestRegistry? testIds,
@@ -64,6 +65,9 @@ class DartMutantWorker implements ShardWorker {
 
   /// An audit run: the shim tests every mutant, reconcile relabels matches.
   final bool audit;
+
+  /// An audit run over a narrowed test set; see [testsNarrowedEnv].
+  final bool testsNarrowed;
   var _runs = 0;
 
   /// Baseline runs per shard, at least 1; two or more flag flaky tests.
@@ -334,6 +338,7 @@ class DartMutantWorker implements ShardWorker {
       readSource: (path) => File('$packageRoot/$path').readAsStringSync(),
       ignores: _ignores(),
       audit: audit,
+      testsNarrowed: testsNarrowed,
       outOfScope: _outOfScope(),
     );
     stdout.writeln(
@@ -342,6 +347,12 @@ class DartMutantWorker implements ShardWorker {
       '${r.unmatchedMutants.length} unmatched mutants, '
       '${r.ignoreGuardTripped} ignored but tested',
     );
+    if (r.auditIgnored > 0) {
+      stderr.writeln(
+        '${prefix}warning: $file has ${r.auditIgnored} Ignored mutants in an '
+        'audit run; their verdict is inconclusive',
+      );
+    }
     return {
       ...r.report.cast<String, dynamic>(),
       if (_coverageUnavailable) 'coverageUnavailable': true,

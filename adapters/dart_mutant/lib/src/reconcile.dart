@@ -24,6 +24,7 @@ class Reconciled {
     this.unmatchedEvents,
     this.unmatchedMutants, {
     this.ignoreGuardTripped = 0,
+    this.auditIgnored = 0,
   });
 
   final Map<String, Object?> report;
@@ -40,7 +41,27 @@ class Reconciled {
   /// Mutants an ignore covers that carry no Ignored event: the shim tested
   /// them, so the skip did not happen.
   final int ignoreGuardTripped;
+
+  /// Ignored mutants in an audit run, where the shim tests every mutant; the
+  /// caller warns about them.
+  final int auditIgnored;
 }
+
+/// The `auditVerdict` of a mutant an ignore covers in an audit run (spec
+/// "Verdict per status", ADR 0027): null for a status that carries none.
+/// A Killed with no live event may hide a compile error; a survivor of
+/// narrowed tests proves nothing; a Timeout is detected but not proven.
+String? auditVerdictFor(
+  String? status, {
+  required bool live,
+  required bool testsNarrowed,
+}) => switch (status) {
+  'Killed' => live ? 'noLongerNeeded' : 'inconclusive',
+  'Survived' => testsNarrowed ? 'inconclusive' : 'stillNeeded',
+  'NoCoverage' => 'uncovered',
+  'CompileError' || 'RuntimeError' || 'Timeout' || 'Ignored' => 'inconclusive',
+  _ => null,
+};
 
 /// Rewrites dart_mutant's [report] so it validates and agrees with the shim's
 /// [events] (protocol `mutantStarted` / `mutantTested` lines, decoded).
@@ -70,9 +91,10 @@ class Reconciled {
 /// RuntimeError (see [ignoreGuardReason]). In an [audit] run the shim tested
 /// every mutant, so there is no guard: a covered mutant keeps its status and
 /// its statusReason says whether the ignore is still needed (Killed: no longer
-/// needed; Timeout: the same, marked timed out; Survived or NoCoverage: still
-/// needed; CompileError and RuntimeError: "not audited", since nothing was detected
-/// or missed).
+/// needed; Timeout: timed out, not proven; Survived: still needed;
+/// NoCoverage: not reached; CompileError and RuntimeError: "not audited",
+/// since nothing was detected or missed), and its `auditVerdict` comes from
+/// [auditVerdictFor]. With [testsNarrowed] a survivor proves nothing.
 ///
 /// An [outOfScope] edit is a mutant a diff run's shim skipped without a word
 /// (outside the changed lines): the report mutant with the same file, start
@@ -84,6 +106,7 @@ Reconciled reconcile({
   required String Function(String path) readSource,
   ShimIgnores? ignores,
   bool audit = false,
+  bool testsNarrowed = false,
   List<Edit> outOfScope = const [],
 }) {
   final dropped = [...outOfScope];
@@ -127,7 +150,7 @@ Reconciled reconcile({
   final taken = <String>{};
   final files = <String, Object?>{};
   final unmatchedMutants = <String>[];
-  var matched = 0, reclassified = 0, guarded = 0;
+  var matched = 0, reclassified = 0, guarded = 0, auditIgnored = 0;
   for (final MapEntry(key: rawKey, value: rawFile)
       in (report['files'] as Map<String, dynamic>).entries) {
     final path = _relative(rawKey, workspaceRoot);
@@ -169,6 +192,7 @@ Reconciled reconcile({
         dropped.removeAt(skippedAt);
         continue;
       }
+      var live = false;
       final hit = edits.entries
           .where(
             (e) =>
@@ -180,6 +204,7 @@ Reconciled reconcile({
           .firstOrNull;
       if (hit != null) {
         matched++;
+        live = true;
         final edit = Edit(
           path,
           want.start,
@@ -244,7 +269,7 @@ Reconciled reconcile({
               'no end location in the dart_mutant report';
         }
       }
-      if (markers != null && mutant['status'] != 'Ignored') {
+      if (markers != null && (audit || mutant['status'] != 'Ignored')) {
         final match = matchIgnore(
           want,
           source: source,
@@ -252,15 +277,27 @@ Reconciled reconcile({
           rules: ignores!.rules,
         );
         if (match != null && audit) {
-          final status = mutant['status'];
+          final status = mutant['status'] as String?;
+          final verdict = auditVerdictFor(
+            status,
+            live: live,
+            testsNarrowed: testsNarrowed,
+          );
+          if (verdict != null) mutant['auditVerdict'] = verdict;
+          if (status == 'Ignored') auditIgnored++;
           if (status == 'Killed') {
             mutant['statusReason'] = 'ignore ${match.source} no longer needed';
           } else if (status == 'Timeout') {
-            // A timeout is a detection: the mutant is not a survivor.
+            // Detected for the score, but too weak to delete an ignore on.
             mutant['statusReason'] =
-                'ignore ${match.source} (timed out) no longer needed';
-          } else if (status == 'Survived' || status == 'NoCoverage') {
-            mutant['statusReason'] = 'ignore ${match.source} still needed';
+                'ignore ${match.source} (timed out, not proven)';
+          } else if (status == 'Survived') {
+            mutant['statusReason'] = testsNarrowed
+                ? 'ignore ${match.source} not proven needed (narrowed tests)'
+                : 'ignore ${match.source} still needed';
+          } else if (status == 'NoCoverage') {
+            mutant['statusReason'] =
+                'ignore ${match.source} not reached by the selected tests';
           } else if (status == 'CompileError' || status == 'RuntimeError') {
             // The test said nothing about the ignore: neither needed nor not.
             mutant['statusReason'] =
@@ -304,6 +341,7 @@ Reconciled reconcile({
     ],
     unmatchedMutants,
     ignoreGuardTripped: guarded,
+    auditIgnored: auditIgnored,
   );
 }
 

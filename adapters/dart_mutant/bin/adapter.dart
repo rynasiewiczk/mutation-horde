@@ -183,6 +183,7 @@ Future<void> main(List<String> args) async {
                 processes: processes,
                 ignoreFile: ignoreFile,
                 audit: auditRequested(Platform.environment),
+                testsNarrowed: testsNarrowedRequested(Platform.environment),
                 baselines: baselines,
                 flakyTests: flakyTests,
                 testIds: testIds,

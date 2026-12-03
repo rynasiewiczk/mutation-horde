@@ -54,6 +54,7 @@ Reconciled _run(
   ShimIgnores? ignores,
   String source = _source,
   bool audit = false,
+  bool testsNarrowed = false,
 }) => reconcile(
   report: _report(mutants),
   events: events,
@@ -61,6 +62,7 @@ Reconciled _run(
   readSource: (path) => path == _file ? source : throw StateError(path),
   ignores: ignores,
   audit: audit,
+  testsNarrowed: testsNarrowed,
 );
 
 Map<String, dynamic> _only(Reconciled r) =>
@@ -524,7 +526,7 @@ void main() {
     );
 
     test(
-      'audit: a matched Timeout mutant keeps Timeout and is no longer needed',
+      'audit: a matched Timeout mutant keeps Timeout and is not proven',
       () {
         final r = _run(
           [reportMutant()],
@@ -537,13 +539,13 @@ void main() {
         expect(m['status'], 'Timeout');
         expect(
           m['statusReason'],
-          'ignore $_file:2 (timed out) no longer needed',
+          'ignore $_file:2 (timed out, not proven)',
         );
         expect(r.ignoreGuardTripped, 0);
       },
     );
 
-    test('audit: a matched NoCoverage mutant is still needed', () {
+    test('audit: a matched NoCoverage mutant is not reached', () {
       final r = _run(
         [reportMutant(status: 'Survived')],
         [tested(edit(), 'NoCoverage')],
@@ -553,7 +555,7 @@ void main() {
       );
       final m = all(r).single;
       expect(m['status'], 'NoCoverage');
-      expect(m['statusReason'], contains('still needed'));
+      expect(m['statusReason'], isNot(contains('still needed')));
     });
 
     test(
@@ -593,6 +595,103 @@ void main() {
       expect(r.ignoreGuardTripped, 0);
     });
 
+    for (final c in const [
+      ['Killed', 'noLongerNeeded'],
+      ['Survived', 'stillNeeded'],
+      ['NoCoverage', 'uncovered'],
+      ['CompileError', 'inconclusive'],
+      ['RuntimeError', 'inconclusive'],
+      ['Timeout', 'inconclusive'],
+    ]) {
+      test('audit: a matched ${c[0]} mutant gets verdict ${c[1]}', () {
+        final r = _run(
+          [reportMutant(status: c[0] == 'Survived' ? 'Survived' : 'Killed')],
+          [tested(edit(), c[0])],
+          ignores: ignores,
+          source: marked,
+          audit: true,
+        );
+        final m = all(r).single;
+        expect(m['status'], c[0]);
+        expect(m['auditVerdict'], c[1]);
+        expect(r.ignoreGuardTripped, 0);
+      });
+    }
+
+    test('audit: a Killed with no live event is inconclusive', () {
+      final r = _run(
+        [reportMutant()],
+        const [],
+        ignores: ignores,
+        source: marked,
+        audit: true,
+      );
+      final m = all(r).single;
+      expect(m['status'], 'RuntimeError');
+      expect(m['auditVerdict'], 'inconclusive');
+    });
+
+    test('audit with narrowed tests: Survived is inconclusive', () {
+      final r = _run(
+        [reportMutant(status: 'Survived')],
+        [tested(edit(), 'Survived')],
+        ignores: ignores,
+        source: marked,
+        audit: true,
+        testsNarrowed: true,
+      );
+      final m = all(r).single;
+      expect(m['status'], 'Survived');
+      expect(m['auditVerdict'], 'inconclusive');
+      expect(m['statusReason'], isNot(contains('still needed')));
+    });
+
+    test('audit with narrowed tests: Killed stays noLongerNeeded', () {
+      final r = _run(
+        [reportMutant()],
+        [tested(edit(), 'Killed')],
+        ignores: ignores,
+        source: marked,
+        audit: true,
+        testsNarrowed: true,
+      );
+      expect(all(r).single['auditVerdict'], 'noLongerNeeded');
+    });
+
+    test('audit: an Ignored mutant is inconclusive and counted', () {
+      final r = _run(
+        [reportMutant()],
+        [ignoredEventFor(edit())],
+        ignores: ignores,
+        source: marked,
+        audit: true,
+      );
+      final m = all(r).single;
+      expect(m['status'], 'Ignored');
+      expect(m['auditVerdict'], 'inconclusive');
+      expect(r.auditIgnored, 1);
+    });
+
+    test('audit: a Pending mutant has no verdict', () {
+      final r = _run(
+        [reportMutant(status: 'Pending')],
+        const [],
+        ignores: ignores,
+        source: marked,
+        audit: true,
+      );
+      expect(all(r).single.containsKey('auditVerdict'), isFalse);
+    });
+
+    test('non-audit run: no mutant carries an auditVerdict', () {
+      final r = run(
+        [reportMutant(status: 'Survived')],
+        [ignoredEventFor(edit())],
+        with_: ignores,
+      );
+      expect(all(r).single.containsKey('auditVerdict'), isFalse);
+    });
+
     test('audit: an unmatched mutant is left alone', () {
       final r = _run(
         [_reportMutant(lt, lt + 1, '<=')],
@@ -601,6 +700,7 @@ void main() {
         audit: true,
       );
       expect(_only(r)['statusReason'], isNull);
+      expect(_only(r).containsKey('auditVerdict'), isFalse);
     });
 
     test('ignores disabled: no guard and no override', () {

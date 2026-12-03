@@ -18,6 +18,14 @@ const auditEnv = 'MUTATION_AUDIT';
 /// Whether [env] asks for an audit run.
 bool auditRequested(Map<String, String> env) => env[auditEnv] == '1';
 
+/// Set to `1` by the controller for an audit run over a narrowed test set
+/// (ADR 0027): a survivor then proves nothing about an ignore.
+const testsNarrowedEnv = 'MUTATION_TESTS_NARROWED';
+
+/// Whether [env] says an audit run's tests were narrowed.
+bool testsNarrowedRequested(Map<String, String> env) =>
+    env[testsNarrowedEnv] == '1';
+
 /// The ignores a shim applies: the parsed rules file (markers are read per
 /// mutant from the baseline snapshot).
 class ShimIgnores {
