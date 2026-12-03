@@ -6,6 +6,7 @@ import pl.rynasiewicz.mutationtesting.config.Grouping
 import pl.rynasiewicz.mutationtesting.config.ReportStatus
 import pl.rynasiewicz.mutationtesting.config.Workspace
 import pl.rynasiewicz.mutationtesting.controller.AdapterEvent
+import pl.rynasiewicz.mutationtesting.controller.AuditVerdict
 import pl.rynasiewicz.mutationtesting.controller.FileMutant
 import pl.rynasiewicz.mutationtesting.controller.FlakyNames
 import pl.rynasiewicz.mutationtesting.controller.MutantStatus
@@ -90,7 +91,9 @@ sealed interface RunEnd {
  * are marked in their output, and a disagreement adds a "(final report)" sibling and marks the live
  * leaf superseded. Not thread-safe: one reader feeds it.
  */
-class SmEventConverter(workspace: Workspace, private val sink: (SmEvent) -> Unit) : RunObserver {
+class SmEventConverter(workspace: Workspace, private val audit: Boolean = false, private val sink: (SmEvent) -> Unit) : RunObserver {
+    constructor(workspace: Workspace, sink: (SmEvent) -> Unit) : this(workspace, false, sink)
+
     private val mapping = StatusMapping(workspace.results?.statusMap)
     private val thresholds = workspace.results?.thresholds ?: BuiltInDefaults.workspace.results!!.thresholds!!
     private val grouping = workspace.tree?.grouping ?: BuiltInDefaults.workspace.tree?.grouping ?: Grouping.FILE
@@ -100,6 +103,8 @@ class SmEventConverter(workspace: Workspace, private val sink: (SmEvent) -> Unit
     private val flakyShown = mutableSetOf<String>()
     private val started = mutableSetOf<String>()
     private val results = mutableMapOf<String, MutantStatus>()
+    private val verdicts = mutableMapOf<String, AuditVerdict?>()
+    private var unknownVerdictWarned = false
     private var testCount = 0
 
     fun start() = sink(SmEvent.Output(legend()))
@@ -125,6 +130,7 @@ class SmEventConverter(workspace: Workspace, private val sink: (SmEvent) -> Unit
             leafStarted(event.mutant)
             sink(finished(event.mutant, lost = false))
             results[event.mutant.mutant.id] = event.mutant.mutant.status
+            verdicts[event.mutant.mutant.id] = event.mutant.mutant.auditVerdict(audit)
         }
         is AdapterEvent.Warning -> {
             val flaky = FlakyNames.legacyName(event.message)
@@ -184,6 +190,10 @@ class SmEventConverter(workspace: Workspace, private val sink: (SmEvent) -> Unit
         for (m in run.mutants) {
             val id = m.mutant.mutant.id
             val live = results[id]
+            val verdict = m.mutant.mutant.auditVerdict(audit)
+            if (live != null && live == m.mutant.mutant.status && verdict != null && verdict != verdicts[id]) {
+                sink(SmEvent.TestOutput(leafId(m.mutant), "Audit verdict (final report): $verdict\n"))
+            }
             when {
                 m.state == MutantState.LOST && live != null -> sink(SmEvent.TestOutput(leafId(m.mutant), "$LOST_NOTE\n"))
                 live == null -> {
@@ -241,6 +251,10 @@ class SmEventConverter(workspace: Workspace, private val sink: (SmEvent) -> Unit
         val display = if (status == MutantStatus.Pending) Display.IGNORED else mapping.display(ReportStatus.valueOf(status.name))
         val reason = r.raw["statusReason"]?.asText()
         val loc = r.location
+        if (audit && r.unknownAuditVerdict && !unknownVerdictWarned) {
+            unknownVerdictWarned = true
+            warning("an adapter sent an auditVerdict this controller does not know; such mutants are shown as inconclusive")
+        }
         val ignore = if (status == MutantStatus.Ignored && reason != null) IgnoreReason.parse(reason) else null
         val output = buildString {
             appendLine("Status: $status" + if (lost) " ($LOST_NOTE)" else "")
@@ -248,6 +262,7 @@ class SmEventConverter(workspace: Workspace, private val sink: (SmEvent) -> Unit
                 appendLine("Ignore reason: ${ignore.reason}")
                 ignore.source?.let { appendLine("Ignored by: $it") }
             } else if (reason != null) appendLine("Reason: $reason")
+            r.auditVerdict(audit)?.let { appendLine("Audit verdict: $it") }
             appendLine("Mutator: ${r.mutatorName}")
             appendLine("Replacement: ${r.replacement.orEmpty()}")
             appendLine("Location: ${m.file}:${loc.start.line}:${loc.start.column}-${loc.end.line}:${loc.end.column}")

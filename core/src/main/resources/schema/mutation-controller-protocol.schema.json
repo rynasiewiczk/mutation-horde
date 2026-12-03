@@ -56,7 +56,19 @@
       "properties": {
         "type": { "const": "mutantTested" },
         "protocolVersion": { "$ref": "#/$defs/protocolVersion" },
-        "mutant": { "properties": { "status": { "not": { "const": "Pending" } } } }
+        "mutant": {
+          "properties": {
+            "status": { "not": { "const": "Pending" } },
+            "auditVerdict": {
+              "description": "Optional, Audit runs only (ADR 0027): noLongerNeeded, stillNeeded, inconclusive or uncovered. Not an enum, so a newer value is accepted and read as inconclusive; an older adapter omits it and the reason text is read instead.",
+              "type": "string"
+            },
+            "auditIgnore": {
+              "description": "Optional, Audit runs only: the id of the ignore covering this mutant, `<path>:<line>` of an inline marker or a config rule's id.",
+              "type": "string"
+            }
+          }
+        }
       }
     },
     "warning": {

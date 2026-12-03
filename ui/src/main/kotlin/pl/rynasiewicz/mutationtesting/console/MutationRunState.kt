@@ -92,7 +92,7 @@ class MutationRunState(
 
     private fun run(handler: MutationProcessHandler, cancel: CancelToken, request: RunRequest, reports: Path, targetFiles: List<Path>): LastRun {
         val workspace = request.workspace
-        val converter = SmEventConverter(workspace) { event -> ServiceMessages.lines(event).forEach(handler::line) }
+        val converter = SmEventConverter(workspace, request.audit) { event -> ServiceMessages.lines(event).forEach(handler::line) }
         val events = Files.createTempFile(EVENTS_PREFIX, EVENTS_SUFFIX)
         val report = Files.createTempFile(REPORT_PREFIX, REPORT_SUFFIX).also(Files::delete)
         val commands = CommandRunner(launcher, slots, DocumentEditorLock())

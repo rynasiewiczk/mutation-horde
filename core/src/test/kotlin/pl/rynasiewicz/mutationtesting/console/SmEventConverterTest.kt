@@ -28,7 +28,48 @@ import pl.rynasiewicz.mutationtesting.report.Reconciler
 class SmEventConverterTest {
     private val events = mutableListOf<SmEvent>()
 
-    private fun converter(workspace: Workspace = Workspace()) = SmEventConverter(workspace) { events += it }
+    private fun converter(workspace: Workspace = Workspace(), audit: Boolean = false) = SmEventConverter(workspace, audit) { events += it }
+
+    private fun audited(id: String, status: String, verdict: String?): FileMutant {
+        val node = ProtocolFixtures.mutant(id, id.toInt(), status).also { if (verdict != null) it.put("auditVerdict", verdict) }
+        return FileMutant(ProtocolFixtures.FILE, MutantResult.fromJson(node))
+    }
+
+    @Test
+    fun `an audit leaf shows its verdict from the field, whatever its reason says`() {
+        val node = ProtocolFixtures.mutant("1", 1, "Killed").also {
+            it.put("statusReason", "ignore lib/a.dart:1 still needed")
+            it.put("auditVerdict", "noLongerNeeded")
+        }
+        converter(audit = true).event(AdapterEvent.MutantTested(FileMutant(ProtocolFixtures.FILE, MutantResult.fromJson(node))))
+        assertTrue("Audit verdict: noLongerNeeded" in of<SmEvent.TestFinished>().single().output)
+    }
+
+    @Test
+    fun `a verdict on a non-audit run is ignored`() {
+        converter().event(AdapterEvent.MutantTested(audited("1", "Killed", "noLongerNeeded")))
+        assertFalse("Audit verdict" in of<SmEvent.TestFinished>().single().output)
+    }
+
+    @Test
+    fun `an unknown verdict is inconclusive, the mutant is kept, and the run warns once`() {
+        val c = converter(audit = true)
+        c.event(AdapterEvent.MutantTested(audited("1", "Killed", "probablyFine")))
+        c.event(AdapterEvent.MutantTested(audited("2", "Survived", "alsoNew")))
+        assertEquals(2, of<SmEvent.TestFinished>().size)
+        assertTrue(of<SmEvent.TestFinished>().all { "Audit verdict: inconclusive" in it.output })
+        assertEquals(1, outputs().count { it.startsWith("Warning:") && "auditVerdict" in it }, outputs().toString())
+    }
+
+    @Test
+    fun `the final report's verdict wins over the live event's`() {
+        val c = converter(audit = true)
+        val live = audited("1", "Killed", "stillNeeded")
+        c.event(AdapterEvent.MutantTested(live))
+        val final = ProtocolFixtures.mutant("1", 1, "Killed").also { it.put("auditVerdict", "noLongerNeeded") }
+        c.finish(RunEnd.Reconciled(Reconciler.reconcile(listOf(AdapterEvent.MutantTested(live)), report(final), false), invalid = false, sampleSize = null))
+        assertTrue(of<SmEvent.TestOutput>().any { "Audit verdict (final report): noLongerNeeded" in it.text }, events.toString())
+    }
 
     private fun mutant(id: String, status: String, file: String = ProtocolFixtures.FILE, line: Int = id.toIntOrNull() ?: 1, reason: String? = null): FileMutant {
         val node = ProtocolFixtures.mutant(id, line, status)

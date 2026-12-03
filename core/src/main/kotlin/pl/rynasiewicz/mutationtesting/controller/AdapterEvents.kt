@@ -20,6 +20,22 @@ data class MutantResult(
     val location: Location,
     val raw: JsonNode,
 ) {
+    /** The adapter's `auditVerdict` text, absent from an older adapter (ADR 0027). */
+    private val auditVerdictText: String? get() = raw["auditVerdict"]?.takeIf { it.isTextual }?.asText()
+
+    /** The `auditIgnore` id of the ignore covering this mutant in an Audit run, absent from an older adapter. */
+    val auditIgnore: String? get() = raw["auditIgnore"]?.takeIf { it.isTextual }?.asText()
+
+    /** Whether the adapter sent an `auditVerdict` value this controller does not know. */
+    val unknownAuditVerdict: Boolean get() = auditVerdictText?.let { AuditVerdict.of(it) == null } == true
+
+    /**
+     * The verdict in an [audit] run: null outside one or when the adapter sent none (the caller then falls back to the
+     * reason text); an unknown value is [AuditVerdict.inconclusive], never a reason-text guess.
+     */
+    fun auditVerdict(audit: Boolean): AuditVerdict? =
+        if (!audit) null else auditVerdictText?.let { AuditVerdict.of(it) ?: AuditVerdict.inconclusive }
+
     companion object {
         fun fromJson(node: JsonNode): MutantResult = MutantResult(
             id = node["id"].asText(),

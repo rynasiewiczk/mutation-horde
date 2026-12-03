@@ -29,6 +29,43 @@ class RecordingObserver : RunObserver {
 }
 
 class EventReadersTest {
+    private fun decodeTested(verdict: String?): Pair<List<AdapterEvent>, List<String>> {
+        val observer = RecordingObserver()
+        val mutant = ProtocolFixtures.mutant("1", 1, "Killed").also { if (verdict != null) it.put("auditVerdict", verdict).put("auditIgnore", "lib/a.dart:3") }
+        EventDecoder(observer).decode(ProtocolFixtures.mutantTested(mutant).toString())
+        return observer.events to observer.warnings
+    }
+
+    private fun tested(events: List<AdapterEvent>) = (events.single() as AdapterEvent.MutantTested).mutant.mutant
+
+    @Test
+    fun `each audit verdict is parsed with its ignore id`() {
+        AuditVerdict.entries.forEach { v ->
+            val (events, warnings) = decodeTested(v.name)
+            assertEquals(emptyList<String>(), warnings)
+            assertEquals(v, tested(events).auditVerdict(audit = true))
+            assertEquals("lib/a.dart:3", tested(events).auditIgnore)
+        }
+    }
+
+    @Test
+    fun `an event without a verdict has none, so the reason text is the fallback`() {
+        assertNull(tested(decodeTested(null).first).auditVerdict(audit = true))
+    }
+
+    @Test
+    fun `an unknown verdict is accepted and read as inconclusive`() {
+        val (events, warnings) = decodeTested("probablyFine")
+        assertEquals(emptyList<String>(), warnings)
+        assertEquals(AuditVerdict.inconclusive, tested(events).auditVerdict(audit = true))
+        assertTrue(tested(events).unknownAuditVerdict)
+    }
+
+    @Test
+    fun `a verdict outside an audit run is ignored`() {
+        assertNull(tested(decodeTested("noLongerNeeded").first).auditVerdict(audit = false))
+    }
+
     private val prefix = "@@mutation "
     private val tested = ProtocolFixtures.mutantTested(ProtocolFixtures.mutant("1", 1, "Killed")).toString()
     private val finished = ProtocolFixtures.runFinished("report.json").toString()
