@@ -155,4 +155,40 @@ class RerunTest {
         + "\"flaky\":[\"p.JTest.t()\"]}", null, SOURCE);
     assertEquals(1, PlanInterceptorFactory.plan(run, List.of(mutant(1, 3)), "controller").size());
   }
+
+  @Test
+  void aLineMappedThroughTheSmapIsGuardedAtItsCallSite() throws Exception {
+    String smap = "SMAP\nC.kt\nKotlin\n*S Kotlin\n*F\n+ 1 C.kt\na/b/C\n*L\n1#1,5:1\n*E\n"
+        + "*S KotlinDebug\n*F\n+ 1 C.kt\na/b/C\n*L\n4#1:33,3\n*E\n";
+    Path kt = root.resolve("src/main/kotlin/a/b/C.kt");
+    Files.createDirectories(kt.getParent());
+    Files.writeString(kt, "package a.b\nclass C {\n  fun f() = 1\n  fun g() = inlined()\n}\n");
+    Location location = Location.location(ClassName.fromString("a.b.C"), "g", "()I");
+    MutationDetails inlined = new MutationDetails(new MutationIdentifier(location, 1, MATH), "C.kt", "replaced", 34, 0);
+    org.objectweb.asm.ClassWriter w = new org.objectweb.asm.ClassWriter(0);
+    w.visit(org.objectweb.asm.Opcodes.V11, org.objectweb.asm.Opcodes.ACC_PUBLIC, "a/b/C", null, "java/lang/Object", null);
+    w.visitSource("C.kt", smap);
+    w.visitEnd();
+    byte[] bytes = w.toByteArray();
+    for (String[] c : new String[][] {{"  fun g() = inlined()", "kept"}, {"  fun f() = 1", "skipped"}}) {
+      Files.writeString(root.resolve("events"), "");
+      Path rerun = root.resolve("rerun.json");
+      Files.writeString(rerun, signal(Mutants.id(inlined.getId()), c[0]));
+      Properties props = new Properties();
+      props.setProperty("eventsFile", root.resolve("events").toString());
+      props.setProperty("reportPath", root.resolve("report.json").toString());
+      props.setProperty("workspaceRoot", root.toString());
+      ControllerRun run = new ControllerRun(props, List.of(root.resolve("src/main/kotlin")), name -> bytes,
+          Map.of("MUTATION_RERUN", rerun.toString()));
+      assertEquals(c[1].equals("kept") ? 1 : 0, PlanInterceptorFactory.plan(run, List.of(inlined), "controller").size(), c[1]);
+    }
+  }
+
+  @Test
+  void aSingleMutantRerunWarnsAboutNoStaleIgnore() throws Exception {
+    String rule = "{\"rules\":[{\"path\":\"src/main/java/p/Other.java\",\"reason\":\"x\"}]}";
+    ControllerRun run = run(signal(ID_F, F_LINE), rule, SOURCE);
+    PlanInterceptorFactory.plan(run, List.of(mutant(1, 3)), "controller");
+    assertTrue(run.staleWarnings().isEmpty());
+  }
 }
