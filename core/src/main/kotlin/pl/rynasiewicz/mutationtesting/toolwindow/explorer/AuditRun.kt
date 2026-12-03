@@ -1,6 +1,8 @@
 package pl.rynasiewicz.mutationtesting.toolwindow.explorer
 
 import pl.rynasiewicz.mutationtesting.config.Capability
+import pl.rynasiewicz.mutationtesting.controller.AuditVerdict
+import pl.rynasiewicz.mutationtesting.controller.MutantResult
 import pl.rynasiewicz.mutationtesting.controller.MutantStatus
 import pl.rynasiewicz.mutationtesting.decoration.ReportKeys
 import pl.rynasiewicz.mutationtesting.history.HistoryEntry
@@ -21,8 +23,11 @@ object AuditRun {
     /** The reason wording the adapter gives an ignored mutant whose test could not say. */
     private const val NOT_AUDITED = "not audited"
 
-    /** The statuses that count as detecting a mutant an ignore covers. */
-    private val DETECTED = setOf(MutantStatus.Killed, MutantStatus.Timeout)
+    /**
+     * The statuses that count as detecting a mutant an ignore covers, for a report without `auditVerdict` (older adapter
+     * or history; ADR 0031 keeps this path until protocolVersion 2). With a verdict a Timeout is inconclusive (ADR 0027).
+     */
+    private val LEGACY_DETECTED = setOf(MutantStatus.Killed, MutantStatus.Timeout)
 
     /** [settings] is null exactly when [disabledReason] is set. */
     data class Plan(val settings: RunSettings?, val disabledReason: String?)
@@ -64,23 +69,31 @@ object AuditRun {
 
     fun tooltip(entry: HistoryEntry): String = ExplorerSurvivors.runTooltip(entry)
 
+    private fun reasonOf(m: MutantResult): String? = m.raw["statusReason"]?.takeUnless { it.isNull }?.asText()
+
     fun results(history: RunHistory, path: String, reportRoot: String?): Results {
         val entry = TargetRuns.of(history, path, reportRoot).audit
             ?: return Results(null, emptyList())
-        val lines = history.report(entry).files.flatMap { (key, file) ->
+        val lines = mutableListOf<String>()
+        var notAudited = 0
+        for ((key, file) in history.report(entry).files) {
             val workspacePath = ReportKeys.toWorkspace(key, reportRoot)
-            if (!ReportKeys.encloses(path, workspacePath)) return@flatMap emptyList()
-            file.mutants.mapNotNull { m ->
-                val reason = m.raw["statusReason"]?.takeUnless { it.isNull }?.asText()
-                // A timed-out mutant is detected too; the adapter marks it in the reason's wording only.
-                if (m.status !in DETECTED || reason?.endsWith(NO_LONGER_NEEDED) != true) null
-                else "$workspacePath:${m.location.start.line} $reason"
+            if (!ReportKeys.encloses(path, workspacePath)) continue
+            val (structured, legacy) = file.mutants.partition { it.auditVerdict(audit = true) != null }
+            // With verdicts: one line per ignore, the strongest evidence among its mutants deciding.
+            val audited = structured.map { AuditIgnores.Audited(it.auditIgnore, workspacePath, it.location.start.line, it.auditVerdict(audit = true)!!) }
+            AuditIgnores.perIgnore(audited).values.filter { it.verdict == AuditVerdict.noLongerNeeded }.forEach { ignore ->
+                val first = structured.first { (it.auditIgnore ?: "$workspacePath:${it.location.start.line}") == ignore.id }
+                lines += "$workspacePath:${ignore.line} ${reasonOf(first).orEmpty()}".trimEnd()
             }
-        }
-        // An ignored mutant that came back CompileError or RuntimeError says no more about its ignore.
-        val notAudited = history.report(entry).files.entries.sumOf { (key, file) ->
-            if (!ReportKeys.encloses(path, ReportKeys.toWorkspace(key, reportRoot))) 0
-            else file.mutants.count { it.raw["statusReason"]?.takeUnless { r -> r.isNull }?.asText()?.contains(NOT_AUDITED) == true }
+            notAudited += audited.count { it.verdict == AuditVerdict.inconclusive }
+            // Without: the reason text says it, mutant by mutant; a timed-out mutant counts as detected there.
+            legacy.forEach { m ->
+                val reason = reasonOf(m)
+                if (m.status in LEGACY_DETECTED && reason?.endsWith(NO_LONGER_NEEDED) == true) lines += "$workspacePath:${m.location.start.line} $reason"
+                // An ignored mutant that came back CompileError or RuntimeError says no more about its ignore.
+                if (reason?.contains(NOT_AUDITED) == true) notAudited++
+            }
         }
         return Results(entry, lines, notAudited)
     }

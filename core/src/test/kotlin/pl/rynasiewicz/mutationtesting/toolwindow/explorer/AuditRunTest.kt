@@ -26,6 +26,43 @@ class AuditRunTest {
     private fun mutant(id: String, line: Int, status: String, reason: String? = null): ObjectNode =
         ProtocolFixtures.mutant(id, line, status).also { if (reason != null) it.put("statusReason", reason) }
 
+    private fun audited(id: String, line: Int, status: String, verdict: String, ignore: String, reason: String? = null): ObjectNode =
+        mutant(id, line, status, reason).also { it.put("auditVerdict", verdict).put("auditIgnore", ignore) }
+
+    private fun auditOf(vararg mutants: ObjectNode) =
+        AuditRun.results(FakeHistory(listOf(HistoryEntry(runId = "v", target = file, finishedAtMillis = 5, audit = true) to report(*mutants))), file, reportRoot = null)
+
+    @Test
+    fun `a report with verdicts lists an ignore once all its mutants say no longer needed`() {
+        val results = auditOf(
+            audited("1", 1, "Killed", "noLongerNeeded", "$file:1", "ignore $file:1 no longer needed"),
+            audited("2", 1, "Killed", "noLongerNeeded", "$file:1", "ignore $file:1 no longer needed"),
+            audited("3", 5, "Killed", "noLongerNeeded", "mutation-ignore.json:path=lib/**", "ignore mutation-ignore.json#0 no longer needed"),
+            audited("4", 6, "Survived", "stillNeeded", "mutation-ignore.json:path=lib/**", "ignore mutation-ignore.json#0 still needed"),
+        )
+        assertEquals(listOf("$file:1 ignore $file:1 no longer needed"), results.lines)
+    }
+
+    @Test
+    fun `the verdict wins over the reason text`() {
+        val results = auditOf(audited("1", 1, "Killed", "stillNeeded", "$file:1", "ignore $file:1 no longer needed"))
+        assertTrue(results.lines.isEmpty())
+    }
+
+    @Test
+    fun `a Timeout with a verdict is inconclusive, never removable, and counted not audited`() {
+        val results = auditOf(audited("1", 1, "Timeout", "inconclusive", "$file:1", "ignore $file:1 (timed out, not proven)"))
+        assertTrue(results.lines.isEmpty())
+        assertEquals(1, results.notAudited)
+    }
+
+    @Test
+    fun `an unknown verdict is inconclusive and never falls back to the reason`() {
+        val results = auditOf(audited("1", 1, "Killed", "probablyFine", "$file:1", "ignore $file:1 no longer needed"))
+        assertTrue(results.lines.isEmpty())
+        assertEquals(1, results.notAudited)
+    }
+
     private fun report(vararg mutants: ObjectNode): MutationReport {
         val tree = ProtocolFixtures.report("2")
         val file = tree["files"][ProtocolFixtures.FILE] as ObjectNode

@@ -4,6 +4,7 @@ import com.fasterxml.jackson.annotation.JsonIgnore
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties
 import pl.rynasiewicz.mutationtesting.config.ConfigJson
 import pl.rynasiewicz.mutationtesting.config.Storage
+import pl.rynasiewicz.mutationtesting.controller.AuditVerdict
 import pl.rynasiewicz.mutationtesting.controller.Closures
 import pl.rynasiewicz.mutationtesting.controller.FileMutant
 import pl.rynasiewicz.mutationtesting.controller.MutantStatus
@@ -82,6 +83,8 @@ data class HistoryEntry(
     val partialReason: String? = null,
     /** In an audit run, how many ignores the adapter could not test (`runFinished.unaudited`); null when it said nothing. */
     val unaudited: Int? = null,
+    /** An audit run's `auditVerdict` per mutant key, like [statuses]; empty for another run or an entry written before verdicts. */
+    val auditVerdicts: Map<String, AuditVerdict> = emptyMap(),
 ) {
     /** Its keys can be joined to another run's: id keys always, position keys only once re-keyed. */
     @get:JsonIgnore
@@ -185,6 +188,7 @@ class HistoryStore(private val dir: Path, private val workspace: String, private
         val name = storage.reportName!!.replace(RUN_ID, runId).replace(WORKSPACE, workspace)
         Files.createDirectories(dir)
         Files.write(dir.resolve(name), ConfigJson.mapper.writeValueAsBytes(report!!.toJson()))
+        val keys = MutantKeys.compute(report.mutants, report.files.mapValues { it.value.source }, stableIds).map { it.key }
         val entry = HistoryEntry(
             runId = runId,
             workspace = workspace,
@@ -194,8 +198,7 @@ class HistoryStore(private val dir: Path, private val workspace: String, private
             sampleSize = sampleSize,
             stableIds = stableIds,
             mutationScore = Metrics.of(report.mutants.map { it.mutant.status }).mutationScore,
-            statuses = MutantKeys.compute(report.mutants, report.files.mapValues { it.value.source }, stableIds)
-                .map { it.key }.zip(report.mutants.map { it.mutant.status }).toMap(),
+            statuses = keys.zip(report.mutants.map { it.mutant.status }).toMap(),
             target = target,
             watched = watched,
             sources = sources,
@@ -216,6 +219,7 @@ class HistoryStore(private val dir: Path, private val workspace: String, private
             partialRun = partialRun,
             partialReason = partialReason,
             unaudited = unaudited,
+            auditVerdicts = keys.zip(report.mutants).mapNotNull { (key, m) -> m.mutant.auditVerdict(audit)?.let { key to it } }.toMap(),
         )
         Files.write(dir.resolve(name + ENTRY_SUFFIX), ConfigJson.mapper.writeValueAsBytes(entry))
         prune()

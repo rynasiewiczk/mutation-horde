@@ -11,6 +11,7 @@ import pl.rynasiewicz.mutationtesting.config.ConfigJson
 import pl.rynasiewicz.mutationtesting.config.ConfigSchema
 import pl.rynasiewicz.mutationtesting.config.Storage
 import pl.rynasiewicz.mutationtesting.controller.AdapterEvent
+import pl.rynasiewicz.mutationtesting.controller.AuditVerdict
 import pl.rynasiewicz.mutationtesting.controller.Closures
 import pl.rynasiewicz.mutationtesting.controller.FileMutant
 import pl.rynasiewicz.mutationtesting.controller.MutantResult
@@ -52,6 +53,38 @@ class HistoryStoreTest {
     private fun recordFor(store: HistoryStore, report: MutationReport, audit: Boolean) =
         (store.record(RunRecord(Reconciler.reconcile(emptyList(), report, false), report, invalid = false, stableIds = true, sampleSize = null, target = "lib/a.dart", audit = audit)) as RecordResult.Stored).entry
             .also { now = now.plus(Duration.ofMinutes(1)) }
+
+    private fun verdictReport(vararg verdicts: Pair<String, String?>) = MutationReport.read(
+        ProtocolFixtures.report(
+            "2",
+            *verdicts.mapIndexed { i, (status, verdict) ->
+                ProtocolFixtures.mutant("${i + 1}", i + 1, status).also { if (verdict != null) it.put("auditVerdict", verdict) }
+            }.toTypedArray(),
+        ),
+    )
+
+    @Test
+    fun `audit verdicts round-trip through the entry, keyed like statuses`() {
+        val store = store()
+        val stored = recordFor(store, verdictReport("Killed" to "noLongerNeeded", "Survived" to "stillNeeded", "Survived" to null), audit = true)
+        val expected = mapOf("id:1" to AuditVerdict.noLongerNeeded, "id:2" to AuditVerdict.stillNeeded)
+        assertEquals(expected, stored.auditVerdicts)
+        assertEquals(expected, store.load().entries.single().auditVerdicts)
+    }
+
+    @Test
+    fun `a verdict on a non-audit run is not recorded`() {
+        assertTrue(recordFor(store(), verdictReport("Killed" to "noLongerNeeded"), audit = false).auditVerdicts.isEmpty())
+    }
+
+    @Test
+    fun `an entry written before verdicts existed still reads as an audit entry`() {
+        val old = """{"runId":"r","workspace":"app","finishedAtMillis":1,"report":"r.json","audit":true}"""
+        val entry = ConfigJson.mapper.readValue(old, HistoryEntry::class.java)
+        assertTrue(entry.audit)
+        assertTrue(entry.auditVerdicts.isEmpty())
+        assertFalse(entry.scored)
+    }
 
     @Test
     fun `import closure digests round-trip and an entry without them reads as none`() {
