@@ -1,0 +1,576 @@
+{
+ "description": "Golden cases for the pure combine step of a shard's Unmutated test runs (CONTEXT.md: Unmutated-run cases). outcomes: test name to passed|failed|notRun; null = the run wrote no report; notRun equals absent. Names compare and sort by UTF-16 code units.",
+ "cases": [
+  {
+   "name": "two equal green runs",
+   "runs": [
+    {
+     "exitCode": 0,
+     "outcomes": {
+      "T": "passed"
+     }
+    },
+    {
+     "exitCode": 0,
+     "outcomes": {
+      "T": "passed"
+     }
+    }
+   ],
+   "expect": {
+    "green": true,
+    "flaky": [],
+    "warnings": [],
+    "failures": [],
+    "allCrashed": false
+   }
+  },
+  {
+   "name": "flaky by differing outcome",
+   "runs": [
+    {
+     "exitCode": 1,
+     "outcomes": {
+      "T": "failed",
+      "U": "passed"
+     }
+    },
+    {
+     "exitCode": 0,
+     "outcomes": {
+      "T": "passed",
+      "U": "passed"
+     }
+    }
+   ],
+   "expect": {
+    "green": true,
+    "flaky": [
+     "T"
+    ],
+    "warnings": [],
+    "failures": [],
+    "allCrashed": false
+   }
+  },
+  {
+   "name": "flaky by a test in one run only",
+   "runs": [
+    {
+     "exitCode": 0,
+     "outcomes": {
+      "T": "passed"
+     }
+    },
+    {
+     "exitCode": 0,
+     "outcomes": {
+      "T": "passed",
+      "U": "passed"
+     }
+    }
+   ],
+   "expect": {
+    "green": true,
+    "flaky": [
+     "U"
+    ],
+    "warnings": [],
+    "failures": [],
+    "allCrashed": false
+   }
+  },
+  {
+   "name": "notRun in one run and passed in the other is flaky",
+   "runs": [
+    {
+     "exitCode": 0,
+     "outcomes": {
+      "T": "notRun"
+     }
+    },
+    {
+     "exitCode": 0,
+     "outcomes": {
+      "T": "passed"
+     }
+    }
+   ],
+   "expect": {
+    "green": true,
+    "flaky": [
+     "T"
+    ],
+    "warnings": [],
+    "failures": [],
+    "allCrashed": false
+   }
+  },
+  {
+   "name": "notRun in one run equals absent in the other",
+   "runs": [
+    {
+     "exitCode": 0,
+     "outcomes": {
+      "T": "notRun"
+     }
+    },
+    {
+     "exitCode": 0,
+     "outcomes": {}
+    }
+   ],
+   "expect": {
+    "green": true,
+    "flaky": [],
+    "warnings": [],
+    "failures": [],
+    "allCrashed": false
+   }
+  },
+  {
+   "name": "both runs failing the same test is red with its name",
+   "runs": [
+    {
+     "exitCode": 1,
+     "outcomes": {
+      "T": "failed",
+      "U": "passed"
+     }
+    },
+    {
+     "exitCode": 1,
+     "outcomes": {
+      "T": "failed",
+      "U": "passed"
+     }
+    }
+   ],
+   "expect": {
+    "green": false,
+    "flaky": [],
+    "warnings": [],
+    "failures": [
+     "T"
+    ],
+    "allCrashed": false
+   }
+  },
+  {
+   "name": "three runs: failing in all is red",
+   "runs": [
+    {
+     "exitCode": 1,
+     "outcomes": {
+      "a": "failed",
+      "b": "failed"
+     }
+    },
+    {
+     "exitCode": 1,
+     "outcomes": {
+      "a": "failed",
+      "b": "passed"
+     }
+    },
+    {
+     "exitCode": 1,
+     "outcomes": {
+      "a": "failed",
+      "b": "passed"
+     }
+    }
+   ],
+   "expect": {
+    "green": false,
+    "flaky": [],
+    "warnings": [],
+    "failures": [
+     "a"
+    ],
+    "allCrashed": false
+   }
+  },
+  {
+   "name": "three runs: failing in some is flaky",
+   "runs": [
+    {
+     "exitCode": 1,
+     "outcomes": {
+      "T": "failed"
+     }
+    },
+    {
+     "exitCode": 0,
+     "outcomes": {
+      "T": "passed"
+     }
+    },
+    {
+     "exitCode": 1,
+     "outcomes": {
+      "T": "failed"
+     }
+    }
+   ],
+   "expect": {
+    "green": true,
+    "flaky": [
+     "T"
+    ],
+    "warnings": [],
+    "failures": [],
+    "allCrashed": false
+   }
+  },
+  {
+   "name": "three runs: the first usable run is the reference",
+   "runs": [
+    {
+     "exitCode": 1,
+     "outcomes": null
+    },
+    {
+     "exitCode": 0,
+     "outcomes": {
+      "T": "passed"
+     }
+    },
+    {
+     "exitCode": 1,
+     "outcomes": {
+      "T": "failed"
+     }
+    },
+    {
+     "exitCode": 1,
+     "outcomes": {
+      "T": "failed"
+     }
+    }
+   ],
+   "expect": {
+    "green": true,
+    "flaky": [
+     "T"
+    ],
+    "warnings": [
+     "Unmutated test run 1 crashed (exit code 1, no failing test named); dropped from the flaky comparison"
+    ],
+    "failures": [],
+    "allCrashed": false
+   }
+  },
+  {
+   "name": "a crashed run is dropped with a warning",
+   "runs": [
+    {
+     "exitCode": 1,
+     "outcomes": null
+    },
+    {
+     "exitCode": 0,
+     "outcomes": {
+      "T": "passed"
+     }
+    },
+    {
+     "exitCode": 1,
+     "outcomes": {
+      "T": "failed"
+     }
+    }
+   ],
+   "expect": {
+    "green": true,
+    "flaky": [
+     "T"
+    ],
+    "warnings": [
+     "Unmutated test run 1 crashed (exit code 1, no failing test named); dropped from the flaky comparison"
+    ],
+    "failures": [],
+    "allCrashed": false
+   }
+  },
+  {
+   "name": "a non-zero run naming no failing test is a crash",
+   "runs": [
+    {
+     "exitCode": 0,
+     "outcomes": {
+      "T": "passed"
+     }
+    },
+    {
+     "exitCode": 1,
+     "outcomes": {
+      "T": "passed"
+     }
+    },
+    {
+     "exitCode": 1,
+     "outcomes": {
+      "T": "failed"
+     }
+    }
+   ],
+   "expect": {
+    "green": true,
+    "flaky": [
+     "T"
+    ],
+    "warnings": [
+     "Unmutated test run 2 crashed (exit code 1, no failing test named); dropped from the flaky comparison"
+    ],
+    "failures": [],
+    "allCrashed": false
+   }
+  },
+  {
+   "name": "every run crashed",
+   "runs": [
+    {
+     "exitCode": 1,
+     "outcomes": null
+    },
+    {
+     "exitCode": 1,
+     "outcomes": {
+      "T": "passed"
+     }
+    }
+   ],
+   "expect": {
+    "green": false,
+    "flaky": [],
+    "warnings": [
+     "Unmutated test run 1 crashed (exit code 1, no failing test named); dropped from the flaky comparison",
+     "Unmutated test run 2 crashed (exit code 1, no failing test named); dropped from the flaky comparison"
+    ],
+    "failures": [],
+    "allCrashed": true
+   }
+  },
+  {
+   "name": "a single crashed run",
+   "runs": [
+    {
+     "exitCode": 1,
+     "outcomes": null
+    }
+   ],
+   "expect": {
+    "green": false,
+    "flaky": [],
+    "warnings": [
+     "Unmutated test run 1 crashed (exit code 1, no failing test named); dropped from the flaky comparison"
+    ],
+    "failures": [],
+    "allCrashed": true
+   }
+  },
+  {
+   "name": "one usable run, green",
+   "runs": [
+    {
+     "exitCode": 1,
+     "outcomes": null
+    },
+    {
+     "exitCode": 0,
+     "outcomes": {
+      "T": "passed"
+     }
+    }
+   ],
+   "expect": {
+    "green": true,
+    "flaky": [],
+    "warnings": [
+     "Unmutated test run 1 crashed (exit code 1, no failing test named); dropped from the flaky comparison"
+    ],
+    "failures": [],
+    "allCrashed": false
+   }
+  },
+  {
+   "name": "one usable run, red names its failures",
+   "runs": [
+    {
+     "exitCode": 1,
+     "outcomes": null
+    },
+    {
+     "exitCode": 1,
+     "outcomes": {
+      "T": "failed",
+      "U": "passed"
+     }
+    }
+   ],
+   "expect": {
+    "green": false,
+    "flaky": [],
+    "warnings": [
+     "Unmutated test run 1 crashed (exit code 1, no failing test named); dropped from the flaky comparison"
+    ],
+    "failures": [
+     "T"
+    ],
+    "allCrashed": false
+   }
+  },
+  {
+   "name": "a single green run",
+   "runs": [
+    {
+     "exitCode": 0,
+     "outcomes": {
+      "T": "passed"
+     }
+    }
+   ],
+   "expect": {
+    "green": true,
+    "flaky": [],
+    "warnings": [],
+    "failures": [],
+    "allCrashed": false
+   }
+  },
+  {
+   "name": "a single red run names its failures",
+   "runs": [
+    {
+     "exitCode": 1,
+     "outcomes": {
+      "T": "failed",
+      "U": "passed"
+     }
+    }
+   ],
+   "expect": {
+    "green": false,
+    "flaky": [],
+    "warnings": [],
+    "failures": [
+     "T"
+    ],
+    "allCrashed": false
+   }
+  },
+  {
+   "name": "a run with no report among two usable runs turns flaky detection off",
+   "runs": [
+    {
+     "exitCode": 0,
+     "outcomes": {
+      "T": "passed"
+     }
+    },
+    {
+     "exitCode": 0,
+     "outcomes": null
+    }
+   ],
+   "expect": {
+    "green": true,
+    "flaky": [],
+    "warnings": [
+     "Unmutated test run 2 wrote no readable test report; flaky test detection is off"
+    ],
+    "failures": [],
+    "allCrashed": false
+   }
+  },
+  {
+   "name": "a single green run with no report is green",
+   "runs": [
+    {
+     "exitCode": 0,
+     "outcomes": null
+    }
+   ],
+   "expect": {
+    "green": true,
+    "flaky": [],
+    "warnings": [],
+    "failures": [],
+    "allCrashed": false
+   }
+  },
+  {
+   "name": "flaky names sort by UTF-16 code units",
+   "runs": [
+    {
+     "exitCode": 0,
+     "outcomes": {
+      "B": "passed",
+      "a": "passed",
+      "\ud83d\ude00": "passed",
+      "\uff5e": "passed"
+     }
+    },
+    {
+     "exitCode": 1,
+     "outcomes": {
+      "B": "failed",
+      "a": "failed",
+      "\ud83d\ude00": "failed",
+      "\uff5e": "failed",
+      "z": "passed"
+     }
+    }
+   ],
+   "expect": {
+    "green": true,
+    "flaky": [
+     "B",
+     "a",
+     "z",
+     "\ud83d\ude00",
+     "\uff5e"
+    ],
+    "warnings": [],
+    "failures": [],
+    "allCrashed": false
+   }
+  },
+  {
+   "name": "failure names sort by UTF-16 code units",
+   "runs": [
+    {
+     "exitCode": 1,
+     "outcomes": {
+      "\uff5e": "failed",
+      "a": "failed",
+      "\ud83d\ude00": "failed",
+      "B": "failed"
+     }
+    },
+    {
+     "exitCode": 1,
+     "outcomes": {
+      "a": "failed",
+      "B": "failed",
+      "\uff5e": "failed",
+      "\ud83d\ude00": "failed"
+     }
+    }
+   ],
+   "expect": {
+    "green": false,
+    "flaky": [],
+    "warnings": [],
+    "failures": [
+     "B",
+     "a",
+     "\ud83d\ude00",
+     "\uff5e"
+    ],
+    "allCrashed": false
+   }
+  }
+ ]
+}
