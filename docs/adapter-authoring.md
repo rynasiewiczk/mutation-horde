@@ -179,6 +179,8 @@ Descriptor templates may also use `${adapterDir}` (the extracted adapter, writte
 
 Set by `CommandRunner.expand` (constants in `CommandRunner` and `MutatorEnv`). The controller-only ones are
 stripped from the inherited environment first, so a stale copy never reaches a command.
+A name in this table set in `adapter.env` is dropped (letter case ignored), with one run warning naming it, so a
+workspace cannot override what the controller decides.
 
 | Variable | When | Value |
 |---|---|---|

@@ -177,12 +177,12 @@ class CommandRunnerTest {
     }
 
     @Test
-    fun `an adapter env entry still passes through and wins over a stripped name`() {
+    fun `an adapter env entry passes through, and one named like a stripped name is dropped`() {
         val launcher = FakeLauncher(mapOf("run" to ok(), "cleanup" to Script()))
         runner(launcher).run(workspace(env = mapOf("MY_TOOL" to "x", MutatorEnv.NAME to "adapter-set")), context(), RecordingObserver())
         val child = launcher.launches.first().childEnv(inherited)
         assertEquals("x", child["MY_TOOL"])
-        assertEquals("adapter-set", child[MutatorEnv.NAME])
+        assertFalse(MutatorEnv.NAME in child)
     }
 
     @Test
@@ -218,6 +218,39 @@ class CommandRunnerTest {
         val launcher = FakeLauncher(mapOf("run" to ok(), "cleanup" to Script()))
         runner(launcher).run(workspace().copy(nestedRoots = listOf("Clients/FlutterApp", "tools/x")), context(), RecordingObserver())
         assertEquals("Clients/FlutterApp\ntools/x", launcher.launches.first().env[CommandRunner.NESTED_ROOTS_ENV])
+    }
+
+    @Test
+    fun `an adapter env entry named like a controller variable is dropped with one warning naming it, in any case`() {
+        CommandRunner.CONTROLLER_ENV.forEach { name ->
+            listOf(name, name.lowercase()).forEach { key ->
+                val launcher = FakeLauncher(mapOf("run" to ok(), "cleanup" to Script()))
+                val observer = RecordingObserver()
+                runner(launcher).run(workspace(env = mapOf(key to "x", "KEEP" to "v")), context(), observer)
+                launcher.launches.forEach { launch ->
+                    assertFalse(launch.env.keys.any { it.equals(name, ignoreCase = true) }, "$key reached ${launch.argv.first()}")
+                    assertEquals("v", launch.env["KEEP"])
+                }
+                assertEquals(1, observer.warnings.count { key in it }, "$key: ${observer.warnings}")
+            }
+        }
+    }
+
+    @Test
+    fun `adapter env cannot override a value the controller sets`() {
+        val launcher = FakeLauncher(mapOf("run" to ok(), "cleanup" to Script()))
+        val ws = workspace(env = mapOf(CommandRunner.NESTED_ROOTS_ENV to "evil")).copy(nestedRoots = listOf("a"))
+        runner(launcher).run(ws, context(), RecordingObserver())
+        assertEquals("a", launcher.launches.first().env[CommandRunner.NESTED_ROOTS_ENV])
+    }
+
+    @Test
+    fun `adapter env without a controller name passes through with no warning`() {
+        val launcher = FakeLauncher(mapOf("run" to ok(), "cleanup" to Script()))
+        val observer = RecordingObserver()
+        runner(launcher).run(workspace(env = mapOf("KEEP" to "v")), context(), observer)
+        assertEquals("v", launcher.launches.first().env["KEEP"])
+        assertTrue(observer.warnings.isEmpty(), observer.warnings.toString())
     }
 
     @Test

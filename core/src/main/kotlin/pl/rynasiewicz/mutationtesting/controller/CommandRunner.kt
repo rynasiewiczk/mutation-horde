@@ -265,6 +265,9 @@ class CommandRunner(
         } catch (e: VariableException) {
             return RunResult(RunOutcome.ConfigProblem(e.message!!), emptyList(), invalid = false)
         }
+        adapter.env.orEmpty().keys.filter(::isControllerEnv).forEach {
+            observer.warning("adapter.env entry $it is set only by the controller and was dropped")
+        }
         val slot = slots.acquire(workspace.name!!, exclusive, workspace.concurrency?.parallelRuns ?: 1)
             ?: return RunResult(RunOutcome.Busy, emptyList(), invalid = false)
         val guard = if (inPlace) context.journal?.let(::InPlaceGuard) else null
@@ -430,8 +433,11 @@ class CommandRunner(
         val changed = context.changedLinesFile?.let { mapOf(CHANGED_LINES_ENV to it.toAbsolutePath().toString()) }.orEmpty()
         val mutators = MutatorEnv.value(workspace)?.let { mapOf(MutatorEnv.NAME to it) }.orEmpty()
         val baseline = workspace.baselineRuns?.takeIf { Capability.BASELINE_RUNS in adapter.capabilities.orEmpty() }?.let { mapOf(BASELINE_RUNS_ENV to it.toString()) }.orEmpty()
-        return variables.expandArgv(if (parallel) argv else ArgvRules.withoutJobs(argv)) to nested + audit + changed + rerun + mutators + baseline + adapter.env.orEmpty().mapValues { variables.expand(it.value) }
+        return variables.expandArgv(if (parallel) argv else ArgvRules.withoutJobs(argv)) to nested + audit + changed + rerun + mutators + baseline + adapter.env.orEmpty().filterKeys { !isControllerEnv(it) }.mapValues { variables.expand(it.value) }
     }
+
+    /** A controller-only name cannot come from `adapter.env`, whatever its letter case (Windows names ignore case). */
+    private fun isControllerEnv(name: String) = CONTROLLER_ENV.any { it.equals(name, ignoreCase = true) }
 
     private fun pump(stream: InputStream, sink: (String) -> Unit): Thread = thread(isDaemon = true) {
         stream.reader(StandardCharsets.UTF_8).use { reader ->

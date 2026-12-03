@@ -75,6 +75,12 @@ class AdapterAuthoringGuideTest {
         assertTrue("run" in adapterCommands(), adapterCommands().toString())
     }
 
+    @Test
+    fun `the guide says a controller variable set in adapter env is dropped`() {
+        val text = Files.readString(guide)
+        assertTrue("A name in this table set in `adapter.env` is dropped" in text, "docs/adapter-authoring.md section 4 must say reserved names in adapter.env are dropped")
+    }
+
     private companion object {
         val ENV_LITERAL = Regex("\"(MUTATION_[A-Z_]+)\"")
     }
