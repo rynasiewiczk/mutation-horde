@@ -47,14 +47,14 @@ class RunConfigCheck(private val isTrusted: () -> Boolean, private val isRunning
         val workspace = config.workspaces.orEmpty().first { it.name == name }
         val declared = workspace.adapter?.capabilities.orEmpty()
         val problems = mutableListOf<String>()
-        fun needs(set: Boolean, capability: String, gate: Boolean, what: String) {
-            if (set && !gate) problems += "$what is set, but the adapter does not declare $capability"
+        fun needs(set: Boolean, capability: Capability, gate: Boolean, what: String) {
+            if (set && !gate) problems += "$what is set, but the adapter does not declare ${capability.wireName}"
         }
         val gates = Gates.of(workspace)
-        needs(workspace.defaults?.timeout != null, "mutantTimeout", gates.timeout, "A per-mutant timeout")
-        needs(workspace.defaults?.sample != null, "sample", gates.sample, "A sample size")
-        needs(settings.nested != null, "nested", gates.nested, "The nested option")
-        needs(settings.tests != null, "testSelection", gates.tests, "Selected tests")
+        needs(workspace.defaults?.timeout != null, Capability.MUTANT_TIMEOUT, gates.timeout, "A per-mutant timeout")
+        needs(workspace.defaults?.sample != null, Capability.SAMPLE, gates.sample, "A sample size")
+        needs(settings.nested != null, Capability.NESTED, gates.nested, "The nested option")
+        needs(settings.tests != null, Capability.TEST_SELECTION, gates.tests, "Selected tests")
         // The merged defaults hold the run configuration's value too, so one check covers every layer.
         if (workspace.defaults?.jobs != null && !gates.jobs) problems += JOBS_IGNORED
         problems += ArgvRules.problems(workspace.adapter!!)
@@ -64,7 +64,7 @@ class RunConfigCheck(private val isTrusted: () -> Boolean, private val isRunning
             val files = request.target?.split(RerunPlan.SEPARATOR).orEmpty()
                 .filter { runCatching { Files.isRegularFile(request.workspaceRoot.resolve(it)) }.getOrDefault(false) }
             if (Capability.FILE_TARGET !in declared) {
-                files.forEach { problems += "The target $it is a file, but the adapter does not declare fileTarget" }
+                files.forEach { problems += "The target $it is a file, but the adapter does not declare ${Capability.FILE_TARGET.wireName}" }
             }
         } catch (e: VariableException) {
             problems += e.message!!

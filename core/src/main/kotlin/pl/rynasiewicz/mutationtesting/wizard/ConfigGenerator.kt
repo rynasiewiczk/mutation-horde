@@ -3,6 +3,7 @@ package pl.rynasiewicz.mutationtesting.wizard
 import com.fasterxml.jackson.databind.JsonNode
 import com.fasterxml.jackson.databind.node.ArrayNode
 import com.fasterxml.jackson.databind.node.ObjectNode
+import pl.rynasiewicz.mutationtesting.config.Capability
 import pl.rynasiewicz.mutationtesting.config.ConfigLayers
 
 /** What [ConfigGenerator.generate] returns: the files to write, or why it refused. */
@@ -27,8 +28,6 @@ data class GeneratedConfig(val committed: ObjectNode, val local: ObjectNode) : G
  * overrides already on disk are kept. Merging the two gives the model back.
  */
 object ConfigGenerator {
-    private const val MUTANT_TIMEOUT = "mutantTimeout"
-    private const val PARALLEL_JOBS = "parallelJobs"
     private const val DEFAULTS = "defaults"
     private const val JOBS = "jobs"
     private const val TIMEOUT = "timeout"
@@ -48,7 +47,7 @@ object ConfigGenerator {
     fun asksTimeout(descriptor: AdapterDescriptor): Boolean = claimsMutantTimeout(descriptor.workspace)
 
     /** `jobs` is asked only when the adapter can run jobs in parallel safely. */
-    fun asksJobs(descriptor: AdapterDescriptor): Boolean = claims(descriptor.workspace, PARALLEL_JOBS)
+    fun asksJobs(descriptor: AdapterDescriptor): Boolean = claims(descriptor.workspace, Capability.PARALLEL_JOBS)
 
     /** Step errors, one per line. */
     fun errorList(errors: List<String>): String = errors.joinToString("\n")
@@ -75,16 +74,16 @@ object ConfigGenerator {
         for (workspace in prepared["workspaces"] as ArrayNode) {
             workspace as ObjectNode
             if (!claimsMutantTimeout(workspace)) ConfigLayers.remove(workspace, listOf(DEFAULTS, TIMEOUT))
-            if (!claims(workspace, PARALLEL_JOBS)) ConfigLayers.remove(workspace, listOf(DEFAULTS, JOBS))
+            if (!claims(workspace, Capability.PARALLEL_JOBS)) ConfigLayers.remove(workspace, listOf(DEFAULTS, JOBS))
         }
         val split = ConfigLayers.split(prepared, existingLocal, alwaysLocal = listOf(listOf(DEFAULTS, JOBS)))
         return GeneratedConfig(split.committed, split.local)
     }
 
-    private fun claimsMutantTimeout(workspace: JsonNode): Boolean = claims(workspace, MUTANT_TIMEOUT)
+    private fun claimsMutantTimeout(workspace: JsonNode): Boolean = claims(workspace, Capability.MUTANT_TIMEOUT)
 
-    private fun claims(workspace: JsonNode, capability: String): Boolean =
-        workspace.path("adapter").path("capabilities").any { it.asText() == capability }
+    private fun claims(workspace: JsonNode, capability: Capability): Boolean =
+        workspace.path("adapter").path("capabilities").any { it.asText() == capability.wireName }
 
     /** Each adapter argv element in [workspace] that [generate] would refuse, as `adapter.<cmd>` to the element. */
     internal fun argvMachinePaths(workspace: JsonNode, at: List<String> = emptyList()): List<Pair<String, String>> =

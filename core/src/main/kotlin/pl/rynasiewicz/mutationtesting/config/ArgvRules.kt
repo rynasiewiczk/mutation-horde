@@ -6,10 +6,6 @@ object ArgvRules {
         "timeout" to Capability.MUTANT_TIMEOUT,
         "mutants" to Capability.MUTANT_TARGET,
     )
-    private val capabilityNames = mapOf(
-        Capability.MUTANT_TIMEOUT to "mutantTimeout",
-        Capability.MUTANT_TARGET to "mutantTarget",
-    )
 
     /** The problem with [argv] for [adapter], or null. */
     fun problem(adapter: Adapter, argv: List<String>): String? {
@@ -17,7 +13,7 @@ object ArgvRules {
         for ((variable, capability) in gated) {
             if (capability in declared) continue
             if (uses(argv, variable)) {
-                return "\${$variable} is used in an argv, but the adapter does not declare ${capabilityNames.getValue(capability)}"
+                return "\${$variable} is used in an argv, but the adapter does not declare ${capability.wireName}"
             }
         }
         return null

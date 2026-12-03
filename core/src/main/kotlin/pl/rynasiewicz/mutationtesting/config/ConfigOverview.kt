@@ -91,14 +91,14 @@ data class DisplayRow(val row: ConfigOverview.Row, val label: ConfigLabel?)
 data class GroupSection(val group: ConfigGroup, val rows: List<DisplayRow>)
 
 /** The adapter capability a Run defaults field needs, by field. */
-val RUN_DEFAULT_CAPABILITIES: Map<LocalOverridesWriter.Field, String> = mapOf(
-    LocalOverridesWriter.Field.TIMEOUT to "mutantTimeout",
-    LocalOverridesWriter.Field.JOBS to "parallelJobs",
-    LocalOverridesWriter.Field.SAMPLE to "sample",
+val RUN_DEFAULT_CAPABILITIES: Map<LocalOverridesWriter.Field, Capability> = mapOf(
+    LocalOverridesWriter.Field.TIMEOUT to Capability.MUTANT_TIMEOUT,
+    LocalOverridesWriter.Field.JOBS to Capability.PARALLEL_JOBS,
+    LocalOverridesWriter.Field.SAMPLE to Capability.SAMPLE,
 )
 
 /** [name] is null for a workspace without one, which cannot be overridden locally. */
-data class WorkspaceSection(val title: String, val groups: List<GroupSection>, val name: String? = null, val declared: Set<String> = RUN_DEFAULT_CAPABILITIES.values.toSet())
+data class WorkspaceSection(val title: String, val groups: List<GroupSection>, val name: String? = null, val declared: Set<String> = RUN_DEFAULT_CAPABILITIES.values.map(Capability::wireName).toSet())
 
 /** The settings page as data: per-workspace groups, global groups, the raw rows and any errors. */
 data class OverviewModel(
@@ -125,7 +125,7 @@ data class OverviewModel(
                 val capabilities = workspaceRows.firstOrNull { it.pointer == "/workspaces/$index/adapter/capabilities" }
                     ?.let { ConfigJson.read(it.value).map(JsonNode::asText) }.orEmpty()
                 // A setting the adapter does not honour is not shown as if it did something.
-                val shown = workspaceRows.filterNot { it.pointer == "/workspaces/$index/baselineRuns" && "baselineRuns" !in capabilities }
+                val shown = workspaceRows.filterNot { it.pointer == "/workspaces/$index/baselineRuns" && Capability.BASELINE_RUNS.wireName !in capabilities }
                 WorkspaceSection(title(text("name") ?: "Workspace ${index + 1}", text("root"), projectRoot), groups(shown), text("name"), capabilities.toSet())
             }
             return OverviewModel(workspaces, groups(rows.filterNot { workspacePointer.matches(it.pointer) }), rows)

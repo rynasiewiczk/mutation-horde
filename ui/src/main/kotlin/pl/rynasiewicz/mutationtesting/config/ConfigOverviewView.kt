@@ -74,7 +74,7 @@ class ConfigOverviewView(
     val component: DialogPanel
 
     private class Editable(
-        val workspace: String,
+        val form: RunDefaultsForm,
         val field: LocalOverridesWriter.Field,
         var original: String,
         val input: JBTextField,
@@ -85,7 +85,9 @@ class ConfigOverviewView(
 
         val modified get() = resetRequested || input.text.trim() != original
 
-        val key get() = "$workspace|${field.key}"
+        val edit get() = RunDefaultsForm.Edit(field, input.text, resetRequested)
+
+        val key get() = "${form.workspace}|${field.key}"
     }
 
     private val editables = mutableListOf<Editable>()
@@ -173,7 +175,7 @@ class ConfigOverviewView(
             .filterNot { editing && it.isRunDefault() && workspace?.name != null }
         if (rows.isEmpty() && !editing) return
         group(section.group.title) {
-            if (editing) editableRows(workspace!!, section)
+            if (editing) editableRows(workspace!!)
             rows.forEach { display ->
                 val label = display.label!!
                 val shown = ConfigDisplay.format(display.row.pointer, display.row.value, label.unit)
@@ -190,41 +192,36 @@ class ConfigOverviewView(
     private fun DisplayRow.isRunDefault() =
         LocalOverridesWriter.Field.entries.any { field -> LocalOverridesWriter.isPointerOf(row.pointer, field) }
 
-    private fun Panel.editableRows(workspace: WorkspaceSection, section: GroupSection) {
-        val name = workspace.name
-        if (name == null) {
+    private fun Panel.editableRows(workspace: WorkspaceSection) {
+        val form = RunDefaultsForm(overrides?.readCommitted().orEmpty(), overrides?.readLocal(), workspace)
+        if (form.needsName) {
             row { comment(LocalOverridesWriter.NEEDS_NAME) }
             return
         }
-        val committed = overrides?.readCommitted().orEmpty()
-        val local = overrides?.readLocal()
         if (model.errors.isNotEmpty()) row { comment(FIX_ERRORS) }
-        // A field the adapter cannot use is hidden, unless an override is left to reset.
-        LocalOverridesWriter.Field.entries.filter { RUN_DEFAULT_CAPABILITIES.getValue(it) in workspace.declared || LocalOverridesWriter.hasOverride(local, name, it) }.forEach { field ->
-            val display = section.rows.firstOrNull { LocalOverridesWriter.isPointerOf(it.row.pointer, field) }
-            val label = ConfigLabels.forPointer(LocalOverridesWriter.pointerOf(field))!!
-            val original = display?.row?.value?.takeIf { it != "null" }?.let { ConfigJson.read(it).asText() }.orEmpty()
+        form.fields.forEach { state ->
+            val label = state.label
             row("${label.label}:") {
-                val input = JBTextField(original)
-                input.emptyText.text = LocalOverridesWriter.projectValue(committed, name, field)?.let { "$PROJECT_VALUE$it" } ?: NO_PROJECT_VALUE
-                val link = ActionLink(RESET_TO_PROJECT) {}.takeIf { LocalOverridesWriter.hasOverride(local, name, field) }
-                val editable = Editable(name, field, original, input, link)
+                val input = JBTextField(state.original)
+                input.emptyText.text = state.projectValue?.let { "$PROJECT_VALUE$it" } ?: NO_PROJECT_VALUE
+                val link = ActionLink(RESET_TO_PROJECT) {}.takeIf { state.hasOverride }
+                val editable = Editable(form, state.field, state.original, input, link)
                 editables += editable
                 cell(input).columns(COLUMNS_SHORT).enabled(model.errors.isEmpty())
                     .comment(label.help)
                     .validationOnInput { box ->
-                        box.text.takeIf { it.isNotBlank() }?.let { LocalOverridesWriter.validate(field, it) }?.let { error(it) }
+                        box.text.takeIf { it.isNotBlank() }?.let { LocalOverridesWriter.validate(state.field, it) }?.let { error(it) }
                     }
                 label.unit?.takeIf { it !in label.label }?.let { label(it) }
                 if (link != null) {
                     link.addActionListener {
                         editable.resetRequested = true
-                        input.text = LocalOverridesWriter.projectValue(committed, name, field)?.toString().orEmpty()
+                        input.text = form.resetText(state.field)
                         link.isVisible = false
                     }
                     cell(link).enabled(model.errors.isEmpty())
                 }
-                display?.let { sourceCell(it.row) }
+                state.row?.let { sourceCell(it.row) }
             }
         }
         row { comment("$BLANK_HINT $PRECEDENCE") }
@@ -254,8 +251,7 @@ class ConfigOverviewView(
     fun apply(): String? {
         val io = overrides ?: return null
         if (model.errors.isNotEmpty()) return FIX_ERRORS
-        val changes = editables.filter { it.modified }
-            .map { LocalOverridesWriter.Change(it.workspace, it.field, it.input.text.trim().takeIf { text -> text.isNotEmpty() }) }
+        val changes = editables.filter { it.modified }.groupBy { it.form }.flatMap { (form, edited) -> form.changes(edited.map { it.edit }) }
         if (changes.isEmpty()) return null
         return when (val result = LocalOverridesWriter.applyAll(io.readCommitted().orEmpty(), io.readLocal(), changes)) {
             is LocalOverridesWriter.Result.Invalid -> result.message

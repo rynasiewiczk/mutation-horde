@@ -173,7 +173,10 @@ enum class Capability {
     /** Honours `MUTATION_CHANGED_LINES` (a JSON file of path to line ranges): drops mutants outside those lines before testing. */
     @JsonProperty("changedLines") CHANGED_LINES,
     /** Honours `MUTATION_MUTATORS` (JSON `{"include":[globs],"exclude":[globs]}` over mutator names): excluded mutants are never generated. */
-    @JsonProperty("mutatorSelection") MUTATOR_SELECTION,
+    @JsonProperty("mutatorSelection") MUTATOR_SELECTION;
+
+    /** The name the config and an adapter descriptor spell it with: its `@JsonProperty`, the one place it is written. */
+    val wireName: String get() = Capability::class.java.getField(name).getAnnotation(JsonProperty::class.java).value
 }
 
 /** Final-report statuses of the Stryker mutation-testing-report-schema; Pending never reaches a final report. */
