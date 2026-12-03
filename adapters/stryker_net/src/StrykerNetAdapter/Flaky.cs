@@ -102,6 +102,12 @@ public static class FlakyComparison
                 ? new UnmutatedVerdict(false, [], warnings, FailedNames(only.Trx!))
                 : new UnmutatedVerdict(true, [], warnings, []);
         }
+        var unreadable = runs.Select((r, i) => (r, n: i + 1)).Where(x => !x.r.Crashed && x.r.Trx is null).ToList();
+        if (unreadable.Count > 0)
+        {
+            warnings.AddRange(unreadable.Select(x => $"Unmutated test run {x.n} wrote no readable test report; flaky test detection is off"));
+            return new UnmutatedVerdict(true, [], warnings, []);
+        }
         var first = usable[0].Trx!.Outcomes;
         var flaky = new SortedSet<string>(StringComparer.Ordinal);
         HashSet<string>? failures = null;
