@@ -100,7 +100,7 @@ class ContractSuite {
             type !in ProtocolSchema.eventTypes -> null.also {
                 findings += ContractFinding(ContractRule.UNKNOWN_EVENT_TYPE, "unknown event type '$type' ignored", Severity.WARNING)
             }
-            event.has("protocolVersion") && event["protocolVersion"].asInt() !in 1..ProtocolSchema.protocolVersion -> null.also {
+            event.has("protocolVersion") && ContractCompat.protocol(event["protocolVersion"].asInt()) is ContractCompat.Verdict.Refused -> null.also {
                 if (skewReported) return@also
                 skewReported = true
                 findings += ContractFinding(
