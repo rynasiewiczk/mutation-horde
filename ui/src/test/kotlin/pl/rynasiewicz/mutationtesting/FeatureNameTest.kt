@@ -17,8 +17,9 @@ class FeatureNameTest {
     private val pluginXml = main.resolve("resources/META-INF/plugin.xml").readText()
 
     @Test
-    fun `the Settings page is named Mutation Explorer`() {
-        assertEquals("Mutation Explorer", ConfigOverviewConfigurable(load = { error("unused") }).displayName)
+    fun `the Settings page is named Mutation Settings and the tool window Mutation Explorer`() {
+        assertEquals("Mutation Settings", ConfigOverviewConfigurable(load = { error("unused") }).displayName)
+        assertEquals("Mutation Settings", MutationTerms.SETTINGS_NAME)
         assertEquals("Mutation Explorer", MutationTerms.FEATURE_NAME)
     }
 
@@ -34,10 +35,26 @@ class FeatureNameTest {
     }
 
     @Test
-    fun `plugin xml configurable displayName is Mutation Explorer and its id is unchanged`() {
-        assertTrue(Regex("""<projectConfigurable[^>]*displayName="Mutation Explorer"""", RegexOption.DOT_MATCHES_ALL).containsMatchIn(pluginXml))
+    fun `plugin xml configurable displayName is Mutation Settings and its id is unchanged`() {
+        assertTrue(Regex("""<projectConfigurable[^>]*displayName="Mutation Settings"""", RegexOption.DOT_MATCHES_ALL).containsMatchIn(pluginXml))
         assertTrue(pluginXml.contains("""id="pl.rynasiewicz.mutationtestrunner.config""""))
         assertEquals("pl.rynasiewicz.mutationtestrunner.config", ConfigOverviewConfigurable(load = { error("unused") }).id)
+    }
+
+    @Test
+    fun `no source file hard-codes the plugin id`() {
+        val offenders = listOf(main, Path.of("../core/src/main")).flatMap { root -> Files.walk(root.resolve("kotlin")).use { it.toList() } }
+            .filter { it.extension == "kt" && it.readText().contains("pl.rynasiewicz.mutationtestrunner\"") }
+        assertEquals(emptyList<Path>(), offenders)
+    }
+
+    @Test
+    fun `the tool window id stays and no string calls it Mutation Settings`() {
+        assertTrue(pluginXml.contains("""<toolWindow id="Mutation Explorer""""))
+        val offenders = listOf(main, Path.of("../core/src/main")).flatMap { root -> Files.walk(root).use { it.toList() } }
+            .filter { Files.isRegularFile(it) && it.extension in setOf("kt", "properties") && it.fileName.toString() != "MutationTerms.kt" }
+            .filter { it.readText().contains("Mutation Settings") }
+        assertEquals(emptyList<Path>(), offenders)
     }
 
     @Test

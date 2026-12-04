@@ -7,6 +7,17 @@ IntelliJ dependency. A separate context from Photomatch (repo-root `CONTEXT.md`)
 
 ## Language
 
+### Product names
+
+**Mutation Horde**:
+The IDE plugin's public name (Marketplace listing, `<name>`). The plugin id `pl.rynasiewicz.mutationtestrunner` and the notification group id `Mutation Test Runner` are unchanged.
+
+**Mutation Settings**:
+The Settings | Tools page of the plugin. Never the tool window.
+
+**Mutation Explorer**:
+The tool window. Never the Settings page.
+
 ### Setup
 
 **Workspace**:

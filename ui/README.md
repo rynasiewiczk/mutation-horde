@@ -1,4 +1,4 @@
-# Dart Mutation Testing plugin
+# Mutation Horde plugin
 
 An Android Studio plugin (id `pl.rynasiewicz.mutationtestrunner`) that drives
 [`../run.sh`](../README.md) from a tool window: browse `lib/` folders and their related
@@ -38,7 +38,7 @@ if the build succeeds, installs the newest zip it produced the same way.
 
 ## Settings
 
-*Settings > Tools > Dart Mutation Testing*, or the gear button on the tool window's toolbar. Relative paths resolve against the app
+*Settings > Tools > Mutation Settings*, or the gear button on the tool window's toolbar. Relative paths resolve against the app
 root; absolute paths are accepted. *Reset to Defaults* restores every field.
 
 | Field | Scope | Default |

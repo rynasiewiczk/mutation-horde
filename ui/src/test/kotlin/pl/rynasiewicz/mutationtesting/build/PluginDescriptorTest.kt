@@ -1,7 +1,9 @@
 package pl.rynasiewicz.mutationtesting.build
 
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNotNull
+import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import javax.xml.parsers.DocumentBuilderFactory
 
@@ -42,5 +44,16 @@ class PluginDescriptorTest {
     fun `the Explorer is the only tool window and no action updates the plugin`() {
         assertEquals(listOf("Mutation Explorer"), attributes("toolWindow", "id"))
         assertEquals(emptyList<String>(), (attributes("action", "class") + attributes("action", "id")).filter { "PluginUpdater" in it || ".update." in it })
+    }
+
+    @Test
+    fun `identity is Mutation Horde by rynasiewicz with a public vendor contact`() {
+        assertEquals(listOf("Mutation Horde"), texts("name"))
+        val vendor = descriptor.getElementsByTagName("vendor").item(0) as org.w3c.dom.Element
+        assertEquals("rynasiewicz", vendor.textContent.trim())
+        assertTrue(vendor.getAttribute("url").startsWith("https://"), "vendor url")
+        val email = vendor.getAttribute("email")
+        assertTrue(email.contains("@"), "vendor email")
+        assertFalse(email.endsWith("work.example"), "vendor email must not be a work domain")
     }
 }

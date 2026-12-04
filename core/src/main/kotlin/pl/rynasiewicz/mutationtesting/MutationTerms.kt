@@ -4,6 +4,9 @@ package pl.rynasiewicz.mutationtesting
 object MutationTerms {
     const val FEATURE_NAME = "Mutation Explorer"
 
+    /** The Settings | Tools page; the tool window stays [FEATURE_NAME]. */
+    const val SETTINGS_NAME = "Mutation Settings"
+
     /** Persisted by the IDE in notification settings, so it never changes; only its display name does. */
     const val NOTIFICATION_GROUP_ID = "Mutation Test Runner"
 

@@ -26,7 +26,7 @@ import javax.swing.JComponent
 import javax.swing.JPanel
 
 /**
- * Settings | Tools | Mutation Explorer: the merged config grouped per workspace, with each value's
+ * The Settings | Tools page: the merged config grouped per workspace, with each value's
  * source. Only a workspace's timeout, jobs and sample are editable; they are written to the local
  * overrides file and never to the committed one (ADR 0027).
  */
@@ -53,7 +53,7 @@ class ConfigOverviewConfigurable(
 
     override fun getId(): String = MutationTerms.CONFIGURABLE_ID
 
-    override fun getDisplayName(): String = MutationTerms.FEATURE_NAME
+    override fun getDisplayName(): String = MutationTerms.SETTINGS_NAME
 
     override fun isModified(): Boolean = view?.isModified() == true
 
