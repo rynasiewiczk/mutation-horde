@@ -159,6 +159,8 @@ Reconciled reconcile({
     final markers = ignores == null ? null : parseIgnoreMarkers(path, source);
     final mutants = <Map<String, Object?>>[];
     final unmatchedKilled = <Map<String, Object?>>[];
+    // The audited ignore of an unconfirmed kill, so its reason still names it.
+    final unconfirmedIgnore = Map<Map<String, Object?>, String>.identity();
     for (final raw in file['mutants'] as List<dynamic>) {
       final mutant = Map<String, dynamic>.of(raw as Map<String, dynamic>);
       final location = Map<String, dynamic>.of(
@@ -291,6 +293,7 @@ Reconciled reconcile({
           if (status == 'Killed' && !live) {
             mutant['statusReason'] =
                 'ignore ${match.source}: killed, not confirmed by a live event';
+            unconfirmedIgnore[mutant] = match.source;
           } else if (status == 'Killed') {
             mutant['statusReason'] = 'ignore ${match.source} no longer needed';
           } else if (status == 'Timeout') {
@@ -329,11 +332,13 @@ Reconciled reconcile({
     ].length;
     for (final m in unmatchedKilled) {
       if (m['status'] != 'Killed') continue;
+      final reason = unapplied-- > 0 ? unappliedReason : noLiveResultReason;
+      final ignore = unconfirmedIgnore[m];
       m
         ..['status'] = 'RuntimeError'
-        ..['statusReason'] = unapplied-- > 0
-            ? unappliedReason
-            : noLiveResultReason;
+        ..['statusReason'] = ignore == null
+            ? reason
+            : 'ignore $ignore: $reason';
     }
     files[path] = {...file, 'source': source, 'mutants': mutants};
   }
@@ -373,7 +378,8 @@ int unappliedCount(Map<String, Object?> report) {
   var n = 0;
   for (final f in (report['files'] as Map? ?? const {}).values) {
     for (final m in (f as Map)['mutants'] as List? ?? const []) {
-      if ((m as Map)['statusReason'] == unappliedReason) n++;
+      final reason = (m as Map)['statusReason'];
+      if (reason is String && reason.endsWith(unappliedReason)) n++;
     }
   }
   return n;

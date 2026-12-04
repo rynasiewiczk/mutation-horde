@@ -119,6 +119,15 @@ class AuditPaneTest {
     }
 
     @Test
+    fun `the adapter's unaudited count is not added to legacy not-audited ignores`() {
+        val legacy = pl.rynasiewicz.mutationtesting.protocol.ProtocolFixtures.mutant("1", 1, "RuntimeError").also { it.put("statusReason", "ignore $file:1 not audited (RuntimeError)") }
+        val withCount = AuditPane.forPath(Fake(entry.copy(unaudited = 1)) { report(legacy) }, file, null, { true })!!
+        assertTrue(withCount.summary!!.endsWith(" · 1 not audited"), withCount.summary)
+        val without = AuditPane.forPath(Fake(entry) { report(legacy) }, file, null, { true })!!
+        assertTrue(without.summary!!.endsWith(" · 1 not audited"), without.summary)
+    }
+
+    @Test
     fun `an old-format report shows its removable rows, never the no-match note`() {
         val legacy = pl.rynasiewicz.mutationtesting.protocol.ProtocolFixtures.mutant("1", 1, "Killed").also { it.put("statusReason", "ignore $file:1 no longer needed") }
         val m = AuditPane.forPath(Fake(entry) { report(legacy) }, file, null, { true })!!

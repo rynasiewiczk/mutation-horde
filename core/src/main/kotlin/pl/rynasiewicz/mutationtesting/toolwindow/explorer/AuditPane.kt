@@ -29,8 +29,8 @@ object AuditPane {
     const val ALL_NEEDED = "every ignore is still needed"
 
     /**
-     * [header] is the "Last audit: date" part; [counts] are per ignore; [rows] the removable ignores (one per mutant for an
-     * old-format report); [notAudited] master's count of ignores the audit could not test; [partial] a cancelled run.
+     * [header] is the "Last audit: date" part; [counts] are per ignore; [rows] the removable ignores; [notAudited] the ignores the audit could not test
+     * (the adapter's count, else the old-format ones); [partial] a cancelled run.
      */
     fun of(header: String, counts: Map<AuditVerdict, Int>, rows: List<String>, notAudited: Int, partial: Boolean = false): Model {
         val only = counts.filterValues { it > 0 }
@@ -62,7 +62,7 @@ object AuditPane {
         }
         val counts = if (results.legacyRemovable > 0) results.verdicts + (AuditVerdict.noLongerNeeded to (results.verdicts[AuditVerdict.noLongerNeeded] ?: 0) + results.legacyRemovable) else results.verdicts
         val header = "Last audit: ${ExplorerSurvivors.shortDate(entry, zone, now)}"
-        return of(header, counts, results.lines, (entry.unaudited ?: 0) + results.legacyNotAudited, entry.partialRun)
+        return of(header, counts, results.lines, entry.unaudited ?: results.legacyNotAudited, entry.partialRun)
     }
 
     fun missing() = Model(null, emptyList(), 0, MISSING)

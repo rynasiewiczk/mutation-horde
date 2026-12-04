@@ -631,6 +631,8 @@ void main() {
       expect(m['status'], 'RuntimeError');
       expect(m['auditVerdict'], 'inconclusive');
       expect(m['statusReason'], isNot(contains('no longer needed')));
+      expect(m['statusReason'], startsWith('ignore '));
+      expect(m['statusReason'], endsWith(noLiveResultReason));
     });
 
     test('audit: a rule id ignores mutator order and empty patterns', () {

@@ -26,6 +26,10 @@ object AuditRun {
     /** The reason wording of a timed-out mutant in a report written before `auditVerdict`. */
     private const val TIMED_OUT = "(timed out)"
 
+    /** The reason wording of a still-needed ignore, and the prefix naming its source, in a report written before `auditVerdict`. */
+    private const val STILL_NEEDED = "still needed"
+    private const val IGNORE_PREFIX = "ignore "
+
     /** [settings] is null exactly when [disabledReason] is set. */
     data class Plan(val settings: RunSettings?, val disabledReason: String?)
 
@@ -55,24 +59,6 @@ object AuditRun {
         else -> Plan(base.copy(audit = true), null)
     }
 
-    /** The audit line and one line per ignore no longer needed; null before any audit run. */
-    fun text(results: Results, zone: java.time.ZoneId = java.time.ZoneId.systemDefault(), now: java.time.Instant = java.time.Instant.now()): List<String>? {
-        val entry = results.entry ?: return null
-        val n = results.lines.size
-        val unaudited = ((entry.unaudited ?: 0) + results.notAudited).takeIf { it > 0 }
-        val reached = results.notReached.takeIf { it > 0 }
-        // With ignores the audit could not test, "every ignore" would claim more than it checked.
-        val verdict = if (entry.partialRun) "Partial run, some ignores may be untested" else when (n) {
-            0 -> if (unaudited == null && reached == null) "every ignore is still needed" else "every audited ignore is still needed"
-            1 -> "1 ignore is no longer needed"
-            else -> "$n ignores are no longer needed"
-        }
-        val skipped = unaudited?.let { " · $it not audited" }.orEmpty() + reached?.let { " · $it not reached by the selected tests" }.orEmpty()
-        return listOf("Last audit: ${ExplorerSurvivors.shortDate(entry, zone, now)} · $verdict$skipped") + results.lines
-    }
-
-    fun tooltip(entry: HistoryEntry): String = ExplorerSurvivors.runTooltip(entry)
-
     private fun reasonOf(m: MutantResult): String? = m.raw["statusReason"]?.takeUnless { it.isNull }?.asText()
 
     fun results(history: RunHistory, path: String, reportRoot: String?): Results {
@@ -101,18 +87,24 @@ object AuditRun {
         var legacyNotAudited = 0
         val verdictLines = lines.size
         val notReached = shown.count { it.verdict == AuditVerdict.uncovered }
-        // Without (an older adapter or history, read until protocolVersion 2): the reason text, mutant by mutant. A
-        // timed-out mutant is not proof (ADR 0027), so it counts as not audited.
-        for ((key, file) in report.files) {
+        // Without (an older adapter or history, read until protocolVersion 2): the reason text, grouped per ignore over
+        // the whole report, so one surviving sibling keeps an ignore needed. A timed-out mutant is not proof (ADR 0027),
+        // so it counts as not audited.
+        data class Legacy(val path: String, val m: MutantResult, val reason: String)
+        val groups = report.files.flatMap { (key, file) ->
             val workspacePath = ReportKeys.toWorkspace(key, reportRoot)
-            if (!ReportKeys.encloses(path, workspacePath)) continue
-            file.mutants.filter { it.auditVerdict(audit = true) == null }.forEach { m ->
-                val reason = reasonOf(m) ?: return@forEach
-                when {
-                    m.status == MutantStatus.Timeout || TIMED_OUT in reason -> if (reason.endsWith(NO_LONGER_NEEDED)) { notAudited++; legacyNotAudited++ }
-                    m.status == MutantStatus.Killed && reason.endsWith(NO_LONGER_NEEDED) -> lines += "$workspacePath:${m.location.start.line} $reason"
-                    NOT_AUDITED in reason -> { notAudited++; legacyNotAudited++ }
-                }
+            file.mutants.filter { it.auditVerdict(audit = true) == null }
+                .mapNotNull { m -> reasonOf(m)?.let { Legacy(workspacePath, m, it) } }
+        }.groupBy { l -> l.reason.takeIf { it.startsWith(IGNORE_PREFIX) }?.removePrefix(IGNORE_PREFIX)?.substringBefore(' ') ?: "${l.path}:${l.m.location.start.line}" }
+        for (group in groups.values) {
+            if (group.none { ReportKeys.encloses(path, it.path) }) continue
+            val timedOut = group.any { (it.m.status == MutantStatus.Timeout || TIMED_OUT in it.reason) && it.reason.endsWith(NO_LONGER_NEEDED) }
+            val killed = group.filter { it.m.status == MutantStatus.Killed && TIMED_OUT !in it.reason && it.reason.endsWith(NO_LONGER_NEEDED) }
+            when {
+                group.any { it.reason.endsWith(STILL_NEEDED) || (it.m.status == MutantStatus.Survived && it.reason.endsWith(NO_LONGER_NEEDED)) } -> Unit
+                timedOut || group.any { NOT_AUDITED in it.reason } -> { notAudited++; legacyNotAudited++ }
+                killed.isNotEmpty() -> (killed.firstOrNull { ReportKeys.encloses(path, it.path) } ?: killed.first())
+                    .let { lines += "${it.path}:${it.m.location.start.line} ${it.reason}" }
             }
         }
         return Results(entry, lines, notAudited, notReached, shown.groupingBy { it.verdict }.eachCount(), lines.size - verdictLines, legacyNotAudited)
