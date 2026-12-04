@@ -59,6 +59,12 @@ _Avoid_: Installer step, dependency check, setup step
 
 ### Explorer and runs
 
+**Check Setup**:
+The action that runs the bundled descriptor's prerequisite probes for one adapter and shows one row per prerequisite with a fix-it line per failure. Before the project is trusted it runs only probes whose first argument is a program on `PATH`, never one the checked-out repo supplies.
+
+**needs a newer plugin version**:
+How the Explorer words a config or adapter protocol newer than this plugin reads. It is not counted as a config error; the links are Check for Updates and Open Config.
+
 **sampled (n/file)**:
 How a run is labelled when its `run` command passes a raw `--sample N` (dart_mutant: N mutants per file) without the adapter declaring the `sample` capability. Its score is an estimate, never the shown score or a staleness baseline, and the run is never the older run of a Newly survived delta.
 

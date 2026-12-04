@@ -109,7 +109,7 @@ class DescribeCache {
             } catch (e: DescribeRejected) {
                 return failed(e.message!!)
             }
-            is CaptureOutcome.Failed -> return failed("describe exited with code ${outcome.exitCode}")
+            is CaptureOutcome.Failed -> return failed("describe exited with code ${outcome.exitCode}" + outcome.stderrTail.joinToString("") { "\n$it" })
             is CaptureOutcome.TimedOut -> return failed("describe timed out")
             is CaptureOutcome.ConfigProblem -> return failed("describe: ${outcome.message}")
         }

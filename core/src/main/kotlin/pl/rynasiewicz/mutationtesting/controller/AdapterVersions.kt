@@ -11,7 +11,7 @@ object AdapterVersions {
      */
     fun problem(required: String, reported: String?): String? {
         val actual = reported?.trim()?.takeIf { it.isNotEmpty() && it != AdapterDescription.UNTRACKED }
-            ?: return "the adapter reports no version, but this workspace needs adapter $required or newer; update the adapter"
+            ?: return "the adapter reports no version, but this workspace needs adapter $required or newer"
         if (compare(actual, required) >= 0) return null
         return "the adapter is version $actual, but this workspace needs adapter $required or newer; update the adapter"
     }

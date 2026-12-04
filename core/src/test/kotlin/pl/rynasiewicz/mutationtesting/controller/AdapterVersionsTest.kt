@@ -24,6 +24,7 @@ class AdapterVersionsTest {
         listOf(null, "", "  ", AdapterDescription.UNTRACKED).forEach {
             val message = AdapterVersions.problem("1.1.0", it)!!
             assertTrue("1.1.0" in message && "no version" in message, message)
+            assertTrue("update the adapter" !in message, message)
         }
     }
 

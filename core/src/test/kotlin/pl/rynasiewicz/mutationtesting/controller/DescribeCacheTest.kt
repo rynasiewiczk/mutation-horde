@@ -91,6 +91,12 @@ class DescribeCacheTest {
     }
 
     @Test
+    fun `a failing describe shows the failure and the stderr tail`() {
+        val result = Counting { CaptureOutcome.Failed(3, stderrTail = listOf("pub get failed", "no such package")) }.cache().get(workspace(), root)
+        assertEquals("describe exited with code 3\npub get failed\nno such package", result.problem)
+    }
+
+    @Test
     fun `a failing describe is a problem, not an unchanged fingerprint`() {
         val result = Counting { CaptureOutcome.Failed(3) }.cache().get(workspace(), root)
         assertEquals(AdapterDescription.untrackedKeys(), result.keys)

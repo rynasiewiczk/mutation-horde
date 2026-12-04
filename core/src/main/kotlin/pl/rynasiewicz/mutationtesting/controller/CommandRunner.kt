@@ -116,7 +116,8 @@ data class RunResult(val outcome: RunOutcome, val events: List<AdapterEvent>, va
 sealed interface CaptureOutcome {
     data class Printed(val output: String) : CaptureOutcome
     /** [argv] is the command as launched, variables expanded. */
-    data class Failed(val exitCode: Int, val argv: List<String> = emptyList()) : CaptureOutcome
+    /** [stderrTail] is the last lines the command wrote to stderr, for the failure message. */
+    data class Failed(val exitCode: Int, val argv: List<String> = emptyList(), val stderrTail: List<String> = emptyList()) : CaptureOutcome
     data class TimedOut(val argv: List<String> = emptyList()) : CaptureOutcome
     data class ConfigProblem(val message: String) : CaptureOutcome
 }
@@ -128,6 +129,9 @@ sealed interface CaptureOutcome {
  * `${timeout}`, only when the adapter declares `mutantTimeout`. For an adapter that mutates in place
  * the target files are journalled, locked in the editor and restored on every exit.
  */
+/** How many trailing stderr lines a failed capture keeps for its message. */
+private const val STDERR_TAIL = 10
+
 class CommandRunner(
     private val launcher: ProcessLauncher,
     private val slots: RunSlots,
@@ -190,7 +194,14 @@ class CommandRunner(
             return CaptureOutcome.ConfigProblem(startFailure(display, e))
         }
         val out = StringBuilder()
-        val stderr = LineSplitter(observer::output)
+        val tail = ArrayDeque<String>()
+        val stderr = LineSplitter { line ->
+            observer.output(line)
+            synchronized(tail) {
+                tail.addLast(line)
+                if (tail.size > STDERR_TAIL) tail.removeFirst()
+            }
+        }
         val readers = listOf(pump(process.stdout) { out.append(it) }, pump(process.stderr, stderr::feed))
         val timeout = timeoutSeconds?.let { Duration.ofSeconds(it.toLong()) }
         if (!waitUntil(process, timeout, CancelToken())) {
@@ -202,7 +213,7 @@ class CommandRunner(
         readers.forEach { it.join() }
         stderr.finish()
         val code = process.exitCode()
-        return if (code == 0) CaptureOutcome.Printed(out.toString()) else CaptureOutcome.Failed(code, expanded)
+        return if (code == 0) CaptureOutcome.Printed(out.toString()) else CaptureOutcome.Failed(code, expanded, synchronized(tail) { tail.toList() })
     }
 
     /**
