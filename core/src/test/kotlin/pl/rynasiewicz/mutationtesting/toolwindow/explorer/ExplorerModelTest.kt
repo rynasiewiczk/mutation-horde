@@ -337,12 +337,12 @@ class ExplorerModelTest {
     }
 
     @Test
-    fun `a narrowed run newer than a sampled run leaves the score on the sampled run, as the survivor list`() {
+    fun `a narrowed run newer than a sampled run leaves the survivor list on the sampled run and gives no score`() {
         val sampled = entry("1", "lib/a.dart", sampled = true)
         val narrowed = entry("2", "lib/a.dart").copy(narrowed = true)
         val runs = listOf(sampled to report("lib/a.dart" to listOf("Killed", "Survived")), narrowed to report("lib/a.dart" to listOf("Killed", "Killed")))
         val v = view(runs = runs)
-        assertEquals("50.00% (sampled, 20 mutants)", target(v).score.text)
+        assertEquals(ScoreLabel(EMPTY, null), target(v).score)
         assertEquals(sampled, ExplorerSurvivors.rows(v.history, "lib/a.dart", null).entry)
     }
 
@@ -372,10 +372,10 @@ class ExplorerModelTest {
     }
 
     @Test
-    fun `a sampled score is labelled with its size`() {
+    fun `a sampled run alone gives no score`() {
         val sampled = entry("1", "lib/a.dart", sampled = true)
         val t = target(view(runs = listOf(sampled to report("lib/a.dart" to listOf("Killed", "Survived")))))
-        assertEquals("50.00% (sampled, 20 mutants)", t.score.text)
+        assertEquals(ScoreLabel(EMPTY, null), t.score)
     }
 
     @Test

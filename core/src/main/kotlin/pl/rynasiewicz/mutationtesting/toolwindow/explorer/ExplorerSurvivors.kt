@@ -85,7 +85,7 @@ object ExplorerSurvivors {
         val entry = TargetRuns.of(history, path, reportRoot).survivors
             ?: return SurvivorList(null, null, NO_RUN, emptyList())
         val report = history.report(entry)
-        val runDelta = RunDelta.between(RunDelta.previous(history.entries, entry), entry)
+        val runDelta = (RunDelta.find(history.entries, history.skipped, entry) as? pl.rynasiewicz.mutationtesting.history.DeltaOutcome.Found)?.delta
         val keys = MutantKeys.compute(report.mutants, report.files.mapValues { it.value.source }, entry.stableIds)
         val inPath = report.mutants.zip(keys).filter { ReportKeys.encloses(path, ReportKeys.toWorkspace(it.first.file, reportRoot)) }
         val inPathKeys = inPath.map { it.second.key }.toSet()

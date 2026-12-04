@@ -24,6 +24,9 @@ import java.util.Locale
 /** A workspace's stored runs, newest first, as the Explorer reads them. */
 interface RunHistory {
     val entries: List<HistoryEntry>
+
+    /** Rows that gave no entry (unreadable, newer plugin, unmigratable); they bound the Newly survived search. */
+    val skipped: List<pl.rynasiewicz.mutationtesting.history.SkippedRow> get() = emptyList()
     fun report(entry: HistoryEntry): MutationReport
 }
 
@@ -31,15 +34,23 @@ interface RunHistory {
  * One snapshot of a store: [entries] is read on first use and every report is parsed at most once, however many
  * nodes ask, so everything built from it agrees. Take a new snapshot to see newer runs.
  */
-class SnapshotHistory(load: () -> List<HistoryEntry>, private val read: (HistoryEntry) -> MutationReport) : RunHistory {
+class SnapshotHistory(
+    load: () -> List<HistoryEntry>,
+    skippedRows: () -> List<pl.rynasiewicz.mutationtesting.history.SkippedRow> = { emptyList() },
+    private val read: (HistoryEntry) -> MutationReport,
+) : RunHistory {
     override val entries: List<HistoryEntry> by lazy(load)
+    override val skipped: List<pl.rynasiewicz.mutationtesting.history.SkippedRow> by lazy(skippedRows)
     private val reports = HashMap<String, MutationReport>()
 
     @Synchronized
     override fun report(entry: HistoryEntry): MutationReport = reports.getOrPut(entry.report) { read(entry) }
 }
 
-fun HistoryStore.asRunHistory(): RunHistory = SnapshotHistory({ load().entries }, ::report)
+fun HistoryStore.asRunHistory(): RunHistory {
+    val loaded = lazy { load() }
+    return SnapshotHistory({ loaded.value.entries }, { loaded.value.skipped }, ::report)
+}
 
 /**
  * The run a path's results come from, shared by the Explorer, the Project view and the editor
@@ -231,7 +242,7 @@ object ExplorerModel {
         val partial = runs.partial
         fun metricsOf(entry: HistoryEntry) = Metrics.of(view.history.report(entry).mutants.filter { ReportKeys.encloses(path, ReportKeys.toWorkspace(it.file, view.reportRoot)) }.map { it.mutant.status })
         val usable = runs.usable
-        val shownEntry = full ?: usable
+        val shownEntry = full ?: usable?.takeIf { !it.sampled }
         val sampledNewer = usable?.takeIf { full != null && it !== full && it.sampled }
         val score = attempted(view, path, scored) ?: shownEntry?.let { entry ->
             val from = entry.target.orEmpty().split(',').takeIf { path !in it }?.firstOrNull { ReportKeys.encloses(it, path) }

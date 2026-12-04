@@ -254,17 +254,16 @@ class HistoryStoreTest {
     }
 
     @Test
-    fun `an old entry whose report file is missing keeps its keys and is excluded from comparison`() {
+    fun `an old entry whose report file is missing is discarded and gives no comparison`() {
         val store = store()
         val oldReport = report("Survived", "Killed")
         val oldEntry = (record(store, oldReport, stableIds = false) as RecordResult.Stored).entry
         downgrade(store, oldEntry, oldReport)
         Files.delete(root.resolve("app").resolve(oldEntry.report))
         record(store, report("Killed", "Survived"), stableIds = false)
-        val (newer, older) = store.load().entries
-        assertEquals("", older.keyVersion)
-        assertTrue(older.statuses.keys.all { it.startsWith("at:") })
-        assertEquals(emptyMap<String, Change>(), HistoryStore.changes(older, newer))
+        val load = store.load()
+        assertEquals(1, load.entries.size)
+        assertEquals(SkippedRow.Kind.UNMIGRATABLE, load.skipped.single().kind)
     }
 
     @Test
@@ -295,15 +294,15 @@ class HistoryStoreTest {
     }
 
     @Test
-    fun `an old entry whose report is unreadable is not comparable`() {
+    fun `an old entry whose report is unreadable is discarded with a fresh baseline notice`() {
         val store = store()
         val rep = report("Survived", "Killed")
         val entry = (record(store, rep, stableIds = false) as RecordResult.Stored).entry
         downgrade(store, entry, rep)
         root.resolve("app").resolve(entry.report).writeText("not json")
-        val loaded = store.load().entries.single()
-        assertFalse(loaded.comparable)
-        assertEquals("", loaded.keyVersion)
+        val load = store.load()
+        assertEquals(emptyList<HistoryEntry>(), load.entries)
+        assertEquals(SkippedRow.Kind.UNMIGRATABLE, load.skipped.single().kind)
     }
 
     @Test
@@ -519,12 +518,11 @@ class HistoryStoreTest {
     }
 
     @Test
-    fun `a sampled run alone is shown as the score without a full run`() {
+    fun `a sampled run alone gives no shown score`() {
         val store = store()
-        val sampled = (record(store, sampled = true) as RecordResult.Stored).entry
-        val shown = store.shownScore()!!
-        assertEquals(sampled.runId, shown.entry.runId)
-        assertEquals(null, shown.sampledNewer)
+        record(store, sampled = true)
+        assertEquals(null, store.shownScore())
+        assertEquals(null, store.lastScore())
     }
 
     @Test
@@ -609,7 +607,7 @@ class HistoryStoreTest {
     @Test
     fun `an entry written without a fingerprint loads with none`() {
         Files.createDirectories(root.resolve("app"))
-        root.resolve("app").resolve("old.json" + HistoryStore.ENTRY_SUFFIX).writeText("""{"runId":"r1","workspace":"app","report":"old.json"}""")
+        root.resolve("app").resolve("old.json" + HistoryStore.ENTRY_SUFFIX).writeText("""{"runId":"r1","workspace":"app","report":"old.json","stableIds":true}""")
         assertEquals(null, store().load().entries.single().fingerprint)
     }
 }

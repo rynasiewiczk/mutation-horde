@@ -35,6 +35,8 @@ data class ReusedFile(val from: String = "", val hops: Int = 0, val verifiedAtMi
 @JsonIgnoreProperties("closures")
 data class HistoryEntry(
     val runId: String = "",
+    /** [BaselineRules.ENTRY_VERSION] of the format this entry is written in. */
+    val entryVersion: Int = BaselineRules.ENTRY_VERSION,
     val workspace: String = "",
     val finishedAtMillis: Long = 0,
     val report: String = "",
@@ -145,7 +147,8 @@ sealed interface RecordResult {
     data class Skipped(val reason: String) : RecordResult
 }
 
-data class HistoryLoad(val entries: List<HistoryEntry>, val problems: List<String>)
+/** [skipped] are the rows that gave no entry, for the delta search; each also has its notice in [problems]. */
+data class HistoryLoad(val entries: List<HistoryEntry>, val problems: List<String>, val skipped: List<SkippedRow> = emptyList())
 
 /** The run a score comes from, and a sampled run newer than it, if any. */
 data class ShownScore(val entry: HistoryEntry, val sampledNewer: HistoryEntry?)
@@ -230,13 +233,32 @@ class HistoryStore(private val dir: Path, private val workspace: String, private
     fun load(): HistoryLoad {
         if (!Files.isDirectory(dir)) return HistoryLoad(emptyList(), emptyList())
         val problems = mutableListOf<String>()
-        val entries = Files.list(dir).use { files -> files.filter { it.fileName.toString().endsWith(ENTRY_SUFFIX) }.toList() }.mapNotNull { file ->
-            runCatching { ConfigJson.mapper.readValue(file.toFile(), HistoryEntry::class.java) }
-                .onFailure { problems += "Skipped unreadable history file $file: ${it.message}" }
-                .getOrNull()
-                ?.let { rekey(file, it) }
+        val skipped = mutableListOf<SkippedRow>()
+        fun skip(kind: SkippedRow.Kind, atMillis: Long, notice: String) {
+            problems += notice
+            skipped += SkippedRow(kind, atMillis, notice)
         }
-        return HistoryLoad(entries.sortedWith(NEWEST_FIRST), problems)
+        val entries = Files.list(dir).use { files -> files.filter { it.fileName.toString().endsWith(ENTRY_SUFFIX) }.toList() }.mapNotNull { file ->
+            val tree = runCatching { ConfigJson.mapper.readTree(file.toFile()) }.getOrNull()
+            val modified = runCatching { Files.getLastModifiedTime(file).toMillis() }.getOrDefault(0L)
+            if (tree == null || !tree.isObject) {
+                skip(SkippedRow.Kind.CORRUPT, modified, "Skipped unreadable history file $file; no newly survived count across it")
+                return@mapNotNull null
+            }
+            if (tree.path("entryVersion").asInt(BaselineRules.ENTRY_VERSION) > BaselineRules.ENTRY_VERSION) {
+                skip(SkippedRow.Kind.NEWER_PLUGIN, tree.path("finishedAtMillis").asLong(modified), "Skipped history file $file written by a newer plugin version; it is left as it is")
+                return@mapNotNull null
+            }
+            val entry = runCatching { ConfigJson.mapper.treeToValue(tree, HistoryEntry::class.java) }.getOrElse {
+                skip(SkippedRow.Kind.CORRUPT, tree.path("finishedAtMillis").asLong(modified), "Skipped unreadable history file $file: ${it.message}")
+                return@mapNotNull null
+            }
+            rekey(file, entry) ?: run {
+                skip(SkippedRow.Kind.UNMIGRATABLE, entry.finishedAtMillis, "Discarded history entry ${entry.runId}: it could not be migrated, a fresh baseline is taken")
+                null
+            }
+        }
+        return HistoryLoad(entries.sortedWith(NEWEST_FIRST), problems, skipped)
     }
 
     /**
@@ -244,11 +266,11 @@ class HistoryStore(private val dir: Path, private val workspace: String, private
      * stored report with that report's final statuses, so a key-version bump never drops a status and mutants whose old
      * keys collided keep their own. The migrated entry is written back once, through a temp file and an atomic move, so
      * the next load finds it current; a failed write leaves the stored file as it was. When the report cannot be read the
-     * entry is returned as stored, and is not [HistoryEntry.comparable].
+     * entry cannot be migrated: null, and the caller discards it.
      */
-    private fun rekey(file: Path, entry: HistoryEntry): HistoryEntry {
+    private fun rekey(file: Path, entry: HistoryEntry): HistoryEntry? {
         if (entry.stableIds || entry.keyVersion == MutantKeys.VERSION) return entry
-        val report = runCatching { report(entry) }.getOrNull() ?: return entry
+        val report = runCatching { report(entry) }.getOrNull() ?: return null
         val keys = MutantKeys.compute(report.mutants, report.files.mapValues { it.value.source }, false)
         val statuses = keys.map { it.key }.zip(report.mutants.map { it.mutant.status }).toMap()
         return entry.copy(statuses = statuses, keyVersion = MutantKeys.VERSION).also { writeBack(file, it) }
@@ -275,12 +297,12 @@ class HistoryStore(private val dir: Path, private val workspace: String, private
 
     /**
      * The score to show: the newest full run, with a sampled run newer than it beside as [ShownScore.sampledNewer]. With no
-     * full run the newest sampled or narrowed run is shown on its own. Subset and audit runs never count.
+     * full run there is no score (a sampled run's score is an estimate, labelled as such and never the shown one). Subset
+     * and audit runs never count.
      */
     fun shownScore(): ShownScore? {
         val scored = load().entries.filter { it.scored }
-        val full = scored.firstOrNull { !it.partial }
-        if (full == null) return scored.firstOrNull()?.let { ShownScore(it, null) }
+        val full = scored.firstOrNull { !it.partial } ?: return null
         return ShownScore(full, scored.takeWhile { it !== full }.firstOrNull { it.sampled })
     }
 
