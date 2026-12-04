@@ -1,5 +1,6 @@
 package pl.rynasiewicz.mutationtesting.wizard.ui
 
+import com.intellij.openapi.util.text.StringUtil
 import pl.rynasiewicz.mutationtesting.MutationTerms
 import com.intellij.openapi.fileEditor.FileEditorManager
 import com.intellij.openapi.progress.ProgressIndicator
@@ -63,6 +64,9 @@ class WizardDialog(private val project: Project, private val flow: WizardFlow) :
     private val table = JBTable(RowsModel())
     private val settings = JPanel(BorderLayout())
     private val changes = JBList<FileChange>()
+    private val previewCards = CardLayout()
+    private val previewBody = JPanel(previewCards)
+    private val refusal = JBLabel().apply { verticalAlignment = javax.swing.SwingConstants.TOP }
     private val before = JBTextArea().apply { isEditable = false }
     private val after = JBTextArea().apply { isEditable = false }
     private val notes = JBTextArea().apply { isEditable = false; isOpaque = false; foreground = JBColor.ORANGE }
@@ -314,9 +318,23 @@ class WizardDialog(private val project: Project, private val flow: WizardFlow) :
                 "Select a file to compare its current content with the new one. " +
                 "Nothing is written until Finish; use Back to change your choices, Cancel to leave everything as is.</html>",
         )
+        // The header promises a write, so it belongs to the diff card only, never above a refusal.
+        previewBody.add(
+            JPanel(BorderLayout()).apply {
+                add(header, BorderLayout.NORTH)
+                add(JBSplitter(true, 0.3f).apply { firstComponent = JBScrollPane(changes); secondComponent = sides }, BorderLayout.CENTER)
+            },
+            DIFF_CARD,
+        )
+        previewBody.add(
+            JPanel(BorderLayout()).apply {
+                border = com.intellij.util.ui.JBUI.Borders.empty(12)
+                add(refusal, BorderLayout.NORTH)
+            },
+            REFUSED_CARD,
+        )
         return JPanel(BorderLayout()).apply {
-            add(header, BorderLayout.NORTH)
-            add(JBSplitter(true, 0.3f).apply { firstComponent = JBScrollPane(changes); secondComponent = sides }, BorderLayout.CENTER)
+            add(previewBody, BorderLayout.CENTER)
             add(notes, BorderLayout.SOUTH)
         }
     }
@@ -324,9 +342,17 @@ class WizardDialog(private val project: Project, private val flow: WizardFlow) :
     private fun showPreview() {
         val result = flow.preview
         val preview = result as? RegenerateDiff.Result.Preview
+        val refused = result as? RegenerateDiff.Result.Refused
+        refusal.text = refused?.let {
+            "<html><body style='width:${com.intellij.util.ui.JBUI.scale(420)}px'><b>The changes can't be previewed.</b><br><br>" +
+                StringUtil.escapeXmlEntities(it.message).replace("\n", "<br>") +
+                "<br><br>Fix the file, then click Back and Next to check again; or Cancel.</body></html>"
+        }.orEmpty()
+        previewCards.show(previewBody, if (refused != null) REFUSED_CARD else DIFF_CARD)
         changes.setListData(preview?.changes.orEmpty().toTypedArray())
         if (preview != null && preview.changes.isNotEmpty()) changes.selectedIndex = 0
         showNotes(preview)
+        notes.isVisible = refused == null
     }
 
     /** Reads the guide's rows as they are now; no process starts here. */
@@ -437,6 +463,8 @@ class WizardDialog(private val project: Project, private val flow: WizardFlow) :
     }
 
     companion object {
+        private const val DIFF_CARD = "diff"
+        private const val REFUSED_CARD = "refused"
         /**
          * Opens the wizard for [project]; the descriptors come from the plugin's bundle. Called on the
          * EDT: the workspace scan runs first under a cancellable modal progress, and the dialog is built
