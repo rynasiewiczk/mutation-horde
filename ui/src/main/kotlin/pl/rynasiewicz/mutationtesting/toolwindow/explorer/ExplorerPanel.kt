@@ -458,8 +458,7 @@ class ExplorerPanel(private val project: Project) : SimpleToolWindowPanel(true, 
                         if (wizard.setUp(java.nio.file.Files.isRegularFile(root.resolve(pl.rynasiewicz.mutationtesting.config.ConfigFiles.COMMITTED)))) reload()
                     }
                     ExplorerSetup.Link.TRUST -> tree.emptyText.appendSecondaryText(ExplorerSetup.TRUST_LINK_TEXT, SimpleTextAttributes.LINK_PLAIN_ATTRIBUTES) {
-                        ExplorerSetup.grantTrust(project)
-                        reload()
+                        if (ExplorerSetup.confirmAndGrantTrust(project)) reload()
                     }
                 }
             }

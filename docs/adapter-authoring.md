@@ -193,6 +193,21 @@ only where the descriptor names `windows.executable`.
 Descriptor templates may also use `${adapterDir}` (the extracted adapter, written as
 `${workspaceRoot}/.mutation/adapters/<adapter>`) and `${answer:<id>}` (a wizard question's answer).
 
+### What the config may run
+
+Commands come from the committed `.mutation-controller.json`, which is reviewed with the repo, and only after the
+user trusts the project. Two rules keep a checked-out repo from running something nobody saw:
+
+- `.mutation-controller.local.json` is not reviewed, so it may not set `prepare`, `listTargets`, `describe`,
+  `listImports`, `run` or `cleanup` (also inside `windows` / `unix`), an OS override `executable`, or `adapter.env`.
+  It keeps machine paths and run defaults such as `timeout` and `sample`. A config that breaks this fails to load.
+- `${env:NAME}` is not allowed in `argv[0]`: the environment may not choose the program. Later elements may use it,
+  and the console shows such a value as `${env:NAME}`, never its content.
+
+A prerequisite probe (`command` in the descriptor) runs before the project is trusted, so its `argv[0]` is a program
+on `PATH`, never `${workspaceRoot}`, `${adapterDir}` or a relative `./mvnw`. The console prints each command's
+expanded command line before it starts.
+
 ### Environment variables the controller sets
 
 Set by `CommandRunner.expand` (constants in `CommandRunner` and `MutatorEnv`). The controller-only ones are

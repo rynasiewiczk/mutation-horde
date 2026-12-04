@@ -7,6 +7,7 @@ import com.intellij.openapi.actionSystem.AnActionEvent
 import com.intellij.openapi.components.service
 import com.intellij.openapi.ide.CopyPasteManager
 import com.intellij.openapi.progress.ProgressManager
+import pl.rynasiewicz.mutationtesting.config.isTrustedForMutationRuns
 import com.intellij.openapi.project.DumbAwareAction
 import pl.rynasiewicz.mutationtesting.config.ConfigLoader
 import pl.rynasiewicz.mutationtesting.controller.PromptException
@@ -55,6 +56,10 @@ class CopyRunPromptAction : DumbAwareAction("Copy as Prompt", "Copies the worksp
         val properties = e.getData(TestTreeView.MODEL_DATA_KEY)?.properties as? MutationConsoleProperties ?: return
         val target = target(properties, e.getData(AbstractTestProxy.DATA_KEY)) ?: return
         val projectRoot = Path.of(project.basePath ?: return)
+        if (!project.isTrustedForMutationRuns()) {
+            com.intellij.openapi.ui.Messages.showInfoMessage(project, pl.rynasiewicz.mutationtesting.toolwindow.explorer.ExplorerSetup.COPY_PROMPT_UNTRUSTED, TITLE)
+            return
+        }
         val result = runCatching {
             ProgressManager.getInstance().runProcessWithProgressSynchronously<String, Exception>({
                 val config = ConfigLoader.load(projectRoot, emptyList()).config ?: throw PromptException("No mutation config found. Run the setup wizard from the Mutation Explorer.")

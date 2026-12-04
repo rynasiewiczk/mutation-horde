@@ -67,7 +67,28 @@ object ConfigLayers {
         val pathErrors = if (source == LayerSource.COMMITTED) machineValues(tree).map {
             ConfigError(it.pointer, "Absolute path \"${it.value}\" in ${ConfigFiles.COMMITTED}; put machine paths in ${ConfigFiles.LOCAL}")
         } else emptyList()
-        return schemaErrors + pathErrors
+        val commandErrors = if (source == LayerSource.LOCAL) localCommandErrors(tree) else emptyList()
+        return schemaErrors + pathErrors + commandErrors
+    }
+
+    private val COMMAND_KEYS = listOf("prepare", "listTargets", "describe", "listImports", "run", "cleanup")
+
+    /**
+     * The local file is not reviewed with the repo, so it may not say what to execute: no command array, no OS
+     * override command or executable, and no `adapter.env`. It keeps machine paths, timeouts and sample sizes.
+     */
+    private fun localCommandErrors(tree: JsonNode): List<ConfigError> = tree.path("workspaces").flatMapIndexed { i, workspace ->
+        val adapter = workspace.path("adapter")
+        val base = "/workspaces/$i/adapter"
+        val forbidden = buildList {
+            COMMAND_KEYS.filter { adapter.has(it) }.forEach { add("$base/$it") }
+            if (adapter.has("env")) add("$base/env")
+            for (os in listOf("windows", "unix")) {
+                val override = adapter.path(os)
+                (COMMAND_KEYS + "executable" + "env").filter { override.has(it) }.forEach { add("$base/$os/$it") }
+            }
+        }
+        forbidden.map { ConfigError(it, "${ConfigFiles.LOCAL} may not set a command or environment (${it.substringAfterLast('/')}); put it in ${ConfigFiles.COMMITTED}, which is reviewed with the repo") }
     }
 
     /** The two layers of one [split]. */

@@ -14,6 +14,11 @@ class RecordingObserver : RunObserver {
     val events = mutableListOf<AdapterEvent>()
     val output = mutableListOf<String>()
     val warnings = mutableListOf<String>()
+    val commandLines = mutableListOf<String>()
+
+    @Synchronized override fun commandLine(line: String) {
+        commandLines += line
+    }
 
     @Synchronized override fun event(event: AdapterEvent) {
         events += event

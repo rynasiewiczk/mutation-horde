@@ -486,6 +486,25 @@ class CommandRunnerTest {
     }
 
     @Test
+    fun `the console shows the expanded command line before the command starts`() {
+        val observer = RecordingObserver()
+        runner(FakeLauncher(mapOf("run" to ok(), "cleanup" to ok()))).run(workspace(run = listOf("run", "--out", "\${workspaceRoot}")), context(), observer)
+        assertEquals(listOf("> run --out $root"), observer.commandLines.filter { it.startsWith("> run") })
+        assertEquals("> run --out $root", observer.commandLines.first { it.startsWith("> run") })
+    }
+
+    @Test
+    fun `an env-derived value is masked in the console line and in a could-not-start message`() {
+        val observer = RecordingObserver()
+        val launcher = FakeLauncher(mapOf("run" to Script(onStart = { throw java.io.IOException("boom") }), "cleanup" to ok()))
+        val result = runner(launcher).run(workspace(run = listOf("run", "--token", "\${env:HOME_DIR}")), context(), observer)
+        val message = (result.outcome as RunOutcome.ConfigProblem).message
+        assertTrue("\${env:HOME_DIR}" in message && "/home/me" !in message, message)
+        assertTrue(observer.commandLines.none { "/home/me" in it }, observer.commandLines.toString())
+        assertTrue(observer.commandLines.any { it.startsWith("> run --token \${env:HOME_DIR}") })
+    }
+
+    @Test
     fun `a cleanup that cannot start is a warning and leaves the outcome unchanged`() {
         val launcher = FakeLauncher(
             mapOf(

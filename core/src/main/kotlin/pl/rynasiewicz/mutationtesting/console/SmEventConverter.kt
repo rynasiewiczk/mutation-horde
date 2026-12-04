@@ -150,6 +150,8 @@ class SmEventConverter(workspace: Workspace, private val audit: Boolean = false,
 
     override fun warning(message: String) = sink(SmEvent.Output("Warning: $message"))
 
+    override fun commandLine(line: String) = sink(SmEvent.Output(line))
+
     fun finish(end: RunEnd) {
         when (end) {
             is RunEnd.Incomplete -> partial()

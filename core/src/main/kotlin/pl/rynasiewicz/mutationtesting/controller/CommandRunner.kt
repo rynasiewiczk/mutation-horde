@@ -181,11 +181,13 @@ class CommandRunner(
         } catch (e: VariableException) {
             return CaptureOutcome.ConfigProblem(e.message!!)
         }
+        val display = displayArgv(workspace, context, argv)
+        observer.commandLine(commandLine(display))
         // A missing executable (not on PATH, wrong name) is the usual first-run failure: report it, don't throw.
         val process = try {
             launcher.start(expanded, env, CONTROLLER_ENV, context.workspaceRoot)
         } catch (e: IOException) {
-            return CaptureOutcome.ConfigProblem(startFailure(expanded, e))
+            return CaptureOutcome.ConfigProblem(startFailure(display, e))
         }
         val out = StringBuilder()
         val stderr = LineSplitter(observer::output)
@@ -258,6 +260,7 @@ class CommandRunner(
             }
             override fun output(line: String) = observer.output(line)
             override fun warning(message: String) = observer.warning(message)
+            override fun commandLine(line: String) = observer.commandLine(line)
         }
         // Every argv is expanded up front, so a config problem stops the run before anything starts.
         listOf(PREPARE to adapter.prepare, RUN to adapter.run, CLEANUP to adapter.cleanup)
@@ -379,10 +382,12 @@ class CommandRunner(
         fileReader: FileEventReader? = null,
     ): Int? {
         val (expanded, env) = expand(workspace, context, argv)
+        val display = displayArgv(workspace, context, argv)
+        observer.commandLine(commandLine(display))
         val process = try {
             launcher.start(expanded, env, CONTROLLER_ENV, context.workspaceRoot)
         } catch (e: IOException) {
-            throw Unstartable(startFailure(expanded, e))
+            throw Unstartable(startFailure(display, e))
         }
         val stderr = LineSplitter(observer::output)
         val readers = listOf(pump(process.stdout, stdout::feed), pump(process.stderr, stderr::feed))
@@ -418,9 +423,19 @@ class CommandRunner(
         }
     }
 
+    /** The command line as the console shows it, first, before the command starts. */
+    private fun commandLine(display: List<String>) = "> " + display.joinToString(" ")
+
+    /**
+     * [argv] expanded like [expand], but an `${env:NAME}` reference stays as written, so a secret taken from the
+     * environment never reaches the console or a "could not start" message.
+     */
+    private fun displayArgv(workspace: Workspace, context: RunContext, argv: List<String>): List<String> =
+        runCatching { expand(workspace, context, argv, maskEnv = true).first }.getOrDefault(argv)
+
     private fun emptyArgv(name: String) = "adapter.$name is empty; fill describe/run first"
 
-    private fun expand(workspace: Workspace, context: RunContext, argv: List<String>): Pair<List<String>, Map<String, String>> {
+    private fun expand(workspace: Workspace, context: RunContext, argv: List<String>, maskEnv: Boolean = false): Pair<List<String>, Map<String, String>> {
         val adapter = workspace.adapter!!
         val perMutant = Capability.MUTANT_TIMEOUT in adapter.capabilities.orEmpty()
         ArgvRules.problem(adapter, argv)?.let { throw VariableException(it) }
@@ -429,7 +444,7 @@ class CommandRunner(
             "workspaceRoot" to context.workspaceRoot.toString(),
             workspace.defaults?.timeout?.takeIf { perMutant }?.let { TIMEOUT to it.toString() },
         )
-        val variables = Variables(values, context.env)
+        val variables = Variables(values, if (maskEnv) { name -> "\${env:$name}" } else context.env)
         val nested = workspace.nestedRoots.takeIf { it.isNotEmpty() }?.let { mapOf(NESTED_ROOTS_ENV to it.joinToString("\n")) }.orEmpty()
         val audit = if (context.audit) mapOf(AUDIT_ENV to "1") + narrowedEnv(context, adapter) else emptyMap()
         val rerun = context.rerunFile?.let { mapOf(RERUN_ENV to it.toAbsolutePath().toString()) }.orEmpty()

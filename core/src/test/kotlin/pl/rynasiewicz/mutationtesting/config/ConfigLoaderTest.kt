@@ -92,7 +92,7 @@ class ConfigLoaderTest {
     @Test
     fun `a partial local file is not an error`() {
         write(committedPath, validCommitted)
-        write(localPath, "{ 'workspaces': [{ 'name': 'app', 'adapter': { 'env': { 'BASH': 'C:/Git/bin/bash.exe' } } }] }")
+        write(localPath, "{ 'workspaces': [{ 'name': 'app', 'defaults': { 'timeout': 5 } }] }")
         assertEquals(emptyList<LocatedError>(), load().errors)
     }
 

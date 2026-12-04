@@ -151,6 +151,28 @@ class ExplorerSetupTest {
     }
 
     @Test
+    fun `the trust confirmation names the config file, warns about arbitrary code and has the agreed buttons`() {
+        assertEquals("Trust Project to Run Mutation Commands?", ExplorerSetup.TRUST_DIALOG_TITLE)
+        assertEquals("Trust Project", ExplorerSetup.TRUST_DIALOG_YES)
+        assertEquals("Don't Trust", ExplorerSetup.TRUST_DIALOG_NO)
+        assertTrue(ExplorerSetup.trustDialogText.contains(".mutation-controller.json"))
+        assertTrue(ExplorerSetup.trustDialogText.contains("execute any code"))
+        assertFalse(ExplorerSetup.trustDialogText.contains("config change"), "the no-re-prompt note belongs on the Learn more page")
+    }
+
+    @Test
+    fun `declining the confirmation trusts nothing, accepting trusts once`() {
+        val p = fakeProject()
+        val calls = mutableListOf<Pair<Project, Boolean>>()
+        assertFalse(ExplorerSetup.confirmAndGrantTrust(p, ask = { false }) { proj, v -> calls += proj to v })
+        assertEquals(emptyList<Pair<Project, Boolean>>(), calls)
+        val shown = mutableListOf<String>()
+        assertTrue(ExplorerSetup.confirmAndGrantTrust(p, ask = { shown += it; true }) { proj, v -> calls += proj to v })
+        assertEquals(listOf(p to true), calls)
+        assertEquals(listOf(ExplorerSetup.trustDialogText), shown)
+    }
+
+    @Test
     fun `a trust grant for this project refreshes the panel and one for another project does not`() {
         val p = fakeProject()
         var refreshes = 0

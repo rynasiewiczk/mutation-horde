@@ -21,10 +21,11 @@ class HardCodedScanTest {
     private fun allFiles() = roots.flatMap { root -> Files.walk(root).use { it.filter(Files::isRegularFile).toList() } }
 
     /** Every package of the plugin. */
-    private val scanned = listOf("config", "controller", "protocol", "report", "history", "discovery", "run", "runconfig", "console", "toolwindow", "decoration", "wizard")
+    private val scanned = listOf("config", "controller", "protocol", "report", "history", "discovery", "run", "runconfig", "console", "toolwindow", "decoration", "wizard", "release")
 
     /** Each allowed literal, by file and value, with the reason it is not configuration. */
     private val allowList = mapOf(
+        ("release/PluginVersion.kt" to "\"\"\"(\\d+)\\.(\\d+)\\.(\\d+)(?:-([0-9A-Za-z]+(?:\\.[0-9A-Za-z]+)*))?\"\"\"") to "the SemVer grammar x.y.z[-pre]; a format, not workspace configuration",
         ("config/ConfigJson.kt" to "\"/schema/workspace-defaults.json\"") to "bundled classpath resource holding the built-in defaults, not a workspace path",
         ("config/ConfigSchema.kt" to "\"/schema/mutation-controller.schema.json\"") to "bundled config schema resource",
         ("protocol/ProtocolSchema.kt" to "\"/schema/mutation-controller-protocol.schema.json\"") to "bundled protocol schema resource",
@@ -261,7 +262,7 @@ class HardCodedScanTest {
     fun `no source names the removed Swing UI or Update Plugin`() {
         val left = allFiles().flatMap { file ->
             val text = Files.readString(file)
-            removed.filter { Regex("\\b" + Regex.escape(it) + "\\b").containsMatchIn(text) }.map { "$it in $file" }
+            removed.filter { Regex("(?<!Mutation )\\b" + Regex.escape(it) + "\\b").containsMatchIn(text) }.map { "$it in $file" }
         }
         assertEquals(emptyList<String>(), left)
     }

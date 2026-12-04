@@ -32,8 +32,12 @@ object ArgvRules {
     fun problems(adapter: Adapter): List<String> =
         listOfNotNull(adapter, adapter.windows?.let(::asAdapter), adapter.unix?.let(::asAdapter))
             .flatMap { listOfNotNull(it.prepare, it.listTargets, it.describe, it.listImports, it.run, it.cleanup) }
-            .mapNotNull { problem(adapter, it) }
+            .mapNotNull { problem(adapter, it) ?: envInExecutable(it) }
             .distinct() + listOfNotNull(sampleProblem(adapter), jobsEnvProblem(adapter))
+
+    /** `${env:...}` in argv[0] would let the environment choose the program, so it is refused. */
+    private fun envInExecutable(argv: List<String>): String? =
+        "An env reference in argv[0] (${argv.first()}) is not allowed: the executable must be fixed in the config".takeIf { argv.isNotEmpty() && argv.first().replace("\$\${", "").contains("\${env:") }
 
     private fun jobsEnvProblem(adapter: Adapter): String? =
         if (Capability.PARALLEL_JOBS !in adapter.capabilities.orEmpty() && adapter.env.orEmpty().values.any { uses(listOf(it), "jobs") }) {

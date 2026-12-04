@@ -75,6 +75,9 @@ interface EventListener {
     fun event(event: AdapterEvent)
     fun output(line: String)
     fun warning(message: String)
+
+    /** The expanded command line of a command the controller is about to start; only a console shows it. */
+    fun commandLine(line: String) {}
 }
 
 /**
