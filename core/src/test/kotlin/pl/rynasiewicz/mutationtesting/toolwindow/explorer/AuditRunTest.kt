@@ -64,10 +64,10 @@ class AuditRunTest {
     }
 
     @Test
-    fun `a removable config rule's line names the rule`() {
+    fun `a removable config rule's line names its location and the rule`() {
         val rule = "mutation-ignore.json:path=lib/**"
         val results = auditOf(audited("1", 4, "Killed", "noLongerNeeded", rule, "ignore mutation-ignore.json#0 no longer needed"))
-        assertEquals(listOf("$rule ignore mutation-ignore.json#0 no longer needed"), results.lines)
+        assertEquals(listOf("$file:4 $rule ignore mutation-ignore.json#0 no longer needed"), results.lines)
     }
 
     @Test

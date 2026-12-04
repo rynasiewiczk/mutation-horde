@@ -146,9 +146,9 @@ CompileError mutants (cannot be tested).
 _Avoid_: Rerun Failed (that action reruns whole test files), Rerun, retest, quick run
 
 **Per-test view**:
-The Mutation Explorer view of one run's results grouped by test. For each test file in the report's
-`testFiles`, it lists the mutants that test killed and the mutants it covered but never killed. A
-test file that killed nothing still appears, with no kills. It needs the adapter to report which
+The Mutation Explorer popup of one run's results grouped by test: the tests of the last scored run ordered
+by the mutants each killed, then the tests that killed none, each row opening its test file. When the adapter reports
+coverage, a row also shows the mutants the test covered but never killed. It needs the adapter to report which
 test killed each mutant; an adapter that does not report it has no kill data to show.
 _Avoid_: Test matrix (the code's name for the data), kill map, per-test tab
 

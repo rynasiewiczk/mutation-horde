@@ -135,4 +135,12 @@ class AuditPaneTest {
         assertFalse("every" in mixed, mixed)
         assertTrue("2 ignores still needed" in mixed && "1 ignore not reached by the selected tests" in mixed, mixed)
     }
+
+    @Test
+    fun `a report with verdict mutants and legacy mutants counts each removable ignore once`() {
+        val legacy = pl.rynasiewicz.mutationtesting.protocol.ProtocolFixtures.mutant("2", 2, "Killed").also { it.put("statusReason", "ignore $file:2 no longer needed") }
+        val m = AuditPane.forPath(Fake(entry) { report(audited("1", 1, "Killed", "noLongerNeeded"), legacy) }, file, null, { true })!!
+        assertEquals(2, m.rows.size)
+        assertTrue("2 ignores no longer needed" in m.summary!!, m.summary)
+    }
 }

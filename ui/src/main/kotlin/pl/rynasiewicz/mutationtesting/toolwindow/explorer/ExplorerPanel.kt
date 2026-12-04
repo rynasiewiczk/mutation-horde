@@ -103,7 +103,7 @@ class ExplorerPanel(private val project: Project) : SimpleToolWindowPanel(true, 
                 ?.let { "<html>" + com.intellij.openapi.util.text.StringUtil.escapeXmlEntities(model.getElementAt(it).tooltip).replace("\n", "<br>") + "</html>" }
     }
     private val survivorsHeader = header("Survivors", AllIcons.RunConfigurations.TestFailed)
-    /** The audit block: a collapsible group whose open state outlives refreshes. */
+    /** The audit block: a collapsible group whose open state outlives refreshes within a session; it opens again on the next IDE start. */
     private val auditHost = JPanel(BorderLayout()).apply { isVisible = false }
     private val auditDecorator = com.intellij.ui.HideableDecorator(auditHost, "Ignore audit", false)
     private val auditResults = JBLabel("", AllIcons.General.InspectionsEye, javax.swing.SwingConstants.LEFT).apply { isVisible = false }
@@ -862,12 +862,20 @@ class ExplorerPanel(private val project: Project) : SimpleToolWindowPanel(true, 
         val selected = selected() ?: return
         val view = loaded.views[selected.workspace] ?: return
         val path = selected.target.path
-        val shown = TargetRuns.of(view.history, path, view.reportRoot).shown
-        val result = if (shown == null) PerTestView.Unavailable(ExplorerPerTest.NO_RUN)
-        else runCatching { view.history.report(shown) }.fold(
-            { ExplorerPerTest.forTarget(it, path, view.reportRoot, selected.workspace) },
-            { PerTestView.Unavailable(ExplorerPerTest.UNREADABLE) },
-        )
+        val workspace = selected.workspace
+        // The report is read and parsed off the EDT; the popup or balloon is shown back on it.
+        ApplicationManager.getApplication().executeOnPooledThread {
+            val shown = TargetRuns.of(view.history, path, view.reportRoot).shown
+            val result = if (shown == null) PerTestView.Unavailable(ExplorerPerTest.NO_RUN)
+            else runCatching { view.history.report(shown) }.fold(
+                { ExplorerPerTest.forTarget(it, path, view.reportRoot, workspace) },
+                { PerTestView.Unavailable(ExplorerPerTest.UNREADABLE) },
+            )
+            ApplicationManager.getApplication().invokeLater({ showPerTest(e, selected, path, result) }, { project.isDisposed })
+        }
+    }
+
+    private fun showPerTest(e: AnActionEvent, selected: Selected, path: String, result: PerTestView) {
         when (result) {
             is PerTestView.Unavailable -> com.intellij.notification.NotificationGroupManager.getInstance().getNotificationGroup(NOTIFICATION_GROUP)
                 ?.createNotification("Per-Test View", result.reason + ".", com.intellij.notification.NotificationType.INFORMATION)?.notify(project)

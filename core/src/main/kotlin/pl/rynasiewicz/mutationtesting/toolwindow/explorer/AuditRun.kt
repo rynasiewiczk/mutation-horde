@@ -91,8 +91,11 @@ object AuditRun {
             audited.any { idOf(it) == ignore.id && ReportKeys.encloses(path, it.file) }
         }
         val lines = shown.filter { it.verdict == AuditVerdict.noLongerNeeded }.map { ignore ->
-            val first = structured[audited.indexOfFirst { idOf(it) == ignore.id }].second
-            "${ignore.id} ${reasonOf(first).orEmpty()}".trimEnd()
+            val (firstFile, first) = structured[audited.indexOfFirst { idOf(it) == ignore.id }].let { it.first to it.second }
+            // A config rule's id is no location, so its row also names where one of its mutants is.
+            val location = "$firstFile:${first.location.start.line}"
+            val head = if (ignore.id == location) location else "$location ${ignore.id}"
+            "$head ${reasonOf(first).orEmpty()}".trimEnd()
         }.toMutableList()
         var notAudited = shown.count { it.verdict == AuditVerdict.inconclusive }
         var legacyNotAudited = 0
