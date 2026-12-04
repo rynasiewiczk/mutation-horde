@@ -8,7 +8,7 @@ manual IDE session. Statements below are marked **Verified** (I ran or read it) 
 ## 1. Verdict
 
 **Not ready to publish; ready to enter the release track.** The engine is mature: 7 roadmap tracks done, ~1,380
-unit tests, three adapters, a documented contract (ADR 0027/0029-0031), and a 26-ticket decision record for the
+unit tests, three adapters, a documented contract (ADR 0027/0029-0032), and a 26-ticket decision record for the
 release. What is missing is almost entirely the *release layer* (identity, packaging, CI, signing, listing, real-world
 validation), which `mobile_mutationrelease_20261122` plans but has **0 of 54 tasks done**. Nothing found in this audit
 contradicts that plan's design. Seven gaps below are not covered by any track.
@@ -143,7 +143,7 @@ Verifier run (Phase 5) so breakage is seen before users see it.
 - #5: `nested` capability accepted by the schema, never passed to the adapter.
 - #1/#6/#7: the contract test harness does not exercise `listTargets`, the wizard fixture test, or stdout-event
   adapters, so adapters can pass CI while broken.
-Because ADR 0031 promises N/N-1 compatibility from 1.0, anything on this list that changes a contract field after
+Because ADR 0032 promises N/N-1 compatibility from 1.0, anything on this list that changes a contract field after
 release becomes a protocol bump.
 *Fix:* decide #2, #3 and #5 **before 1.0**; #1, #6, #7 are test infrastructure and can follow, but #6 should land with
 Phase 5's `:core:adapterContractTest`.
@@ -238,7 +238,7 @@ Defer without guilt: StrykerJS, flaky and reuse parity, Maven Central listener, 
 ## 6. Why this order
 
 Identity and version scheme touch every artifact, so they go first. The contract freeze is the only change that gets
-more expensive after release (ADR 0031 turns it into a protocol bump). Dogfooding is the long pole and finds the
+more expensive after release (ADR 0032 turns it into a protocol bump). Dogfooding is the long pole and finds the
 failures unit tests cannot, so it should start as soon as Phases 1-2 make a usable build. Parity and polish raise
 quality but do not change whether the plugin is safe to ship, so they follow the gate.
 
