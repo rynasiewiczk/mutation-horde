@@ -44,7 +44,7 @@ class PrerequisiteCheckTest {
         val r = check(dart, probe("flutter" to ok("Flutter 3.38.1")))
 
         assertEquals(PrerequisiteCheck.Status.MISSING, r.getValue("dartMutant").status)
-        assertEquals("dart pub global activate dart_mutant", r.getValue("dartMutant").hint)
+        assertTrue(r.getValue("dartMutant").hint.startsWith("Install dart_mutant 0.5.1"), r.getValue("dartMutant").hint)
     }
 
     @Test
@@ -106,25 +106,25 @@ class PrerequisiteCheckTest {
 
     @Test
     fun `the Windows executable replaces argv0 on Windows`() {
-        check(dart, probe("dart_mutant.bat" to ok("dart_mutant 1.2.3"), "flutter.bat" to ok("Flutter 3.38.1")), Os.WINDOWS)
+        check(dart, probe("dart_mutant" to ok("dart_mutant 1.2.3"), "flutter.bat" to ok("Flutter 3.38.1")), Os.WINDOWS)
 
-        assertEquals(listOf("dart_mutant.bat", "flutter.bat"), calls.map { it.first() })
+        assertEquals(listOf("dart_mutant", "flutter.bat"), calls.map { it.first() })
     }
 
     @Test
     fun `on Windows a tool installed as an exe is found when its bat cannot start`() {
-        val r = check(dart, probe("dart_mutant" to ok("dart_mutant 1.2.3"), "flutter.bat" to ok("Flutter 3.38.1")), Os.WINDOWS)
+        val r = check(dart, probe("dart_mutant" to ok("dart_mutant 1.2.3"), "flutter" to ok("Flutter 3.38.1")), Os.WINDOWS)
 
-        assertEquals(PrerequisiteCheck.Status.OK, r.getValue("dartMutant").status)
-        assertEquals(listOf("dart_mutant.bat", "dart_mutant", "flutter.bat"), calls.map { it.first() })
+        assertEquals(PrerequisiteCheck.Status.OK, r.getValue("flutter").status)
+        assertEquals(listOf("dart_mutant", "flutter.bat", "flutter"), calls.map { it.first() })
     }
 
     @Test
     fun `on Windows a tool neither as bat nor as exe is missing, naming the bat`() {
-        val r = check(dart, probe("flutter.bat" to ok("Flutter 3.38.1")), Os.WINDOWS)
+        val r = check(dart, probe("dart_mutant" to ok("dart_mutant 1.2.3")), Os.WINDOWS)
 
-        assertEquals(PrerequisiteCheck.Status.MISSING, r.getValue("dartMutant").status)
-        assertEquals("dart_mutant.bat --version could not be started", r.getValue("dartMutant").detail)
+        assertEquals(PrerequisiteCheck.Status.MISSING, r.getValue("flutter").status)
+        assertEquals("flutter.bat --version could not be started", r.getValue("flutter").detail)
     }
 
     @Test

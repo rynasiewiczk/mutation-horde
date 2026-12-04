@@ -55,6 +55,14 @@ object BaselineRules {
     /** A `--sample N`, `--sample=N` or `${sample}` argument in the run command or the extra arguments marks a sampled run. */
     fun sampledByArgs(argv: List<String>): Boolean =
         argv.any { it == "--sample" || it.startsWith("--sample=") || it.contains("\${sample}") }
+
+    /** The N of a raw `--sample N` / `--sample=N` argument (a count per file for dart_mutant); null when absent or still a placeholder. */
+    fun sampleFromArgv(argv: List<String>?): Int? {
+        val list = argv ?: return null
+        val at = list.indexOf("--sample")
+        return if (at >= 0) list.getOrNull(at + 1)?.toIntOrNull()
+        else list.firstOrNull { it.startsWith("--sample=") }?.substringAfter('=')?.toIntOrNull()
+    }
 }
 
 /** What the Newly survived search for a run found. */

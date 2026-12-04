@@ -155,3 +155,21 @@ class BaselineRulesTest {
         assertTrue(d.newlySurvivedKeys.isEmpty())
     }
 }
+
+class SampledRunTest {
+    @Test
+    fun `a raw sample argument gives its count and a placeholder gives none`() {
+        assertEquals(20, BaselineRules.sampleFromArgv(listOf("run", "--sample", "20")))
+        assertEquals(20, BaselineRules.sampleFromArgv(listOf("run", "--sample=20")))
+        assertNull(BaselineRules.sampleFromArgv(listOf("run", "--sample", "\${sample}")))
+        assertNull(BaselineRules.sampleFromArgv(null))
+    }
+
+    @Test
+    fun `a sampled run reads as sampled with its per-file or total size`() {
+        val raw = HistoryEntry(sampled = true, sampleSize = 20, fingerprint = RunFingerprint(mapOf("run.argv" to """["dart","--sample","20"]""")))
+        assertEquals("sampled (20/file)", raw.sampleText)
+        assertEquals("sampled, 30 mutants", HistoryEntry(sampled = true, sampleSize = 30).sampleText)
+        assertEquals("", HistoryEntry().sampleText)
+    }
+}

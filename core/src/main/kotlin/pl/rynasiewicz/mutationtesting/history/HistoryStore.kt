@@ -88,6 +88,18 @@ data class HistoryEntry(
     /** An audit run's `auditVerdict` per mutant key, like [statuses]; empty for another run or an entry written before verdicts. */
     val auditVerdicts: Map<String, AuditVerdict> = emptyMap(),
 ) {
+    /** The run was sampled by a raw `--sample` argument in its run command (a count per file), not by the `sample` capability. */
+    @get:JsonIgnore
+    val samplePerFile: Boolean get() = sampled && fingerprint?.keys?.get("run.argv")?.let { it.contains("\"--sample") && !it.contains("\${sample}") } == true
+
+    /** "sampled (20/file)" or "sampled, 30 mutants"; empty for a run that was not sampled. */
+    @get:JsonIgnore
+    val sampleText: String get() = when {
+        !sampled -> ""
+        samplePerFile && sampleSize != null -> "sampled ($sampleSize/file)"
+        else -> "sampled, ${sampleSize ?: "?"} mutants"
+    }
+
     /** Its keys can be joined to another run's: id keys always, position keys only once re-keyed. */
     @get:JsonIgnore
     val comparable: Boolean get() = stableIds || keyVersion == MutantKeys.VERSION

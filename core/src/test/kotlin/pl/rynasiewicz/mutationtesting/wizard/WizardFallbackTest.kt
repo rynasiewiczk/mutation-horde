@@ -54,7 +54,7 @@ class WizardFallbackTest {
 
         val dartMutant = results.getValue("dartMutant")
         assertEquals(PrerequisiteCheck.Status.MISSING, dartMutant.status)
-        assertEquals("dart pub global activate dart_mutant", dartMutant.hint)
+        assertTrue(dartMutant.hint.startsWith("Install dart_mutant 0.5.1"), dartMutant.hint)
         assertEquals(PrerequisiteCheck.Status.MISSING, results.getValue("flutter").status)
         // Exactly the descriptor's version commands, in order: nothing else (no install) is started.
         assertEquals(listOf(listOf("dart_mutant", "--version"), listOf("flutter", "--version")), probed)

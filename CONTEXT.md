@@ -59,6 +59,9 @@ _Avoid_: Installer step, dependency check, setup step
 
 ### Explorer and runs
 
+**sampled (n/file)**:
+How a run is labelled when its `run` command passes a raw `--sample N` (dart_mutant: N mutants per file) without the adapter declaring the `sample` capability. Its score is an estimate, never the shown score or a staleness baseline, and the run is never the older run of a Newly survived delta.
+
 **Jump to Source**:
 The Mutation Explorer action that opens the editor at a target or a surviving mutant.
 _Avoid_: Open Source, Go to source, Navigate

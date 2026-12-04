@@ -34,9 +34,30 @@ class DartMutantDescriptorTest {
     @Test
     fun `dart_mutant and flutter are tool prerequisites with an install hint`() {
         assertEquals(listOf("dart_mutant", "--version"), tool("dartMutant").command)
-        assertTrue("dart pub global activate dart_mutant" in tool("dartMutant").hint)
+        assertTrue("0.5.1" in tool("dartMutant").hint, tool("dartMutant").hint)
         assertEquals(listOf("flutter", "--version"), tool("flutter").command)
         assertEquals("flutter.bat", tool("flutter").windowsExecutable)
+    }
+
+    @Test
+    fun `it declares no sample capability and keeps the rest`() {
+        val caps = descriptor.workspace["adapter"]["capabilities"].map { it.asText() }
+        assertTrue("sample" !in caps, caps.toString())
+        assertTrue("parallelJobs" in caps)
+    }
+
+    @Test
+    fun `it installs exactly 0 5 1 from the GitHub release with each asset's SHA-256, with no bat dependency`() {
+        val dm = tool("dartMutant")
+        assertEquals("https://github.com/Nimblesite/dart_mutant/releases/tag/v0.5.1", dm.install!!.docs)
+        assertEquals(emptyList<String>(), dm.install!!.command)
+        assertEquals(null, dm.windowsExecutable)
+        listOf(
+            "3337e0fd33b6081419fe60ee61673182795e49e5b1d249a66a38c350387cedb2",
+            "a7426df93ded5d898a7e748f85277242dd1428bde26f8b0e7d12483878ca6435",
+            "d6d9e0c5aca17e84b9d14455b22dd6d47a4e2effe7d86a770775aa3ea1140794",
+        ).forEach { assertTrue(it in dm.hint, it) }
+        assertTrue("pub global activate" !in dm.install.toString() && "unrelated 0.2" in dm.hint, "the pub package is a different tool")
     }
 
     @Test

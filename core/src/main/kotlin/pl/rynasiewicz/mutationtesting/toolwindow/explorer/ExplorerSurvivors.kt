@@ -144,7 +144,7 @@ object ExplorerSurvivors {
      * did not finish ([newerIncomplete]) and this one is a full run, it reads "Last full run: ... · newer run incomplete".
      */
     fun lastRun(entry: HistoryEntry, zone: ZoneId = ZoneId.systemDefault(), now: Instant = Instant.now(), newerIncomplete: Boolean = false): String {
-        val sampled = if (entry.sampled) " · sampled, ${entry.sampleSize ?: "?"} mutants" else ""
+        val sampled = if (entry.sampled) " · ${entry.sampleText}" else ""
         val full = newerIncomplete && !entry.partial
         return "Last ${if (full) "full run" else "run"}: ${shortDate(entry, zone, now)}$sampled" + if (newerIncomplete) " · newer run incomplete" else ""
     }
@@ -160,7 +160,7 @@ object ExplorerSurvivors {
 
     /** The run's id and finish time, plus its size when it was sampled. */
     fun header(entry: HistoryEntry, zone: ZoneId = ZoneId.systemDefault()): String {
-        val sampled = if (entry.sampled) " · sampled, ${entry.sampleSize ?: "?"} mutants" else ""
+        val sampled = if (entry.sampled) " · ${entry.sampleText}" else ""
         return "run ${entry.runId} · ${DATE.withZone(zone).format(entry.finishedAt)}$sampled"
     }
 

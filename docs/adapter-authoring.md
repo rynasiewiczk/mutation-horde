@@ -110,6 +110,10 @@ when it does not declare `liveEvents`.
 `config/ArgvRules.kt`, `controller/CommandRunner.kt`, `controller/MutationRunController.kt` and the run
 configuration check (`runconfig/RunConfigCheck.kt`).
 
+An adapter whose tool samples on its own (dart_mutant's `--sample N`, a count per file) does not declare `sample`: it
+has no `${sample}` in `run`, and the controller still labels a run whose `run` command passes a raw `--sample N` as
+sampled ("sampled (N/file)"). A sampled run is never the older run of the Newly survived delta.
+
 | Capability | What the adapter promises | What it unlocks |
 |---|---|---|
 | `sample` | Mutates only `${sample}` mutants per target. | The sample field. `ArgvRules` rejects the config when `run` does not pass `${sample}`. |

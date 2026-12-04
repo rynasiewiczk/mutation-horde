@@ -14,10 +14,10 @@
   "prerequisites": [
     {
       "id": "dartMutant", "kind": "tool", "description": "dart_mutant, the mutation tool",
-      "command": ["dart_mutant", "--version"], "windows": { "executable": "dart_mutant.bat" },
+      "command": ["dart_mutant", "--version"],
       "versionPattern": "(\\d+\\.\\d+\\.\\d+)",
-      "hint": "dart pub global activate dart_mutant",
-      "install": { "docs": "https://pub.dev/packages/dart_mutant", "command": ["dart", "pub", "global", "activate", "dart_mutant"], "windows": { "executable": "dart.bat" }, "runBy": "user" }
+      "hint": "Install dart_mutant 0.5.1 from its GitHub release (not `dart pub global activate dart_mutant`, which installs an unrelated 0.2.x package) and put it on PATH. SHA-256: windows-x86_64 3337e0fd33b6081419fe60ee61673182795e49e5b1d249a66a38c350387cedb2, linux-x86_64 a7426df93ded5d898a7e748f85277242dd1428bde26f8b0e7d12483878ca6435, macos-arm64 d6d9e0c5aca17e84b9d14455b22dd6d47a4e2effe7d86a770775aa3ea1140794",
+      "install": { "docs": "https://github.com/Nimblesite/dart_mutant/releases/tag/v0.5.1", "runBy": "user" }
     },
     {
       "id": "flutter", "kind": "tool", "description": "The Flutter SDK, which runs the tests",

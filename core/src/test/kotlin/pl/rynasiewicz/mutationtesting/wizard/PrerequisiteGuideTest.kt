@@ -73,7 +73,7 @@ class PrerequisiteGuideTest {
     fun `open docs only when docs is set`() {
         val g = guide(ws())
 
-        assertEquals("https://pub.dev/packages/dart_mutant", g.row("dartMutant").docs)
+        assertEquals("https://github.com/Nimblesite/dart_mutant/releases/tag/v0.5.1", g.row("dartMutant").docs)
         assertNull(g.row("adapterPubGet").docs)
     }
 

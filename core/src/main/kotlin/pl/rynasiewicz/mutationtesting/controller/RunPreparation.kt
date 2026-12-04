@@ -3,6 +3,8 @@ package pl.rynasiewicz.mutationtesting.controller
 import pl.rynasiewicz.mutationtesting.config.Capability
 import pl.rynasiewicz.mutationtesting.config.Os
 import pl.rynasiewicz.mutationtesting.config.Workspace
+import pl.rynasiewicz.mutationtesting.config.forOs
+import pl.rynasiewicz.mutationtesting.history.BaselineRules
 import pl.rynasiewicz.mutationtesting.discovery.DefaultDiscovery
 import pl.rynasiewicz.mutationtesting.discovery.Discovery
 import pl.rynasiewicz.mutationtesting.protocol.ProtocolSchema
@@ -115,7 +117,9 @@ class RunPreparation(
         if (changed != null && changed.isEmpty) return Prepared.NothingChanged(changed.outside)
 
         val context = intent.context.copy(targetFiles = protect.files, testsNarrowed = intent.testsRestricted)
-        val full = changed == null && !intent.subset && intent.sampleSize == null && !context.audit && !intent.narrowed && context.rerun == null
+        // A raw `--sample N` in the run command samples without the `sample` capability: the run is still labelled sampled.
+        val sampleSize = intent.sampleSize ?: BaselineRules.sampleFromArgv(adapter?.forOs(Os.current())?.run)
+        val full = changed == null && !intent.subset && sampleSize == null && !context.audit && !intent.narrowed && context.rerun == null
         val declaresImports = commands.declaresListImports(workspace)
         if (full && intent.reuse && !declaresImports) observer.output(ReuseInputs.NO_IMPORTS_NOTE)
         // An id target has no reuse file keys, so its import graph would be asked for and thrown away.
@@ -134,7 +138,7 @@ class RunPreparation(
 
         val mode = when {
             changed != null -> RunMode.Diff(changed, RelatedSources.fromDiscovery(workspace, discovery))
-            intent.subset -> RunMode.Subset(intent.sampleSize)
+            intent.subset -> RunMode.Subset(sampleSize)
             else -> {
                 val files = if (storesClosures) {
                     val keys = if (protect.byPath) protect.files.map { root.relativize(it.toAbsolutePath()).joinToString("/") } else emptyList()
@@ -147,7 +151,7 @@ class RunPreparation(
                 val request = if (reuseOn && files.values.any { it.closure != null }) {
                     ReuseRequest(ReuseInputs.current(workspace, root, fingerprint.keys, allTests), files)
                 } else null
-                RunMode.Full(intent.sampleSize, request, ReuseInputs.closures(files))
+                RunMode.Full(sampleSize, request, ReuseInputs.closures(files))
             }
         }
         return Prepared.Ready(RunSpec(workspace, intent.target.orEmpty(), context, mode, intent.testsRestricted, fingerprint, used, intent.narrowed))

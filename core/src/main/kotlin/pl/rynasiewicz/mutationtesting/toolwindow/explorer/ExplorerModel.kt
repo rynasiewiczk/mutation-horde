@@ -278,7 +278,7 @@ object ExplorerModel {
     fun label(metrics: Metrics, entry: HistoryEntry, thresholds: Thresholds): ScoreLabel {
         val score = metrics.mutationScore ?: return ScoreLabel(if (metrics.counts.values.sum() == 0) NO_MUTANTS else NO_SCORE, null)
         val covered = if (metrics.showsCoveredCodeScore) ", covered " + percent(metrics.coveredCodeScore!!) else ""
-        val sampled = if (entry.sampled) " (sampled, ${entry.sampleSize ?: "?"} mutants)" else ""
+        val sampled = if (entry.sampled) " (${entry.sampleText})" else ""
         val counts = "${metrics.detected} killed / ${metrics.undetected} survived / ${metrics.count(MutantStatus.Ignored)} excluded"
         return ScoreLabel(percent(score) + covered + sampled, thresholds.level(score), counts)
     }
