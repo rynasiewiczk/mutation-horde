@@ -4,7 +4,6 @@ import com.intellij.icons.AllIcons
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.ui.DialogWrapper
 import com.intellij.openapi.wm.ToolWindowManager
-import com.intellij.ui.HideableDecorator
 import com.intellij.ui.components.JBLabel
 import com.intellij.ui.components.JBScrollPane
 import com.intellij.ui.components.JBTextArea
@@ -44,9 +43,8 @@ class SetupResultDialog(private val project: Project, private val report: PostFi
                 list.add(JBLabel("<html>${escape(line.text)}</html>", icon, JBLabel.LEFT).apply { border = JBUI.Borders.emptyLeft(12) })
             }
         }
-        val details = JPanel(BorderLayout())
         val content = JBScrollPane(JBTextArea(report.text).apply { isEditable = false; rows = 12 })
-        HideableDecorator(details, "Technical details", false).apply { setContentComponent(content); setOn(!summary.ok && report.configErrors.isNotEmpty()) }
+        val details = pl.rynasiewicz.mutationtesting.Collapsible.of("Technical details", content, expandedByDefault = !summary.ok && report.configErrors.isNotEmpty())
         return JPanel(BorderLayout()).apply {
             add(list, BorderLayout.NORTH)
             add(details, BorderLayout.CENTER)

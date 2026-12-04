@@ -106,7 +106,6 @@ class ExplorerPanel(private val project: Project) : SimpleToolWindowPanel(true, 
     private val survivorsHeader = header("Survivors", AllIcons.RunConfigurations.TestFailed)
     /** The audit block: a collapsible group whose open state outlives refreshes within a session; it opens again on the next IDE start. */
     private val auditHost = JPanel(BorderLayout()).apply { isVisible = false }
-    private val auditDecorator = com.intellij.ui.HideableDecorator(auditHost, "Ignore audit", false)
     private val auditResults = JBLabel("", AllIcons.General.InspectionsEye, javax.swing.SwingConstants.LEFT).apply { isVisible = false }
     /** Run warnings and the adapter-update notice, one banner above the survivors list ([SurvivorBanner]). */
     private val bannerHost = JPanel(BorderLayout()).apply { isVisible = false }
@@ -161,8 +160,7 @@ class ExplorerPanel(private val project: Project) : SimpleToolWindowPanel(true, 
             add(JBScrollPane(tests).apply { border = com.intellij.util.ui.JBUI.Borders.empty() }, BorderLayout.CENTER)
         }
         survivors.cellRenderer = SurvivorRenderer()
-        auditDecorator.setContentComponent(auditResults)
-        auditDecorator.setOn(true)
+        auditHost.add(pl.rynasiewicz.mutationtesting.Collapsible.of("Ignore audit", auditResults, expandedByDefault = true, persistKey = pl.rynasiewicz.mutationtesting.Collapsible.AUDIT_KEY), BorderLayout.CENTER)
         val survivorsPane = JPanel(BorderLayout()).apply {
             add(JPanel(BorderLayout()).apply { add(survivorsHeader, BorderLayout.NORTH); add(bannerHost, BorderLayout.CENTER) }, BorderLayout.NORTH)
             add(JBScrollPane(survivors).apply { border = com.intellij.util.ui.JBUI.Borders.empty() }, BorderLayout.CENTER)

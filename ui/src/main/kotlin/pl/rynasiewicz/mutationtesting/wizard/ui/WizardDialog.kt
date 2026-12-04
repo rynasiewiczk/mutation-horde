@@ -11,7 +11,6 @@ import com.intellij.openapi.ui.ComboBox
 import com.intellij.openapi.ui.DialogWrapper
 import com.intellij.openapi.ui.Messages
 import com.intellij.openapi.vfs.LocalFileSystem
-import com.intellij.ui.HideableDecorator
 import com.intellij.ui.JBColor
 import com.intellij.ui.JBSplitter
 import com.intellij.ui.components.JBLabel
@@ -534,11 +533,7 @@ private class FailureDialog(project: Project, private val headline: String, priv
     override fun createActions(): Array<Action> = arrayOf(okAction)
 
     override fun createCenterPanel(): JComponent {
-        val fold = JPanel(BorderLayout())
-        HideableDecorator(fold, "Technical details", false).apply {
-            setContentComponent(JBScrollPane(JBTextArea(details).apply { isEditable = false; rows = 12 }))
-            setOn(false)
-        }
+        val fold = pl.rynasiewicz.mutationtesting.Collapsible.of("Technical details", JBScrollPane(JBTextArea(details).apply { isEditable = false; rows = 12 }), expandedByDefault = false)
         return JPanel(BorderLayout()).apply {
             add(JBLabel("<html>${com.intellij.openapi.util.text.StringUtil.escapeXmlEntities(headline)}</html>"), BorderLayout.NORTH)
             add(fold, BorderLayout.CENTER)
