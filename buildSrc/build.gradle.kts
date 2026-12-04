@@ -14,3 +14,8 @@ dependencies {
 tasks.test {
     useJUnitPlatform()
 }
+
+// The version logic lives in core/ (plain Kotlin, unit-tested there); the build compiles the same sources.
+sourceSets.main {
+    kotlin.srcDir("../core/src/main/kotlin/pl/rynasiewicz/mutationtesting/release")
+}

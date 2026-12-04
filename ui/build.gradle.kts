@@ -1,5 +1,7 @@
 import org.jetbrains.intellij.platform.gradle.TestFrameworkType
 
+import pl.rynasiewicz.mutationtesting.release.PluginVersion
+
 plugins {
     kotlin("jvm")
     id("org.jetbrains.intellij.platform")
@@ -8,14 +10,19 @@ plugins {
 group = "pl.rynasiewicz"
 evaluationDependsOn(":core")
 val coreTestOutput = project(":core").extensions.getByType<SourceSetContainer>()["test"].output
-// x.y.z+w from gradle.properties; a build that runs buildPlugin bumps z there first.
-// x, y and w are edited by hand.
-val pluginVersionFile = file("gradle.properties")
-version = if (gradle.startParameter.taskNames.any { it.substringAfterLast(':') == "buildPlugin" }) {
-    PluginVersion.bumpInFile(pluginVersionFile)
+// Plain SemVer. CI passes -PreleaseVersion=<from the v tag>; a local build is <pluginVersion>-dev.<shortsha>
+// and never uploaded. Nothing here writes to the source tree.
+val releaseVersion = providers.gradleProperty("releaseVersion").orNull
+version = if (releaseVersion != null) {
+    PluginVersion.parse(releaseVersion).toString()
 } else {
-    PluginVersion.readFromFile(pluginVersionFile)
-}.toString()
+    val sha = runCatching {
+        ProcessBuilder("git", "rev-parse", "--short=7", "HEAD").directory(rootDir).redirectErrorStream(true).start()
+            .inputStream.bufferedReader().readText().trim()
+    }.getOrDefault("").ifEmpty { "nogit" }
+    val base = file("gradle.properties").readLines().first { it.startsWith("pluginVersion=") }.substringAfter('=').trim()
+    PluginVersion.parse(base).dev(sha).toString()
+}
 
 kotlin {
     jvmToolchain(21)
