@@ -47,6 +47,7 @@ import pl.rynasiewicz.mutationtesting.runconfig.MutationRuns
 import pl.rynasiewicz.mutationtesting.runconfig.RunRequest
 import pl.rynasiewicz.mutationtesting.runconfig.WorkspaceDiscovery
 import pl.rynasiewicz.mutationtesting.wizard.AdapterDescriptors
+import pl.rynasiewicz.mutationtesting.controller.AdapterStamp
 import pl.rynasiewicz.mutationtesting.wizard.AdapterUpdates
 import com.intellij.ui.DocumentAdapter
 import com.intellij.ui.DoubleClickListener
@@ -112,6 +113,9 @@ class ExplorerPanel(private val project: Project) : SimpleToolWindowPanel(true, 
     private var warningsExpanded = false
     private var flakyExpanded = false
     @Volatile private var updateNotice: String? = null
+    @Volatile private var configState: FirstRunState.Config = FirstRunState.Config.Ok
+    @Volatile private var targetsState: FirstRunState.Targets = FirstRunState.Targets.NotListed
+    @Volatile private var hasRuns = false
     @Volatile private var loadErrors: List<pl.rynasiewicz.mutationtesting.config.LocatedError> = emptyList()
     private var survivorGeneration = 0
     private var survivorList = SurvivorList(null, null, ExplorerSurvivors.NO_RUN, emptyList())
@@ -341,10 +345,14 @@ class ExplorerPanel(private val project: Project) : SimpleToolWindowPanel(true, 
         val result = ConfigLoader.load(root, emptyList())
         val config = result.config
         loadErrors = result.errors
+        configState = FirstRunInputs.config(result.errors, FirstRunInputs.versionRefusal(root.resolve(pl.rynasiewicz.mutationtesting.config.ConfigFiles.COMMITTED)).takeIf { result.errors.isNotEmpty() })
         updateNotice = config?.let { c ->
             AdapterUpdates.check(c.workspaces.orEmpty().map { RunRequest.workspaceRoot(root, it) }, AdapterDescriptors.bundled())
         }
-        if (config == null || !project.isTrustedForMutationRuns()) return emptyList<ExplorerRoot>().also { loaded = Loaded(config, emptyMap(), emptyMap()) }
+        if (config == null || !project.isTrustedForMutationRuns()) return emptyList<ExplorerRoot>().also {
+            loaded = Loaded(config, emptyMap(), emptyMap())
+            targetsState = FirstRunState.Targets.NotListed
+        }
         val slots = project.service<MutationRuns>().slots
         val describeCache = project.service<ProjectDescribeCache>().cache
         val hashes = project.service<ProjectHashCache>().cache
@@ -368,7 +376,10 @@ class ExplorerPanel(private val project: Project) : SimpleToolWindowPanel(true, 
             )
         }
         loaded = Loaded(config, views.associate { it.name to it.discovery }, views.associateBy { it.name })
-        return ExplorerModel.roots(views)
+        val roots = ExplorerModel.roots(views)
+        targetsState = FirstRunInputs.targets(views.flatMap { it.discovery.problems }, roots.any { it.nodes.isNotEmpty() }, views.firstOrNull()?.name, listed = true)
+        hasRuns = views.any { it.history.entries.isNotEmpty() }
+        return roots
     }
 
     /** This workspace's dismissed "tests changed" keys, stored per project as `workspace|key`. */
@@ -441,8 +452,9 @@ class ExplorerPanel(private val project: Project) : SimpleToolWindowPanel(true, 
         val filtered = ExplorerModel.filter(if (needsAttention) ExplorerBadges.needsAttention(roots) else roots, query)
         val shown = if (sortByStatus.enabled) filtered.map { it.copy(nodes = ExplorerSort.byStatus(it.nodes)) } else filtered
         tree.emptyText.text = ExplorerModel.emptyText(query) ?: com.intellij.util.ui.StatusText.getDefaultEmptyText()
-        val setup = ExplorerSetup.emptyState(root, loadErrors, project.isTrustedForMutationRuns())
-        if (query.isBlank() && setup != null) {
+        val firstRun = FirstRunState.of(project.isTrustedForMutationRuns(), configState, targetsState, hasRuns)
+        val setup = FirstRunState.view(firstRun, configState, targetsState)
+        if (query.isBlank() && setup != null && (firstRun != FirstRunState.READY_NO_RUNS || roots.isEmpty())) {
             val maxChars = (tree.visibleRect.width - 2 * com.intellij.util.ui.JBUI.scale(EMPTY_TEXT_INSET))
                 .div(tree.getFontMetrics(tree.font).charWidth('m').coerceAtLeast(1)).coerceAtLeast(MIN_WRAP_CHARS)
             val lines = ExplorerSetup.wrap(setup.text, maxChars)
@@ -450,17 +462,7 @@ class ExplorerPanel(private val project: Project) : SimpleToolWindowPanel(true, 
             lines.drop(1).forEach { tree.emptyText.appendLine(it) }
             setup.links.forEachIndexed { i, link ->
                 if (i > 0) tree.emptyText.appendSecondaryText("  ", SimpleTextAttributes.REGULAR_ATTRIBUTES, null)
-                when (link) {
-                    ExplorerSetup.Link.OPEN_CONFIG -> tree.emptyText.appendSecondaryText(ExplorerSetup.OPEN_CONFIG_TEXT, SimpleTextAttributes.LINK_PLAIN_ATTRIBUTES) {
-                        ExplorerSetup.configTarget(root, loadErrors).navigatable(project)?.navigate(true)
-                    }
-                    ExplorerSetup.Link.WIZARD -> tree.emptyText.appendSecondaryText(ExplorerSetup.LINK_TEXT, SimpleTextAttributes.LINK_PLAIN_ATTRIBUTES) {
-                        if (wizard.setUp(java.nio.file.Files.isRegularFile(root.resolve(pl.rynasiewicz.mutationtesting.config.ConfigFiles.COMMITTED)))) reload()
-                    }
-                    ExplorerSetup.Link.TRUST -> tree.emptyText.appendSecondaryText(ExplorerSetup.TRUST_LINK_TEXT, SimpleTextAttributes.LINK_PLAIN_ATTRIBUTES) {
-                        if (ExplorerSetup.confirmAndGrantTrust(project)) reload()
-                    }
-                }
+                tree.emptyText.appendSecondaryText(link.text, SimpleTextAttributes.LINK_PLAIN_ATTRIBUTES) { follow(link) }
             }
         }
         val selectedKey = (tree.lastSelectedPathComponent as? DefaultMutableTreeNode)?.let(::foldKey)
@@ -906,6 +908,35 @@ class ExplorerPanel(private val project: Project) : SimpleToolWindowPanel(true, 
 
     override fun dispose() = Unit
 
+    /** What a link of the empty state does. */
+    private fun follow(link: FirstRunState.Link) {
+        when (link) {
+            FirstRunState.Link.TRUST -> if (ExplorerSetup.confirmAndGrantTrust(project)) reload()
+            FirstRunState.Link.LEARN_MORE -> com.intellij.ide.BrowserUtil.browse(ExplorerSetup.LEARN_MORE_URL)
+            FirstRunState.Link.SET_UP, FirstRunState.Link.RERUN_WIZARD ->
+                if (wizard.setUp(java.nio.file.Files.isRegularFile(root.resolve(pl.rynasiewicz.mutationtesting.config.ConfigFiles.COMMITTED)))) reload()
+            FirstRunState.Link.OPEN_CONFIG -> ExplorerSetup.configTarget(root, loadErrors).navigatable(project)?.navigate(true)
+            FirstRunState.Link.CHECK_UPDATES -> com.intellij.openapi.options.ShowSettingsUtil.getInstance().showSettingsDialog(project, "Plugins")
+            FirstRunState.Link.SHOW_OUTPUT -> com.intellij.openapi.wm.ToolWindowManager.getInstance(project).getToolWindow("Run")?.activate(null)
+            FirstRunState.Link.CHECK_SETUP -> checkSetup()
+            FirstRunState.Link.RUN -> run()
+        }
+    }
+
+    /** Runs the setup check off the EDT and shows its result. */
+    private fun checkSetup() {
+        val trusted = project.isTrustedForMutationRuns()
+        ApplicationManager.getApplication().executeOnPooledThread {
+            val descriptors = AdapterDescriptors.bundled()
+            val workspaceRoots = loaded.config?.workspaces.orEmpty().map { RunRequest.workspaceRoot(root, it) }
+            val found = workspaceRoots.firstNotNullOfOrNull { wsRoot ->
+                descriptors.firstOrNull { AdapterStamp.read(wsRoot, it.adapter) is AdapterStamp.Read.Found }?.let { it to wsRoot }
+            }
+            val report = found?.let { (d, wsRoot) -> pl.rynasiewicz.mutationtesting.wizard.SetupCheck.run(d.id, wsRoot, trusted) }
+            ApplicationManager.getApplication().invokeLater { SetupCheckDialog.show(project, report) }
+        }
+    }
+
     /** Asks first: the wizard rewrites the mutation config files. */
     private fun rerunWizard(forUpdate: Boolean) {
         if (wizard.rerun(forUpdate)) reload()
@@ -918,6 +949,7 @@ class ExplorerPanel(private val project: Project) : SimpleToolWindowPanel(true, 
                 com.intellij.openapi.options.ShowSettingsUtil.getInstance().showSettingsDialog(project, pl.rynasiewicz.mutationtesting.config.ConfigOverviewConfigurable::class.java)
             },
             MutationTerms.RERUN_WIZARD to { rerunWizard(forUpdate = false) },
+            ExplorerActions.CHECK_SETUP to { checkSetup() },
             ExplorerActions.RESTORE_DISMISSED to { dismissedStore.clear(); redisplayDismissed() },
         )
         val group = DefaultActionGroup(

@@ -14,6 +14,8 @@ object ExplorerSetup {
     const val EMPTY_TEXT = "No mutation testing configuration"
     const val LINK_TEXT = "Set Up Mutation Testing..."
     const val TRUST_LINK_TEXT = "Trust Project"
+    /** Placeholder until the public repository exists. */
+    const val LEARN_MORE_URL = "https://github.com/rynasiewicz/mutation-horde#readme"
     const val OPEN_CONFIG_TEXT = "Open Config"
     const val UNTRUSTED_TEXT = "Mutation runs and test discovery are off until you trust this project"
 

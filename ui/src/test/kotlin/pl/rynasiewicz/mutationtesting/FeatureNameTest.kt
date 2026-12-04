@@ -29,6 +29,15 @@ class FeatureNameTest {
     ) { _, _, _ -> null } as com.intellij.openapi.project.Project
 
     @Test
+    fun `no string resource names anything but the tool window Mutation Explorer`() {
+        val props = Files.walk(main.resolve("resources")).use { it.toList() }.filter { it.extension == "properties" }
+        val offenders = props.flatMap { f -> f.readText().lines().filter { MutationTerms.FEATURE_NAME in it }.map { "$f: $it" } }
+        assertEquals(emptyList<String>(), offenders)
+        assertEquals("Mutation Horde", Properties().also { p -> main.resolve("resources/messages/MutationBundle.properties").toFile().reader().use(p::load) }.getProperty("notification.group.name"))
+        assertTrue(Regex("""<toolWindow id="Mutation Explorer"""").containsMatchIn(pluginXml))
+    }
+
+    @Test
     fun `the schema provider is named Mutation Explorer`() {
         val provider = ConfigSchemaProviderFactory().getProviders(unusedProject).single()
         assertEquals("Mutation Explorer", provider.name)
@@ -64,11 +73,11 @@ class FeatureNameTest {
     }
 
     @Test
-    fun `the notification group has a bundle key that resolves to Mutation Explorer`() {
+    fun `the notification group has a bundle key that resolves to Mutation Horde`() {
         assertTrue(pluginXml.contains("""bundle="messages.MutationBundle""""))
         assertTrue(pluginXml.contains("""key="notification.group.name""""))
         val props = Properties().apply { Files.newBufferedReader(main.resolve("resources/messages/MutationBundle.properties")).use(::load) }
-        assertEquals("Mutation Explorer", props.getProperty("notification.group.name"))
+        assertEquals("Mutation Horde", props.getProperty("notification.group.name"))
     }
 
     @Test

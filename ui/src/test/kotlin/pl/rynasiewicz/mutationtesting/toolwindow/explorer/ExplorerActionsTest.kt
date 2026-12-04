@@ -42,8 +42,8 @@ class ExplorerActionsTest {
     }
 
     @Test
-    fun `the gear group holds Settings, Rerun Wizard and Restore Dismissed Badges`() {
-        assertEquals(listOf("Settings", MutationTerms.RERUN_WIZARD, "Restore Dismissed Badges"), ExplorerActions.gear)
+    fun `the gear group holds Settings, Rerun Wizard, Check Setup and Restore Dismissed Badges`() {
+        assertEquals(listOf("Settings", MutationTerms.RERUN_WIZARD, "Check Setup", "Restore Dismissed Badges"), ExplorerActions.gear)
         ExplorerActions.gear.forEach { ExplorerActions.spec(it) }
     }
 

@@ -10,6 +10,7 @@ object ExplorerActions {
 
     const val RUN_OUTDATED = "Run Outdated"
     const val DISMISS = "Dismiss 'Outdated: tests changed'"
+    const val CHECK_SETUP = "Check Setup"
     const val RESTORE_DISMISSED = "Restore Dismissed Badges"
     const val SETTINGS = "Settings"
     const val RUN_SINCE = "Run on Changes Since…"
@@ -27,12 +28,13 @@ object ExplorerActions {
         Spec(RERUN_MUTANT, AllIcons.Actions.Rerun),
         Spec(SETTINGS, AllIcons.General.Settings),
         Spec(MutationTerms.RERUN_WIZARD, AllIcons.Actions.Lightning),
+        Spec(CHECK_SETUP, AllIcons.Actions.Checked),
         Spec(RESTORE_DISMISSED, AllIcons.Actions.Undo),
         Spec(DISMISS, AllIcons.Actions.Close),
     ).associateBy { it.text }
 
     /** The gear dropdown, in order. */
-    val gear: List<String> = listOf(SETTINGS, MutationTerms.RERUN_WIZARD, RESTORE_DISMISSED)
+    val gear: List<String> = listOf(SETTINGS, MutationTerms.RERUN_WIZARD, CHECK_SETUP, RESTORE_DISMISSED)
 
     fun spec(text: String): Spec = specs.getValue(text)
 
