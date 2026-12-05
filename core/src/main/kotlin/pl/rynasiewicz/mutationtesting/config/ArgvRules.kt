@@ -1,5 +1,7 @@
 package pl.rynasiewicz.mutationtesting.config
 
+import pl.rynasiewicz.mutationtesting.run.ExecutionPolicy
+
 /** Variables an argv may use only when the adapter declares the capability that gives them meaning. */
 object ArgvRules {
     private val gated = mapOf(
@@ -37,7 +39,7 @@ object ArgvRules {
 
     /** `${env:...}` in argv[0] would let the environment choose the program, so it is refused. */
     private fun envInExecutable(argv: List<String>): String? =
-        "An env reference in argv[0] (${argv.first()}) is not allowed: the executable must be fixed in the config".takeIf { argv.isNotEmpty() && argv.first().replace("\$\${", "").contains("\${env:") }
+        "An env reference in argv[0] (${argv.first()}) is not allowed: the executable must be fixed in the config".takeIf { argv.isNotEmpty() && ExecutionPolicy.hasEnvReference(argv.first()) }
 
     private fun jobsEnvProblem(adapter: Adapter): String? =
         if (Capability.PARALLEL_JOBS !in adapter.capabilities.orEmpty() && adapter.env.orEmpty().values.any { uses(listOf(it), "jobs") }) {

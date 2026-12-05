@@ -224,7 +224,7 @@ class CommandRunnerTest {
     @Test
     fun `an adapter env entry named like a controller variable is dropped with one warning naming it, in any case`() {
         CommandRunner.CONTROLLER_ENV.forEach { name ->
-            listOf(name, name.lowercase()).forEach { key ->
+            listOf(name, name.lowercase(), name.mapIndexed { i, c -> if (i % 2 == 0) c.lowercaseChar() else c.uppercaseChar() }.joinToString("")).forEach { key ->
                 val launcher = FakeLauncher(mapOf("run" to ok(), "cleanup" to Script()))
                 val observer = RecordingObserver()
                 runner(launcher).run(workspace(env = mapOf(key to "x", "KEEP" to "v")), context(), observer)

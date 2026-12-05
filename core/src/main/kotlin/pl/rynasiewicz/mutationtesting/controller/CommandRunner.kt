@@ -1,5 +1,6 @@
 package pl.rynasiewicz.mutationtesting.controller
 
+import pl.rynasiewicz.mutationtesting.run.ExecutionPolicy
 import pl.rynasiewicz.mutationtesting.config.Adapter
 import pl.rynasiewicz.mutationtesting.config.forOs
 import pl.rynasiewicz.mutationtesting.config.Os
@@ -477,7 +478,7 @@ class CommandRunner(
         if (context.testsNarrowed && Capability.AUDIT in adapter.capabilities.orEmpty()) mapOf(TESTS_NARROWED_ENV to "1") else emptyMap()
 
     /** A controller-only name cannot come from `adapter.env`, whatever its letter case (Windows names ignore case). */
-    private fun isControllerEnv(name: String) = CONTROLLER_ENV.any { it.equals(name, ignoreCase = true) }
+    private fun isControllerEnv(name: String) = ExecutionPolicy.isReservedEnv(name, CONTROLLER_ENV)
 
     private fun pump(stream: InputStream, sink: (String) -> Unit): Thread = thread(isDaemon = true) {
         stream.reader(StandardCharsets.UTF_8).use { reader ->

@@ -1,5 +1,6 @@
 package pl.rynasiewicz.mutationtesting.config
 
+import pl.rynasiewicz.mutationtesting.run.ExecutionPolicy
 import com.fasterxml.jackson.databind.JsonNode
 import com.fasterxml.jackson.databind.node.ArrayNode
 import com.fasterxml.jackson.databind.node.ObjectNode
@@ -71,8 +72,6 @@ object ConfigLayers {
         return schemaErrors + pathErrors + commandErrors
     }
 
-    private val COMMAND_KEYS = listOf("prepare", "listTargets", "describe", "listImports", "run", "cleanup")
-
     /**
      * The local file is not reviewed with the repo, so it may not say what to execute: no command array, no OS
      * override command or executable, and no `adapter.env`. It keeps machine paths, timeouts and sample sizes.
@@ -81,11 +80,11 @@ object ConfigLayers {
         val adapter = workspace.path("adapter")
         val base = "/workspaces/$i/adapter"
         val forbidden = buildList {
-            COMMAND_KEYS.filter { adapter.has(it) }.forEach { add("$base/$it") }
+            ExecutionPolicy.COMMAND_KEYS.filter { adapter.has(it) }.forEach { add("$base/$it") }
             if (adapter.has("env")) add("$base/env")
             for (os in listOf("windows", "unix")) {
                 val override = adapter.path(os)
-                (COMMAND_KEYS + "executable" + "env").filter { override.has(it) }.forEach { add("$base/$os/$it") }
+                ExecutionPolicy.LOCAL_OS_FORBIDDEN_KEYS.filter { override.has(it) }.forEach { add("$base/$os/$it") }
             }
         }
         forbidden.map { ConfigError(it, "${ConfigFiles.LOCAL} may not set a command or environment (${it.substringAfterLast('/')}); put it in ${ConfigFiles.COMMITTED}, which is reviewed with the repo") }
