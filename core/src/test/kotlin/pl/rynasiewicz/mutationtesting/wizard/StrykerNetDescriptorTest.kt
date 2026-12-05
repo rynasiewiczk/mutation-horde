@@ -198,4 +198,11 @@ class StrykerNetDescriptorTest {
         check(process.waitFor(5, TimeUnit.MINUTES))
         return process.exitValue() to out
     }
+
+    @org.junit.jupiter.api.Test
+    fun `Stryker NET is declared as 5_x`() {
+        val p = descriptor.prerequisites.filterIsInstance<Prerequisite.Tool>().single { it.id == "strykerNet" }
+        assertEquals(SupportedRange("5.0.0", "6.0.0", "5.x"), p.supported)
+        assertEquals("5.0.0", p.minVersion)
+    }
 }

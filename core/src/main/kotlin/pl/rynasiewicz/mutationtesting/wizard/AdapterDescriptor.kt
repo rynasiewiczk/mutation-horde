@@ -29,6 +29,9 @@ data class Install(val docs: String?, val command: List<String>, val windowsExec
     fun argv(template: DescriptorTemplate, os: Os): List<String> = template.argv(command, windowsExecutable, os)
 }
 
+/** Tool versions from [from] (inclusive) to [before] (exclusive) that the adapter is tested with; [label] is how the range reads. */
+data class SupportedRange(val from: String, val before: String, val label: String)
+
 /** A check the wizard reports with [hint] when it fails; [install] says how to satisfy it. */
 sealed interface Prerequisite {
     val id: String
@@ -52,6 +55,8 @@ sealed interface Prerequisite {
         override val satisfiedBy: SatisfiedBy? = null,
         /** Tried in order when [command] prints no version, e.g. a global tool list after the local one. */
         val fallbackCommands: List<List<String>> = emptyList(),
+        /** A version outside it only warns. */
+        val supported: SupportedRange? = null,
     ) : Prerequisite
 
     data class File(
@@ -75,6 +80,8 @@ sealed interface Prerequisite {
         /** The first group is a version in the file; below [minVersion] the check is Too old. Both or neither. */
         val versionPattern: String? = null,
         val minVersion: String? = null,
+        /** A version outside it only warns. */
+        val supported: SupportedRange? = null,
     ) : Prerequisite
 }
 
@@ -373,14 +380,18 @@ object AdapterDescriptors {
                 install = install,
                 satisfiedBy = satisfiedBy,
                 fallbackCommands = node.path("fallbackCommands").map { c -> c.map { it.asText() } },
+                supported = supported(node),
             )
             "file" -> Prerequisite.File(id, description, hint, node["path"].asText(), install, satisfiedBy)
             else -> Prerequisite.BuildFileContains(
                 id, description, hint, node["files"].map { it.asText() }, node["pattern"].asText(), install, satisfiedBy,
-                versionPattern = node["versionPattern"]?.asText(), minVersion = node["minVersion"]?.asText(),
+                versionPattern = node["versionPattern"]?.asText(), minVersion = node["minVersion"]?.asText(), supported = supported(node),
             )
         }
     }
+
+    private fun supported(node: JsonNode): SupportedRange? =
+        node["supported"]?.let { SupportedRange(it["from"].asText(), it["before"].asText(), it["label"].asText()) }
 
     /** The version is the pattern's first group, so a pattern without one could never find it. */
     private fun versionPatternError(pattern: String, pointer: String): ConfigError? = try {

@@ -27,7 +27,7 @@ class PrerequisiteGuideTest {
         outputs.toMap()[argv.first()] ?: VersionProbe.Output.NotStarted
     }
 
-    private val allDart = probe("dart_mutant" to ok("dart_mutant 1.2.3"), "flutter" to ok("Flutter 3.38.1"))
+    private val allDart = probe("dart_mutant" to ok("dart_mutant 0.5.1"), "flutter" to ok("Flutter 3.38.1"))
 
     private fun guide(
         vararg ws: PrerequisiteGuide.Workspace,
@@ -220,7 +220,7 @@ class PrerequisiteGuideTest {
         val p = VersionProbe { argv, _, _ ->
             when {
                 argv.first() == "flutter" && flutter -> ok("Flutter 3.38.1")
-                argv.first() == "dart_mutant" && flutter -> ok("dart_mutant 1.2.3")
+                argv.first() == "dart_mutant" && flutter -> ok("dart_mutant 0.5.1")
                 else -> VersionProbe.Output.NotStarted
             }
         }
@@ -346,5 +346,18 @@ class PrerequisiteGuideTest {
         assertEquals("Details: x", PrerequisiteGuide.details(row.copy(result = row.result.copy(detail = "x"))))
         assertEquals("How to fix: y", PrerequisiteGuide.details(row.copy(result = row.result.copy(detail = null, hint = "y"))))
         assertEquals("", PrerequisiteGuide.details(row.copy(result = row.result.copy(detail = null, hint = ""))))
+    }
+
+    @Test
+    fun `a version outside the supported range is labelled, listed in the warning and keeps the summary from saying all found`() {
+        val outside = probe("dart_mutant" to ok("dart_mutant 0.6.0"), "flutter" to ok("Flutter 3.38.1"))
+        val g = guide(ws(), probe = outside)
+        val row = g.row("dartMutant")
+        assertEquals(PrerequisiteCheck.Status.OK, row.status)
+        assertEquals("Installed 0.6.0 (outside the supported range 0.5.1)", PrerequisiteGuide.statusLabel(row.result))
+        assertNull(PrerequisiteGuide.summary(listOf(row)))
+        assertTrue("0.6.0 is outside the supported range 0.5.1" in PrerequisiteGuide.details(row), PrerequisiteGuide.details(row))
+        assertTrue(g.warning!!.contains("outside the supported range") && g.warning!!.contains("never blocks"), g.warning)
+        assertNull(guide(ws(), probe = allDart).row("dartMutant").result.warning)
     }
 }

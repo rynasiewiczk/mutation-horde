@@ -93,6 +93,22 @@
       "minVersion": "1.1.4"
     },
     {
+      "id": "pitest",
+      "kind": "buildFileContains",
+      "description": "PIT 1.30.x, set in the build",
+      "files": [
+        "pom.xml"
+      ],
+      "pattern": "<artifactId>pitest-maven</artifactId>",
+      "versionPattern": "(?:<pitestVersion>|<artifactId>pitest-maven</artifactId>\\s*<version>)(\\d+(?:\\.\\d+)*)<",
+      "supported": {
+        "from": "1.30.0",
+        "before": "1.31.0",
+        "label": "1.30.x"
+      },
+      "hint": "Set the pitest-maven plugin version in pom.xml, directly or through a pitestVersion property; the adapter is tested with 1.30.x:\n\n<plugin>\n  <groupId>org.pitest</groupId>\n  <artifactId>pitest-maven</artifactId>\n  <version>1.30.1</version>\n</plugin>"
+    },
+    {
       "id": "controllerEngine",
       "kind": "buildFileContains",
       "description": "The controller mutation engine, which applies the workspace mutator selection",

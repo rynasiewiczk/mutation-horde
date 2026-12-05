@@ -83,6 +83,23 @@
       "hint": "Add to build.gradle.kts (Groovy DSL: the same blocks in Groovy syntax). The listener jar and the version-reporting task come from the init script the controller passes with -I, so there is no listener dependency line:\n\nplugins {\n    id(\"info.solidsoft.pitest\") version \"1.19.0\"\n}\npitest {\n    pitestVersion = \"1.30.1\"\n    junit5PluginVersion = \"1.2.3\"\n    // Your code's base package: PIT cannot instrument every class on the classpath (`*` crashes its coverage step).\n    // The listener keeps only mutants in the controller's target.\n    targetClasses = listOf(\"your.base.package.*\")\n    outputFormats = listOf(\"CONTROLLER_EVENTS\")\n    timestampedReports = false\n    // Applies the workspace mutator selection to the mutators PIT generates.\n    mutationEngine = \"controller\"\n    // An include that names no known mutator leaves no mutants; that must not fail the build.\n    failWhenNoMutations = false\n    pluginConfiguration.putAll(provider {\n        listOf(\"eventsFile\", \"reportPath\", \"workspaceRoot\", \"target\", \"tests\")\n            .associateWith { providers.gradleProperty(it).getOrElse(\"\") } +\n            // Kotlin's parameter null checks are equivalent mutants.\n            mapOf(\"excludeDescriptions\" to \"removed call to kotlin/jvm/internal/Intrinsics::.*\")\n    })\n}"
     },
     {
+      "id": "pitest",
+      "kind": "buildFileContains",
+      "description": "PIT 1.30.x, set in the build",
+      "files": [
+        "build.gradle.kts",
+        "build.gradle"
+      ],
+      "pattern": "pitestVersion\\s*=",
+      "versionPattern": "pitestVersion\\s*=\\s*[\"'](\\d+(?:\\.\\d+)*)[\"']",
+      "supported": {
+        "from": "1.30.0",
+        "before": "1.31.0",
+        "label": "1.30.x"
+      },
+      "hint": "Set the PIT version in the pitest block of build.gradle.kts (Groovy DSL: the same line in Groovy syntax); the adapter is tested with 1.30.x:\n\npitest {\n    pitestVersion = \"1.30.1\"\n}"
+    },
+    {
       "id": "controllerEngine",
       "kind": "buildFileContains",
       "description": "The controller mutation engine, which applies the workspace mutator selection",

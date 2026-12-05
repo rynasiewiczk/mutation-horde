@@ -49,14 +49,24 @@ class PrerequisiteGuide(
     var rows: List<Row> = check()
         private set
 
-    /** Non-null while any row is MISSING or TOO_OLD. */
+    /** Non-null while any row is MISSING or TOO_OLD, or a tool version is outside its supported range. */
     val warning: String?
         get() {
             val bad = rows.filter { it.status == PrerequisiteCheck.Status.MISSING || it.status == PrerequisiteCheck.Status.TOO_OLD }
-            if (bad.isEmpty()) return null
-            return "${bad.size} prerequisite(s) missing or too old: " +
-                bad.joinToString(", ") { "${it.workspace.name}: ${it.result.prerequisite.description}" } +
-                ". The configuration can still be written; runs fail until they are installed."
+            val unsupported = rows.filter { it.status == PrerequisiteCheck.Status.OK && it.result.warning != null }
+            val parts = listOfNotNull(
+                bad.takeIf { it.isNotEmpty() }?.let { missing ->
+                    "${missing.size} prerequisite(s) missing or too old: " +
+                        missing.joinToString(", ") { "${it.workspace.name}: ${it.result.prerequisite.description}" } +
+                        ". The configuration can still be written; runs fail until they are installed."
+                },
+                unsupported.takeIf { it.isNotEmpty() }?.let { rows ->
+                    "${rows.size} tool version(s) outside the supported range: " +
+                        rows.joinToString(", ") { "${it.workspace.name}: ${it.result.prerequisite.description} ${it.result.found} (${it.result.warning})" } +
+                        ". This never blocks a run, but the adapter is not tested with it."
+                },
+            )
+            return parts.takeIf { it.isNotEmpty() }?.joinToString(" ")
         }
 
     private val inFlight = AtomicBoolean(false)
@@ -153,12 +163,19 @@ class PrerequisiteGuide(
             PrerequisiteCheck.Status.WILL_RUN_IN_SETUP -> "Created during setup"
         }
 
-        fun statusLabel(result: PrerequisiteCheck.Result): String = statusLabel(result.status, result.found, when (val p = result.prerequisite) { is Prerequisite.Tool -> p.minVersion; is Prerequisite.BuildFileContains -> p.minVersion; else -> null })
+        fun statusLabel(result: PrerequisiteCheck.Result): String {
+            val minVersion = when (val p = result.prerequisite) {
+                is Prerequisite.Tool -> p.minVersion
+                is Prerequisite.BuildFileContains -> p.minVersion
+                else -> null
+            }
+            return statusLabel(result.status, result.found, minVersion) + (result.warning?.let { " ($it)" } ?: "")
+        }
 
         /** Text above the table: the empty state or the all-found note; null when some row needs attention. */
         fun summary(rows: List<Row>): String? = when {
             rows.isEmpty() -> NO_ROWS
-            rows.all { it.status == PrerequisiteCheck.Status.OK } -> ALL_FOUND
+            rows.all { it.status == PrerequisiteCheck.Status.OK && it.result.warning == null } -> ALL_FOUND
             else -> null
         }
 
@@ -166,6 +183,7 @@ class PrerequisiteGuide(
         fun details(row: Row): String = when {
             row.runMessage != null -> "Last run: ${row.runMessage}"
             row.result.detail != null -> "Details: ${row.result.detail}"
+            row.result.warning != null -> "Warning: ${row.result.found} is ${row.result.warning}. It may still work, so runs are not blocked."
             row.result.hint.isNotBlank() -> "How to fix: ${row.result.hint}"
             else -> ""
         }

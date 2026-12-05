@@ -1,6 +1,7 @@
 package pl.rynasiewicz.mutationtesting.wizard
 
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
@@ -29,7 +30,7 @@ class PrerequisiteCheckTest {
     private fun check(descriptor: AdapterDescriptor, probe: VersionProbe, os: Os = Os.LINUX) =
         PrerequisiteCheck.check(descriptor, root, os, probe).associateBy { it.prerequisite.id }
 
-    private val dartTools = arrayOf("dart_mutant" to ok("dart_mutant 1.2.3\n"), "flutter" to ok("Flutter 3.38.1 channel stable\n"))
+    private val dartTools = arrayOf("dart_mutant" to ok("dart_mutant 0.5.1\n"), "flutter" to ok("Flutter 3.38.1 channel stable\n"))
 
     @Test
     fun `a tool on PATH with a matching version is ok and reports it`() {
@@ -91,7 +92,7 @@ class PrerequisiteCheckTest {
 
     @Test
     fun `a non-zero exit with valid-looking stdout counts as missing`() {
-        val r = check(dart, probe("dart_mutant" to ok("dart_mutant 1.2.3", exit = 1), "flutter" to ok("Flutter 3.38.1")))
+        val r = check(dart, probe("dart_mutant" to ok("dart_mutant 0.5.1", exit = 1), "flutter" to ok("Flutter 3.38.1")))
 
         assertEquals(PrerequisiteCheck.Status.MISSING, r.getValue("dartMutant").status)
     }
@@ -106,14 +107,14 @@ class PrerequisiteCheckTest {
 
     @Test
     fun `the Windows executable replaces argv0 on Windows`() {
-        check(dart, probe("dart_mutant" to ok("dart_mutant 1.2.3"), "flutter.bat" to ok("Flutter 3.38.1")), Os.WINDOWS)
+        check(dart, probe("dart_mutant" to ok("dart_mutant 0.5.1"), "flutter.bat" to ok("Flutter 3.38.1")), Os.WINDOWS)
 
         assertEquals(listOf("dart_mutant", "flutter.bat"), calls.map { it.first() })
     }
 
     @Test
     fun `on Windows a tool installed as an exe is found when its bat cannot start`() {
-        val r = check(dart, probe("dart_mutant" to ok("dart_mutant 1.2.3"), "flutter" to ok("Flutter 3.38.1")), Os.WINDOWS)
+        val r = check(dart, probe("dart_mutant" to ok("dart_mutant 0.5.1"), "flutter" to ok("Flutter 3.38.1")), Os.WINDOWS)
 
         assertEquals(PrerequisiteCheck.Status.OK, r.getValue("flutter").status)
         assertEquals(listOf("dart_mutant", "flutter.bat", "flutter"), calls.map { it.first() })
@@ -121,7 +122,7 @@ class PrerequisiteCheckTest {
 
     @Test
     fun `on Windows a tool neither as bat nor as exe is missing, naming the bat`() {
-        val r = check(dart, probe("dart_mutant" to ok("dart_mutant 1.2.3")), Os.WINDOWS)
+        val r = check(dart, probe("dart_mutant" to ok("dart_mutant 0.5.1")), Os.WINDOWS)
 
         assertEquals(PrerequisiteCheck.Status.MISSING, r.getValue("flutter").status)
         assertEquals("flutter.bat --version could not be started", r.getValue("flutter").detail)
@@ -273,5 +274,68 @@ class PrerequisiteCheckTest {
         assertTrue("<version>1.1.4</version>" in old.hint, old.hint)
         pom("1.1.4")
         assertEquals(PrerequisiteCheck.Status.OK, check(pitMaven, probe()).getValue("listener").status)
+    }
+
+    private fun supportedTool(version: String) = check(dart, probe("dart_mutant" to ok("dart_mutant $version"), "flutter" to ok("Flutter 3.38.1"))).getValue("dartMutant")
+
+    @Test
+    fun `a tool inside its supported range has no warning and one outside is still ok, with a warning that names the range`() {
+        val inside = supportedTool("0.5.1")
+        assertEquals(PrerequisiteCheck.Status.OK, inside.status)
+        assertNull(inside.warning)
+        for (version in listOf("0.5.0", "0.5.2", "0.6.0", "1.0.0")) {
+            val outside = supportedTool(version)
+            assertEquals(PrerequisiteCheck.Status.OK, outside.status, "an unsupported version never blocks: $version")
+            assertEquals(version, outside.found)
+            assertTrue("0.5.1" in outside.warning!!, outside.warning)
+        }
+    }
+
+    private fun pitestVersion(line: String): PrerequisiteCheck.Result {
+        root.resolve("build.gradle.kts").writeText(line + "\n")
+        return check(pit, probe()).getValue("pitest")
+    }
+
+    @Test
+    fun `a PIT version in the build file outside 1_30_x warns and is still ok, and a build naming none is missing`() {
+        for (version in listOf("1.30.0", "1.30.1", "1.30.9")) {
+            val r = pitestVersion("pitest { pitestVersion = \"$version\" }")
+            assertEquals(PrerequisiteCheck.Status.OK, r.status, version)
+            assertNull(r.warning, version)
+        }
+        for (version in listOf("1.29.5", "1.31.0", "2.0.0")) {
+            val r = pitestVersion("pitest { pitestVersion = \"$version\" }")
+            assertEquals(PrerequisiteCheck.Status.OK, r.status, version)
+            assertTrue("1.30.x" in r.warning!!, r.warning)
+        }
+        assertEquals(PrerequisiteCheck.Status.MISSING, pitestVersion("pitest { }").status)
+    }
+
+    @Test
+    fun `the Maven PIT version is read from the pitest-maven plugin`() {
+        root.resolve("pom.xml").writeText("<plugin><artifactId>pitest-maven</artifactId>\n<version>1.31.0</version></plugin>\n")
+        val r = check(AdapterDescriptors.bundled().single { it.id == "pit-maven" }, probe()).getValue("pitest")
+        assertEquals("1.31.0", r.found)
+        assertTrue("1.30.x" in r.warning!!, r.warning)
+    }
+
+    @Test
+    fun `Stryker NET below 5 is still too old and above 5 x warns without blocking`() {
+        val stryker = AdapterDescriptors.bundled().single { it.id == "stryker-net" }
+        val toolList = { v: String -> probe("dotnet" to ok("Package Id      Version      Commands\n-----\ndotnet-stryker  $v  dotnet-stryker\n")) }
+        assertEquals(PrerequisiteCheck.Status.TOO_OLD, check(stryker, toolList("4.9.0")).getValue("strykerNet").status)
+        assertNull(check(stryker, toolList("5.3.1")).getValue("strykerNet").warning)
+        val six = check(stryker, toolList("6.0.0")).getValue("strykerNet")
+        assertEquals(PrerequisiteCheck.Status.OK, six.status)
+        assertTrue("5.x" in six.warning!!, six.warning)
+    }
+
+    @Test
+    fun `the Maven PIT version may come from a pitestVersion property`() {
+        val maven = AdapterDescriptors.bundled().single { it.id == "pit-maven" }
+        root.resolve("pom.xml").writeText("<properties><pitestVersion>1.30.1</pitestVersion></properties><artifactId>pitest-maven</artifactId><version>${'$'}{pitestVersion}</version>\n")
+        val ok = check(maven, probe()).getValue("pitest")
+        assertEquals("1.30.1", ok.found)
+        assertNull(ok.warning)
     }
 }

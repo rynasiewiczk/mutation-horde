@@ -1,5 +1,5 @@
 {
-  "missingInBuild": ["listener", "controllerEngine"],
+  "missingInBuild": ["listener", "pitest", "controllerEngine"],
   "copy": {
     "gradlew": "../adapters/pit/presets/gradle/gradlew",
     "gradlew.bat": "../adapters/pit/presets/gradle/gradlew.bat",

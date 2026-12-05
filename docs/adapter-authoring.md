@@ -319,6 +319,12 @@ plus an optional Install hint and `satisfiedBy`:
   and `timeoutSeconds` for a slow version command.
 - `kind: file`: `path` must exist under the workspace root.
 - `kind: buildFileContains`: the first existing file of `files` must match `pattern`.
+  With `versionPattern` (first group is a version in that file) and `minVersion`, an older version is Too old; a file
+  that matches `pattern` but names no version is missing. A listener or Maven wrapper version is checked this way.
+- `supported` (on `tool` and on `buildFileContains` with a `versionPattern`): `{"from": "1.30.0", "before": "1.31.0",
+  "label": "1.30.x"}` is the tool range the adapter is tested with, `from` inclusive and `before` exclusive. A version
+  outside it only warns in the prerequisite guide (status stays OK) and never blocks a run. `minVersion` still refuses
+  versions that cannot work at all.
 - `install` (the Install hint): `docs` (an `https://` link) and/or `command` (argv), optional
   `windows.executable`, and `runBy`: `user` or `wizard`. Only a project-local, idempotent command may be
   `runBy: wizard`; installing a tool or SDK is always `user`.

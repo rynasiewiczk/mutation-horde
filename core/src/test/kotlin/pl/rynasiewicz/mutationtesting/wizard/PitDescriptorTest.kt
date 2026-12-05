@@ -366,4 +366,12 @@ class PitDescriptorTest {
         assertEquals("3.9.0", wrapper.minVersion)
         assertEquals("1.1.4", listener("pit-maven").minVersion, "m2/ holds only the bundled listener, so an older pom cannot resolve")
     }
+
+    @ParameterizedTest
+    @ValueSource(strings = ["pit-gradle", "pit-maven"])
+    fun `the PIT version is declared as 1_30_x, read from the build`(id: String) {
+        val p = descriptor(id).prerequisites.filterIsInstance<Prerequisite.BuildFileContains>().single { it.id == "pitest" }
+        assertEquals(SupportedRange("1.30.0", "1.31.0", "1.30.x"), p.supported)
+        assertTrue("1.30.1" in p.hint, p.hint)
+    }
 }

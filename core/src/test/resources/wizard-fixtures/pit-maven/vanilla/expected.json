@@ -1,5 +1,5 @@
 {
-  "missingInBuild": ["listener", "controllerEngine"],
+  "missingInBuild": ["listener", "pitest", "controllerEngine"],
   "copy": {
     "src": "../validation/jvm/src",
     "mvnw": "../validation/jvm/mvnw",

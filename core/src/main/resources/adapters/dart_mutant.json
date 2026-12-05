@@ -6,71 +6,214 @@
   "displayName": "Dart / Flutter (dart_mutant)",
   "adapter": "dart_mutant",
   "mutatorSelection": "pre-test-filter",
-  "markers": ["pubspec.yaml"],
+  "markers": [
+    "pubspec.yaml"
+  ],
   "extract": {
-    "buildOutput": ["**/build/**", "**/.dart_tool/**", "**/.idea/**"],
-    "include": ["bin/**", "lib/**", "pubspec.yaml", "pubspec.lock", "analysis_options.yaml", "README.md", ".gitignore"]
+    "buildOutput": [
+      "**/build/**",
+      "**/.dart_tool/**",
+      "**/.idea/**"
+    ],
+    "include": [
+      "bin/**",
+      "lib/**",
+      "pubspec.yaml",
+      "pubspec.lock",
+      "analysis_options.yaml",
+      "README.md",
+      ".gitignore"
+    ]
   },
   "prerequisites": [
     {
-      "id": "dartMutant", "kind": "tool", "description": "dart_mutant, the mutation tool",
-      "command": ["dart_mutant", "--version"],
+      "id": "dartMutant",
+      "kind": "tool",
+      "description": "dart_mutant, the mutation tool",
+      "command": [
+        "dart_mutant",
+        "--version"
+      ],
       "versionPattern": "(\\d+\\.\\d+\\.\\d+)",
       "hint": "Install dart_mutant 0.5.1 from its GitHub release (not `dart pub global activate dart_mutant`, which installs an unrelated 0.2.x package) and put it on PATH. SHA-256: windows-x86_64 3337e0fd33b6081419fe60ee61673182795e49e5b1d249a66a38c350387cedb2, linux-x86_64 a7426df93ded5d898a7e748f85277242dd1428bde26f8b0e7d12483878ca6435, macos-arm64 d6d9e0c5aca17e84b9d14455b22dd6d47a4e2effe7d86a770775aa3ea1140794",
-      "install": { "docs": "https://github.com/Nimblesite/dart_mutant/releases/tag/v0.5.1", "runBy": "user" }
+      "install": {
+        "docs": "https://github.com/Nimblesite/dart_mutant/releases/tag/v0.5.1",
+        "runBy": "user"
+      },
+      "supported": {
+        "from": "0.5.1",
+        "before": "0.5.2",
+        "label": "0.5.1"
+      }
     },
     {
-      "id": "flutter", "kind": "tool", "description": "The Flutter SDK, which runs the tests",
-      "command": ["flutter", "--version"], "windows": { "executable": "flutter.bat" },
-      "versionPattern": "Flutter (\\d+\\.\\d+\\.\\d+)", "timeoutSeconds": 90,
+      "id": "flutter",
+      "kind": "tool",
+      "description": "The Flutter SDK, which runs the tests",
+      "command": [
+        "flutter",
+        "--version"
+      ],
+      "windows": {
+        "executable": "flutter.bat"
+      },
+      "versionPattern": "Flutter (\\d+\\.\\d+\\.\\d+)",
+      "timeoutSeconds": 90,
       "hint": "Install Flutter (https://docs.flutter.dev/get-started/install) and put its bin/ on PATH",
-      "install": { "docs": "https://docs.flutter.dev/get-started/install", "runBy": "user" }
+      "install": {
+        "docs": "https://docs.flutter.dev/get-started/install",
+        "runBy": "user"
+      }
     },
     {
-      "id": "adapterPubGet", "kind": "file", "description": "The extracted adapter's dependencies",
+      "id": "adapterPubGet",
+      "kind": "file",
+      "description": "The extracted adapter's dependencies",
       "path": "${adapterDir}/.dart_tool/package_config.json",
       "hint": "cd ${adapterDir} && dart pub get",
-      "install": { "command": ["dart", "pub", "get", "--directory", "${adapterDir}"], "windows": { "executable": "dart.bat" }, "runBy": "wizard" },
+      "install": {
+        "command": [
+          "dart",
+          "pub",
+          "get",
+          "--directory",
+          "${adapterDir}"
+        ],
+        "windows": {
+          "executable": "dart.bat"
+        },
+        "runBy": "wizard"
+      },
       "satisfiedBy": "setup"
     }
   ],
   "verifySetup": [
-    { "command": ["dart", "pub", "get", "--directory", "${adapterDir}"], "windows": { "executable": "dart.bat" } }
+    {
+      "command": [
+        "dart",
+        "pub",
+        "get",
+        "--directory",
+        "${adapterDir}"
+      ],
+      "windows": {
+        "executable": "dart.bat"
+      }
+    }
   ],
   "questions": [
     {
-      "id": "package", "type": "text", "label": "Dart package name (pubspec.yaml name)",
-      "defaultFrom": { "file": "pubspec.yaml", "pattern": "(?m)^name:\\s*(\\S+)" }
+      "id": "package",
+      "type": "text",
+      "label": "Dart package name (pubspec.yaml name)",
+      "defaultFrom": {
+        "file": "pubspec.yaml",
+        "pattern": "(?m)^name:\\s*(\\S+)"
+      }
     }
   ],
   "workspace": {
     "sources": {
-      "include": ["lib/**/*.dart"],
-      "exclude": ["**/*.g.dart", "**/*.freezed.dart", "**/*.mocks.dart", "**/generated/**"]
+      "include": [
+        "lib/**/*.dart"
+      ],
+      "exclude": [
+        "**/*.g.dart",
+        "**/*.freezed.dart",
+        "**/*.mocks.dart",
+        "**/generated/**"
+      ]
     },
     "tests": {
-      "include": ["test/**/*_test.dart"],
+      "include": [
+        "test/**/*_test.dart"
+      ],
       "preset": "dart-flat",
-      "manifests": ["pubspec.lock", "analysis_options.yaml"]
+      "manifests": [
+        "pubspec.lock",
+        "analysis_options.yaml"
+      ]
     },
     "adapter": {
-      "describe": ["dart", "run", "${adapterDir}/bin/describe.dart"],
-      "listTargets": ["dart", "run", "${adapterDir}/bin/list_targets.dart", "--package", "${answer:package}", "--workspace", "${workspaceRoot}"],
-      "listImports": ["dart", "run", "${adapterDir}/bin/list_imports.dart", "--package", "${answer:package}", "--workspace", "${workspaceRoot}"],
+      "describe": [
+        "dart",
+        "run",
+        "${adapterDir}/bin/describe.dart"
+      ],
+      "listTargets": [
+        "dart",
+        "run",
+        "${adapterDir}/bin/list_targets.dart",
+        "--package",
+        "${answer:package}",
+        "--workspace",
+        "${workspaceRoot}"
+      ],
+      "listImports": [
+        "dart",
+        "run",
+        "${adapterDir}/bin/list_imports.dart",
+        "--package",
+        "${answer:package}",
+        "--workspace",
+        "${workspaceRoot}"
+      ],
       "run": [
-        "dart", "run", "${adapterDir}/bin/adapter.dart",
-        "--lib", "lib", "--test-dir", "test", "--package", "${answer:package}",
-        "--exclude", "**/*.g.dart", "--exclude", "**/*.freezed.dart", "--exclude", "**/*.mocks.dart", "--exclude", "**/generated/**",
-        "--target", "${target}", "--tests", "${tests}", "--timeout", "${timeout}", "--jobs", "${jobs}",
-        "--events", "${eventsFile}", "--report", "${reportPath}"
+        "dart",
+        "run",
+        "${adapterDir}/bin/adapter.dart",
+        "--lib",
+        "lib",
+        "--test-dir",
+        "test",
+        "--package",
+        "${answer:package}",
+        "--exclude",
+        "**/*.g.dart",
+        "--exclude",
+        "**/*.freezed.dart",
+        "--exclude",
+        "**/*.mocks.dart",
+        "--exclude",
+        "**/generated/**",
+        "--target",
+        "${target}",
+        "--tests",
+        "${tests}",
+        "--timeout",
+        "${timeout}",
+        "--jobs",
+        "${jobs}",
+        "--events",
+        "${eventsFile}",
+        "--report",
+        "${reportPath}"
       ],
       "events": "file",
       "mutatesInPlace": false,
       "mutantRunMutatesInPlace": true,
-      "windows": { "executable": "dart.bat" },
-      "capabilities": ["testSelection", "liveEvents", "fileTarget", "mutantTarget", "mutantTimeout", "audit", "ignores", "baselineRuns", "parallelJobs", "changedLines", "mutatorSelection"]
+      "windows": {
+        "executable": "dart.bat"
+      },
+      "capabilities": [
+        "testSelection",
+        "liveEvents",
+        "fileTarget",
+        "mutantTarget",
+        "mutantTimeout",
+        "audit",
+        "ignores",
+        "baselineRuns",
+        "parallelJobs",
+        "changedLines",
+        "mutatorSelection"
+      ]
     },
-    "storage": { "reports": "mutation-reports/runs" },
-    "defaults": { "timeout": 160 }
+    "storage": {
+      "reports": "mutation-reports/runs"
+    },
+    "defaults": {
+      "timeout": 160
+    }
   }
 }

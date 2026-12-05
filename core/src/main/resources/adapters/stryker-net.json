@@ -5,51 +5,122 @@
   "displayName": "C# / .NET (Stryker.NET)",
   "adapter": "stryker_net",
   "mutatorSelection": "pre-test-filter",
-  "markers": ["*.sln", "*.slnx"],
-  "fallbackMarkers": ["*.csproj"],
-  "suppressedBy": ["*.sln", "*.slnx"],
+  "markers": [
+    "*.sln",
+    "*.slnx"
+  ],
+  "fallbackMarkers": [
+    "*.csproj"
+  ],
+  "suppressedBy": [
+    "*.sln",
+    "*.slnx"
+  ],
   "rootStrategy": "commonAncestor",
-  "gitignore": ["StrykerOutput/"],
+  "gitignore": [
+    "StrykerOutput/"
+  ],
   "extract": {
-    "buildOutput": ["**/bin/**", "**/obj/**"],
-    "include": ["src/StrykerNetAdapter/**"]
+    "buildOutput": [
+      "**/bin/**",
+      "**/obj/**"
+    ],
+    "include": [
+      "src/StrykerNetAdapter/**"
+    ]
   },
   "prerequisites": [
     {
-      "id": "dotnet", "kind": "tool", "description": "The .NET SDK, which builds the adapter and runs Stryker.NET",
-      "command": ["dotnet", "--version"],
-      "versionPattern": "^(\\d+\\.\\d+\\.\\d+)", "minVersion": "8",
+      "id": "dotnet",
+      "kind": "tool",
+      "description": "The .NET SDK, which builds the adapter and runs Stryker.NET",
+      "command": [
+        "dotnet",
+        "--version"
+      ],
+      "versionPattern": "^(\\d+\\.\\d+\\.\\d+)",
+      "minVersion": "8",
       "hint": "Install the .NET SDK 8 or newer (https://dotnet.microsoft.com/download) and put dotnet on PATH",
-      "install": { "docs": "https://dotnet.microsoft.com/download", "runBy": "user" }
+      "install": {
+        "docs": "https://dotnet.microsoft.com/download",
+        "runBy": "user"
+      }
     },
     {
-      "id": "strykerNet", "kind": "tool", "description": "Stryker.NET (dotnet-stryker), as a local or global .NET tool",
-      "command": ["dotnet", "tool", "list", "--local"],
-      "fallbackCommands": [["dotnet", "tool", "list", "-g"]],
-      "versionPattern": "(?mi)^dotnet-stryker\\s+(\\d+\\.\\d+\\.\\d+)", "minVersion": "5.0.0",
+      "id": "strykerNet",
+      "kind": "tool",
+      "description": "Stryker.NET (dotnet-stryker), as a local or global .NET tool",
+      "command": [
+        "dotnet",
+        "tool",
+        "list",
+        "--local"
+      ],
+      "fallbackCommands": [
+        [
+          "dotnet",
+          "tool",
+          "list",
+          "-g"
+        ]
+      ],
+      "versionPattern": "(?mi)^dotnet-stryker\\s+(\\d+\\.\\d+\\.\\d+)",
+      "minVersion": "5.0.0",
       "hint": "dotnet tool install dotnet-stryker (local, in the solution folder after dotnet new tool-manifest) or dotnet tool install --global dotnet-stryker; 5.0.0 or newer, so an older one needs dotnet tool update dotnet-stryker",
-      "install": { "docs": "https://stryker-mutator.io/docs/stryker-net/getting-started/", "runBy": "user" }
+      "install": {
+        "docs": "https://stryker-mutator.io/docs/stryker-net/getting-started/",
+        "runBy": "user"
+      },
+      "supported": {
+        "from": "5.0.0",
+        "before": "6.0.0",
+        "label": "5.x"
+      }
     }
   ],
   "questions": [
     {
-      "id": "targetFramework", "type": "text", "label": "Target framework for multi-targeted projects",
-      "defaultFrom": { "file": "**/*.csproj", "pattern": "<TargetFrameworks>\\s*([^;<\\s]+)" },
+      "id": "targetFramework",
+      "type": "text",
+      "label": "Target framework for multi-targeted projects",
+      "defaultFrom": {
+        "file": "**/*.csproj",
+        "pattern": "<TargetFrameworks>\\s*([^;<\\s]+)"
+      },
       "askOnlyIfFound": true
     },
     {
-      "id": "liveEvents", "type": "choice", "label": "Live events: show mutants as they are tested (forces a loopback-only network proxy for the test run, so tests that call hosts other than localhost fail)",
-      "choices": ["off", "on"], "default": "off"
+      "id": "liveEvents",
+      "type": "choice",
+      "label": "Live events: show mutants as they are tested (forces a loopback-only network proxy for the test run, so tests that call hosts other than localhost fail)",
+      "choices": [
+        "off",
+        "on"
+      ],
+      "default": "off"
     }
   ],
   "workspace": {
     "sources": {
-      "include": ["**/*.cs"],
-      "exclude": ["**/bin/**", "**/obj/**", "**/*Tests.cs", "**/*Test.cs"]
+      "include": [
+        "**/*.cs"
+      ],
+      "exclude": [
+        "**/bin/**",
+        "**/obj/**",
+        "**/*Tests.cs",
+        "**/*Test.cs"
+      ]
     },
     "tests": {
-      "include": ["**/*Tests.cs", "**/*Test.cs"],
-      "exclude": ["**/bin/**", "**/obj/**"],
+      "include": [
+        "**/*Tests.cs",
+        "**/*Test.cs"
+      ],
+      "exclude": [
+        "**/bin/**",
+        "**/obj/**"
+      ],
       "preset": "csharp",
       "manifests": [
         "{*.csproj,**/*.csproj}",
@@ -62,21 +133,84 @@
       ]
     },
     "adapter": {
-      "prepare": ["dotnet", "build", "${adapterDir}/src/StrykerNetAdapter/StrykerNetAdapter.csproj", "-c", "Release", "-nodeReuse:false", "-nologo", "-v", "quiet"],
-      "describe": ["dotnet", "${adapterDir}/src/StrykerNetAdapter/bin/Release/net8.0/stryker-net-adapter.dll", "describe", "--workspace", "${workspaceRoot}", "--target-framework", "${answer:targetFramework}"],
-      "listTargets": ["dotnet", "${adapterDir}/src/StrykerNetAdapter/bin/Release/net8.0/stryker-net-adapter.dll", "listTargets", "--workspace", "${workspaceRoot}"],
-      "listImports": ["dotnet", "${adapterDir}/src/StrykerNetAdapter/bin/Release/net8.0/stryker-net-adapter.dll", "listImports", "--workspace", "${workspaceRoot}"],
-      "run": [
-        "dotnet", "${adapterDir}/src/StrykerNetAdapter/bin/Release/net8.0/stryker-net-adapter.dll", "run",
-        "--workspace", "${workspaceRoot}", "--target", "${target}", "--tests", "${tests}", "--jobs", "${jobs}",
-        "--target-framework", "${answer:targetFramework}", "--events", "${eventsFile}", "--report", "${reportPath}", "--live", "${answer:liveEvents}"
+      "prepare": [
+        "dotnet",
+        "build",
+        "${adapterDir}/src/StrykerNetAdapter/StrykerNetAdapter.csproj",
+        "-c",
+        "Release",
+        "-nodeReuse:false",
+        "-nologo",
+        "-v",
+        "quiet"
       ],
-      "cleanup": ["dotnet", "${adapterDir}/src/StrykerNetAdapter/bin/Release/net8.0/stryker-net-adapter.dll", "cleanup", "--workspace", "${workspaceRoot}"],
+      "describe": [
+        "dotnet",
+        "${adapterDir}/src/StrykerNetAdapter/bin/Release/net8.0/stryker-net-adapter.dll",
+        "describe",
+        "--workspace",
+        "${workspaceRoot}",
+        "--target-framework",
+        "${answer:targetFramework}"
+      ],
+      "listTargets": [
+        "dotnet",
+        "${adapterDir}/src/StrykerNetAdapter/bin/Release/net8.0/stryker-net-adapter.dll",
+        "listTargets",
+        "--workspace",
+        "${workspaceRoot}"
+      ],
+      "listImports": [
+        "dotnet",
+        "${adapterDir}/src/StrykerNetAdapter/bin/Release/net8.0/stryker-net-adapter.dll",
+        "listImports",
+        "--workspace",
+        "${workspaceRoot}"
+      ],
+      "run": [
+        "dotnet",
+        "${adapterDir}/src/StrykerNetAdapter/bin/Release/net8.0/stryker-net-adapter.dll",
+        "run",
+        "--workspace",
+        "${workspaceRoot}",
+        "--target",
+        "${target}",
+        "--tests",
+        "${tests}",
+        "--jobs",
+        "${jobs}",
+        "--target-framework",
+        "${answer:targetFramework}",
+        "--events",
+        "${eventsFile}",
+        "--report",
+        "${reportPath}",
+        "--live",
+        "${answer:liveEvents}"
+      ],
+      "cleanup": [
+        "dotnet",
+        "${adapterDir}/src/StrykerNetAdapter/bin/Release/net8.0/stryker-net-adapter.dll",
+        "cleanup",
+        "--workspace",
+        "${workspaceRoot}"
+      ],
       "events": "file",
       "mutatesInPlace": false,
       "ignoreMarkerDialect": "stryker",
-      "capabilities": ["fileTarget", "testSelection", "parallelJobs", "mutatorSelection", "liveEvents", "ignores", "audit", "baselineRuns"]
+      "capabilities": [
+        "fileTarget",
+        "testSelection",
+        "parallelJobs",
+        "mutatorSelection",
+        "liveEvents",
+        "ignores",
+        "audit",
+        "baselineRuns"
+      ]
     },
-    "storage": { "reports": "mutation-reports/runs" }
+    "storage": {
+      "reports": "mutation-reports/runs"
+    }
   }
 }

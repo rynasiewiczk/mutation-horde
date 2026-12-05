@@ -70,7 +70,15 @@ object PrerequisiteCheck {
     enum class Status { OK, MISSING, TOO_OLD, WILL_RUN_IN_SETUP }
 
     /** [found] is the detected version; [detail] says why a check failed; [hint] has its variables expanded. */
-    data class Result(val prerequisite: Prerequisite, val status: Status, val hint: String, val found: String? = null, val detail: String? = null)
+    data class Result(
+        val prerequisite: Prerequisite,
+        val status: Status,
+        val hint: String,
+        val found: String? = null,
+        val detail: String? = null,
+        /** Set when [found] is outside the supported range: it only warns, the status stays OK. */
+        val warning: String? = null,
+    )
 
     val DEFAULT_TIMEOUT: Duration = Duration.ofSeconds(15)
 
@@ -103,7 +111,7 @@ object PrerequisiteCheck {
                         version == null -> Result(p, Status.MISSING, hint, detail = "${file!!.fileName} names no version")
                         p.minVersion != null && compare(version, p.minVersion) < 0 ->
                             Result(p, Status.TOO_OLD, hint, found = version, detail = "$version is below ${p.minVersion}")
-                        else -> Result(p, Status.OK, hint, found = version)
+                        else -> Result(p, Status.OK, hint, found = version, warning = outsideRange(version, p.supported))
                     }
                 }
             }
@@ -145,8 +153,17 @@ object PrerequisiteCheck {
         val version = listOf(output.stdout, output.stderr).firstNotNullOfOrNull { pattern.find(it)?.groupValues?.getOrNull(1) }
             ?: return Result(p, Status.MISSING, hint, detail = "$shown printed no version")
         val tooOld = p.minVersion != null && compare(version, p.minVersion) < 0
-        return Result(p, if (tooOld) Status.TOO_OLD else Status.OK, hint, found = version, detail = if (tooOld) "$version is below ${p.minVersion}" else null)
+        return Result(
+            p, if (tooOld) Status.TOO_OLD else Status.OK, hint, found = version,
+            detail = if (tooOld) "$version is below ${p.minVersion}" else null,
+            warning = if (tooOld) null else outsideRange(version, p.supported),
+        )
     }
+
+    /** The warning for a [version] outside [range] (below `from` or at/above `before`); null inside it or with no range. */
+    private fun outsideRange(version: String, range: SupportedRange?): String? =
+        if (range == null || (compare(version, range.from) >= 0 && compare(version, range.before) < 0)) null
+        else "outside the supported range ${range.label}"
 
     /** Dotted numeric versions, a missing segment as 0; a segment ends at its first non-digit. */
     private fun compare(a: String, b: String): Int {

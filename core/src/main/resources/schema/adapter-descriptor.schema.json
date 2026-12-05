@@ -206,6 +206,7 @@
             "windows": { "type": "object", "additionalProperties": false, "properties": { "executable": { "type": "string", "minLength": 1 } } },
             "versionPattern": { "type": "string", "minLength": 1, "description": "Regular expression whose first group is the version." },
             "minVersion": { "type": "string", "pattern": "^\\d+(\\.\\d+)*$" },
+            "supported": { "$ref": "#/$defs/supportedRange" },
             "timeoutSeconds": { "type": "integer", "minimum": 1, "description": "How long the version command may take; a cold `flutter --version` can take a minute." }
           },
           "required": ["command", "versionPattern"],
@@ -226,14 +227,26 @@
             "kind": { "const": "buildFileContains" },
             "files": { "type": "array", "minItems": 1, "items": { "type": "string", "minLength": 1 }, "description": "Candidate build files, relative to the workspace root; the first that exists is checked." },
             "pattern": { "type": "string", "minLength": 1, "description": "Regular expression the build file must contain." },
-            "versionPattern": { "type": "string", "minLength": 1, "description": "Regular expression whose first group is a version in the build file; with minVersion, an older one is Too old and a file naming none is missing." },
-            "minVersion": { "type": "string", "pattern": "^\\d+(\\.\\d+)*$" }
+            "versionPattern": { "type": "string", "minLength": 1, "description": "Regular expression whose first group is a version in the build file; with minVersion, an older one is Too old; a file naming none is missing." },
+            "minVersion": { "type": "string", "pattern": "^\\d+(\\.\\d+)*$" },
+            "supported": { "$ref": "#/$defs/supportedRange" }
           },
           "required": ["files", "pattern"],
-          "dependentRequired": { "versionPattern": ["minVersion"], "minVersion": ["versionPattern"] },
+          "dependentRequired": { "minVersion": ["versionPattern"], "supported": ["versionPattern"] },
           "additionalProperties": false
         }
       ]
+    },
+    "supportedRange": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["from", "before", "label"],
+      "description": "The tool versions the adapter is tested with: from (inclusive) up to before (exclusive). A version outside it warns in the prerequisite guide and never blocks a run.",
+      "properties": {
+        "from": { "type": "string", "pattern": "^\\d+(\\.\\d+)*$" },
+        "before": { "type": "string", "pattern": "^\\d+(\\.\\d+)*$" },
+        "label": { "type": "string", "minLength": 1, "description": "How the range reads in the warning, e.g. 1.30.x." }
+      }
     },
     "question": {
       "type": "object",

@@ -159,4 +159,11 @@ class DartMutantDescriptorTest {
             assertEquals(descriptor.verifySetup(root, os)[0], descriptor.installCommand(pubGet, root, os), os.toString())
         }
     }
+
+    @org.junit.jupiter.api.Test
+    fun `dart_mutant is pinned to exactly 0_5_1 in the hint and the supported range`() {
+        val p = descriptor.prerequisites.filterIsInstance<Prerequisite.Tool>().single { it.id == "dartMutant" }
+        assertEquals(SupportedRange("0.5.1", "0.5.2", "0.5.1"), p.supported)
+        assertTrue("dart_mutant 0.5.1" in p.hint, p.hint)
+    }
 }
