@@ -26,6 +26,8 @@ version = if (releaseVersion != null) {
 
 kotlin {
     jvmToolchain(21)
+    // The platform's ToolWindowFactory defaults are deprecated; without this the compiler copies them into our class.
+    compilerOptions { freeCompilerArgs.add("-jvm-default=no-compatibility") }
 }
 
 repositories {

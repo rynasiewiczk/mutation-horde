@@ -15,7 +15,7 @@ class RemovedApiTest {
 
     @Test
     fun `no source uses the removed names`() {
-        val banned = listOf("HideableDecorator(", "import com.intellij.ui.HideableDecorator", "override fun isApplicable", "isDoNotActivateOnStart")
+        val banned = listOf("HideableDecorator(", "import com.intellij.ui.HideableDecorator", "override fun isApplicable", "isDoNotActivateOnStart", "SimpleListCellRenderer.create")
         val offenders = sources.filter { f -> f.fileName.toString() != "Collapsible.kt" }.flatMap { f -> banned.filter { it in f.readText() }.map { "$f: $it" } }
         assertEquals(emptyList<String>(), offenders)
     }

@@ -43,7 +43,7 @@ class OpenRelatedTestAction : DumbAwareAction() {
             1 -> open(project, source.paths, tests.single())
             else -> JBPopupFactory.getInstance().createPopupChooserBuilder(tests)
                 .setTitle("Open Test")
-                .setRenderer(com.intellij.ui.SimpleListCellRenderer.create("") { label(it) })
+                .setRenderer(com.intellij.ui.dsl.listCellRenderer.textListCellRenderer { label(it) })
                 .setItemChosenCallback { open(project, source.paths, it) }
                 .createPopup().showInBestPositionFor(e.dataContext)
         }

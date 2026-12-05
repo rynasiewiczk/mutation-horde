@@ -143,7 +143,7 @@ class WizardDialog(private val project: Project, private val flow: WizardFlow) :
 
     private fun addManual() {
         val combo = ComboBox(flow.available.toTypedArray()).apply {
-            renderer = com.intellij.ui.SimpleListCellRenderer.create("") { it.displayName }
+            renderer = com.intellij.ui.dsl.listCellRenderer.textListCellRenderer { it.displayName }
         }
         val rootField = JBTextField(".")
         val form = FormBuilder.createFormBuilder().addLabeledComponent("Adapter:", combo).addLabeledComponent("Root (relative):", rootField).panel
@@ -291,7 +291,7 @@ class WizardDialog(private val project: Project, private val flow: WizardFlow) :
     }
 
     private fun previewCard(): JComponent {
-        changes.cellRenderer = com.intellij.ui.SimpleListCellRenderer.create("") { c ->
+        changes.cellRenderer = com.intellij.ui.dsl.listCellRenderer.textListCellRenderer { c ->
             val kind = when {
                 c.before == null -> "new"
                 c.after == null -> "removed"

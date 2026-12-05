@@ -715,7 +715,7 @@ class ExplorerPanel(private val project: Project) : SimpleToolWindowPanel(true, 
             1 -> open(tests.single())
             else -> JBPopupFactory.getInstance().createPopupChooserBuilder(tests)
                 .setTitle("Open Test")
-                .setRenderer(com.intellij.ui.SimpleListCellRenderer.create("") { pl.rynasiewicz.mutationtesting.console.OpenRelatedTestAction.label(it) })
+                .setRenderer(com.intellij.ui.dsl.listCellRenderer.textListCellRenderer { pl.rynasiewicz.mutationtesting.console.OpenRelatedTestAction.label(it) })
                 .setItemChosenCallback { open(it) }
                 .createPopup().showInBestPositionFor(e.dataContext)
         }
@@ -850,7 +850,7 @@ class ExplorerPanel(private val project: Project) : SimpleToolWindowPanel(true, 
             1 -> ExplorerNavigation.open(project, wsRoot, tests.single().path, tests.single().line)
             else -> JBPopupFactory.getInstance().createPopupChooserBuilder(tests)
                 .setTitle("Open Test")
-                .setRenderer(com.intellij.ui.SimpleListCellRenderer.create("") { t -> "${t.path}:${t.line}" + if (t.kills > 0) "  (killed ${t.kills})" else "" })
+                .setRenderer(com.intellij.ui.dsl.listCellRenderer.textListCellRenderer { t -> "${t.path}:${t.line}" + if (t.kills > 0) "  (killed ${t.kills})" else "" })
                 .setItemChosenCallback { ExplorerNavigation.open(project, wsRoot, it.path, it.line) }
                 .createPopup().showInBestPositionFor(e.dataContext)
         }
@@ -884,7 +884,7 @@ class ExplorerPanel(private val project: Project) : SimpleToolWindowPanel(true, 
                 com.intellij.openapi.ui.popup.JBPopupFactory.getInstance().createPopupChooserBuilder(rows)
                     .setTitle(ExplorerPerTest.title(path))
                     .setAdText(path)
-                    .setRenderer(com.intellij.ui.SimpleListCellRenderer.create("") { it.text })
+                    .setRenderer(com.intellij.ui.dsl.listCellRenderer.textListCellRenderer { it.text })
                     .setItemChosenCallback { item -> item.file?.let { ExplorerNavigation.open(project, wsRoot, it, 1) } }
                     .createPopup().showInBestPositionFor(e.dataContext)
             }
