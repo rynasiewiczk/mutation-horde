@@ -4,17 +4,9 @@ import com.intellij.ide.trustedProjects.TrustedProjects
 import com.intellij.ide.trustedProjects.TrustedProjectsListener
 import com.intellij.openapi.project.Project
 import pl.rynasiewicz.mutationtesting.config.ConfigFiles
-import pl.rynasiewicz.mutationtesting.config.FileLocation
-import pl.rynasiewicz.mutationtesting.config.LocatedError
-import java.nio.file.Path
 
-/** Trust confirmation, config navigation and wrapping for the Explorer's first-run state. */
+/** Trust confirmation for the Explorer's first-run state. */
 object ExplorerSetup {
-    const val TRUST_LINK_TEXT = "Trust Project"
-    /** Placeholder until the public repository exists. */
-    const val LEARN_MORE_URL = "https://github.com/rynasiewicz/mutation-horde#readme"
-    const val OPEN_CONFIG_TEXT = "Open Config"
-
     const val TRUST_DIALOG_TITLE = "Trust Project to Run Mutation Commands?"
     const val TRUST_DIALOG_YES = "Trust Project"
     const val TRUST_DIALOG_NO = "Don't Trust"
@@ -54,31 +46,5 @@ object ExplorerSetup {
                 if (project == watched) onTrusted()
             }
         }
-    }
-
-    /**
-     * Where "Open config" lands: the located error with the lowest line (the file's first problem,
-     * whatever order the loader reported them in), else the top of the committed file.
-     */
-    fun configTarget(projectRoot: Path, loadErrors: List<LocatedError>): FileLocation =
-        loadErrors.mapNotNull { it.location }.minWithOrNull(compareBy({ it.line }, { it.column }))
-            ?: FileLocation(projectRoot.resolve(ConfigFiles.COMMITTED), 1, 1)
-
-    /**
-     * Splits [text] into lines of at most [maxChars], breaking after a space or path separator when
-     * one falls in the line, else hard at [maxChars]: the tree's empty text never wraps by itself.
-     */
-    fun wrap(text: String, maxChars: Int): List<String> {
-        require(maxChars > 0)
-        val lines = mutableListOf<String>()
-        var rest = text.trim()
-        while (rest.length > maxChars) {
-            val cut = rest.substring(0, maxChars).lastIndexOfAny(charArrayOf(' ', '\\', '/'))
-                .let { if (it <= 0) maxChars else it + 1 }
-            lines += rest.substring(0, cut).trimEnd()
-            rest = rest.substring(cut).trimStart()
-        }
-        if (rest.isNotEmpty()) lines += rest
-        return lines
     }
 }

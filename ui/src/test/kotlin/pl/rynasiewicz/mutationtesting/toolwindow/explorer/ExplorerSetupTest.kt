@@ -4,41 +4,9 @@ import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
-import org.junit.jupiter.api.io.TempDir
 import com.intellij.openapi.project.Project
-import pl.rynasiewicz.mutationtesting.config.ConfigFiles
-import pl.rynasiewicz.mutationtesting.config.FileLocation
-import pl.rynasiewicz.mutationtesting.config.LocatedError
-import java.nio.file.Path
 
 class ExplorerSetupTest {
-    @TempDir
-    lateinit var project: Path
-
-    @Test
-    fun `open config targets the lowest line, not the reported order`() {
-        val target = ExplorerSetup.configTarget(project, listOf(err(9), err(null), err(3), err(5)))
-        assertEquals(FileLocation(file(), 3, 1), target)
-    }
-
-    @Test
-    fun `an error with no known line opens the committed file at the top`() {
-        assertEquals(FileLocation(project.resolve(ConfigFiles.COMMITTED), 1, 1), ExplorerSetup.configTarget(project, listOf(err(null))))
-    }
-
-    private fun file(): Path = project.resolve(ConfigFiles.COMMITTED)
-
-    private fun err(line: Int?, pointer: String = "/workspaces") =
-        LocatedError(pointer, "required", line?.let { FileLocation(file(), it, 1) })
-
-    @Test
-    fun `wrap breaks long text after spaces and path separators within the limit`() {
-        assertEquals(listOf("No config in", "C:\\Users\\", "alice\\Project"), ExplorerSetup.wrap("No config in C:\\Users\\alice\\Project", 14))
-        assertEquals(listOf("abcd", "ef"), ExplorerSetup.wrap("abcdef", 4))
-        assertEquals(listOf("short"), ExplorerSetup.wrap("short", 40))
-        assertEquals(emptyList<String>(), ExplorerSetup.wrap("  ", 4))
-    }
-
     private fun fakeProject(): Project =
         java.lang.reflect.Proxy.newProxyInstance(javaClass.classLoader, arrayOf(Project::class.java)) { proxy, method, args ->
             when (method.name) {
