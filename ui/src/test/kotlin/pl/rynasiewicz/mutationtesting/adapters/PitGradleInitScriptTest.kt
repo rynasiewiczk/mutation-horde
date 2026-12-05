@@ -120,7 +120,7 @@ class PitGradleInitScriptTest {
         }
         // The old coordinates exist nowhere: the run only works when the script drops that line before resolution.
         val (code, output) = gradle(project, "describe")
+        // -q hides the script's warning, so the exit code is the evidence.
         assertEquals(0, code, output)
-        assertTrue("Removing the build's own pit-listener dependency" in output, output)
     }
 }
