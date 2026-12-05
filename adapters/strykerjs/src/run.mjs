@@ -5,7 +5,9 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { buildRun } from './config.mjs';
 import { CORE_PACKAGE, installedCoreVersion } from './describe.mjs';
 import { EVENTS_ENV, WORKSPACE_ENV, appendEvent } from './events-reporter.mjs';
+import { IGNORE_FILE, applyIgnores, negatedPatterns, readIgnoreRules } from './ignores.mjs';
 import { toWorkspacePath } from './paths.mjs';
+import { listTargets } from './targets.mjs';
 import { mapStatus } from './statuses.mjs';
 import { loadUserConfig } from './user-config.mjs';
 
@@ -66,10 +68,13 @@ export async function run({ workspace, params, env = process.env, importCore = (
   const coreVersion = installedCoreVersion(workspace);
   const userConfig = await loadUserConfig(workspace);
   const selection = parseJson(env.MUTATION_MUTATORS, 'MUTATION_MUTATORS');
+  const audit = env.MUTATION_AUDIT === '1';
+  const ignores = readIgnoreRules(workspace);
+  ignores.warnings.forEach(warn);
   const built = buildRun({
     userConfig,
     coreVersion,
-    params: { ...params, reportPath, pluginPath: PLUGIN_PATH },
+    params: { ...params, reportPath, pluginPath: PLUGIN_PATH, ruleNegations: audit ? [] : negatedPatterns(ignores.rules) },
     selection,
   });
   built.warnings.forEach(warn);
@@ -93,8 +98,18 @@ export async function run({ workspace, params, env = process.env, importCore = (
       workspace,
       testRunner: built.options.testRunner,
     });
+    const applied = applyIgnores({
+      report,
+      rules: ignores.rules,
+      audit,
+      narrowed: env.MUTATION_TESTS_NARROWED === '1',
+      targets: listTargets(workspace, env).map((t) => t.target),
+    });
+    applied.warnings.forEach(warn);
     writeFileSync(reportPath, JSON.stringify(report));
     const finished = { type: 'runFinished', report: toWorkspacePath(workspace, reportPath) };
+    if (audit && applied.unaudited > 0) finished.unaudited = applied.unaudited;
+    if (ignores.malformed) Object.assign(finished, { partial: true, partialReason: `${IGNORE_FILE} is not usable: no ignore rule was applied` });
     if (pending > 0) Object.assign(finished, { partial: true, partialReason: `${pending} mutant(s) never finished and became RuntimeError` });
     emit(finished);
     return 0;

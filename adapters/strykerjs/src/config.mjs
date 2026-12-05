@@ -43,14 +43,17 @@ export function excludedMutators(selection, mutators) {
   return { excluded, warnings };
 }
 
+const DEFAULT_MUTATE = '{src,lib}/**/!(*.+(s|S)pec|*.+(t|T)est).+(cjs|mjs|js|ts|mts|cts|jsx|tsx)';
+
 function mutateFor(targets, negated) {
+  if (targets.length === 0) return [DEFAULT_MUTATE, ...negated];
   const positives = targets.map((t) => (SOURCE.test(t) ? t : `${t.replace(/\/+$/, '')}/${SOURCE_GLOB}`));
   return [...positives, ...negated];
 }
 
 /**
  * Everything `run` hands to Stryker. `params`: reportPath, pluginPath, and optional timeout (seconds), jobs, target
- * (comma-separated files), tests (`;`-separated files). `selection` is the parsed MUTATION_MUTATORS.
+ * (comma-separated files), tests (`;`-separated files), and ruleNegations (`!` patterns of path ignore rules). `selection` is the parsed MUTATION_MUTATORS.
  * Returns `{options, warnings}` or `{refusal, warnings}` when the run must not start.
  */
 export function buildRun({ userConfig = {}, coreVersion, params, selection }) {
@@ -92,7 +95,8 @@ export function buildRun({ userConfig = {}, coreVersion, params, selection }) {
   };
   if (params.timeout !== undefined) options.timeoutMS = Math.round(Number(params.timeout) * 1000);
   if (params.jobs !== undefined) options.concurrency = Number(params.jobs);
-  if (targets.length > 0 || user.mutate) options.mutate = mutateFor(targets, user.mutate ?? []);
+  const negated = [...new Set([...(user.mutate ?? []), ...(params.ruleNegations ?? [])])];
+  if (targets.length > 0 || negated.length > 0) options.mutate = mutateFor(targets, negated);
   if (REAL_RUNNERS.has(testRunner)) options.disableBail = true;
   if (testRunner === 'vitest' && tests.length > 0) options.testFiles = tests;
   return { options, warnings };
