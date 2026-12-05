@@ -33,6 +33,8 @@ export function normalizeReport(report, { workspace, testRunner }) {
   return { report: out, pending };
 }
 
+const DRY_RUN_FAILURE = /initial test run|dry.?run|failed tests/i;
+
 function coreEntry(workspace) {
   installedCoreVersion(workspace);
   for (let dir = workspace; ; dir = dirname(dir)) {
@@ -90,11 +92,33 @@ export async function run({ workspace, params, env = process.env, importCore = (
   const previous = { events: process.env[EVENTS_ENV], workspace: process.env[WORKSPACE_ENV], cwd: process.cwd() };
   process.env[EVENTS_ENV] = eventsFile;
   process.env[WORKSPACE_ENV] = workspace;
+  rmSync(reportPath, { force: true });
+  let failure;
   try {
     process.chdir(workspace);
     const { Stryker } = await importCore(coreEntry(workspace));
     await new Stryker({ configFile }).runMutationTest();
-    const { report, pending } = normalizeReport(JSON.parse(readFileSync(reportPath, 'utf8')), {
+  } catch (e) {
+    failure = e;
+  }
+  try {
+    let raw;
+    try {
+      raw = JSON.parse(readFileSync(reportPath, 'utf8'));
+    } catch (e) {
+      if (!failure) {
+        warn(`StrykerJS wrote no usable report at ${params.reportPath}: ${e.message}`);
+        return 1;
+      }
+    }
+    if (failure && raw === undefined) {
+      const message = `StrykerJS failed: ${failure.message ?? failure}`;
+      if (DRY_RUN_FAILURE.test(String(failure.message))) {
+        emit({ type: 'runFinished', partial: true, partialReason: message, error: message });
+      } else warn(message);
+      return 1;
+    }
+    const { report, pending } = normalizeReport(raw, {
       workspace,
       testRunner: built.options.testRunner,
     });
@@ -111,8 +135,13 @@ export async function run({ workspace, params, env = process.env, importCore = (
     if (audit && applied.unaudited > 0) finished.unaudited = applied.unaudited;
     if (ignores.malformed) Object.assign(finished, { partial: true, partialReason: `${IGNORE_FILE} is not usable: no ignore rule was applied` });
     if (pending > 0) Object.assign(finished, { partial: true, partialReason: `${pending} mutant(s) never finished and became RuntimeError` });
+    if (failure) {
+      const message = `StrykerJS failed: ${failure.message ?? failure}`;
+      warn(message);
+      Object.assign(finished, { partial: true, partialReason: message });
+    }
     emit(finished);
-    return 0;
+    return failure ? 1 : 0;
   } finally {
     process.chdir(previous.cwd);
     if (previous.events === undefined) delete process.env[EVENTS_ENV]; else process.env[EVENTS_ENV] = previous.events;

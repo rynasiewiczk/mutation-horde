@@ -1,9 +1,10 @@
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { AdapterError, describe } from './describe.mjs';
+import { cleanup } from './cleanup.mjs';
 import { run } from './run.mjs';
 
-const USAGE = 'usage: cli.mjs describe --workspace DIR | run --workspace DIR --report-path FILE --events-file FILE [--timeout S] [--jobs N] [--target LIST] [--tests LIST]';
+const USAGE = 'usage: cli.mjs describe --workspace DIR | cleanup --workspace DIR | run --workspace DIR --report-path FILE --events-file FILE [--timeout S] [--jobs N] [--target LIST] [--tests LIST]';
 
 function option(args, name) {
   const i = args.indexOf(name);
@@ -38,6 +39,9 @@ ${USAGE}
         }
         return await run({ workspace, params });
       }
+      case 'cleanup':
+        cleanup(resolve(option(rest, '--workspace') ?? '.'));
+        return 0;
       default:
         err.write(`${command === undefined ? 'no command given' : `unknown command '${command}'`}\n${USAGE}\n`);
         return 64;
