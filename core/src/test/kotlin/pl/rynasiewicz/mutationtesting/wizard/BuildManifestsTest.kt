@@ -81,7 +81,19 @@ class BuildManifestsTest {
 
     companion object {
         /** The glob and the files it must match: a root-level file for each brace-form glob, plus nested ones. */
+        private val STRYKERJS = listOf(
+            Entry("{package.json,**/package.json}", listOf("package.json", "web/package.json")),
+            Entry("{package-lock.json,**/package-lock.json}", listOf("package-lock.json", "web/package-lock.json")),
+            Entry("{pnpm-lock.yaml,**/pnpm-lock.yaml}", listOf("pnpm-lock.yaml", "web/pnpm-lock.yaml")),
+            Entry("{yarn.lock,**/yarn.lock}", listOf("yarn.lock", "web/yarn.lock")),
+            Entry("{stryker.config.*,**/stryker.config.*}", listOf("stryker.config.mjs", "web/stryker.config.json")),
+            Entry("{.stryker.conf.*,**/.stryker.conf.*}", listOf(".stryker.conf.js", "web/.stryker.conf.json")),
+            Entry("{tsconfig*.json,**/tsconfig*.json}", listOf("tsconfig.json", "web/tsconfig.build.json")),
+        )
+
         private val EXPECTED = mapOf(
+            "strykerjs-js" to STRYKERJS,
+            "strykerjs-ts" to STRYKERJS,
             "pit-maven" to listOf(Entry("{pom.xml,**/pom.xml}", listOf("pom.xml", "core/pom.xml")), Entry(".mvn/wrapper/maven-wrapper.properties", listOf(".mvn/wrapper/maven-wrapper.properties"))),
             "pit-gradle" to listOf(
                 Entry("{build.gradle,**/build.gradle}", listOf("build.gradle", "app/build.gradle")),

@@ -35,7 +35,7 @@ class DescriptorWorkspaceTest {
     private fun strings(node: JsonNode): List<String> = if (node.isTextual) listOf(node.asText()) else node.flatMap(::strings)
 
     @ParameterizedTest
-    @ValueSource(strings = ["pit-gradle", "pit-maven", "stryker-net"])
+    @ValueSource(strings = ["pit-gradle", "pit-maven", "stryker-net", "strykerjs-js", "strykerjs-ts"])
     fun `the JVM and dotnet adapters declare mutatorSelection in the generated workspace`(id: String) {
         val descriptor = AdapterDescriptors.bundled().single { it.id == id }
         project(descriptor)
