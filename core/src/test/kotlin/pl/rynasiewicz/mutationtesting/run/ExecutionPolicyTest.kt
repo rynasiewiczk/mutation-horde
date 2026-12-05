@@ -89,10 +89,17 @@ class ExecutionPolicyTest {
 
     @Test
     fun `a project launches adapter commands only when trusted and the config has no errors`() {
-        assertNull(ExecutionPolicy.launchRefusal(trusted = true, configErrors = emptyList()))
-        assertEquals(ExecutionPolicy.refusal(ExecutionPolicy.Reason.RUN), ExecutionPolicy.launchRefusal(trusted = false, configErrors = emptyList()))
-        assertEquals(ExecutionPolicy.refusal(ExecutionPolicy.Reason.RUN), ExecutionPolicy.launchRefusal(trusted = false, configErrors = listOf("x")))
-        assertEquals("The mutation config has errors: a; b", ExecutionPolicy.launchRefusal(trusted = true, configErrors = listOf("a", "b")))
+        assertNull(ExecutionPolicy.launchRefusal(trusted = true) { emptyList() })
+        assertEquals(ExecutionPolicy.refusal(ExecutionPolicy.Reason.RUN), ExecutionPolicy.launchRefusal(trusted = false) { emptyList() })
+        assertEquals(ExecutionPolicy.refusal(ExecutionPolicy.Reason.RUN), ExecutionPolicy.launchRefusal(trusted = false) { listOf("x") })
+        assertEquals("The mutation config has errors: a; b", ExecutionPolicy.launchRefusal(trusted = true) { listOf("a", "b") })
+    }
+
+    @Test
+    fun `config errors are not consulted while untrusted`() {
+        var asked = 0
+        ExecutionPolicy.launchRefusal(trusted = false) { asked++; emptyList() }
+        assertEquals(0, asked)
     }
 
     @Test

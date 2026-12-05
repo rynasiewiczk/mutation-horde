@@ -20,7 +20,7 @@ class GuardedLauncher(
 ) {
     /** Returns whether the command was started. */
     fun launch(argv: List<String>, env: Map<String, String>, workingDir: Path): Boolean {
-        val refusal = ExecutionPolicy.launchRefusal(isTrusted(), configErrors().map { it.message })
+        val refusal = ExecutionPolicy.launchRefusal(isTrusted()) { configErrors().map { it.message } }
         if (refusal != null) {
             notify(refusal)
             return false

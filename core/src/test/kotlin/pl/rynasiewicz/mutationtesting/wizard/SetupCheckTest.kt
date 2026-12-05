@@ -63,4 +63,15 @@ class SetupCheckTest {
         SetupCheck.run(base.id, root, trusted = true, os = Os.LINUX, probe = probe, descriptors = listOf(base.copy(prerequisites = listOf(relative))))
         assertEquals(listOf("./mvnw"), ran)
     }
+
+    @Test
+    fun `a probe with an env reference in argv0 is kept whether or not the project is trusted`() {
+        val envProbe = Prerequisite.Tool("x", "X", "hint", listOf("\${env:TOOL_HOME}/bin/x", "--version"), null, "(d+)", null)
+        val base = AdapterDescriptors.bundled().first()
+        val probe = VersionProbe { _, _, _ -> VersionProbe.Output.Exited(0, "1", "") }
+        for (trusted in listOf(true, false)) {
+            val report = SetupCheck.run(base.id, root, trusted = trusted, os = Os.LINUX, probe = probe, descriptors = listOf(base.copy(prerequisites = listOf(envProbe))))!!
+            assertEquals(0, report.skipped, "trusted=$trusted")
+        }
+    }
 }

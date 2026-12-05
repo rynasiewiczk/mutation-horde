@@ -26,11 +26,15 @@ object ExecutionPolicy {
     /** The Explorer headline when more than one reason applies. */
     const val EXPLORER_HEADLINE = "Mutation runs and test discovery stay off until you trust this project"
 
-    /** Null when the project may launch adapter commands, else the sentence to show. */
-    fun launchRefusal(trusted: Boolean, configErrors: List<String>): String? = when {
-        !trusted -> refusal(Reason.RUN)
-        configErrors.isNotEmpty() -> "The mutation config has errors: " + configErrors.joinToString("; ")
-        else -> null
+    /**
+     * Null when the project may launch adapter commands, else the sentence to show. [configErrors] is asked only
+     * once the project is trusted, so an untrusted project never has its config read for this decision. The config-error
+     * text is not a [Reason]: it reports a fault, not a trust refusal.
+     */
+    fun launchRefusal(trusted: Boolean, configErrors: () -> List<String>): String? {
+        if (!trusted) return refusal(Reason.RUN)
+        val errors = configErrors()
+        return if (errors.isEmpty()) null else "The mutation config has errors: " + errors.joinToString("; ")
     }
 
     /** Whether [argv] of [source] may start now. */

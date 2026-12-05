@@ -18,9 +18,9 @@ object SetupCheck {
     /** The dialog title for [adapter]. */
     fun title(adapter: String) = "Setup Check: $adapter"
 
-    /** A probe is held back when any of its commands may not start now: the repo could supply its program. */
+    /** Before trust, a probe is held back when any of its commands starts a program found through the repo. Trusted, none is. */
     private fun held(tool: Prerequisite.Tool, trusted: Boolean): Boolean =
-        (listOf(tool.command) + tool.fallbackCommands).any { it.isNotEmpty() && !ExecutionPolicy.mayRun(it, ExecutionPolicy.ArgvSource.BUNDLED_PROBE, trusted) }
+        !trusted && (listOf(tool.command) + tool.fallbackCommands).any { it.isNotEmpty() && ExecutionPolicy.isRepoRelative(it.first()) }
 
     /** Null when [adapterId] names no bundled descriptor (a custom adapter has no checks to run). */
     fun run(
