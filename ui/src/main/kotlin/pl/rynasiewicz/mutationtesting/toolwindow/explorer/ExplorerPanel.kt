@@ -767,8 +767,10 @@ class ExplorerPanel(private val project: Project) : SimpleToolWindowPanel(true, 
     private fun runSettings(): pl.rynasiewicz.mutationtesting.runconfig.RunSettings? = selection()?.run()
 
     /** Why Run is disabled, or null when it is available. */
-    private fun runReason(): String? =
-        selection()?.runDisabledReason ?: ExplorerSelection.disabledReason(ExplorerSelection.RunState(selected = false, relatedTests = 0, keptTests = 0))
+    private fun runReason(): String? {
+        val selection = selection() ?: return ExplorerSelection.disabledReason(ExplorerSelection.RunState(selected = false, relatedTests = 0, keptTests = 0))
+        return selection.runDisabledReason
+    }
 
     /** The ignore-marker comment style of the selected workspace's adapter. */
     private fun selectedDialect(): pl.rynasiewicz.mutationtesting.config.IgnoreMarkerDialect =
