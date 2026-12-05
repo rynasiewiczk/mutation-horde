@@ -196,4 +196,87 @@ class AdapterExtractionTest {
         assertEquals("name: dart_mutant_adapter\n", dir.resolve("pubspec.yaml").readText())
         assertEquals(listOf("dart_mutant"), Files.list(dir.parent).use { s -> s.map { it.fileName.toString() }.toList() })
     }
+
+    private val newer get() = bundle + ("bin/adapter.dart" to "void main() { run(); }\n".toByteArray()) + ("lib/src/next.dart" to "// next\n".toByteArray())
+
+    private fun noSiblings() = assertEquals(
+        listOf("dart_mutant"), Files.list(dir.parent).use { s -> s.map { it.fileName.toString() }.toList() },
+        "no staging or previous folder is left beside the adapter",
+    )
+
+    @Test
+    fun `a cancellation during re-extraction leaves the previous copy whole and no staging folder`() {
+        extract()
+        val before = stamp()
+        var writes = 0
+        try {
+            assertThrows(InterruptedException::class.java) {
+                AdapterExtraction.extract(root, dart, newer, write = { file, bytes ->
+                    Files.write(file, bytes)
+                    if (++writes == 1) Thread.currentThread().interrupt()
+                })
+            }
+        } finally {
+            Thread.interrupted()
+        }
+        assertEquals(before, stamp())
+        assertEquals("void main() {}\n", dir.resolve("bin/adapter.dart").readText())
+        assertFalse(Files.exists(dir.resolve("lib/src/next.dart")))
+        assertFalse(AdapterStamp.modified(root, "dart_mutant"))
+        noSiblings()
+    }
+
+    @Test
+    fun `a staging folder left by a killed extraction is removed by the next one`() {
+        extract()
+        val staging = dir.resolveSibling("dart_mutant.staging")
+        Files.createDirectories(staging.resolve("lib"))
+        staging.resolve("lib/half.dart").writeText("// half written\n")
+
+        assertInstanceOf(ExtractionResult.Extracted::class.java, extract(newer))
+
+        assertEquals("// next\n", dir.resolve("lib/src/next.dart").readText())
+        noSiblings()
+    }
+
+    @Test
+    fun `a swap cut off between its two moves is put back and then completed`() {
+        extract()
+        Files.move(dir, dir.resolveSibling("dart_mutant.previous"))
+        Files.createDirectories(dir.resolveSibling("dart_mutant.staging"))
+
+        assertInstanceOf(ExtractionResult.Extracted::class.java, extract(newer))
+
+        assertEquals("void main() { run(); }\n", dir.resolve("bin/adapter.dart").readText())
+        assertFalse(AdapterStamp.modified(root, "dart_mutant"))
+        noSiblings()
+    }
+
+    @Test
+    fun `an adapter folder from the layout that shipped the listener source is an update, and re-extraction removes what is no longer bundled`() {
+        val pit = AdapterDescriptors.bundled().single { it.id == "pit-gradle" }
+        val pitDir = root.resolve(".mutation/adapters/pit")
+        val old: Map<String, ByteArray> = mapOf(
+            "listener/build.gradle.kts" to "// listener source\n", "listener/src/main/java/A.java" to "class A {}\n", "lib/pit-listener-1.1.3.jar" to "old jar",
+        ).mapValues { it.value.toByteArray() }
+        for ((relative, bytes) in old) pitDir.resolve(relative).also { Files.createDirectories(it.parent) }.writeBytes(bytes)
+        pitDir.resolve(AdapterStamp.FILE_NAME).writeText("""{"version":"old","hash":"${AdapterTreeHash.of(old)}"}""" + "\n")
+
+        val updates = AdapterUpdates.find(listOf(root), listOf(pit), bundledVersion = { "new" })
+        assertEquals(listOf(AdapterUpdates.Update(root, "pit", manualMerge = false)), updates)
+
+        val repository = "m2/pl/rynasiewicz/mutationtesting/pit-listener/1.1.4/pit-listener-1.1.4"
+        val current: Map<String, ByteArray> = mapOf(
+            "listener.init.gradle" to "// init\n", "lib/pit-listener-1.1.4.jar" to "new jar", "$repository.jar" to "new jar", "$repository.pom" to "<project/>",
+            "listener/build.gradle.kts" to "// still bundled, no longer extracted\n",
+        ).mapValues { it.value.toByteArray() }
+        assertInstanceOf(ExtractionResult.Extracted::class.java, AdapterExtraction.extract(root, pit, current, executables = emptyList()))
+
+        assertEquals(
+            listOf("listener.init.gradle", "lib/pit-listener-1.1.4.jar", "$repository.jar", "$repository.pom").sorted(),
+            AdapterTreeHash.files(pitDir, pit.buildOutput).sorted(),
+        )
+        assertFalse(Files.exists(pitDir.resolve("listener")))
+        assertFalse(Files.exists(pitDir.resolve("lib/pit-listener-1.1.3.jar")))
+    }
 }

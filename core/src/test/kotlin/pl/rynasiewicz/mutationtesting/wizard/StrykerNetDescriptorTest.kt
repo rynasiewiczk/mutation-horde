@@ -5,6 +5,7 @@ import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Assumptions.assumeTrue
 import org.junit.jupiter.api.Tag
+import kotlin.io.path.invariantSeparatorsPathString
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
 import pl.rynasiewicz.mutationtesting.config.Os
@@ -165,7 +166,14 @@ class StrykerNetDescriptorTest {
         assertTrue(AdapterExtraction.extract(root, descriptor) is ExtractionResult.Extracted)
         val generated = DescriptorWorkspace.generate(descriptor, "w", ".", DescriptorWorkspace.defaultAnswers(descriptor, root))
         fun argv(key: String) = generated["adapter"][key].map { it.asText().replace("\${workspaceRoot}", root.toString()) }
+        fun tree() = Files.walk(root).use { paths -> paths.map { root.relativize(it).invariantSeparatorsPathString }.toList().toSet() }
+        val before = tree()
         assertEquals(0, exec(argv("prepare")).first)
+        // The build writes into the adapter project's bin/ and obj/ and nowhere else under the workspace.
+        val project = ".mutation/adapters/stryker_net/src/StrykerNetAdapter"
+        val added = tree() - before
+        assertTrue(added.isNotEmpty() && added.all { it.startsWith("$project/bin") || it.startsWith("$project/obj") }, added.toString())
+        assertTrue(Files.isDirectory(root.resolve("$project/bin")) && Files.isDirectory(root.resolve("$project/obj")))
         val (code, out) = exec(argv("describe").takeWhile { it != "describe" } + "nonsense")
         assertEquals(2, code)
         assertTrue("unknown command" in out, out)

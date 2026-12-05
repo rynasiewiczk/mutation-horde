@@ -30,6 +30,20 @@ tasks.test {
     systemProperty("mutation.appDir", layout.projectDirectory.dir("../../..").asFile.canonicalPath)
 }
 
+// Tests tagged "adapter" in this module run real tools (the wizard fixtures, Stryker.NET's prepare); `test`
+// leaves them out. `./gradlew adapterContractTest` runs this task and ui's.
+val adapterContractTest by tasks.registering(Test::class) {
+    description = "Runs the core tests that need real adapter tools."
+    group = "verification"
+    testClassesDirs = tasks.test.get().testClassesDirs
+    classpath = tasks.test.get().classpath
+    useJUnitPlatform {
+        includeTags("adapter")
+    }
+    systemProperty("mutation.appDir", layout.projectDirectory.dir("../../..").asFile.canonicalPath)
+    outputs.upToDateWhen { false }
+}
+
 // The reference adapters under ../adapters, bundled as resources for the configuration wizard to
 // extract: bundled-adapters/index.json lists them, <adapter>/bundle.json lists each one's files and
 // executables, and <adapter>/files.zip holds them (a zip, because resource processing drops dotfiles

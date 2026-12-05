@@ -24,7 +24,8 @@ sealed interface ExtractionResult {
  * Writes a descriptor's bundled adapter files to `.mutation/adapters/<adapter>/` under the workspace
  * root, with an `.adapter-version` stamp holding the bundled version and the hash of what was written.
  * An existing copy is replaced only when it still matches its stamp; otherwise it is never overwritten.
- * The new copy is staged in a sibling folder and swapped in whole.
+ * The new copy is staged in a sibling folder and swapped in whole; an interrupt (Stop) before the swap leaves
+ * the old copy as it was.
  */
 object AdapterExtraction {
     fun extract(
@@ -56,6 +57,8 @@ object AdapterExtraction {
         deleteTree(staging)
         try {
             files.forEach { (relative, bytes) ->
+                // Stop is an interrupt of this thread: abandon the staged copy before the swap, never half of it.
+                if (Thread.currentThread().isInterrupted) throw InterruptedException("adapter extraction cancelled")
                 val target = staging.resolve(relative)
                 Files.createDirectories(target.parent)
                 write(target, bytes)
@@ -69,6 +72,7 @@ object AdapterExtraction {
         val previous = dir.resolveSibling(dir.fileName.toString() + PREVIOUS)
         val hadCopy = Files.exists(dir)
         try {
+            if (Thread.currentThread().isInterrupted) throw InterruptedException("adapter extraction cancelled")
             if (hadCopy) move(dir, previous)
         } catch (e: Exception) {
             deleteTree(staging)
