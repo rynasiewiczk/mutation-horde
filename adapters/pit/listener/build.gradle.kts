@@ -1,3 +1,5 @@
+import java.security.MessageDigest
+
 // PIT plugin jar for the mutation controller: planReady, mutantTested, the report-schema report
 // and runFinished. Build-tool independent; each adapter descriptor puts it on PIT's tool classpath.
 plugins {
@@ -34,6 +36,12 @@ tasks.test {
     useJUnitPlatform()
 }
 
+// Same sources, same bytes: the plugin zip carries this jar, so a rebuild must hash identically.
+tasks.withType<AbstractArchiveTask>().configureEach {
+    isPreserveFileTimestamps = false
+    isReproducibleFileOrder = true
+}
+
 // Describe reports this as the adapter version.
 tasks.jar {
     // PIT refuses an engine plugin whose jar manifest lacks Implementation-Title, -Vendor or -Version.
@@ -52,3 +60,23 @@ publishing {
         }
     }
 }
+
+// Builds the jar a second time, under another name, and fails unless both have the same SHA-256.
+val jarAgain by tasks.registering(Jar::class) {
+    archiveFileName = "again.jar"
+    destinationDirectory = layout.buildDirectory.dir("reproducibility")
+    from(sourceSets.main.get().output)
+    manifest.attributes(tasks.jar.get().manifest.attributes)
+}
+val checkReproducibleJar by tasks.registering {
+    description = "Fails unless two builds of the jar are byte-identical."
+    group = "verification"
+    val first = tasks.jar.flatMap { it.archiveFile }
+    val second = jarAgain.flatMap { it.archiveFile }
+    dependsOn(tasks.jar, jarAgain)
+    doLast {
+        fun sha(f: File) = MessageDigest.getInstance("SHA-256").digest(f.readBytes()).joinToString("") { "%02x".format(it) }
+        check(sha(first.get().asFile) == sha(second.get().asFile)) { "pit-listener jar is not reproducible" }
+    }
+}
+tasks.check { dependsOn(checkReproducibleJar) }

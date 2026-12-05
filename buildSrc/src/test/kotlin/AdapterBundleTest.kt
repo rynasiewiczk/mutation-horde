@@ -194,4 +194,20 @@ class AdapterBundleTest {
         val files = AdapterBundle.files(dir.toFile(), OUTPUT)
         assertEquals(listOf("bin/run.sh", "listener/gradlew"), AdapterBundle.executables(dir.toFile(), files))
     }
+
+    @Test
+    fun `an extra file is zipped at its entry path and the zip is identical between builds`() {
+        write("bin/adapter.dart")
+        write("built/pit-listener-1.jar", "jar-bytes")
+        val extra = mapOf("lib/pit-listener-1.jar" to dir.resolve("built/pit-listener-1.jar").toFile())
+        val first = dir.resolve("a.zip").toFile()
+        val second = dir.resolve("b.zip").toFile()
+        AdapterBundle.writeZip(dir.toFile(), listOf("bin/adapter.dart"), first, extra)
+        AdapterBundle.writeZip(dir.toFile(), listOf("bin/adapter.dart"), second, extra)
+        assertEquals(first.readBytes().toList(), second.readBytes().toList())
+        java.util.zip.ZipFile(first).use { zip ->
+            assertEquals(listOf("bin/adapter.dart", "lib/pit-listener-1.jar"), zip.entries().toList().map { it.name })
+            assertEquals("jar-bytes", zip.getInputStream(zip.getEntry("lib/pit-listener-1.jar")).readBytes().toString(Charsets.UTF_8))
+        }
+    }
 }

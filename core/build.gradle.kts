@@ -43,8 +43,17 @@ val bundleAdapters by tasks.registering {
     val buildOutput = AdapterBundle.buildOutputByAdapter(descriptorDir)
     inputs.files(fileTree(descriptorDir))
     inputs.files(buildOutput.map { (name, output) -> fileTree(sources.resolve(name)) { exclude(AdapterBundle.inputExcludes(output)) } })
+    inputs.files(fileTree(sources.resolve("pit/listener")) { exclude("build/**", ".gradle/**") })
     outputs.dir(bundledAdaptersDir)
     doLast {
+        // The PIT listener ships prebuilt (reproducible, see its build.gradle.kts), so no machine needs a build step.
+        val listenerDir = sources.resolve("pit/listener")
+        val wrapper = listenerDir.resolve(if (System.getProperty("os.name").startsWith("Windows")) "gradlew.bat" else "gradlew")
+        val build = ProcessBuilder(wrapper.path, "-q", "-p", listenerDir.path, "jar").redirectErrorStream(true).start()
+        val buildLog = build.inputStream.bufferedReader().readText()
+        check(build.waitFor() == 0) { "pit listener build failed:\n$buildLog" }
+        val listenerVersion = listenerDir.resolve("build.gradle.kts").readLines().first { it.startsWith("version = ") }.substringAfter('"').substringBefore('"')
+        val listenerJar = listenerDir.resolve("build/libs/pit-listener-$listenerVersion.jar")
         val root = bundledAdaptersDir.get().asFile.resolve("bundled-adapters")
         root.deleteRecursively()
         for ((name, output) in buildOutput) {
@@ -52,7 +61,8 @@ val bundleAdapters by tasks.registering {
             val files = AdapterBundle.files(source, output, warn = logger::warn)
             val target = root.resolve(name)
             target.mkdirs()
-            AdapterBundle.writeZip(source, files, target.resolve("files.zip"))
+            val extra = if (name == "pit") mapOf("lib/${listenerJar.name}" to listenerJar) else emptyMap()
+            AdapterBundle.writeZip(source, files, target.resolve("files.zip"), extra)
             val bundle = mapOf("files" to files, "executables" to AdapterBundle.executables(source, files))
             target.resolve("bundle.json").writeText(groovy.json.JsonOutput.toJson(bundle))
         }
