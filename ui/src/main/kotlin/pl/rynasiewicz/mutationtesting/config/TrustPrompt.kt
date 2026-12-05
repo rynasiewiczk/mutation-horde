@@ -1,12 +1,11 @@
-package pl.rynasiewicz.mutationtesting.toolwindow.explorer
+package pl.rynasiewicz.mutationtesting.config
 
 import com.intellij.ide.trustedProjects.TrustedProjects
 import com.intellij.ide.trustedProjects.TrustedProjectsListener
 import com.intellij.openapi.project.Project
-import pl.rynasiewicz.mutationtesting.config.ConfigFiles
 
 /** Trust confirmation for the Explorer's first-run state. */
-object ExplorerSetup {
+object TrustPrompt {
     const val TRUST_DIALOG_TITLE = "Trust Project to Run Mutation Commands?"
     const val TRUST_DIALOG_YES = "Trust Project"
     const val TRUST_DIALOG_NO = "Don't Trust"
