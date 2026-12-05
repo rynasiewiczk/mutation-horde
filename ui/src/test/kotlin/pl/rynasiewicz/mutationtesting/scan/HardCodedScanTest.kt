@@ -35,7 +35,6 @@ class HardCodedScanTest {
         ("config/ConfigDisplay.kt" to "120") to "longest one-line text shown before a View link; display width, not configuration",
         ("config/ConfigOverview.kt" to "\"^/workspaces/(\\\\d+)(/.*)\$\"") to "reads the workspace index of a merged-config pointer; the pointer syntax of the config, not configuration",
         ("controller/CommandRunner.kt" to "10") to "how many trailing stderr lines a failed capture keeps; plumbing, no effect on results",
-        ("wizard/SetupCheck.kt" to "\"\"\"\\\$\\{(workspaceRoot|adapterDir|projectRoot|configDir)}|^\\.{1,2}[/\\\\]\"\"\"") to "recognises a probe program found through the checked-out repo; command syntax, not configuration",
         ("run/ExecutionPolicy.kt" to "\"Mutation runs and test discovery stay off until you trust this project\"") to "user-facing Explorer headline, not configuration",
         ("run/ExecutionPolicy.kt" to "\"\"\"\\\$\\{(workspaceRoot|adapterDir|projectRoot|configDir)}|^\\.{1,2}[/\\\\]\"\"\"") to "recognises a probe program found through the checked-out repo; command syntax, not configuration",
         ("toolwindow/explorer/ExplorerSetup.kt" to "\"https://github.com/rynasiewicz/mutation-horde#readme\"") to "Learn more link target; a documentation URL, not a workspace path",
@@ -176,12 +175,11 @@ class HardCodedScanTest {
     /** The trust refusal sentences live only in the execution policy; every surface asks it. */
     @Test
     fun `no trust refusal sentence is written outside the execution policy`() {
-        val pending = setOf("wizard/WizardVerification.kt")
         val offenders = roots.flatMap { root ->
             Files.walk(root).use { stream ->
                 stream.filter { it.toString().endsWith(".kt") }.toList().filter { file ->
                     val rel = root.relativize(file).toString().replace('\\', '/')
-                    rel != "run/ExecutionPolicy.kt" && rel !in pending && Files.readString(file).contains("you trust this project")
+                    rel != "run/ExecutionPolicy.kt" && Files.readString(file).contains("you trust this project")
                 }.map { root.relativize(it).toString() }
             }
         }

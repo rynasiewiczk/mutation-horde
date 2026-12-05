@@ -1,5 +1,6 @@
 package pl.rynasiewicz.mutationtesting.wizard
 
+import pl.rynasiewicz.mutationtesting.run.ExecutionPolicy
 import pl.rynasiewicz.mutationtesting.config.Os
 import java.nio.file.Path
 import java.time.Duration
@@ -82,7 +83,7 @@ class PrerequisiteGuide(
         if (!inFlight.compareAndSet(false, true)) return false
         try {
             if (!trusted()) {
-                replace(row, row.copy(runMessage = UNTRUSTED))
+                replace(row, row.copy(runMessage = ExecutionPolicy.refusal(ExecutionPolicy.Reason.SETUP_COMMAND)))
                 return true
             }
             replace(row, row.copy(checking = true))
@@ -132,7 +133,7 @@ class PrerequisiteGuide(
     private fun row(ws: Workspace, result: PrerequisiteCheck.Result): Row {
         val install = result.prerequisite.install
         val run = if (install?.runBy == RunBy.WIZARD) {
-            if (trusted()) RunAction(true, null) else RunAction(false, UNTRUSTED)
+            if (trusted()) RunAction(true, null) else RunAction(false, ExecutionPolicy.refusal(ExecutionPolicy.Reason.SETUP_COMMAND))
         } else {
             null
         }
@@ -169,7 +170,6 @@ class PrerequisiteGuide(
             else -> ""
         }
 
-        const val UNTRUSTED = "Trust this project to let the wizard run commands."
         private const val TIMEOUT_SECONDS = WizardVerification.SETUP_TIMEOUT_SECONDS
         private const val STDERR_SHOWN = 20
     }

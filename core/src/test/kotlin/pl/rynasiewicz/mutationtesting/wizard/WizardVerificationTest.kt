@@ -5,6 +5,7 @@ import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertInstanceOf
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
+import pl.rynasiewicz.mutationtesting.run.ExecutionPolicy
 import org.junit.jupiter.api.io.TempDir
 import pl.rynasiewicz.mutationtesting.config.Adapter
 import pl.rynasiewicz.mutationtesting.config.Os
@@ -90,13 +91,18 @@ class WizardVerificationTest {
 
     private fun ok(stdout: String) = Script(stdout = stdout)
 
+    private fun assertRefused(result: WizardVerification.Result) {
+        val skipped = assertInstanceOf(WizardVerification.Result.Skipped::class.java, result)
+        assertEquals(ExecutionPolicy.refusal(ExecutionPolicy.Reason.SETUP_COMMAND), skipped.reason)
+    }
+
     @Test
     fun `an untrusted project is skipped with a reason and runs nothing`() {
         val launcher = Launcher(emptyMap())
 
         val r = assertInstanceOf(WizardVerification.Result.Skipped::class.java, verify(launcher, trusted = { false }))
 
-        assertTrue("trust" in r.reason)
+        assertEquals(ExecutionPolicy.refusal(ExecutionPolicy.Reason.SETUP_COMMAND), r.reason)
         assertEquals(emptyList<String>(), launcher.started)
     }
 
@@ -108,7 +114,7 @@ class WizardVerificationTest {
         val r = assertInstanceOf(WizardVerification.Result.Skipped::class.java, verify(launcher) { answers.removeFirstOrNull() ?: false })
 
         assertEquals(listOf("describe"), launcher.started)
-        assertTrue("trust" in r.reason)
+        assertEquals(ExecutionPolicy.refusal(ExecutionPolicy.Reason.SETUP_COMMAND), r.reason)
     }
 
     @Test
@@ -338,7 +344,7 @@ class WizardVerificationTest {
     fun `trust revoked before the second setup command stops there`() {
         val launcher = allOk()
 
-        assertInstanceOf(WizardVerification.Result.Skipped::class.java, verify(launcher, preparing(), twoSetup, RevokedAfter(1)))
+        assertRefused(verify(launcher, preparing(), twoSetup, RevokedAfter(1)))
         assertEquals(listOf("one"), launcher.started)
     }
 
@@ -346,7 +352,7 @@ class WizardVerificationTest {
     fun `trust revoked before prepare stops after setup`() {
         val launcher = allOk()
 
-        assertInstanceOf(WizardVerification.Result.Skipped::class.java, verify(launcher, preparing(), listOf(listOf("one")), RevokedAfter(1)))
+        assertRefused(verify(launcher, preparing(), listOf(listOf("one")), RevokedAfter(1)))
         assertEquals(listOf("one"), launcher.started)
     }
 
@@ -354,7 +360,7 @@ class WizardVerificationTest {
     fun `trust revoked before describe stops after prepare`() {
         val launcher = allOk()
 
-        assertInstanceOf(WizardVerification.Result.Skipped::class.java, verify(launcher, preparing(), trusted = RevokedAfter(1)))
+        assertRefused(verify(launcher, preparing(), trusted = RevokedAfter(1)))
         assertEquals(listOf("prepare"), launcher.started)
     }
 

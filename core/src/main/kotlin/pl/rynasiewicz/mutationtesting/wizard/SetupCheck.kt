@@ -1,6 +1,7 @@
 package pl.rynasiewicz.mutationtesting.wizard
 
 import pl.rynasiewicz.mutationtesting.config.Os
+import pl.rynasiewicz.mutationtesting.run.ExecutionPolicy
 import java.nio.file.Path
 
 /**
@@ -14,14 +15,12 @@ object SetupCheck {
     /** [skipped] counts the probes left out because the project is not trusted. */
     data class Report(val title: String, val rows: List<Row>, val skipped: Int)
 
-    private val REPO_RELATIVE = Regex("""\$\{(workspaceRoot|adapterDir|projectRoot|configDir)}|^\.{1,2}[/\\]""")
-
     /** The dialog title for [adapter]. */
     fun title(adapter: String) = "Setup Check: $adapter"
 
-    /** A probe is repo-relative when any of its commands starts a program found through the checked-out repo. */
-    fun repoRelative(tool: Prerequisite.Tool): Boolean =
-        (listOf(tool.command) + tool.fallbackCommands).any { it.isNotEmpty() && REPO_RELATIVE.containsMatchIn(it.first()) }
+    /** A probe is held back when any of its commands may not start now: the repo could supply its program. */
+    private fun held(tool: Prerequisite.Tool, trusted: Boolean): Boolean =
+        (listOf(tool.command) + tool.fallbackCommands).any { it.isNotEmpty() && !ExecutionPolicy.mayRun(it, ExecutionPolicy.ArgvSource.BUNDLED_PROBE, trusted) }
 
     /** Null when [adapterId] names no bundled descriptor (a custom adapter has no checks to run). */
     fun run(
@@ -33,7 +32,7 @@ object SetupCheck {
         descriptors: List<AdapterDescriptor> = AdapterDescriptors.bundled(),
     ): Report? {
         val descriptor = descriptors.firstOrNull { it.id == adapterId } ?: return null
-        val kept = if (trusted) descriptor.prerequisites else descriptor.prerequisites.filterNot { it is Prerequisite.Tool && repoRelative(it) }
+        val kept = descriptor.prerequisites.filterNot { it is Prerequisite.Tool && held(it, trusted) }
         val results = PrerequisiteCheck.check(descriptor.copy(prerequisites = kept), workspaceRoot, os, probe)
         val rows = results.map { Row(it.prerequisite.description, it.status, it.hint.takeIf { _ -> it.status != PrerequisiteCheck.Status.OK }, it.detail) }
         return Report(title(adapterId), rows, descriptor.prerequisites.size - kept.size)

@@ -7,6 +7,7 @@ import org.junit.jupiter.api.Assertions.assertNotNull
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
+import pl.rynasiewicz.mutationtesting.run.ExecutionPolicy
 import org.junit.jupiter.api.io.TempDir
 import pl.rynasiewicz.mutationtesting.config.Os
 import java.nio.file.Files
@@ -103,7 +104,7 @@ class PrerequisiteGuideTest {
 
         assertNotNull(run)
         assertFalse(run!!.enabled)
-        assertEquals(PrerequisiteGuide.UNTRUSTED, run.disabledReason)
+        assertEquals(ExecutionPolicy.refusal(ExecutionPolicy.Reason.SETUP_COMMAND), run.disabledReason)
     }
 
     @Test
@@ -210,7 +211,7 @@ class PrerequisiteGuideTest {
         g.run(row)
 
         assertTrue(runner.calls.isEmpty())
-        assertEquals(PrerequisiteGuide.UNTRUSTED, g.row("adapterPubGet").runMessage)
+        assertEquals(ExecutionPolicy.refusal(ExecutionPolicy.Reason.SETUP_COMMAND), g.row("adapterPubGet").runMessage)
     }
 
     @Test
