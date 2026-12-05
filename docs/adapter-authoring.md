@@ -205,8 +205,13 @@ user trusts the project. Two rules keep a checked-out repo from running somethin
   and the console shows such a value as `${env:NAME}`, never its content.
 
 A prerequisite probe (`command` in the descriptor) runs before the project is trusted, so its `argv[0]` is a program
-on `PATH`, never `${workspaceRoot}`, `${adapterDir}` or a relative `./mvnw`. The console prints each command's
-expanded command line before it starts.
+on `PATH`, never `${workspaceRoot}`, `${adapterDir}`, `${projectRoot}`, `${configDir}` or a relative `./mvnw`
+(`ExecutionPolicy.isRepoRelative`). Until the project is trusted no other command from the config runs at all.
+The console prints each command's expanded command line before it starts.
+
+Both rules, the trust gate and the refusal sentences (one per reason: run, discovery, setup command, reading tests)
+live in `ExecutionPolicy` (`core/.../run/ExecutionPolicy.kt`); the config loader validates the same rules at load
+time through it.
 
 ### Environment variables the controller sets
 

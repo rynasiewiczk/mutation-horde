@@ -59,6 +59,14 @@ _Avoid_: Installer step, dependency check, setup step
 
 ### Explorer and runs
 
+**First-run state**:
+What the Explorer shows before there is a tree to list: one of untrusted, untrusted with no config, no config, config errors, newer config, executable not found, listing failed, no targets, or ready with no runs. Each state has one sentence and its links (Trust Project..., Set Up Mutation Testing..., Open Config, Show Output, Check Setup, Run Mutation Testing, ...), and each link names what it does. `FirstRunView` decides it from trust, the config load result and version refusal, the last target listing and whether a run exists; the Explorer panel only renders it and performs a link. It is not the tree's own "nothing matches" text for a search.
+_Avoid_: Explorer onboarding (onboarding is an _Avoid_ word under Configuration wizard), empty state
+
+**Execution policy**:
+The rules for what the plugin may start from a project's config and the one sentence to show when it may not: whether the project may launch adapter commands, whether an argv may run now, and why not (reasons RUN, DISCOVERY, SETUP_COMMAND, READ_TESTS). Before the project is trusted nothing the config supplies runs, only a bundled prerequisite probe whose first argument is not repo-relative; `${env:...}` never chooses the program; the local layer sets no commands. `ExecutionPolicy` holds the rules and the sentences; trust itself comes from the IDE through `isTrustedForMutationRuns`. Config loading (`ConfigLayers`, `ArgvRules`) validates the same rules at load time and does not decide trust.
+_Avoid_: Trust check, guard
+
 **Check Setup**:
 The action that runs the bundled descriptor's prerequisite probes for one adapter and shows one row per prerequisite with a fix-it line per failure. Before the project is trusted it runs only probes whose first argument is a program on `PATH`, never one the checked-out repo supplies.
 
