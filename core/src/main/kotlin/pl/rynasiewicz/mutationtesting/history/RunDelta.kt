@@ -45,19 +45,12 @@ data class RunDelta(
             if (at < 0) return DeltaOutcome.NoBaseline
             for (candidate in entries.drop(at + 1)) {
                 if (candidate.target != newer.target || candidate.audit) continue
-                if (skipped.any { it.atMillis > candidate.finishedAtMillis && it.atMillis < newer.finishedAtMillis }) return DeltaOutcome.FreshBaseline
+                if (skipped.any { (it.target == null || it.target == newer.target) && it.atMillis > candidate.finishedAtMillis && it.atMillis < newer.finishedAtMillis }) return DeltaOutcome.FreshBaseline
                 if (candidate.sampled) continue
                 BaselineRules.resetReason(candidate, newer)?.let { return DeltaOutcome.Reset(it) }
                 return DeltaOutcome.Found(candidate, between(candidate, newer))
             }
             return DeltaOutcome.NoBaseline
-        }
-
-        /** The next older run of [newer]'s target in [entries] (newest first), audit runs aside. */
-        fun previous(entries: List<HistoryEntry>, newer: HistoryEntry): HistoryEntry? {
-            val at = entries.indexOfFirst { it.runId == newer.runId }
-            if (at < 0) return null
-            return entries.drop(at + 1).firstOrNull { it.target == newer.target && !it.audit }
         }
     }
 }

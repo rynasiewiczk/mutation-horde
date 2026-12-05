@@ -810,4 +810,15 @@ class CommandRunnerTest {
     private companion object {
         const val KILLED = 137
     }
+
+    @Test
+    fun `a failed or timed out command carries the masked argv, never the expanded env value`() {
+        val ws = workspace(listTargets = listOf("list", "--token", "\${env:HOME_DIR}"))
+        val failing = FakeLauncher(mapOf("list" to Script(exit = 3)))
+        val failed = runner(failing).listTargets(ws, context(), RecordingObserver()) as CaptureOutcome.Failed
+        assertEquals(listOf("list", "--token", "\${env:HOME_DIR}"), failed.argv)
+        val hanging = FakeLauncher(mapOf("list" to Script(exit = null)))
+        val timed = runner(hanging).command("listTargets", ws, listOf("list", "--token", "\${env:HOME_DIR}"), 0, context(), RecordingObserver())
+        assertTrue(timed is CaptureOutcome.TimedOut && timed.argv.none { "/home/me" in it }, timed.toString())
+    }
 }

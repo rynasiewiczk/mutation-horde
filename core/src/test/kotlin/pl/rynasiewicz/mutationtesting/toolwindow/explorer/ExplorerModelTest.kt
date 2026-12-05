@@ -58,7 +58,7 @@ class ExplorerModelTest {
         return MutationReport.read(tree)
     }
 
-    private class FakeHistory(val runs: List<Pair<HistoryEntry, MutationReport>>) : RunHistory {
+    private class FakeHistory(val runs: List<Pair<HistoryEntry, MutationReport>>, override val skipped: List<pl.rynasiewicz.mutationtesting.history.SkippedRow> = emptyList()) : RunHistory {
         override val entries get() = runs.map { it.first }.sortedByDescending { it.runId }
         override fun report(entry: HistoryEntry) = runs.first { it.first == entry }.second
     }
@@ -83,7 +83,8 @@ class ExplorerModelTest {
         sourceHashes: (Set<String>) -> Map<String, String> = { emptyMap() },
         attempts: Map<String, Attempt> = emptyMap(),
         runFingerprint: Map<String, String> = emptyMap(),
-    ) = WorkspaceView(name, discovery, FakeHistory(runs), fingerprint, running, thresholds, reportRoot = null, sourceHashes = sourceHashes, attempts = attempts, runFingerprint = runFingerprint)
+        skipped: List<pl.rynasiewicz.mutationtesting.history.SkippedRow> = emptyList(),
+    ) = WorkspaceView(name, discovery, FakeHistory(runs, skipped), fingerprint, running, thresholds, reportRoot = null, sourceHashes = sourceHashes, attempts = attempts, runFingerprint = runFingerprint)
 
     private val withTest = discovery(DiscoveredTarget("lib/a.dart", listOf(RelatedTest("test/a_test.dart", listOf("naming:dart")))))
 
@@ -690,4 +691,18 @@ class ExplorerModelTest {
     private fun folderA(view: WorkspaceView) = (nodes(view).single() as ExplorerFolder).children.single() as ExplorerFolder
 
     private data class RunSettingsFor(val workspace: String, val target: String)
+
+    @Test
+    fun `a target whose newest row was discarded is neither outdated nor up to date`() {
+        val run = entry("r1", "lib/a.dart").copy(finishedAtMillis = 1)
+        val rows = { row: pl.rynasiewicz.mutationtesting.history.SkippedRow -> target(view(runs = listOf(run to report("lib/a.dart" to emptyList())), skipped = listOf(row))) }
+        val hidden = rows(pl.rynasiewicz.mutationtesting.history.SkippedRow(pl.rynasiewicz.mutationtesting.history.SkippedRow.Kind.NEWER_PLUGIN, 5, "x", target = "lib/a.dart"))
+        assertEquals(StaleReason.RUN_DISCARDED, hidden.staleness.reason)
+        assertFalse(hidden.staleness.reason.stale)
+        assertEquals("Last run unreadable", ExplorerStatus.presentation(ExplorerStatus.state(hidden.staleness.reason)).label)
+        // another target's row, an older row and a row of unknown target do not claim this target
+        assertTrue(rows(pl.rynasiewicz.mutationtesting.history.SkippedRow(pl.rynasiewicz.mutationtesting.history.SkippedRow.Kind.UNMIGRATABLE, 5, "x", target = "lib/other.dart")).staleness.reason != StaleReason.RUN_DISCARDED)
+        assertTrue(rows(pl.rynasiewicz.mutationtesting.history.SkippedRow(pl.rynasiewicz.mutationtesting.history.SkippedRow.Kind.UNMIGRATABLE, 0, "x", target = "lib/a.dart")).staleness.reason != StaleReason.RUN_DISCARDED)
+        assertTrue(rows(pl.rynasiewicz.mutationtesting.history.SkippedRow(pl.rynasiewicz.mutationtesting.history.SkippedRow.Kind.CORRUPT, 5, "x")).staleness.reason != StaleReason.RUN_DISCARDED)
+    }
 }

@@ -217,4 +217,11 @@ class ReuseTest {
         assertTrue(!isSourceFile(workspace, "test/a_test.dart"))
         assertTrue(isSourceFile(Workspace(name = "app"), "anything.txt"))
     }
+
+    @Test
+    fun `a reused file whose from run was discarded is tested again, one whose from run is readable is not`() {
+        val carried = mapOf(file to PriorFile(listOf(PriorMutant(MutantStatus.Survived)), digest, ReusedFile("run-7", 1, 50)))
+        assertEquals(listOf(file), reusePlan(entry(), carried, now(), inputs(), discardedRuns = setOf("run-8")).reused)
+        assertRetest(RetestReason.ORIGIN, reusePlan(entry(), carried, now(), inputs(), discardedRuns = setOf("run-7")))
+    }
 }

@@ -23,6 +23,8 @@ enum class RetestReason {
     STATUS,
     /** Its results were already carried forward [MAX_REUSE_HOPS] times without a fresh verification. */
     HOPS,
+    /** The run that last verified this file was discarded or unreadable, so its results can no longer be traced. */
+    ORIGIN,
 }
 
 /** How many runs in a row may carry one file's results forward before it is tested again (ADR 0030). */
@@ -77,13 +79,14 @@ fun reusePlan(
     priorFiles: Map<String, PriorFile>,
     current: CurrentInputs,
     files: Map<String, FileInputs>,
+    discardedRuns: Set<String> = emptySet(),
 ): ReusePlan {
     val global = prior?.let { globalReason(it, current) }
     return ReusePlan(files.mapValues { (path, inputs) ->
         val reason = when {
             prior == null || prior.partial || prior.audit || !prior.comparable || prior.closureVersion != Closures.VERSION -> RetestReason.NO_PRIOR
             global != null -> global
-            else -> fileReason(prior, priorFiles[path], path, inputs, current, files.keys - path)
+            else -> fileReason(prior, priorFiles[path], path, inputs, current, files.keys - path, discardedRuns)
         }
         if (reason == null) ReuseDecision.Reuse else ReuseDecision.Retest(reason)
     })
@@ -100,10 +103,11 @@ private fun globalReason(prior: HistoryEntry, current: CurrentInputs): RetestRea
     return RetestReason.MANIFEST.takeIf { (manifests.keys + current.manifests.keys).any { manifests[it] != current.manifests[it] } }
 }
 
-private fun fileReason(prior: HistoryEntry, previous: PriorFile?, path: String, now: FileInputs, current: CurrentInputs, others: Set<String>): RetestReason? {
+private fun fileReason(prior: HistoryEntry, previous: PriorFile?, path: String, now: FileInputs, current: CurrentInputs, others: Set<String>, discardedRuns: Set<String>): RetestReason? {
     val recordedSource = prior.sources[path]
     if (previous == null || previous.mutants.isEmpty() || recordedSource == null) return RetestReason.NO_PRIOR
     if ((previous.reused?.hops ?: 0) >= MAX_REUSE_HOPS) return RetestReason.HOPS
+    if (previous.reused?.from in discardedRuns) return RetestReason.ORIGIN
     val seen = staleness(prior, current, running = false, scope = StaleScope(path, now.ownTests))
     if (seen.reason == StaleReason.CONFIG_CHANGED) return RetestReason.SETTINGS
     val sourceNow = current.hashFiles(setOf(path))[path]

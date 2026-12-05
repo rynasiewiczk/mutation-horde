@@ -2,8 +2,12 @@ package pl.rynasiewicz.mutationtesting.history
 
 import pl.rynasiewicz.mutationtesting.controller.AdapterDescription
 
-/** A History row that could not be used as a run: why, and when it was written, so the delta search can tell what it hides. */
-data class SkippedRow(val kind: Kind, val atMillis: Long, val notice: String) {
+/**
+ * A History row that could not be used as a run: why, and when it was written, so the delta search can tell what it hides.
+ * [target] and [runId] are the row's own when they could still be read; null (an unparseable row) hides every target. A CORRUPT row's
+ * time is its file's modification time, which a checkout or copy changes.
+ */
+data class SkippedRow(val kind: Kind, val atMillis: Long, val notice: String, val target: String? = null, val runId: String? = null) {
     enum class Kind {
         /** Unparseable: its target is unknown, so it blocks any delta that would reach across it. */
         CORRUPT,
@@ -24,11 +28,14 @@ object BaselineRules {
     /**
      * Why the Newly survived delta from [older] to [newer] is reset, or null when it carries on: the tool version changed,
      * or the adapter version changed (any change, except for a `stableIds` adapter where only a major change counts).
-     * An entry without a fingerprint has nothing to compare, so no reset.
+     * Two entries without a fingerprint have nothing to compare, so no reset; a fingerprint on one side only is a reset,
+     * since the versions may have changed in between.
      */
     fun resetReason(older: HistoryEntry, newer: HistoryEntry): String? {
-        val a = older.fingerprint?.keys ?: return null
-        val b = newer.fingerprint?.keys ?: return null
+        val a = older.fingerprint?.keys
+        val b = newer.fingerprint?.keys
+        if (a == null && b == null) return null
+        if (a == null || b == null) return "adapter version not recorded on one run"
         val toolBefore = a[AdapterDescription.TOOL_VERSION]
         val toolNow = b[AdapterDescription.TOOL_VERSION]
         if (toolBefore != toolNow) return "tool ${toolBefore ?: "?"} → ${toolNow ?: "?"}"
@@ -75,3 +82,12 @@ sealed interface DeltaOutcome {
     /** A row between the runs was discarded or unreadable: no delta, "fresh baseline". */
     data object FreshBaseline : DeltaOutcome
 }
+
+/** The line the console and the Survivors title show for this outcome; null when there is nothing to say. */
+val DeltaOutcome.text: String?
+    get() = when (this) {
+        is DeltaOutcome.Found -> delta?.text
+        DeltaOutcome.NoBaseline -> null
+        is DeltaOutcome.Reset -> "no newly survived count: ${reason.substringBefore(' ')} version changed"
+        DeltaOutcome.FreshBaseline -> "no newly survived count: fresh baseline, a history row was discarded"
+    }

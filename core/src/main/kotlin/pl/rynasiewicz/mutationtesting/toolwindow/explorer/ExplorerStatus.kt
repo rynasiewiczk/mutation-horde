@@ -28,7 +28,7 @@ data class StatusPresentation(
  * run is in the run console, so no row is marked as running.
  */
 enum class RowStatus {
-    NO_RELATED_TESTS, SOURCE_CHANGED, TESTS_CHANGED, SETTINGS_CHANGED, PARTIAL_ONLY, IMPORTS_MAYBE, TESTS_ADDED, NOT_RUN, FRESH,
+    NO_RELATED_TESTS, RUN_DISCARDED, SOURCE_CHANGED, TESTS_CHANGED, SETTINGS_CHANGED, PARTIAL_ONLY, IMPORTS_MAYBE, TESTS_ADDED, NOT_RUN, FRESH,
     PARENT_SCORED, DISMISSED,
 }
 
@@ -36,7 +36,7 @@ enum class RowStatus {
 object ExplorerStatus {
     /** Highest need first: the order of decision 5. Statuses outside it (parent-scored, dismissed) sort as fresh. */
     private val SEVERITY_ORDER = listOf(
-        RowStatus.FRESH, RowStatus.NOT_RUN, RowStatus.TESTS_ADDED, RowStatus.IMPORTS_MAYBE, RowStatus.PARTIAL_ONLY,
+        RowStatus.FRESH, RowStatus.NOT_RUN, RowStatus.RUN_DISCARDED, RowStatus.TESTS_ADDED, RowStatus.IMPORTS_MAYBE, RowStatus.PARTIAL_ONLY,
         RowStatus.SETTINGS_CHANGED, RowStatus.TESTS_CHANGED, RowStatus.SOURCE_CHANGED, RowStatus.NO_RELATED_TESTS,
     )
 
@@ -48,6 +48,9 @@ object ExplorerStatus {
         RowStatus.NO_RELATED_TESTS -> StatusPresentation(
             StatusIcon.TEST_UNKNOWN, StatusTone.ERROR, "No related tests found",
             "Write a test, or add a related-test pattern",
+        )
+        RowStatus.RUN_DISCARDED -> StatusPresentation(
+            StatusIcon.INFORMATION, StatusTone.INFO, "Last run unreadable", "Rerun to refresh the score",
         )
         RowStatus.SOURCE_CHANGED -> StatusPresentation(
             StatusIcon.WARNING, StatusTone.WARNING, "Outdated: source changed", "Rerun to refresh the score",
@@ -90,6 +93,7 @@ object ExplorerStatus {
     /** The state of a runnable file for [reason]; [testsAdded] only matters for [StaleReason.TESTS_CHANGED]. */
     fun state(reason: StaleReason, testsAdded: Boolean = false): RowStatus = when (reason) {
         StaleReason.NO_RUN -> RowStatus.NOT_RUN
+        StaleReason.RUN_DISCARDED -> RowStatus.RUN_DISCARDED
         StaleReason.SOURCE_CHANGED -> RowStatus.SOURCE_CHANGED
         StaleReason.CONFIG_CHANGED -> RowStatus.SETTINGS_CHANGED
         StaleReason.TESTS_CHANGED -> if (testsAdded) RowStatus.TESTS_ADDED else RowStatus.TESTS_CHANGED

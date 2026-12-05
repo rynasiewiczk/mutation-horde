@@ -254,7 +254,8 @@ object ExplorerModel {
         } ?: ScoreLabel(NO_SCORE, null)
         val selected = view.discovery.select(path).tests
         val note = if (selected.isNotEmpty()) null else FALLBACK_NOTE
-        val computed = staleness(full, view.current(), view.running, partial, view.deps?.invoke(path), StaleScope(path, selected.toSet()))
+        val computed = discardedNewest(view, path, listOfNotNull(full, partial))
+            ?: staleness(full, view.current(), view.running, partial, view.deps?.invoke(path), StaleScope(path, selected.toSet()))
         val key = TestsChangedDismissal.key(path, computed, view.sourceHashes)
         val shown = TestsChangedDismissal.apply(computed, key, view.dismissed)
         // TEMP-DEBUG (remove): trace why a settings-changed badge flips to dismissed.
@@ -269,6 +270,21 @@ object ExplorerModel {
         val change = TestChange.of(shown.changedPaths, full?.tests?.keys.orEmpty(), full?.manifests?.keys.orEmpty())
         val reuseNote = shownEntry?.takeIf { score.level != null }?.reused?.get(path)?.let(ReuseText::fileNote)
         return ExplorerTarget(path, shown, score, tests, note, key.takeIf { shown === computed }, change, dismissed = shown !== computed, reuseNote = reuseNote)
+    }
+
+    /**
+     * [Staleness] of [StaleReason.RUN_DISCARDED] when a History row of [path] that could not be used (newer plugin, not
+     * migratable) is newer than every usable run [runs]: the target is shown neither Outdated nor up to date. A row whose
+     * target is unknown (unparseable) is not attributed to any target.
+     */
+    private fun discardedNewest(view: WorkspaceView, path: String, runs: List<HistoryEntry>): Staleness? {
+        if (view.running) return null
+        val newest = runs.maxOfOrNull { it.finishedAtMillis } ?: Long.MIN_VALUE
+        val hidden = view.history.skipped.any { row ->
+            val targets = row.target?.split(',') ?: return@any false
+            row.atMillis > newest && (path in targets || targets.any { ReportKeys.encloses(it, path) })
+        }
+        return if (hidden) Staleness(StaleReason.RUN_DISCARDED) else null
     }
 
     /** The newest unscored run of [path] when it is newer than [scored]: the reason it has no score. */

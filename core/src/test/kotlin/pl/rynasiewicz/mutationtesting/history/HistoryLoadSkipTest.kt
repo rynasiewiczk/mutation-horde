@@ -82,4 +82,23 @@ class HistoryLoadSkipTest {
         assertEquals(SkippedRow.Kind.UNMIGRATABLE, load.skipped.single().kind)
         assertTrue(load.problems.single().contains("fresh baseline"))
     }
+
+    @Test
+    fun `skipped rows keep their target when it can be read and have none when the file is unparseable`() {
+        val newerRow = record()
+        val tree = ConfigJson.mapper.readTree(entryFile(newerRow).toFile()) as com.fasterxml.jackson.databind.node.ObjectNode
+        tree.put("entryVersion", BaselineRules.ENTRY_VERSION + 1)
+        Files.writeString(entryFile(newerRow), ConfigJson.mapper.writeValueAsString(tree))
+        val broken = record()
+        Files.writeString(entryFile(broken), "{ not json")
+        val old = record()
+        val oldTree = ConfigJson.mapper.readTree(entryFile(old).toFile()) as com.fasterxml.jackson.databind.node.ObjectNode
+        oldTree.put("stableIds", false).put("keyVersion", "")
+        Files.writeString(entryFile(old), ConfigJson.mapper.writeValueAsString(oldTree))
+        Files.delete(root.resolve(old.report))
+        val byKind = store.load().skipped.associate { it.kind to it.target }
+        assertEquals("lib", byKind[SkippedRow.Kind.NEWER_PLUGIN])
+        assertEquals(null, byKind[SkippedRow.Kind.CORRUPT])
+        assertEquals("lib", byKind[SkippedRow.Kind.UNMIGRATABLE])
+    }
 }

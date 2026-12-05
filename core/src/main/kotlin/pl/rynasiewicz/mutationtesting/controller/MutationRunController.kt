@@ -328,7 +328,7 @@ class MutationRunController(private val runner: CommandRunner, private val clock
         val files = targetKeys.filter { isSourceFile(workspace, it) || priorFiles[it]?.mutants?.isNotEmpty() == true }
             .associateWith { request.files[it] ?: FileInputs(emptySet(), null) }
         if (files.isEmpty()) return null
-        val plan = reusePlan(entry, priorFiles, request.current, files)
+        val plan = reusePlan(entry, priorFiles, request.current, files, history.load().skipped.mapNotNull { it.runId }.toSet())
         return ReuseState(plan, entry, report, report.files.keys.filter { ReportKeys.toWorkspace(it, reportRoot) in plan.reused }.toSet(), priorFiles)
     }
 }

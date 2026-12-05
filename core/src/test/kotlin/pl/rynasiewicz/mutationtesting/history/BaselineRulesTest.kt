@@ -154,6 +154,40 @@ class BaselineRulesTest {
         val d = (find(entry("2", 2, mapOf("b" to Survived)), entry("1", 1, mapOf("a" to Killed))) as DeltaOutcome.Found).delta!!
         assertTrue(d.newlySurvivedKeys.isEmpty())
     }
+
+    // --- review findings: one-sided fingerprint, per-target skipped rows, outcome text
+    @Test
+    fun `a fingerprint on one side only is a reset, none on either side is not`() {
+        val bare = entry("1", 1).copy(fingerprint = null)
+        val bare2 = entry("2", 2).copy(fingerprint = null)
+        assertTrue(find(entry("2", 2), bare) is DeltaOutcome.Reset)
+        assertTrue(find(bare2, entry("1", 1)) is DeltaOutcome.Reset)
+        assertTrue(find(bare2, bare) is DeltaOutcome.Found)
+    }
+
+    @Test
+    fun `a skipped row of another target does not block, one of this target or of an unknown target does`() {
+        fun outcome(row: SkippedRow) = find(entry("3", 3), entry("1", 1), skipped = listOf(row))
+        assertTrue(outcome(SkippedRow(SkippedRow.Kind.UNMIGRATABLE, 2, "x", target = "other")) is DeltaOutcome.Found)
+        assertEquals(DeltaOutcome.FreshBaseline, outcome(SkippedRow(SkippedRow.Kind.NEWER_PLUGIN, 2, "x", target = "lib")))
+        assertEquals(DeltaOutcome.FreshBaseline, outcome(SkippedRow(SkippedRow.Kind.CORRUPT, 2, "x", target = null)))
+    }
+
+    @Test
+    fun `the outcomes read as the notice the console and the Survivors title show`() {
+        assertEquals("no newly survived count: adapter version changed", find(entry("2", 2, adapter = "2.0.0"), entry("1", 1)).text)
+        assertEquals("no newly survived count: tool version changed", find(entry("2", 2, tool = "6.0"), entry("1", 1)).text)
+        assertEquals("no newly survived count: fresh baseline, a history row was discarded", DeltaOutcome.FreshBaseline.text)
+        assertNull(DeltaOutcome.NoBaseline.text)
+        assertEquals("1 newly survived", find(entry("2", 2, mapOf("a" to Survived)), entry("1", 1)).text)
+    }
+
+    @Test
+    fun `an ignored mutant is excluded before the key comparison, so ignoring a survivor is not newly killed`() {
+        val older = entry("1", 1, mapOf("a" to Survived, "b" to Killed))
+        val newer = entry("2", 2, mapOf("a" to Ignored, "b" to Ignored))
+        assertNull((find(newer, older) as DeltaOutcome.Found).delta!!.text)
+    }
 }
 
 class SampledRunTest {

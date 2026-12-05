@@ -31,7 +31,7 @@ object SurvivorActions {
     /** The pane's title: "Survivors (n) — Last run: 14 Nov 10:32", or the plain title with no run. */
     fun title(list: SurvivorList, zone: java.time.ZoneId = java.time.ZoneId.systemDefault(), now: java.time.Instant = java.time.Instant.now()): String =
         "Survivors (${list.rows.size})" + list.entry?.let { " — ${ExplorerSurvivors.lastRun(it, zone, now, list.newerIncomplete)}" }.orEmpty() +
-            list.delta?.text?.let { " · $it" }.orEmpty()
+            (list.delta?.text ?: list.deltaNote)?.let { " · $it" }.orEmpty()
 
     /** The status a pane row stands for: its mutant was Survived, or NoCoverage when no test reached it. */
     fun status(row: SurvivorRow): MutantStatus = if (row.noCoverage) MutantStatus.NoCoverage else MutantStatus.Survived

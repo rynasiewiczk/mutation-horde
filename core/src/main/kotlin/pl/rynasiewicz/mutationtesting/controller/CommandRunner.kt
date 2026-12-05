@@ -115,7 +115,7 @@ data class RunResult(val outcome: RunOutcome, val events: List<AdapterEvent>, va
 /** The result of a command whose stdout is its whole answer (`listTargets`, `describe`). */
 sealed interface CaptureOutcome {
     data class Printed(val output: String) : CaptureOutcome
-    /** [argv] is the command as launched, variables expanded. */
+    /** [argv] is the command as shown to the user: an `${env:NAME}` reference stays as written, never its value. */
     /** [stderrTail] is the last lines the command wrote to stderr, for the failure message. */
     data class Failed(val exitCode: Int, val argv: List<String> = emptyList(), val stderrTail: List<String> = emptyList()) : CaptureOutcome
     data class TimedOut(val argv: List<String> = emptyList()) : CaptureOutcome
@@ -208,12 +208,12 @@ class CommandRunner(
             killTree(process.tree)
             readers.forEach { it.join() }
             observer.warning("$name did not finish within ${timeout!!.seconds} s and was stopped")
-            return CaptureOutcome.TimedOut(expanded)
+            return CaptureOutcome.TimedOut(display)
         }
         readers.forEach { it.join() }
         stderr.finish()
         val code = process.exitCode()
-        return if (code == 0) CaptureOutcome.Printed(out.toString()) else CaptureOutcome.Failed(code, expanded, synchronized(tail) { tail.toList() })
+        return if (code == 0) CaptureOutcome.Printed(out.toString()) else CaptureOutcome.Failed(code, display, synchronized(tail) { tail.toList() })
     }
 
     /**

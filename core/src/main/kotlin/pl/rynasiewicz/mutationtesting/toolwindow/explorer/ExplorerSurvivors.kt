@@ -6,6 +6,7 @@ import pl.rynasiewicz.mutationtesting.decoration.ReportKeys
 import pl.rynasiewicz.mutationtesting.history.HistoryEntry
 import pl.rynasiewicz.mutationtesting.history.MutantKeys
 import pl.rynasiewicz.mutationtesting.history.RunDelta
+import pl.rynasiewicz.mutationtesting.history.text
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -64,7 +65,7 @@ enum class SurvivorIcon { SURVIVED, NOT_REACHED }
 /** [warnings] are the run's `warning` events as one line each, empty when it had none or predates them. */
 /** [flakyNames] are the tests the run found flaky, from its `flakyTests` events; empty when none or it predates them. */
 /** [newerIncomplete]: a newer run of the same target did not finish, so [entry] is not the latest word on it. */
-data class SurvivorList(val entry: HistoryEntry?, val header: String?, val note: String?, val rows: List<SurvivorRow>, val warnings: List<String> = emptyList(), val delta: RunDelta? = null, val newerIncomplete: Boolean = false, val flakyNames: List<String> = emptyList())
+data class SurvivorList(val entry: HistoryEntry?, val header: String?, val note: String?, val rows: List<SurvivorRow>, val warnings: List<String> = emptyList(), val delta: RunDelta? = null, val deltaNote: String? = null, val newerIncomplete: Boolean = false, val flakyNames: List<String> = emptyList())
 
 /**
  * The Survived and NoCoverage mutants of a target file, or of every file below a folder, from the run
@@ -85,7 +86,8 @@ object ExplorerSurvivors {
         val entry = TargetRuns.of(history, path, reportRoot).survivors
             ?: return SurvivorList(null, null, NO_RUN, emptyList())
         val report = history.report(entry)
-        val runDelta = (RunDelta.find(history.entries, history.skipped, entry) as? pl.rynasiewicz.mutationtesting.history.DeltaOutcome.Found)?.delta
+        val outcome = RunDelta.find(history.entries, history.skipped, entry)
+        val runDelta = (outcome as? pl.rynasiewicz.mutationtesting.history.DeltaOutcome.Found)?.delta
         val keys = MutantKeys.compute(report.mutants, report.files.mapValues { it.value.source }, entry.stableIds)
         val inPath = report.mutants.zip(keys).filter { ReportKeys.encloses(path, ReportKeys.toWorkspace(it.first.file, reportRoot)) }
         val inPathKeys = inPath.map { it.second.key }.toSet()
@@ -123,7 +125,7 @@ object ExplorerSurvivors {
         }.sortedWith(compareBy<SurvivorRow> { it.file }.thenBy { it.line }.thenBy { it.column })
         // History is newest first, so the entries ahead of [entry] are the newer runs.
         val newerIncomplete = history.entries.takeWhile { it !== entry }.any { it.partialRun && it.target == entry.target }
-        return SurvivorList(entry, header(entry, zone), if (rows.isEmpty()) NO_SURVIVORS else null, rows, entry.warnings.orEmpty().map { it.text() }, delta, newerIncomplete, entry.flakyTests.orEmpty())
+        return SurvivorList(entry, header(entry, zone), if (rows.isEmpty()) NO_SURVIVORS else null, rows, entry.warnings.orEmpty().map { it.text() }, delta, outcome.takeUnless { it is pl.rynasiewicz.mutationtesting.history.DeltaOutcome.Found }?.text, newerIncomplete, entry.flakyTests.orEmpty())
     }
 
     /** What the empty Survivors list says; only a target that never ran offers the Run link. */

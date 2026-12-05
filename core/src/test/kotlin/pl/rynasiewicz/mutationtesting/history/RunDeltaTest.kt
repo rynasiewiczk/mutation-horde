@@ -68,14 +68,4 @@ class RunDeltaTest {
         assertNull(RunDelta.between(entry("1", "a" to killed), entry("2", "a" to survived, narrowed = true)))
         assertNull(RunDelta.between(entry("1", "a" to survived, narrowed = true), entry("2", "a" to killed)))
     }
-
-    @Test
-    fun `previous is the next older stored run for the same target, audit runs aside`() {
-        val newest = entry("3", "a" to survived)
-        val audit = entry("2", "a" to killed, audit = true)
-        val other = entry("2b", "a" to killed, target = "other")
-        val older = entry("1", "a" to killed)
-        assertEquals(older, RunDelta.previous(listOf(newest, audit, other, older), newest))
-        assertNull(RunDelta.previous(listOf(newest), newest))
-    }
 }

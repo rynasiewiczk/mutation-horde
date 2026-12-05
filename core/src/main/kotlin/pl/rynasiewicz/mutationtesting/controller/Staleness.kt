@@ -9,10 +9,13 @@ import java.security.MessageDigest
 
 /** Why a target needs a run, highest priority first: when several apply, the earliest one is reported. */
 enum class StaleReason {
-    NO_RUN, SOURCE_CHANGED, CONFIG_CHANGED, TESTS_CHANGED, PARTIAL_ONLY, DEPS_MAYBE, FRESH;
+    NO_RUN, RUN_DISCARDED, SOURCE_CHANGED, CONFIG_CHANGED, TESTS_CHANGED, PARTIAL_ONLY, DEPS_MAYBE, FRESH;
 
-    /** Neither fresh nor never run: a run exists but its inputs moved. */
-    val stale: Boolean get() = this != NO_RUN && this != FRESH
+    /**
+     * Neither fresh nor never run: a run exists but its inputs moved. [RUN_DISCARDED] is not stale either: the newest
+     * run of the target was discarded or unreadable, so nothing says whether the stored score is out of date.
+     */
+    val stale: Boolean get() = this != NO_RUN && this != FRESH && this != RUN_DISCARDED
 }
 
 /**

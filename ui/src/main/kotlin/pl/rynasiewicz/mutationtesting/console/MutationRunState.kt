@@ -33,6 +33,8 @@ import pl.rynasiewicz.mutationtesting.discovery.DefaultDiscovery
 import pl.rynasiewicz.mutationtesting.discovery.Discovery
 import pl.rynasiewicz.mutationtesting.history.AttemptStore
 import pl.rynasiewicz.mutationtesting.history.HistoryEntry
+import pl.rynasiewicz.mutationtesting.history.HistoryLoad
+import pl.rynasiewicz.mutationtesting.history.text
 import pl.rynasiewicz.mutationtesting.history.historyAt
 import pl.rynasiewicz.mutationtesting.history.RecordResult
 import pl.rynasiewicz.mutationtesting.history.RunDelta
@@ -156,7 +158,7 @@ class MutationRunState(
                 }
             }
             if (result.record is RecordResult.Stored) project.messageBus.syncPublisher(RunStoredListener.TOPIC).runStored(workspace.name!!)
-            afterRunLines(result) { history.load().entries }.forEach(converter::output)
+            afterRunLines(result) { history.load() }.forEach(converter::output)
             converter.finish(end(result, request.sampleSize, request.target.orEmpty(), request.since))
             return LastRun(result.reconciled, result.run.invalid)
         } catch (e: Throwable) {
@@ -183,14 +185,15 @@ class MutationRunState(
         private const val EVENTS_SUFFIX = ".jsonl"
         private const val JOURNAL_SUFFIX = ".journal"
         /** The run-summary line against the previous run of the same target; null unless the run was stored and something changed. */
-        fun deltaLine(record: RecordResult?, entries: () -> List<HistoryEntry>): String? {
+        fun deltaLine(record: RecordResult?, load: () -> HistoryLoad): String? {
             val stored = record as? RecordResult.Stored ?: return null
-            return RunDelta.between(RunDelta.previous(entries(), stored.entry), stored.entry)?.text
+            val history = load()
+            return RunDelta.find(history.entries, history.skipped, stored.entry).text
         }
 
         /** The console lines that follow a run: its delta line, then why it produced no tree. */
-        fun afterRunLines(result: ControllerRun, entries: () -> List<HistoryEntry>): List<String> =
-            listOfNotNull(deltaLine(result.record, entries), problem(result))
+        fun afterRunLines(result: ControllerRun, load: () -> HistoryLoad): List<String> =
+            listOfNotNull(deltaLine(result.record, load), problem(result))
 
         fun end(result: ControllerRun, sampleSize: Int?, target: String = "", base: String? = null): RunEnd {
             result.reconciled?.let { return RunEnd.Reconciled(it, result.run.invalid, sampleSize, partialLine(result.run.outcome)) }

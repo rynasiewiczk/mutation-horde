@@ -38,7 +38,7 @@ class ExplorerSurvivorsTest {
         return MutationReport.read(tree)
     }
 
-    private class FakeHistory(val runs: List<Pair<HistoryEntry, MutationReport>>) : RunHistory {
+    private class FakeHistory(val runs: List<Pair<HistoryEntry, MutationReport>>, override val skipped: List<pl.rynasiewicz.mutationtesting.history.SkippedRow> = emptyList()) : RunHistory {
         override val entries get() = runs.map { it.first }.sortedByDescending { it.runId }
         override fun report(entry: HistoryEntry) = runs.first { it.first == entry }.second
     }
@@ -351,5 +351,28 @@ class ExplorerSurvivorsTest {
         val folder = rows("lib", old, new)
         assertEquals(2, folder.rows.count { it.isNew })
         assertEquals(setOf("id:a1", "id:b1"), folder.delta!!.newlySurvivedKeys)
+    }
+
+    @Test
+    fun `an adapter version change shows the no-count notice in the title instead of staying silent`() {
+        fun fp(v: String) = pl.rynasiewicz.mutationtesting.controller.RunFingerprint(mapOf(pl.rynasiewicz.mutationtesting.controller.AdapterDescription.ADAPTER_VERSION to v, pl.rynasiewicz.mutationtesting.controller.AdapterDescription.TOOL_VERSION to "1"))
+        fun run(id: String, version: String, at: Long) = HistoryEntry(
+            runId = id, target = "lib/a.dart", stableIds = true, statuses = mapOf("id:a1" to MutantStatus.Survived),
+            finishedAtMillis = at, fingerprint = fp(version),
+        ) to report("lib/a.dart" to listOf(mutant("a1", 1, "Survived")))
+        val list = ExplorerSurvivors.rows(FakeHistory(listOf(run("r1", "1.0.0", 1), run("r2", "2.0.0", 2))), "lib/a.dart", reportRoot = null, zone = ZoneOffset.UTC)
+        assertNull(list.delta)
+        assertEquals("no newly survived count: adapter version changed", list.deltaNote)
+        assertTrue(SurvivorActions.title(list).endsWith(" · no newly survived count: adapter version changed"), SurvivorActions.title(list))
+    }
+
+    @Test
+    fun `a discarded row between the runs shows the fresh-baseline notice`() {
+        fun run(id: String, at: Long) = HistoryEntry(
+            runId = id, target = "lib/a.dart", stableIds = true, statuses = mapOf("id:a1" to MutantStatus.Survived), finishedAtMillis = at,
+        ) to report("lib/a.dart" to listOf(mutant("a1", 1, "Survived")))
+        val skipped = listOf(pl.rynasiewicz.mutationtesting.history.SkippedRow(pl.rynasiewicz.mutationtesting.history.SkippedRow.Kind.CORRUPT, 2, "x"))
+        val list = ExplorerSurvivors.rows(FakeHistory(listOf(run("r1", 1), run("r3", 3)), skipped), "lib/a.dart", reportRoot = null, zone = ZoneOffset.UTC)
+        assertEquals("no newly survived count: fresh baseline, a history row was discarded", list.deltaNote)
     }
 }

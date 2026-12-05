@@ -246,9 +246,9 @@ class HistoryStore(private val dir: Path, private val workspace: String, private
         if (!Files.isDirectory(dir)) return HistoryLoad(emptyList(), emptyList())
         val problems = mutableListOf<String>()
         val skipped = mutableListOf<SkippedRow>()
-        fun skip(kind: SkippedRow.Kind, atMillis: Long, notice: String) {
+        fun skip(kind: SkippedRow.Kind, atMillis: Long, notice: String, target: String? = null, runId: String? = null) {
             problems += notice
-            skipped += SkippedRow(kind, atMillis, notice)
+            skipped += SkippedRow(kind, atMillis, notice, target, runId)
         }
         val entries = Files.list(dir).use { files -> files.filter { it.fileName.toString().endsWith(ENTRY_SUFFIX) }.toList() }.mapNotNull { file ->
             val tree = runCatching { ConfigJson.mapper.readTree(file.toFile()) }.getOrNull()
@@ -258,15 +258,15 @@ class HistoryStore(private val dir: Path, private val workspace: String, private
                 return@mapNotNull null
             }
             if (tree.path("entryVersion").asInt(BaselineRules.ENTRY_VERSION) > BaselineRules.ENTRY_VERSION) {
-                skip(SkippedRow.Kind.NEWER_PLUGIN, tree.path("finishedAtMillis").asLong(modified), "Skipped history file $file written by a newer plugin version; it is left as it is")
+                skip(SkippedRow.Kind.NEWER_PLUGIN, tree.path("finishedAtMillis").asLong(modified), "Skipped history file $file written by a newer plugin version; it is left as it is", tree.path("target").takeIf { it.isTextual }?.asText(), tree.path("runId").takeIf { it.isTextual }?.asText())
                 return@mapNotNull null
             }
             val entry = runCatching { ConfigJson.mapper.treeToValue(tree, HistoryEntry::class.java) }.getOrElse {
-                skip(SkippedRow.Kind.CORRUPT, tree.path("finishedAtMillis").asLong(modified), "Skipped unreadable history file $file: ${it.message}")
+                skip(SkippedRow.Kind.CORRUPT, tree.path("finishedAtMillis").asLong(modified), "Skipped unreadable history file $file: ${it.message}", tree.path("target").takeIf { t -> t.isTextual }?.asText(), tree.path("runId").takeIf { t -> t.isTextual }?.asText())
                 return@mapNotNull null
             }
             rekey(file, entry) ?: run {
-                skip(SkippedRow.Kind.UNMIGRATABLE, entry.finishedAtMillis, "Discarded history entry ${entry.runId}: it could not be migrated, a fresh baseline is taken")
+                skip(SkippedRow.Kind.UNMIGRATABLE, entry.finishedAtMillis, "Discarded history entry ${entry.runId}: it could not be migrated, a fresh baseline is taken", entry.target, entry.runId)
                 null
             }
         }

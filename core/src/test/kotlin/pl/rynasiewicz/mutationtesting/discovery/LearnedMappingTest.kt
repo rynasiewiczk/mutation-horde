@@ -380,4 +380,18 @@ class LearnedMappingTest {
         assertEquals(listOf("test/foo_test.dart"), discovery.targets.first { it.path == "lib/a" }.tests.map { it.path })
         assertEquals(listOf("test/bar_test.dart"), discovery.targets.first { it.path == "lib/a/b" }.tests.map { it.path })
     }
+
+    @Test
+    fun `links taught by a discarded history entry are dropped, those of migrated entries are kept`() {
+        write("lib/a.dart", "lib/b.dart", "test/a_test.dart")
+        val store = store()
+        val discarded = (record(store, report(listOf(M("lib/a.dart", killedBy = listOf("t1"))))) as RecordResult.Stored).entry
+        record(store, report(listOf(M("lib/b.dart", killedBy = listOf("t1")))))
+        val file = dir.resolve("history-app").resolve(discarded.report + HistoryStore.ENTRY_SUFFIX)
+        val tree = ConfigJson.mapper.readTree(file.toFile()) as ObjectNode
+        tree.put("stableIds", false).put("keyVersion", "")
+        Files.writeString(file, ConfigJson.mapper.writeValueAsString(tree))
+        Files.delete(dir.resolve("history-app").resolve(discarded.report))
+        assertEquals(listOf(Triple("lib/b.dart", "test/a_test.dart", LinkKind.KILLED)), pairs(learn(store)))
+    }
 }
