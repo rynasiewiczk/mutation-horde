@@ -72,6 +72,9 @@ sealed interface Prerequisite {
         val pattern: String,
         override val install: Install? = null,
         override val satisfiedBy: SatisfiedBy? = null,
+        /** The first group is a version in the file; below [minVersion] the check is Too old. Both or neither. */
+        val versionPattern: String? = null,
+        val minVersion: String? = null,
     ) : Prerequisite
 }
 
@@ -372,7 +375,10 @@ object AdapterDescriptors {
                 fallbackCommands = node.path("fallbackCommands").map { c -> c.map { it.asText() } },
             )
             "file" -> Prerequisite.File(id, description, hint, node["path"].asText(), install, satisfiedBy)
-            else -> Prerequisite.BuildFileContains(id, description, hint, node["files"].map { it.asText() }, node["pattern"].asText(), install, satisfiedBy)
+            else -> Prerequisite.BuildFileContains(
+                id, description, hint, node["files"].map { it.asText() }, node["pattern"].asText(), install, satisfiedBy,
+                versionPattern = node["versionPattern"]?.asText(), minVersion = node["minVersion"]?.asText(),
+            )
         }
     }
 

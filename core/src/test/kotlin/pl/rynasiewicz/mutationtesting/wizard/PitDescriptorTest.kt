@@ -147,7 +147,7 @@ class PitDescriptorTest {
     fun `it does not mutate in place and extracts only the listener`(id: String) {
         val descriptor = descriptor(id)
         assertEquals(false, descriptor.workspace["adapter"]["mutatesInPlace"].asBoolean())
-        assertEquals(listOf("listener.init.gradle", "listener/**", "lib/**"), descriptor.extractInclude)
+        assertEquals(listOf("listener.init.gradle", "lib/**", "m2/**"), descriptor.extractInclude)
         assertTrue(strings(descriptor.workspace).none { (it.contains("pl.rynasiewicz") && !it.endsWith(".pit.Launcher") && !it.endsWith(".pit.ListImports")) || it.contains("sample.") })
     }
 
@@ -300,8 +300,8 @@ class PitDescriptorTest {
     fun `baselineRuns is declared and the run goes through the launcher with PIT's own argv after the separator`(id: String) {
         val adapter = descriptor(id).workspace["adapter"]
         assertTrue(adapter["capabilities"].any { it.asText() == "baselineRuns" })
-        for (os in listOf(adapter["run"], adapter["windows"]["run"]).zip(listOf(adapter["prepare"], adapter["windows"]["prepare"]))) {
-            val argv = os.first.map { it.asText() }
+        for (os in listOf(adapter["run"], adapter["windows"]["run"])) {
+            val argv = os.map { it.asText() }
             assertEquals(listOf("java", "-cp"), argv.take(2))
             assertEquals("pl.rynasiewicz.mutationtesting.pit.Launcher", argv[3])
             assertTrue(argv[2].endsWith("/lib/pit-listener-1.1.4.jar"), argv.toString())
@@ -309,7 +309,6 @@ class PitDescriptorTest {
             assertTrue(argv.any { it == "--tests=\${tests}" }, argv.toString())
             val pit = argv.drop(argv.indexOf("--") + 1)
             assertTrue(pit.any { it == "pitest" || it == "org.pitest:pitest-maven:mutationCoverage" }, pit.toString())
-            if (id == "pit-maven") assertTrue("jar" in os.second.map { it.asText() }, "prepare must build the launcher jar")
         }
     }
 
@@ -344,5 +343,27 @@ class PitDescriptorTest {
     fun `the Gradle snippet names a base package, since a star target crashes PIT's coverage step`() {
         val hint = listener("pit-gradle").hint
         assertTrue("targetClasses = listOf(\"your.base.package.*\")" in hint && "listOf(\"*\")" !in hint, hint)
+    }
+
+    @org.junit.jupiter.api.Test
+    fun `the Maven route has no prepare, passes the bundled repository as the local repository tail, and uses no file URL`() {
+        val adapter = descriptor("pit-maven").workspace["adapter"]
+        assertTrue(adapter["prepare"] == null && adapter["windows"]["prepare"] == null, "nothing is built or installed on the user's machine")
+        for ((argv, wrapper) in listOf(
+            adapter["describe"] to "mvnw", adapter["run"] to "mvnw", adapter["windows"]["describe"] to "mvnw.cmd", adapter["windows"]["run"] to "mvnw.cmd",
+        )) {
+            val args = argv.map { it.asText() }
+            val at = args.indexOf("\${workspaceRoot}/$wrapper")
+            assertEquals("-Dmaven.repo.local.tail=\${adapterDir}/m2", args[at + 1], args.toString())
+        }
+        assertTrue(strings(descriptor("pit-maven").workspace).none { "file://" in it } && "file://" !in listener("pit-maven").hint)
+    }
+
+    @org.junit.jupiter.api.Test
+    fun `the Maven route requires Maven 3_9_0 from the wrapper, and a pom naming a listener older than the bundled one is Too old`() {
+        val wrapper = descriptor("pit-maven").prerequisites.filterIsInstance<Prerequisite.BuildFileContains>().single { it.id == "mavenWrapper" }
+        assertEquals(listOf(".mvn/wrapper/maven-wrapper.properties"), wrapper.files)
+        assertEquals("3.9.0", wrapper.minVersion)
+        assertEquals("1.1.4", listener("pit-maven").minVersion, "m2/ holds only the bundled listener, so an older pom cannot resolve")
     }
 }

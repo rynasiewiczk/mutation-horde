@@ -28,6 +28,19 @@ Configuration cache: checked 2026-12-05 with Gradle 9.1.0 and gradle-pitest-plug
 `--configuration-cache pitest` runs and a `describe` run, all exit 0, no problems reported), so the script is safe with it.
 `PitGradleInitScriptTest` (`./gradlew adapterContractTest`) runs the route against an empty `GRADLE_USER_HOME`.
 
+## Listener delivery (Maven)
+
+The pom keeps the listener coordinates (it names them under `pitest-maven` and `exec-maven-plugin`
+`<dependencies>`). The controller adds `-Dmaven.repo.local.tail=<adapterDir>/m2` to `describe` and to the run: a
+read-only repository chained behind the user's local repository, holding only the bundled listener version. Maven copies
+nothing from it into the user's repository, so `~/.m2` stays untouched, and there is no `prepare` step. It needs Maven
+3.9.0 or newer (the property does not exist before), which the `mavenWrapper` prerequisite reads from
+`.mvn/wrapper/maven-wrapper.properties`. A pom naming an older listener cannot resolve from the tail, so the `listener`
+prerequisite reports it as Too old with the updated snippet. The `file://` plugin repository route is not used: it
+warns about missing checksums and caches the listener in the user's repository, so a rebuilt jar of the same version is
+not picked up. `PitAdapterContractTest` runs this route on a project in a folder with spaces, against an empty local
+repository, and asserts that no listener file reaches it.
+
 ## Reusing results
 
 `--reuse` needs the adapter's `listImports` command: `java -cp pit-listener-<v>.jar ...pit.ListImports --workspace DIR`

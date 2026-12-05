@@ -230,4 +230,48 @@ class PrerequisiteCheckTest {
         val r = PrerequisiteCheck.check(dart, root, Os.LINUX, probe(*dartTools), beforeSetup = true)
         assertTrue(r.none { it.prerequisite.satisfiedBy == null && it.status == PrerequisiteCheck.Status.WILL_RUN_IN_SETUP })
     }
+
+    private val pitMaven = AdapterDescriptors.bundled().single { it.id == "pit-maven" }
+
+    private fun wrapper(version: String?) {
+        val file = root.resolve(".mvn/wrapper/maven-wrapper.properties")
+        java.nio.file.Files.createDirectories(file.parent)
+        if (version != null) file.writeText("distributionUrl=https://repo.maven.apache.org/maven2/org/apache/maven/apache-maven/$version/apache-maven-$version-bin.zip\n")
+    }
+
+    @Test
+    fun `a Maven wrapper older than 3_9_0 is Too old, which the listener route needs, and 3_9_0 and newer pass`() {
+        wrapper("3.8.8")
+        val old = check(pitMaven, probe()).getValue("mavenWrapper")
+        assertEquals(PrerequisiteCheck.Status.TOO_OLD, old.status)
+        assertEquals("3.8.8", old.found)
+        assertEquals("Too old (need \u2265 3.9.0)", PrerequisiteGuide.statusLabel(old))
+        for (version in listOf("3.9.0", "3.9.11", "4.0.0")) {
+            wrapper(version)
+            assertEquals(PrerequisiteCheck.Status.OK, check(pitMaven, probe()).getValue("mavenWrapper").status, version)
+        }
+    }
+
+    @Test
+    fun `a missing Maven wrapper properties file, or one naming no version, is Missing and not a pass`() {
+        assertEquals(PrerequisiteCheck.Status.MISSING, check(pitMaven, probe()).getValue("mavenWrapper").status)
+        wrapper(null)
+        root.resolve(".mvn/wrapper/maven-wrapper.properties").writeText("distributionUrl=https://example.com/maven.zip\n")
+        assertEquals(PrerequisiteCheck.Status.MISSING, check(pitMaven, probe()).getValue("mavenWrapper").status)
+    }
+
+    private fun pom(version: String) = root.resolve("pom.xml").writeText(
+        "<dependency><groupId>pl.rynasiewicz.mutationtesting</groupId><artifactId>pit-listener</artifactId>\n<version>$version</version></dependency>\n",
+    )
+
+    @Test
+    fun `a pom naming an older listener than the one bundled is Too old and gets the updated snippet`() {
+        pom("1.1.0")
+        val old = check(pitMaven, probe()).getValue("listener")
+        assertEquals(PrerequisiteCheck.Status.TOO_OLD, old.status)
+        assertEquals("1.1.0", old.found)
+        assertTrue("<version>1.1.4</version>" in old.hint, old.hint)
+        pom("1.1.4")
+        assertEquals(PrerequisiteCheck.Status.OK, check(pitMaven, probe()).getValue("listener").status)
+    }
 }

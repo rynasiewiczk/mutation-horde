@@ -61,7 +61,26 @@ val bundleAdapters by tasks.registering {
             val files = AdapterBundle.files(source, output, warn = logger::warn)
             val target = root.resolve(name)
             target.mkdirs()
-            val extra = if (name == "pit") mapOf("lib/${listenerJar.name}" to listenerJar) else emptyMap()
+            val extra = if (name == "pit") {
+                // lib/ is for `java -cp`; m2/ is a Maven repository holding only this listener, passed as
+                // -Dmaven.repo.local.tail. The pom has no dependencies (PIT supplies its own classes) and no timestamps.
+                val m2 = "m2/pl/rynasiewicz/mutationtesting/pit-listener/$listenerVersion"
+                val pom = layout.buildDirectory.file("generated/pit-listener-$listenerVersion.pom").get().asFile
+                pom.parentFile.mkdirs()
+                pom.writeText(
+                    """<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0">
+  <modelVersion>4.0.0</modelVersion>
+  <groupId>pl.rynasiewicz.mutationtesting</groupId>
+  <artifactId>pit-listener</artifactId>
+  <version>$listenerVersion</version>
+</project>
+""".replace("\r\n", "\n"),
+                )
+                mapOf("lib/${listenerJar.name}" to listenerJar, "$m2/${listenerJar.name}" to listenerJar, "$m2/pit-listener-$listenerVersion.pom" to pom)
+            } else {
+                emptyMap()
+            }
             AdapterBundle.writeZip(source, files, target.resolve("files.zip"), extra)
             val bundle = mapOf("files" to (files + extra.keys).sorted(), "executables" to AdapterBundle.executables(source, files))
             target.resolve("bundle.json").writeText(groovy.json.JsonOutput.toJson(bundle))

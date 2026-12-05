@@ -42,10 +42,15 @@ class BundledAdaptersTest {
                 .inputStream.bufferedReader().readLines()
                 .filterNot { excluded.containsMatchIn(it) }
                 .sorted()
-            // The PIT listener jar is built by `bundleAdapters` and is not tracked.
+            // The PIT listener jar and its Maven repository are built by `bundleAdapters` and are not tracked.
             val bundled = BundledAdapters.bundle(name).files
-            assertEquals(tracked, bundled.filterNot { it.startsWith("lib/pit-listener-") }, name)
-            if (name == "pit") assertEquals(1, bundled.count { Regex("""lib/pit-listener-[0-9.]+\.jar""").matches(it) }, bundled.toString())
+            assertEquals(tracked, bundled.filterNot { it.startsWith("lib/pit-listener-") || it.startsWith("m2/") }, name)
+            if (name == "pit") {
+                assertEquals(1, bundled.count { Regex("""lib/pit-listener-[0-9.]+\.jar""").matches(it) }, bundled.toString())
+                val m2 = bundled.filter { it.startsWith("m2/") }
+                assertEquals(2, m2.size, "m2/ holds only the current listener: its jar and pom: $m2")
+                assertTrue(m2.all { it.startsWith("m2/pl/rynasiewicz/mutationtesting/pit-listener/") }, m2.toString())
+            }
         }
     }
 
@@ -69,8 +74,12 @@ class BundledAdaptersTest {
         val base = BundledAdapters.version(pit, contents)
         val presetEdited = contents + ("presets/gradle/build.gradle.kts" to "changed".toByteArray())
         assertEquals(base, BundledAdapters.version(pit, presetEdited))
-        val listenerEdited = contents + ("listener/build.gradle.kts" to "changed".toByteArray())
-        assertNotEquals(base, BundledAdapters.version(pit, listenerEdited))
+        val sourceEdited = contents + ("listener/build.gradle.kts" to "changed".toByteArray())
+        assertEquals(base, BundledAdapters.version(pit, sourceEdited), "the listener source is not extracted: the jar is")
+        val jar = contents.keys.single { it.startsWith("lib/pit-listener-") }
+        assertNotEquals(base, BundledAdapters.version(pit, contents + (jar to "changed".toByteArray())))
+        val repository = contents.keys.single { it.startsWith("m2/") && it.endsWith(".jar") }
+        assertNotEquals(base, BundledAdapters.version(pit, contents + (repository to "changed".toByteArray())))
     }
 
     @Test

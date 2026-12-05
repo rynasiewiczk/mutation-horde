@@ -3,20 +3,24 @@
 PIT plugin that streams mutation results to the controller (`CONTROLLER_EVENTS` output format)
 and provides the `Describe` entry point the descriptors call.
 
-## Required local install — do not delete
+## How users get it
 
-PIT projects resolve this listener from the **local Maven repository**:
+Users install nothing. The plugin bundles a reproducible prebuilt jar (`lib/pit-listener-<v>.jar`, checked by
+`./gradlew check`: two builds must hash the same) and a one-jar Maven repository (`m2/`). Gradle gets it from
+`../listener.init.gradle` passed with `-I`; Maven gets it from `-Dmaven.repo.local.tail=<adapterDir>/m2`. Neither
+writes to `~/.m2`. See `../README.md`.
+
+## Local install for development - do not delete
+
+This repository's own PIT runs still resolve the listener from the **local Maven repository**
+(`validation/jvm/pom.xml` when run without the bundled tail, and any build that names the coordinates
+`pl.rynasiewicz.mutationtesting:pit-listener:1.1.4`):
 
 ```
 ~/.m2/repository/pl/rynasiewicz/mutationtesting/pit-listener/1.1.4/
 ```
 
-It is referenced as `pl.rynasiewicz.mutationtesting:pit-listener:1.1.4` by
-`core/src/main/resources/adapters/pit-gradle.json`, `pit-maven.json`,
-`adapters/pit/presets/gradle/build.gradle.kts` and `validation/jvm/pom.xml`.
-Deleting that folder breaks every PIT mutation run (dependency resolution fails).
-
-It is not a stray build artifact. Re-running the install below only refreshes it.
+Deleting that folder breaks those runs (dependency resolution fails). Re-running the install below only refreshes it.
 
 ## Install / refresh
 

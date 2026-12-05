@@ -23,23 +23,16 @@
       "adapter": {
         "minAdapterVersion": "1.1.2",
         "ignoreMarkerDialect": "pit",
-        "prepare": [
-          "${workspaceRoot}/.mutation/adapters/pit/listener/gradlew",
-          "-q",
-          "-p",
-          "${workspaceRoot}/.mutation/adapters/pit/listener",
-          "jar",
-          "publishToMavenLocal"
-        ],
         "describe": [
           "${workspaceRoot}/mvnw",
+          "-Dmaven.repo.local.tail=${workspaceRoot}/.mutation/adapters/pit/m2",
           "-q",
           "exec:java@describe"
         ],
         "listImports": [
           "java",
           "-cp",
-          "${workspaceRoot}/.mutation/adapters/pit/listener/build/libs/pit-listener-1.1.4.jar",
+          "${workspaceRoot}/.mutation/adapters/pit/lib/pit-listener-1.1.4.jar",
           "pl.rynasiewicz.mutationtesting.pit.ListImports",
           "--workspace",
           "${workspaceRoot}"
@@ -47,7 +40,7 @@
         "run": [
           "java",
           "-cp",
-          "${workspaceRoot}/.mutation/adapters/pit/listener/build/libs/pit-listener-1.1.4.jar",
+          "${workspaceRoot}/.mutation/adapters/pit/lib/pit-listener-1.1.4.jar",
           "pl.rynasiewicz.mutationtesting.pit.Launcher",
           "--build=maven",
           "--wrapper=${workspaceRoot}/mvnw",
@@ -57,6 +50,7 @@
           "--tests=${tests}",
           "--",
           "${workspaceRoot}/mvnw",
+          "-Dmaven.repo.local.tail=${workspaceRoot}/.mutation/adapters/pit/m2",
           "-q",
           "test-compile",
           "org.pitest:pitest-maven:mutationCoverage",
@@ -82,23 +76,16 @@
           "baselineRuns"
         ],
         "windows": {
-          "prepare": [
-            "${workspaceRoot}/.mutation/adapters/pit/listener/gradlew.bat",
-            "-q",
-            "-p",
-            "${workspaceRoot}/.mutation/adapters/pit/listener",
-            "jar",
-            "publishToMavenLocal"
-          ],
           "describe": [
             "${workspaceRoot}/mvnw.cmd",
+            "-Dmaven.repo.local.tail=${workspaceRoot}/.mutation/adapters/pit/m2",
             "-q",
             "exec:java@describe"
           ],
           "run": [
             "java",
             "-cp",
-            "${workspaceRoot}/.mutation/adapters/pit/listener/build/libs/pit-listener-1.1.4.jar",
+            "${workspaceRoot}/.mutation/adapters/pit/lib/pit-listener-1.1.4.jar",
             "pl.rynasiewicz.mutationtesting.pit.Launcher",
             "--build=maven",
             "--wrapper=${workspaceRoot}/mvnw.cmd",
@@ -108,6 +95,7 @@
             "--tests=${tests}",
             "--",
             "${workspaceRoot}/mvnw.cmd",
+            "-Dmaven.repo.local.tail=${workspaceRoot}/.mutation/adapters/pit/m2",
             "-q",
             "test-compile",
             "org.pitest:pitest-maven:mutationCoverage",

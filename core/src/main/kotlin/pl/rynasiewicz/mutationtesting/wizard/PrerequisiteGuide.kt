@@ -153,7 +153,7 @@ class PrerequisiteGuide(
             PrerequisiteCheck.Status.WILL_RUN_IN_SETUP -> "Created during setup"
         }
 
-        fun statusLabel(result: PrerequisiteCheck.Result): String = statusLabel(result.status, result.found, (result.prerequisite as? Prerequisite.Tool)?.minVersion)
+        fun statusLabel(result: PrerequisiteCheck.Result): String = statusLabel(result.status, result.found, when (val p = result.prerequisite) { is Prerequisite.Tool -> p.minVersion; is Prerequisite.BuildFileContains -> p.minVersion; else -> null })
 
         /** Text above the table: the empty state or the all-found note; null when some row needs attention. */
         fun summary(rows: List<Row>): String? = when {

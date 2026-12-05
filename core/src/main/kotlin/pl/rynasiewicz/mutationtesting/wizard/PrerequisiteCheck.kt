@@ -96,7 +96,15 @@ object PrerequisiteCheck {
                     val file = p.files.map(workspaceRoot::resolve).firstOrNull(Files::isRegularFile)
                     val text = file?.let { runCatching { Files.readString(it) }.getOrNull() }
                     val ok = text != null && Regex(p.pattern).containsMatchIn(text)
-                    Result(p, if (ok) Status.OK else Status.MISSING, hint, detail = if (file == null) "none of ${p.files} exists" else null)
+                    val version = if (ok && p.versionPattern != null) Regex(p.versionPattern).find(text!!)?.groupValues?.getOrNull(1) else null
+                    when {
+                        !ok -> Result(p, Status.MISSING, hint, detail = if (file == null) "none of ${p.files} exists" else null)
+                        p.versionPattern == null -> Result(p, Status.OK, hint)
+                        version == null -> Result(p, Status.MISSING, hint, detail = "${file!!.fileName} names no version")
+                        p.minVersion != null && compare(version, p.minVersion) < 0 ->
+                            Result(p, Status.TOO_OLD, hint, found = version, detail = "$version is below ${p.minVersion}")
+                        else -> Result(p, Status.OK, hint, found = version)
+                    }
                 }
             }
             val setupWillCreate = beforeSetup && p.satisfiedBy == SatisfiedBy.SETUP && result.status == Status.MISSING

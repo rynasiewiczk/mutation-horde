@@ -10,23 +10,34 @@
   ],
   "skip": [
     {
-      "files": ["pom.xml"],
+      "files": [
+        "pom.xml"
+      ],
       "pattern": "kotlin-maven-plugin",
       "reason": "Kotlin Maven projects are not supported: the pit-maven adapter covers Java sources only and has no Kotlin mutator exclusions"
     },
     {
-      "files": ["pom.xml"],
+      "files": [
+        "pom.xml"
+      ],
       "pattern": "<modules>",
       "reason": "Multi-module Maven builds are not supported: add one workspace per module by hand",
       "ancestors": true
     }
   ],
   "extract": {
-    "buildOutput": ["**/build/**", "**/target/**", "**/.gradle/**", "**/.kotlin/**", "**/.intellijPlatform/**", "**/.idea/**"],
+    "buildOutput": [
+      "**/build/**",
+      "**/target/**",
+      "**/.gradle/**",
+      "**/.kotlin/**",
+      "**/.intellijPlatform/**",
+      "**/.idea/**"
+    ],
     "include": [
       "listener.init.gradle",
-      "listener/**",
-      "lib/**"
+      "lib/**",
+      "m2/**"
     ]
   },
   "prerequisites": [
@@ -58,6 +69,18 @@
       }
     },
     {
+      "id": "mavenWrapper",
+      "kind": "buildFileContains",
+      "description": "Maven 3.9.0 or newer in the wrapper, which the bundled listener repository (maven.repo.local.tail) needs",
+      "files": [
+        ".mvn/wrapper/maven-wrapper.properties"
+      ],
+      "pattern": "distributionUrl=",
+      "versionPattern": "apache-maven-(\\d+(?:\\.\\d+)*)",
+      "minVersion": "3.9.0",
+      "hint": "Set distributionUrl in .mvn/wrapper/maven-wrapper.properties to Maven 3.9.0 or newer, e.g. mvn wrapper:wrapper -Dmaven=3.9.11"
+    },
+    {
       "id": "listener",
       "kind": "buildFileContains",
       "description": "The PIT plugin with the controller listener in the build",
@@ -65,7 +88,9 @@
         "pom.xml"
       ],
       "pattern": "<artifactId>pit-listener</artifactId>",
-      "hint": "Add to pom.xml under <build><plugins>, and the empty properties eventsFile, reportPath,\nworkspaceRoot, target and tests under <properties>:\n\n<plugin>\n  <groupId>org.pitest</groupId>\n  <artifactId>pitest-maven</artifactId>\n  <version>1.30.1</version>\n  <dependencies>\n    <dependency>\n      <groupId>org.pitest</groupId>\n      <artifactId>pitest-junit5-plugin</artifactId>\n      <version>1.2.3</version>\n    </dependency>\n    <dependency>\n      <groupId>pl.rynasiewicz.mutationtesting</groupId>\n      <artifactId>pit-listener</artifactId>\n      <version>1.1.4</version>\n    </dependency>\n  </dependencies>\n  <configuration>\n    <!-- Every class in the build; the listener keeps only mutants in the controller's target. -->\n    <targetClasses>\n      <param>*</param>\n    </targetClasses>\n    <outputFormats>\n      <param>CONTROLLER_EVENTS</param>\n    </outputFormats>\n    <timestampedReports>false</timestampedReports>\n    <!-- Applies the workspace mutator selection to the mutators PIT generates. -->\n    <mutationEngine>controller</mutationEngine>\n    <!-- An include that names no known mutator leaves no mutants; that must not fail the build. -->\n    <failWhenNoMutations>false</failWhenNoMutations>\n    <pluginConfiguration>\n      <eventsFile>$${eventsFile}</eventsFile>\n      <reportPath>$${reportPath}</reportPath>\n      <workspaceRoot>$${workspaceRoot}</workspaceRoot>\n      <!-- The leading comma keeps an empty value set; the listener skips empty entries. -->\n      <target>,$${target}</target>\n      <tests>,$${tests}</tests>\n    </pluginConfiguration>\n  </configuration>\n</plugin>\n<plugin>\n  <groupId>org.codehaus.mojo</groupId>\n  <artifactId>exec-maven-plugin</artifactId>\n  <version>3.5.0</version>\n  <executions>\n    <execution>\n      <id>describe</id>\n      <goals><goal>java</goal></goals>\n      <configuration>\n        <mainClass>pl.rynasiewicz.mutationtesting.pit.Describe</mainClass>\n        <includeProjectDependencies>false</includeProjectDependencies>\n        <includePluginDependencies>true</includePluginDependencies>\n        <arguments>\n          <argument>--mutators=</argument>\n          <argument>--input</argument>\n          <argument>$${project.basedir}/pom.xml</argument>\n        </arguments>\n      </configuration>\n    </execution>\n  </executions>\n  <dependencies>\n    <dependency>\n      <groupId>org.pitest</groupId>\n      <artifactId>pitest-entry</artifactId>\n      <version>1.30.1</version>\n    </dependency>\n    <dependency>\n      <groupId>pl.rynasiewicz.mutationtesting</groupId>\n      <artifactId>pit-listener</artifactId>\n      <version>1.1.4</version>\n    </dependency>\n  </dependencies>\n</plugin>"
+      "hint": "Add to pom.xml under <build><plugins>, and the empty properties eventsFile, reportPath,\nworkspaceRoot, target and tests under <properties>:\n\n<plugin>\n  <groupId>org.pitest</groupId>\n  <artifactId>pitest-maven</artifactId>\n  <version>1.30.1</version>\n  <dependencies>\n    <dependency>\n      <groupId>org.pitest</groupId>\n      <artifactId>pitest-junit5-plugin</artifactId>\n      <version>1.2.3</version>\n    </dependency>\n    <dependency>\n      <groupId>pl.rynasiewicz.mutationtesting</groupId>\n      <artifactId>pit-listener</artifactId>\n      <version>1.1.4</version>\n    </dependency>\n  </dependencies>\n  <configuration>\n    <!-- Every class in the build; the listener keeps only mutants in the controller's target. -->\n    <targetClasses>\n      <param>*</param>\n    </targetClasses>\n    <outputFormats>\n      <param>CONTROLLER_EVENTS</param>\n    </outputFormats>\n    <timestampedReports>false</timestampedReports>\n    <!-- Applies the workspace mutator selection to the mutators PIT generates. -->\n    <mutationEngine>controller</mutationEngine>\n    <!-- An include that names no known mutator leaves no mutants; that must not fail the build. -->\n    <failWhenNoMutations>false</failWhenNoMutations>\n    <pluginConfiguration>\n      <eventsFile>$${eventsFile}</eventsFile>\n      <reportPath>$${reportPath}</reportPath>\n      <workspaceRoot>$${workspaceRoot}</workspaceRoot>\n      <!-- The leading comma keeps an empty value set; the listener skips empty entries. -->\n      <target>,$${target}</target>\n      <tests>,$${tests}</tests>\n    </pluginConfiguration>\n  </configuration>\n</plugin>\n<plugin>\n  <groupId>org.codehaus.mojo</groupId>\n  <artifactId>exec-maven-plugin</artifactId>\n  <version>3.5.0</version>\n  <executions>\n    <execution>\n      <id>describe</id>\n      <goals><goal>java</goal></goals>\n      <configuration>\n        <mainClass>pl.rynasiewicz.mutationtesting.pit.Describe</mainClass>\n        <includeProjectDependencies>false</includeProjectDependencies>\n        <includePluginDependencies>true</includePluginDependencies>\n        <arguments>\n          <argument>--mutators=</argument>\n          <argument>--input</argument>\n          <argument>$${project.basedir}/pom.xml</argument>\n        </arguments>\n      </configuration>\n    </execution>\n  </executions>\n  <dependencies>\n    <dependency>\n      <groupId>org.pitest</groupId>\n      <artifactId>pitest-entry</artifactId>\n      <version>1.30.1</version>\n    </dependency>\n    <dependency>\n      <groupId>pl.rynasiewicz.mutationtesting</groupId>\n      <artifactId>pit-listener</artifactId>\n      <version>1.1.4</version>\n    </dependency>\n  </dependencies>\n</plugin>",
+      "versionPattern": "<artifactId>pit-listener</artifactId>\\s*<version>(\\d+(?:\\.\\d+)*)</version>",
+      "minVersion": "1.1.4"
     },
     {
       "id": "controllerEngine",
@@ -98,16 +123,9 @@
     "adapter": {
       "minAdapterVersion": "1.1.2",
       "ignoreMarkerDialect": "pit",
-      "prepare": [
-        "${adapterDir}/listener/gradlew",
-        "-q",
-        "-p",
-        "${adapterDir}/listener",
-        "jar",
-        "publishToMavenLocal"
-      ],
       "describe": [
         "${workspaceRoot}/mvnw",
+        "-Dmaven.repo.local.tail=${adapterDir}/m2",
         "-q",
         "exec:java@describe"
       ],
@@ -132,6 +150,7 @@
         "--tests=${tests}",
         "--",
         "${workspaceRoot}/mvnw",
+        "-Dmaven.repo.local.tail=${adapterDir}/m2",
         "-q",
         "test-compile",
         "org.pitest:pitest-maven:mutationCoverage",
@@ -157,16 +176,9 @@
         "baselineRuns"
       ],
       "windows": {
-        "prepare": [
-          "${adapterDir}/listener/gradlew.bat",
-          "-q",
-          "-p",
-          "${adapterDir}/listener",
-          "jar",
-          "publishToMavenLocal"
-        ],
         "describe": [
           "${workspaceRoot}/mvnw.cmd",
+          "-Dmaven.repo.local.tail=${adapterDir}/m2",
           "-q",
           "exec:java@describe"
         ],
@@ -183,6 +195,7 @@
           "--tests=${tests}",
           "--",
           "${workspaceRoot}/mvnw.cmd",
+          "-Dmaven.repo.local.tail=${adapterDir}/m2",
           "-q",
           "test-compile",
           "org.pitest:pitest-maven:mutationCoverage",

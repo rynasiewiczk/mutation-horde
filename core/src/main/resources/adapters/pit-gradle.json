@@ -39,8 +39,8 @@
     ],
     "include": [
       "listener.init.gradle",
-      "listener/**",
-      "lib/**"
+      "lib/**",
+      "m2/**"
     ]
   },
   "prerequisites": [
