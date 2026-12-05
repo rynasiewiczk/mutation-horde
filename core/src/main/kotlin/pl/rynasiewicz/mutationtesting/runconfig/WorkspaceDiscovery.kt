@@ -26,9 +26,13 @@ object WorkspaceDiscovery {
         val runner = CommandRunner(JavaProcessLauncher(), slots, NoLock)
         when (val outcome = runner.listTargets(it, RunContext(root, emptyMap(), System::getenv), Silent)) {
             is CaptureOutcome.Printed -> Discovery.fromListTargets(outcome.output)
-            else -> Discovery(emptyList(), emptyList(), problems = listOf(failure(outcome)))
+            else -> discovered(outcome)
         }
     }.of(workspace, root)
+
+    /** The empty discovery for a `listTargets` that gave no targets, carrying its start failure when it had one. */
+    internal fun discovered(outcome: CaptureOutcome): Discovery =
+        Discovery(emptyList(), emptyList(), problems = listOf(failure(outcome)), startFailure = (outcome as? CaptureOutcome.ConfigProblem)?.startFailure)
 
     /** Why `listTargets` gave no targets, so an empty workspace in the Explorer says so instead of showing nothing. */
     internal fun failure(outcome: CaptureOutcome): String = when (outcome) {

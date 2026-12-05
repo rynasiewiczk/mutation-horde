@@ -375,7 +375,7 @@ class ExplorerPanel(private val project: Project) : SimpleToolWindowPanel(true, 
         }
         loaded = Loaded(config, views.associate { it.name to it.discovery }, views.associateBy { it.name })
         val roots = ExplorerModel.roots(views)
-        targetsState = FirstRunInputs.targets(views.flatMap { it.discovery.problems }, roots.any { it.nodes.isNotEmpty() }, views.firstOrNull()?.name, listed = true)
+        targetsState = FirstRunInputs.targets(views.flatMap { it.discovery.problems }, views.firstNotNullOfOrNull { it.discovery.startFailure }, roots.any { it.nodes.isNotEmpty() }, views.firstOrNull()?.name, listed = true)
         hasRuns = views.any { it.history.entries.isNotEmpty() }
         return roots
     }

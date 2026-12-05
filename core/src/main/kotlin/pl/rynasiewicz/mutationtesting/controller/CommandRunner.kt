@@ -113,13 +113,20 @@ sealed interface RunOutcome {
 data class RunResult(val outcome: RunOutcome, val events: List<AdapterEvent>, val invalid: Boolean)
 
 /** The result of a command whose stdout is its whole answer (`listTargets`, `describe`). */
+/** A program the launcher could not start: [program] is argv[0] as displayed (variables unexpanded), [cause] the launcher's message. */
+data class StartFailure(val program: String, val cause: String?) {
+    /** The console/log line for [argv], the command as displayed. */
+    fun text(argv: List<String>) = "could not start ${argv.joinToString(" ")}: $cause"
+}
+
 sealed interface CaptureOutcome {
     data class Printed(val output: String) : CaptureOutcome
     /** [argv] is the command as shown to the user: an `${env:NAME}` reference stays as written, never its value. */
     /** [stderrTail] is the last lines the command wrote to stderr, for the failure message. */
     data class Failed(val exitCode: Int, val argv: List<String> = emptyList(), val stderrTail: List<String> = emptyList()) : CaptureOutcome
     data class TimedOut(val argv: List<String> = emptyList()) : CaptureOutcome
-    data class ConfigProblem(val message: String) : CaptureOutcome
+    /** [startFailure] is set when the program could not be launched, so callers need not parse [message]. */
+    data class ConfigProblem(val message: String, val startFailure: StartFailure? = null) : CaptureOutcome
 }
 
 /**
@@ -191,7 +198,8 @@ class CommandRunner(
         val process = try {
             launcher.start(expanded, env, CONTROLLER_ENV, context.workspaceRoot)
         } catch (e: IOException) {
-            return CaptureOutcome.ConfigProblem(startFailure(display, e))
+            val failure = startFailure(display, e)
+            return CaptureOutcome.ConfigProblem(failure.text(display), failure)
         }
         val out = StringBuilder()
         val tail = ArrayDeque<String>()
@@ -367,7 +375,7 @@ class CommandRunner(
         }
     }
 
-    private fun startFailure(argv: List<String>, e: IOException) = "could not start ${argv.joinToString(" ")}: ${e.message}"
+    private fun startFailure(argv: List<String>, e: IOException) = StartFailure(argv.first(), e.message)
 
     /** A command the launcher could not start: a config problem for prepare/run, a warning for cleanup. */
     private class Unstartable(message: String) : Exception(message)
@@ -398,7 +406,7 @@ class CommandRunner(
         val process = try {
             launcher.start(expanded, env, CONTROLLER_ENV, context.workspaceRoot)
         } catch (e: IOException) {
-            throw Unstartable(startFailure(display, e))
+            throw Unstartable(startFailure(display, e).text(display))
         }
         val stderr = LineSplitter(observer::output)
         val readers = listOf(pump(process.stdout, stdout::feed), pump(process.stderr, stderr::feed))

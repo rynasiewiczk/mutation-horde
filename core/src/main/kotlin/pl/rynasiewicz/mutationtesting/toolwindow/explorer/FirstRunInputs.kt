@@ -3,6 +3,7 @@ package pl.rynasiewicz.mutationtesting.toolwindow.explorer
 import pl.rynasiewicz.mutationtesting.config.ConfigLoader
 import pl.rynasiewicz.mutationtesting.config.ConfigVersionGuard
 import pl.rynasiewicz.mutationtesting.config.LocatedError
+import pl.rynasiewicz.mutationtesting.controller.StartFailure
 import pl.rynasiewicz.mutationtesting.toolwindow.explorer.FirstRunState.Config
 import pl.rynasiewicz.mutationtesting.toolwindow.explorer.FirstRunState.Targets
 
@@ -19,19 +20,17 @@ object FirstRunInputs {
     /** The guard's refusal for [file], or null when it may be read. */
     fun versionRefusal(file: java.nio.file.Path): String? = (ConfigVersionGuard.check(file) as? ConfigVersionGuard.Decision.Refused)?.message
 
-    /** [problems] are the discovery problems of every workspace; [listed] is false until a listing was attempted. */
-    fun targets(problems: List<String>, anyTarget: Boolean, workspace: String?, listed: Boolean): Targets = when {
+    /**
+     * [problems] are the discovery problems of every workspace; [startFailure] is the first workspace's typed `listTargets` start
+     * failure, if any; [listed] is false until a listing was attempted.
+     */
+    fun targets(problems: List<String>, startFailure: StartFailure?, anyTarget: Boolean, workspace: String?, listed: Boolean): Targets = when {
         !listed -> Targets.NotListed
-        problems.any { START_FAILURE in it } -> Targets.ExecutableNotFound(executable(problems.first { START_FAILURE in it }))
+        startFailure != null -> Targets.ExecutableNotFound(startFailure.program)
         problems.isNotEmpty() -> Targets.ListTargetsFailed
         !anyTarget -> Targets.Zero(workspace.orEmpty())
         else -> Targets.Found
     }
 
-    /** The program named by "listTargets: could not start <argv>: <cause>". */
-    fun executable(problem: String): String =
-        problem.substringAfter(START_FAILURE).trim().substringBefore(' ').substringBefore(':')
-
     private const val NEWER = "newer than"
-    private const val START_FAILURE = "could not start"
 }

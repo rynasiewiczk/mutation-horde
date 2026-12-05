@@ -1,5 +1,6 @@
 package pl.rynasiewicz.mutationtesting.discovery
 
+import pl.rynasiewicz.mutationtesting.controller.StartFailure
 import com.fasterxml.jackson.databind.JsonNode
 import pl.rynasiewicz.mutationtesting.config.ConfigJson
 import pl.rynasiewicz.mutationtesting.config.NamingEntry
@@ -44,6 +45,8 @@ data class Discovery(
     val allTests: List<String> = emptyList(),
     /** Why discovery fell back to the built-in rules, shown to the user. */
     val problems: List<String> = emptyList(),
+    /** Set when `listTargets` could not be launched; the typed form of the matching entry in [problems]. */
+    val startFailure: StartFailure? = null,
 ) {
     val unmatchedTargets: List<String> get() = targets.filter { it.tests.isEmpty() }.map { it.path }
 
