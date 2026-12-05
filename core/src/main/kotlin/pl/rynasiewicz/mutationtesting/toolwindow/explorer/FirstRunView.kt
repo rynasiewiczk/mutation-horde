@@ -60,17 +60,18 @@ object FirstRunView {
     data class Listing(val problems: List<String>, val startFailure: StartFailure?, val anyTarget: Boolean, val workspace: String?)
 
     /**
-     * One load's facts, published together so a render never mixes two loads. [listing] is null until a listing was attempted.
-     * [versionRefusal] is the version guard's message for the committed file and matters only when there are [errors].
+     * One load's facts, published together so a render never mixes two loads, trust included. [listing] is null until a listing
+     * was attempted. [versionRefusal] is the version guard's message for the committed file and matters only when there are [errors].
      */
-    data class Loaded(val errors: List<LocatedError>, val versionRefusal: String?, val listing: Listing?, val hasRuns: Boolean) {
+    data class Loaded(val trusted: Boolean, val errors: List<LocatedError>, val versionRefusal: String?, val listing: Listing?, val hasRuns: Boolean) {
         companion object {
-            val NONE = Loaded(emptyList(), null, null, false)
+            /** Before the first load: nothing is claimed beyond "no config problem". */
+            val NONE = Loaded(trusted = true, emptyList(), null, null, false)
         }
     }
 
     /** [rootsEmpty] and [searching] say whether the tree has rows and whether a search filter is typed. */
-    class Inputs(val projectRoot: Path, val trusted: Boolean, val loaded: Loaded, val rootsEmpty: Boolean, val searching: Boolean)
+    class Inputs(val projectRoot: Path, val loaded: Loaded, val rootsEmpty: Boolean, val searching: Boolean)
 
     const val LEARN_MORE_URL = "https://github.com/rynasiewicz/mutation-horde#readme"
 
@@ -85,7 +86,7 @@ object FirstRunView {
         val loaded = inputs.loaded
         val config = config(loaded.errors, loaded.versionRefusal)
         val targets = targets(loaded.listing)
-        val state = state(inputs.trusted, config, targets, loaded.hasRuns)
+        val state = state(loaded.trusted, config, targets, loaded.hasRuns)
         val showsText = !inputs.searching && (state != State.READY_NO_RUNS || inputs.rootsEmpty)
         return if (showsText) view(state, config, targets, inputs.projectRoot, loaded.errors) else null
     }
@@ -135,7 +136,7 @@ object FirstRunView {
             State.UNTRUSTED -> { text = ExecutionPolicy.EXPLORER_HEADLINE; links = listOf(trust, learnMore, checkSetup) }
             State.UNTRUSTED_NO_CONFIG -> { text = "No mutation testing configuration, and this project is not trusted yet"; links = listOf(setUp, learnMore) }
             State.NO_CONFIG -> { text = "No mutation testing configuration"; links = listOf(setUp, learnMore) }
-            State.CONFIG_ERRORS -> { text = configErrors((config as? Config.Errors)?.count ?: 1); links = listOf(openConfig, rerunWizard) }
+            State.CONFIG_ERRORS -> { text = errorSummary((config as? Config.Errors)?.count ?: 1); links = listOf(openConfig, rerunWizard) }
             State.NEWER_CONFIG -> { text = "This config needs a newer plugin version"; links = listOf(checkUpdates, openConfig) }
             State.EXECUTABLE_NOT_FOUND -> {
                 text = "Can't start `${(targets as? Targets.ExecutableNotFound)?.executable.orEmpty()}`: not found"
@@ -167,7 +168,8 @@ object FirstRunView {
         return lines
     }
 
-    private fun configErrors(count: Int) = if (count == 1) "The config has 1 error" else "The config has $count errors"
+    /** The one wording of the config error count, shared by the Explorer and the settings page. */
+    fun errorSummary(count: Int): String = "The config has $count error${if (count == 1) "" else "s"}"
 
     private const val NEWER = "newer than"
 }

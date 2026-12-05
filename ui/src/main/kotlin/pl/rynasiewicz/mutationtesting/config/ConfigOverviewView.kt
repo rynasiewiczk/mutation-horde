@@ -136,7 +136,7 @@ class ConfigOverviewView(
 
     private fun Panel.banner() {
         val first = model.errors.firstOrNull() ?: return
-        val text = "${errorSummary(model.errors.size)}: ${first.message}"
+        val text = "${pl.rynasiewicz.mutationtesting.toolwindow.explorer.FirstRunView.errorSummary(model.errors.size)}: ${first.message}"
         bannerText = text
         row {
             cell(JBLabel(text, AllIcons.General.Error, SwingConstants.LEFT))
@@ -316,8 +316,6 @@ class ConfigOverviewView(
         const val OPEN = "mutation.openSource"
 
         /** "Config file has 1 error" / "Config file has N errors". */
-        fun errorSummary(count: Int): String = "Config file has $count error${if (count == 1) "" else "s"}"
-
         /** The first workspace starts open; a stored choice wins. */
         fun initiallyExpanded(index: Int, stored: Boolean?): Boolean = stored ?: (index == 0)
     }

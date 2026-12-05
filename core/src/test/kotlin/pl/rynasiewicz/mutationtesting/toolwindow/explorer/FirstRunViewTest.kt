@@ -36,7 +36,7 @@ class FirstRunViewTest {
         runs: Boolean = true,
         rootsEmpty: Boolean = false,
         searching: Boolean = false,
-    ) = FirstRunView.Inputs(project, trusted, FirstRunView.Loaded(errors, refusal, listing, runs), rootsEmpty, searching)
+    ) = FirstRunView.Inputs(project, FirstRunView.Loaded(trusted, errors, refusal, listing, runs), rootsEmpty, searching)
 
     private fun texts(v: FirstRunView.View) = v.links.map { it.text }
     private fun targets(v: FirstRunView.View) = v.links.map { it.target }
@@ -75,6 +75,13 @@ class FirstRunViewTest {
         assertEquals("The config has 2 errors", v.text)
         assertEquals(listOf("Open Config", "Re-run Setup Wizard..."), texts(v))
         assertEquals(listOf(Target.OpenConfig(at), Target.Wizard), targets(v))
+    }
+
+    @Test
+    fun `the error count wording is shared and pluralised`() {
+        assertEquals("The config has 0 errors", FirstRunView.errorSummary(0))
+        assertEquals("The config has 1 error", FirstRunView.errorSummary(1))
+        assertEquals("The config has 3 errors", FirstRunView.errorSummary(3))
     }
 
     @Test

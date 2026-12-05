@@ -159,7 +159,7 @@ class ConfigOverviewViewTest : BasePlatformTestCase() {
         committed(1)
         write(ConfigFiles.LOCAL, "{ 'workspaces': [")
         val v = view()
-        assertTrue(v.bannerText.toString(), v.bannerText!!.startsWith("Config file has 1 error: "))
+        assertTrue(v.bannerText.toString(), v.bannerText!!.startsWith("The config has 1 error: "))
         v.goToFirstError()
         assertEquals(1, located.size)
         assertEquals(root.resolve(ConfigFiles.LOCAL), located.single().file)

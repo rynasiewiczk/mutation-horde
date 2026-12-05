@@ -346,11 +346,12 @@ class ExplorerPanel(private val project: Project) : SimpleToolWindowPanel(true, 
         updateNotice = config?.let { c ->
             AdapterUpdates.check(c.workspaces.orEmpty().map { RunRequest.workspaceRoot(root, it) }, AdapterDescriptors.bundled())
         }
-        val listsTargets = FirstRunView.listsTargets(project.isTrustedForMutationRuns(), hasConfig = config != null)
+        val trusted = project.isTrustedForMutationRuns()
+        val listsTargets = FirstRunView.listsTargets(trusted, hasConfig = config != null)
         // `config == null` is repeated only so Kotlin smart-casts `config` below.
         if (config == null || !listsTargets) return emptyList<ExplorerRoot>().also {
             loaded = Loaded(config, emptyMap(), emptyMap())
-            firstRun = FirstRunView.Loaded(result.errors, versionRefusal, null, hasRuns = false)
+            firstRun = FirstRunView.Loaded(trusted, result.errors, versionRefusal, null, hasRuns = false)
         }
         val slots = project.service<MutationRuns>().slots
         val describeCache = project.service<ProjectDescribeCache>().cache
@@ -377,7 +378,7 @@ class ExplorerPanel(private val project: Project) : SimpleToolWindowPanel(true, 
         loaded = Loaded(config, views.associate { it.name to it.discovery }, views.associateBy { it.name })
         val roots = ExplorerModel.roots(views)
         val listing = FirstRunView.Listing(views.flatMap { it.discovery.problems }, views.firstNotNullOfOrNull { it.discovery.startFailure }, roots.any { it.nodes.isNotEmpty() }, views.firstOrNull()?.name)
-        firstRun = FirstRunView.Loaded(result.errors, versionRefusal, listing, hasRuns = views.any { it.history.entries.isNotEmpty() })
+        firstRun = FirstRunView.Loaded(trusted, result.errors, versionRefusal, listing, hasRuns = views.any { it.history.entries.isNotEmpty() })
         return roots
     }
 
@@ -452,7 +453,7 @@ class ExplorerPanel(private val project: Project) : SimpleToolWindowPanel(true, 
         val shown = if (sortByStatus.enabled) filtered.map { it.copy(nodes = ExplorerSort.byStatus(it.nodes)) } else filtered
         tree.emptyText.text = ExplorerModel.emptyText(query) ?: com.intellij.util.ui.StatusText.getDefaultEmptyText()
         val setup = FirstRunView.of(
-            FirstRunView.Inputs(root, project.isTrustedForMutationRuns(), firstRun, roots.isEmpty(), query.isNotBlank()),
+            FirstRunView.Inputs(root, firstRun, roots.isEmpty(), query.isNotBlank()),
         )
         if (setup != null) {
             val maxChars = (tree.visibleRect.width - 2 * com.intellij.util.ui.JBUI.scale(EMPTY_TEXT_INSET))
