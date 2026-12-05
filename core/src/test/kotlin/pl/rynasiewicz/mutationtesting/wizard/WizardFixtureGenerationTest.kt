@@ -23,6 +23,17 @@ class WizardFixtureGenerationTest {
         assertEquals(emptyList<String>(), WizardFixtures.unfixtured(AdapterDescriptors.bundled(), WizardFixtures.discover()))
     }
 
+    @Test
+    fun `a tsconfig beside package json proposes only the TypeScript descriptor`() {
+        val fixture = WizardFixtures.discover().single { it.descriptorId == "strykerjs-ts" && it.case == "ts-suppresses-js" }
+        val project = WizardFixtures.materialize(fixture, scratch.resolve(fixture.case)).toAbsolutePath().normalize()
+
+        val detected = WorkspaceDetection.detect(project, AdapterDescriptors.bundled(), project)
+
+        assertEquals(listOf("strykerjs-ts"), detected.proposals.filter { it.checked }.map { it.descriptor.id })
+        assertTrue(detected.proposals.none { it.descriptor.id == "strykerjs-js" && it.checked })
+    }
+
     @ParameterizedTest(name = "{0}")
     @MethodSource("fixtures")
     fun `generated files equal expected json, with no default and no machine path committed`(fixture: WizardFixture) {

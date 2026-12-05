@@ -43,3 +43,8 @@ test('paths with spaces are kept', () => {
   const dir = project(['my dir/my file.js', 'my dir/my file.test.js']);
   assert.deepEqual(listTargets(dir, {}), [{ target: 'my dir/my file.js', tests: ['my dir/my file.test.js'] }]);
 });
+
+test('skips the extracted adapter under .mutation', () => {
+  const dir = project(['.mutation/adapters/strykerjs/src/cli.mjs', 'keep.js']);
+  assert.deepEqual(listTargets(dir, {}).map((t) => t.target), ['keep.js']);
+});

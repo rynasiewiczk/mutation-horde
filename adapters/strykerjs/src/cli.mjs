@@ -3,8 +3,10 @@ import { pathToFileURL } from 'node:url';
 import { AdapterError, describe } from './describe.mjs';
 import { cleanup } from './cleanup.mjs';
 import { run } from './run.mjs';
+import { listTargets } from './targets.mjs';
+import { listImports } from './imports.mjs';
 
-const USAGE = 'usage: cli.mjs describe --workspace DIR | cleanup --workspace DIR | run --workspace DIR --report-path FILE --events-file FILE [--timeout S] [--jobs N] [--target LIST] [--tests LIST]';
+const USAGE = 'usage: cli.mjs describe --workspace DIR | listTargets --workspace DIR | listImports --workspace DIR | cleanup --workspace DIR | run --workspace DIR --report-path FILE --events-file FILE [--timeout S] [--jobs N] [--target LIST] [--tests LIST]';
 
 function option(args, name) {
   const i = args.indexOf(name);
@@ -39,6 +41,14 @@ ${USAGE}
         }
         return await run({ workspace, params });
       }
+      case 'listTargets':
+        out.write(`${JSON.stringify(listTargets(resolve(option(rest, '--workspace') ?? '.')))}
+`);
+        return 0;
+      case 'listImports':
+        out.write(`${JSON.stringify(listImports(resolve(option(rest, '--workspace') ?? '.')))}
+`);
+        return 0;
       case 'cleanup':
         cleanup(resolve(option(rest, '--workspace') ?? '.'));
         return 0;

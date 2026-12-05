@@ -1,7 +1,7 @@
 import { readdirSync } from 'node:fs';
 import { join } from 'node:path';
 
-const SKIP_DIRS = new Set(['node_modules', '.stryker-tmp', 'dist', '.git']);
+const SKIP_DIRS = new Set(['node_modules', '.stryker-tmp', '.mutation', 'dist', '.git']);
 const SOURCE = /\.(?:[cm]?[jt]s|[jt]sx)$/;
 const DECLARATION = /\.d\.[cm]?ts$/;
 const TEST = /\.(?:test|spec)\.(?:[cm]?[jt]s|[jt]sx)$/;

@@ -107,6 +107,17 @@
       }
     }
   ],
+  "verifySetup": [
+    {
+      "command": [
+        "npm",
+        "install"
+      ],
+      "windows": {
+        "executable": "npm.cmd"
+      }
+    }
+  ],
   "questions": [],
   "workspace": {
     "sources": {
