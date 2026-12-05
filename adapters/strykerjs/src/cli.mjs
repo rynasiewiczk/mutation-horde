@@ -1,15 +1,16 @@
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { AdapterError, describe } from './describe.mjs';
+import { run } from './run.mjs';
 
-const USAGE = 'usage: cli.mjs describe --workspace DIR';
+const USAGE = 'usage: cli.mjs describe --workspace DIR | run --workspace DIR --report-path FILE --events-file FILE [--timeout S] [--jobs N] [--target LIST] [--tests LIST]';
 
 function option(args, name) {
   const i = args.indexOf(name);
   return i >= 0 ? args[i + 1] : undefined;
 }
 
-export function main(argv, out = process.stdout, err = process.stderr) {
+export async function main(argv, out = process.stdout, err = process.stderr) {
   const [command, ...rest] = argv;
   try {
     switch (command) {
@@ -18,6 +19,24 @@ export function main(argv, out = process.stdout, err = process.stderr) {
         for (const w of description.warnings) err.write(`warning: ${w}\n`);
         out.write(`${JSON.stringify(description)}\n`);
         return 0;
+      }
+      case 'run': {
+        const workspace = resolve(option(rest, '--workspace') ?? '.');
+        const params = {
+          reportPath: option(rest, '--report-path'),
+          eventsFile: option(rest, '--events-file'),
+          timeout: option(rest, '--timeout') || undefined,
+          jobs: option(rest, '--jobs') || undefined,
+          target: option(rest, '--target') || undefined,
+          tests: option(rest, '--tests') || undefined,
+        };
+        if (!params.reportPath || !params.eventsFile) {
+          err.write(`--report-path and --events-file are required
+${USAGE}
+`);
+          return 64;
+        }
+        return await run({ workspace, params });
       }
       default:
         err.write(`${command === undefined ? 'no command given' : `unknown command '${command}'`}\n${USAGE}\n`);
@@ -31,5 +50,5 @@ export function main(argv, out = process.stdout, err = process.stderr) {
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  process.exitCode = main(process.argv.slice(2));
+  process.exitCode = await main(process.argv.slice(2));
 }

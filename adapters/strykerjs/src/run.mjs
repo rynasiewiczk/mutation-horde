@@ -1,0 +1,107 @@
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, isAbsolute, join, resolve } from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import { buildRun } from './config.mjs';
+import { CORE_PACKAGE, installedCoreVersion } from './describe.mjs';
+import { EVENTS_ENV, WORKSPACE_ENV, appendEvent } from './events-reporter.mjs';
+import { toWorkspacePath } from './paths.mjs';
+import { mapStatus } from './statuses.mjs';
+import { loadUserConfig } from './user-config.mjs';
+
+const PLUGIN_PATH = fileURLToPath(new URL('./events-reporter.mjs', import.meta.url)).replace(/\\/g, '/');
+
+/** The report with workspace-relative `/` keys, final statuses only and no per-test data when nothing reports it. */
+export function normalizeReport(report, { workspace, testRunner }) {
+  const files = {};
+  let pending = 0;
+  for (const [name, file] of Object.entries(report.files ?? {})) {
+    files[toWorkspacePath(workspace, name)] = {
+      ...file,
+      mutants: file.mutants.map((m) => {
+        if (m.status === 'Pending') pending += 1;
+        return { ...m, id: String(m.id), status: mapStatus(m.status) };
+      }),
+    };
+  }
+  const out = { ...report, files };
+  if (report.testFiles && testRunner !== 'command') {
+    out.testFiles = Object.fromEntries(Object.entries(report.testFiles).map(([n, t]) => [toWorkspacePath(workspace, n), t]));
+  } else delete out.testFiles;
+  return { report: out, pending };
+}
+
+function coreEntry(workspace) {
+  installedCoreVersion(workspace);
+  for (let dir = workspace; ; dir = dirname(dir)) {
+    const pkgDir = join(dir, 'node_modules', ...CORE_PACKAGE.split('/'));
+    try {
+      const pkg = JSON.parse(readFileSync(join(pkgDir, 'package.json'), 'utf8'));
+      const root = pkg.exports?.['.'] ?? pkg.main;
+      const rel = typeof root === 'string' ? root : (root?.import ?? root?.default);
+      return pathToFileURL(join(pkgDir, typeof rel === 'string' ? rel : rel?.default)).href;
+    } catch (e) {
+      if (e.code !== 'ENOENT') throw e;
+    }
+    if (dirname(dir) === dir) throw new Error(`${CORE_PACKAGE} is not installed in ${workspace}`);
+  }
+}
+
+function parseJson(text, name) {
+  if (!text) return undefined;
+  try {
+    return JSON.parse(text);
+  } catch {
+    throw new Error(`${name} is not valid JSON`);
+  }
+}
+
+/** Runs StrykerJS for the controller. Resolves to the number of warnings emitted. */
+export async function run({ workspace, params, env = process.env, importCore = (url) => import(url) }) {
+  const eventsFile = resolve(workspace, params.eventsFile);
+  const reportPath = isAbsolute(params.reportPath) ? params.reportPath : resolve(workspace, params.reportPath);
+  const emit = (event) => appendEvent(eventsFile, event);
+  const warn = (message) => emit({ type: 'warning', message });
+
+  const coreVersion = installedCoreVersion(workspace);
+  const userConfig = await loadUserConfig(workspace);
+  const selection = parseJson(env.MUTATION_MUTATORS, 'MUTATION_MUTATORS');
+  const built = buildRun({
+    userConfig,
+    coreVersion,
+    params: { ...params, reportPath, pluginPath: PLUGIN_PATH },
+    selection,
+  });
+  built.warnings.forEach(warn);
+  if (built.refusal) {
+    warn(built.refusal);
+    emit({ type: 'runFinished', report: params.reportPath, partial: true, partialReason: built.refusal, error: built.refusal });
+    return 1;
+  }
+
+  const configDir = mkdtempSync(join(tmpdir(), 'strykerjs-adapter-'));
+  const configFile = join(configDir, 'stryker.config.json');
+  writeFileSync(configFile, JSON.stringify(built.options));
+  const previous = { events: process.env[EVENTS_ENV], workspace: process.env[WORKSPACE_ENV], cwd: process.cwd() };
+  process.env[EVENTS_ENV] = eventsFile;
+  process.env[WORKSPACE_ENV] = workspace;
+  try {
+    process.chdir(workspace);
+    const { Stryker } = await importCore(coreEntry(workspace));
+    await new Stryker({ configFile }).runMutationTest();
+    const { report, pending } = normalizeReport(JSON.parse(readFileSync(reportPath, 'utf8')), {
+      workspace,
+      testRunner: built.options.testRunner,
+    });
+    writeFileSync(reportPath, JSON.stringify(report));
+    const finished = { type: 'runFinished', report: toWorkspacePath(workspace, reportPath) };
+    if (pending > 0) Object.assign(finished, { partial: true, partialReason: `${pending} mutant(s) never finished and became RuntimeError` });
+    emit(finished);
+    return 0;
+  } finally {
+    process.chdir(previous.cwd);
+    if (previous.events === undefined) delete process.env[EVENTS_ENV]; else process.env[EVENTS_ENV] = previous.events;
+    if (previous.workspace === undefined) delete process.env[WORKSPACE_ENV]; else process.env[WORKSPACE_ENV] = previous.workspace;
+    rmSync(configDir, { recursive: true, force: true });
+  }
+}
