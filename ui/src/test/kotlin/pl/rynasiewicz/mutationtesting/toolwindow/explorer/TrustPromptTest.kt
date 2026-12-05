@@ -1,4 +1,4 @@
-package pl.rynasiewicz.mutationtesting.config
+package pl.rynasiewicz.mutationtesting.toolwindow.explorer
 
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse

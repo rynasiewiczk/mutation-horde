@@ -25,6 +25,7 @@ class FirstRunViewTest {
     private val newer = "f has configVersion 9, newer than the 1 this plugin writes; update the plugin."
     private fun err(message: String = "x") = LocatedError("/a", message, null)
     private val noConfig get() = listOf(err("${ConfigLoader.NO_CONFIG} /p"))
+    private val openConfigTop get() = Target.OpenConfig(FileLocation(project.resolve(ConfigFiles.COMMITTED), 1, 1))
     private val found = Listing(emptyList(), null, anyTarget = true, workspace = "app")
 
     private fun inputs(
@@ -35,7 +36,7 @@ class FirstRunViewTest {
         runs: Boolean = true,
         rootsEmpty: Boolean = false,
         searching: Boolean = false,
-    ) = FirstRunView.Inputs(project, trusted, errors, { refusal }, listing, runs, rootsEmpty, searching)
+    ) = FirstRunView.Inputs(project, trusted, FirstRunView.Loaded(errors, refusal, listing, runs), rootsEmpty, searching)
 
     private fun texts(v: FirstRunView.View) = v.links.map { it.text }
     private fun targets(v: FirstRunView.View) = v.links.map { it.target }
@@ -54,7 +55,7 @@ class FirstRunViewTest {
         val v = FirstRunView.of(inputs(trusted = false, errors = noConfig, listing = null))!!
         assertEquals(State.UNTRUSTED_NO_CONFIG, v.state)
         assertEquals(listOf("Set Up Mutation Testing...", "Learn more"), texts(v))
-        assertEquals(Target.Wizard(configExists = false), v.links.first().target)
+        assertEquals(Target.Wizard, v.links.first().target)
     }
 
     @Test
@@ -63,6 +64,7 @@ class FirstRunViewTest {
         assertEquals(State.NO_CONFIG, v.state)
         assertEquals("No mutation testing configuration", v.text)
         assertEquals(listOf("Set Up Mutation Testing...", "Learn more"), texts(v))
+        assertEquals(Target.Wizard, v.links.first().target)
     }
 
     @Test
@@ -72,7 +74,7 @@ class FirstRunViewTest {
         assertEquals(State.CONFIG_ERRORS, v.state)
         assertEquals("The config has 2 errors", v.text)
         assertEquals(listOf("Open Config", "Re-run Setup Wizard..."), texts(v))
-        assertEquals(listOf(Target.OpenConfig(at), Target.Wizard(configExists = true)), targets(v))
+        assertEquals(listOf(Target.OpenConfig(at), Target.Wizard), targets(v))
     }
 
     @Test
@@ -87,24 +89,22 @@ class FirstRunViewTest {
         assertEquals("This config needs a newer plugin version", v.text)
         assertEquals(listOf("Check for Updates...", "Open Config"), texts(v))
         assertEquals(Target.CheckUpdates, v.links.first().target)
+        assertEquals(openConfigTop, v.links.last().target)
     }
 
     @Test
-    fun `a version refusal without config errors is ignored and never asked`() {
-        var asked = false
-        val i = FirstRunView.Inputs(project, true, emptyList(), { asked = true; newer }, found, true, false, false)
-        assertNull(FirstRunView.of(i))
-        assertEquals(false, asked)
-        assertEquals(Config.Ok, FirstRunView.config(emptyList()) { newer })
+    fun `a version refusal without config errors is ignored`() {
+        assertNull(FirstRunView.of(inputs(refusal = newer)))
+        assertEquals(Config.Ok, FirstRunView.config(emptyList(), newer))
     }
 
     @Test
     fun `config classes`() {
-        assertEquals(Config.Ok, FirstRunView.config(emptyList()) { null })
-        assertEquals(Config.Absent, FirstRunView.config(noConfig) { newer })
-        assertEquals(Config.Newer, FirstRunView.config(listOf(err())) { newer })
-        assertEquals(Config.Errors(2), FirstRunView.config(listOf(err(), err("y"))) { "f is not valid JSON" })
-        assertEquals(Config.Errors(1), FirstRunView.config(listOf(err())) { null })
+        assertEquals(Config.Ok, FirstRunView.config(emptyList(), null))
+        assertEquals(Config.Absent, FirstRunView.config(noConfig, newer))
+        assertEquals(Config.Newer, FirstRunView.config(listOf(err()), newer))
+        assertEquals(Config.Errors(2), FirstRunView.config(listOf(err(), err("y")), "f is not valid JSON"))
+        assertEquals(Config.Errors(1), FirstRunView.config(listOf(err()), null))
     }
 
     @Test
@@ -115,6 +115,7 @@ class FirstRunViewTest {
         assertEquals("Can't start `mvnw`: not found", v.text)
         assertEquals(listOf("Open Config", "Show Output", "Check Setup"), texts(v))
         assertEquals(listOf(Target.ShowRunOutput, Target.CheckSetup), targets(v).drop(1))
+        assertEquals(openConfigTop, v.links.first().target)
     }
 
     @Test
@@ -135,6 +136,7 @@ class FirstRunViewTest {
         assertEquals(State.LIST_TARGETS_FAILED, v.state)
         assertEquals("Listing targets failed", v.text)
         assertEquals(listOf("Open Config", "Show Output", "Check Setup"), texts(v))
+        assertEquals(openConfigTop, v.links.first().target)
     }
 
     @Test
@@ -142,6 +144,19 @@ class FirstRunViewTest {
         val v = FirstRunView.of(inputs(listing = Listing(emptyList(), null, false, "app")))!!
         assertEquals(State.NO_TARGETS, v.state)
         assertEquals("No targets found in app", v.text)
+    }
+
+    @Test
+    fun `zero targets with no workspace name does not end in a dangling in`() {
+        val v = FirstRunView.of(inputs(listing = Listing(emptyList(), null, false, null)))!!
+        assertEquals("No targets found", v.text)
+    }
+
+    @Test
+    fun `trusted with a config but no listing yet shows no runs or the tree`() {
+        val none = FirstRunView.of(inputs(listing = null, runs = false, rootsEmpty = true))!!
+        assertEquals(State.READY_NO_RUNS, none.state)
+        assertNull(FirstRunView.of(inputs(listing = null, runs = true)))
     }
 
     @Test
@@ -202,21 +217,12 @@ class FirstRunViewTest {
     }
 
     @Test
-    fun `open config targets the lowest line, not the reported order`() {
-        fun located(line: Int?) = LocatedError("/workspaces", "required", line?.let { FileLocation(project.resolve(ConfigFiles.COMMITTED), it, 1) })
-        assertEquals(FileLocation(project.resolve(ConfigFiles.COMMITTED), 3, 1), FirstRunView.configTarget(project, listOf(located(9), located(null), located(3), located(5))))
-    }
-
-    @Test
-    fun `an error with no known line opens the committed file at the top`() {
-        assertEquals(FileLocation(project.resolve(ConfigFiles.COMMITTED), 1, 1), FirstRunView.configTarget(project, listOf(err())))
-    }
-
-    @Test
     fun `wrap breaks long text after spaces and path separators within the limit`() {
         assertEquals(listOf("No config in", "C:\\Users\\", "alice\\Project"), FirstRunView.wrap("No config in C:\\Users\\alice\\Project", 14))
         assertEquals(listOf("abcd", "ef"), FirstRunView.wrap("abcdef", 4))
         assertEquals(listOf("short"), FirstRunView.wrap("short", 40))
         assertEquals(emptyList<String>(), FirstRunView.wrap("  ", 4))
+        assertEquals(listOf("/abcd", "ef"), FirstRunView.wrap("/abcdef", 5))
+        assertEquals(listOf("/abc", "def"), FirstRunView.wrap("/abcdef", 4))
     }
 }

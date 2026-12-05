@@ -1,6 +1,6 @@
 package pl.rynasiewicz.mutationtesting.toolwindow.explorer
 
-import pl.rynasiewicz.mutationtesting.config.ConfigFiles
+import pl.rynasiewicz.mutationtesting.config.ConfigTarget
 import pl.rynasiewicz.mutationtesting.config.ConfigLoader
 import pl.rynasiewicz.mutationtesting.config.ConfigVersionGuard
 import pl.rynasiewicz.mutationtesting.config.FileLocation
@@ -43,8 +43,8 @@ object FirstRunView {
         data class Browse(val url: String) : Target
         data class OpenConfig(val location: FileLocation) : Target
 
-        /** The setup wizard; [configExists] is whether a committed config is already there to rewrite. */
-        data class Wizard(val configExists: Boolean) : Target
+        /** The setup wizard; whether a committed config is already there to rewrite is checked when the link is followed. */
+        data object Wizard : Target
         data object CheckUpdates : Target
         data object ShowRunOutput : Target
         data object CheckSetup : Target
@@ -60,19 +60,17 @@ object FirstRunView {
     data class Listing(val problems: List<String>, val startFailure: StartFailure?, val anyTarget: Boolean, val workspace: String?)
 
     /**
-     * What the Explorer loaded. [listing] is null until a listing was attempted. [versionRefusal] is asked only when there
-     * are config errors. [rootsEmpty] and [searching] say whether the tree has rows and whether a search filter is typed.
+     * One load's facts, published together so a render never mixes two loads. [listing] is null until a listing was attempted.
+     * [versionRefusal] is the version guard's message for the committed file and matters only when there are [errors].
      */
-    class Inputs(
-        val projectRoot: Path,
-        val trusted: Boolean,
-        val errors: List<LocatedError>,
-        val versionRefusal: () -> String?,
-        val listing: Listing?,
-        val hasRuns: Boolean,
-        val rootsEmpty: Boolean,
-        val searching: Boolean,
-    )
+    data class Loaded(val errors: List<LocatedError>, val versionRefusal: String?, val listing: Listing?, val hasRuns: Boolean) {
+        companion object {
+            val NONE = Loaded(emptyList(), null, null, false)
+        }
+    }
+
+    /** [rootsEmpty] and [searching] say whether the tree has rows and whether a search filter is typed. */
+    class Inputs(val projectRoot: Path, val trusted: Boolean, val loaded: Loaded, val rootsEmpty: Boolean, val searching: Boolean)
 
     const val LEARN_MORE_URL = "https://github.com/rynasiewicz/mutation-horde#readme"
 
@@ -84,17 +82,18 @@ object FirstRunView {
 
     /** The first-run view to show, or null when the tree (or a search with no hits) is shown instead. */
     fun of(inputs: Inputs): View? {
-        val config = config(inputs.errors, inputs.versionRefusal)
-        val targets = targets(inputs.listing)
-        val state = state(inputs.trusted, config, targets, inputs.hasRuns)
+        val loaded = inputs.loaded
+        val config = config(loaded.errors, loaded.versionRefusal)
+        val targets = targets(loaded.listing)
+        val state = state(inputs.trusted, config, targets, loaded.hasRuns)
         val showsText = !inputs.searching && (state != State.READY_NO_RUNS || inputs.rootsEmpty)
-        return if (showsText) view(state, config, targets, inputs.projectRoot, inputs.errors) else null
+        return if (showsText) view(state, config, targets, inputs.projectRoot, loaded.errors) else null
     }
 
-    fun config(errors: List<LocatedError>, versionRefusal: () -> String?): Config = when {
+    fun config(errors: List<LocatedError>, versionRefusal: String?): Config = when {
         errors.isEmpty() -> Config.Ok
         errors.first().message.startsWith(ConfigLoader.NO_CONFIG) -> Config.Absent
-        versionRefusal()?.contains(NEWER) == true -> Config.Newer
+        versionRefusal?.contains(NEWER) == true -> Config.Newer
         else -> Config.Errors(errors.size)
     }
 
@@ -123,9 +122,9 @@ object FirstRunView {
     fun view(state: State, config: Config, targets: Targets, projectRoot: Path, errors: List<LocatedError>): View? {
         val trust = Link("Trust Project...", Target.Trust)
         val learnMore = Link("Learn more", Target.Browse(LEARN_MORE_URL))
-        val setUp = Link("Set Up Mutation Testing...", Target.Wizard(configExists = false))
-        val openConfig = Link("Open Config", Target.OpenConfig(configTarget(projectRoot, errors)))
-        val rerunWizard = Link("Re-run Setup Wizard...", Target.Wizard(configExists = true))
+        val setUp = Link("Set Up Mutation Testing...", Target.Wizard)
+        val openConfig = Link("Open Config", Target.OpenConfig(ConfigTarget.of(projectRoot, errors)))
+        val rerunWizard = Link("Re-run Setup Wizard...", Target.Wizard)
         val checkUpdates = Link("Check for Updates...", Target.CheckUpdates)
         val showOutput = Link("Show Output", Target.ShowRunOutput)
         val checkSetup = Link("Check Setup", Target.CheckSetup)
@@ -143,20 +142,12 @@ object FirstRunView {
                 links = listOf(openConfig, showOutput, checkSetup)
             }
             State.LIST_TARGETS_FAILED -> { text = "Listing targets failed"; links = listOf(openConfig, showOutput, checkSetup) }
-            State.NO_TARGETS -> { text = "No targets found in ${(targets as? Targets.Zero)?.workspace.orEmpty()}"; links = listOf(openConfig, showOutput, checkSetup) }
+            State.NO_TARGETS -> { text = (targets as? Targets.Zero)?.workspace?.takeIf { it.isNotEmpty() }?.let { "No targets found in $it" } ?: "No targets found"; links = listOf(openConfig, showOutput, checkSetup) }
             State.READY_NO_RUNS -> { text = "No runs yet"; links = listOf(run) }
             State.READY -> return null
         }
         return View(state, text, links)
     }
-
-    /**
-     * Where "Open config" lands: the located error with the lowest line (the file's first problem, whatever order the loader
-     * reported them in), else the top of the committed file.
-     */
-    fun configTarget(projectRoot: Path, loadErrors: List<LocatedError>): FileLocation =
-        loadErrors.mapNotNull { it.location }.minWithOrNull(compareBy({ it.line }, { it.column }))
-            ?: FileLocation(projectRoot.resolve(ConfigFiles.COMMITTED), 1, 1)
 
     /**
      * Splits [text] into lines of at most [maxChars], breaking after a space or path separator when one falls in the line,

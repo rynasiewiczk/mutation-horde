@@ -1,8 +1,9 @@
-package pl.rynasiewicz.mutationtesting.config
+package pl.rynasiewicz.mutationtesting.toolwindow.explorer
 
 import com.intellij.ide.trustedProjects.TrustedProjects
 import com.intellij.ide.trustedProjects.TrustedProjectsListener
 import com.intellij.openapi.project.Project
+import pl.rynasiewicz.mutationtesting.config.ConfigFiles
 
 /** Trust confirmation for the Explorer's first-run state. */
 object TrustPrompt {
