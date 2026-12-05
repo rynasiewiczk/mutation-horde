@@ -1,5 +1,7 @@
 package pl.rynasiewicz.mutationtesting.toolwindow.explorer
 
+import pl.rynasiewicz.mutationtesting.run.ExecutionPolicy
+
 /**
  * What the Explorer shows before there is anything to list, as a plain function of the project's trust, its config and the
  * last target listing. Sentence-case copy; every state names the links it offers.
@@ -55,7 +57,7 @@ enum class FirstRunState {
 
         /** The text for [state]; [config] and [targets] supply the counts and names it mentions. Null for [READY], which has a tree. */
         fun view(state: FirstRunState, config: Config = Config.Ok, targets: Targets = Targets.Found): View? = when (state) {
-            UNTRUSTED -> View("Mutation runs and test discovery are off until you trust this project", listOf(Link.TRUST, Link.LEARN_MORE, Link.CHECK_SETUP))
+            UNTRUSTED -> View(ExecutionPolicy.EXPLORER_HEADLINE, listOf(Link.TRUST, Link.LEARN_MORE, Link.CHECK_SETUP))
             UNTRUSTED_NO_CONFIG -> View("No mutation testing configuration, and this project is not trusted yet", listOf(Link.SET_UP, Link.LEARN_MORE))
             NO_CONFIG -> View("No mutation testing configuration", listOf(Link.SET_UP, Link.LEARN_MORE))
             CONFIG_ERRORS -> View(configErrors((config as? Config.Errors)?.count ?: 1), listOf(Link.OPEN_CONFIG, Link.RERUN_WIZARD))

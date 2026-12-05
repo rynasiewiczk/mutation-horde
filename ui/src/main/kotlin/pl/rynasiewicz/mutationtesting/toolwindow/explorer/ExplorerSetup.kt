@@ -15,7 +15,6 @@ object ExplorerSetup {
     const val LEARN_MORE_URL = "https://github.com/rynasiewicz/mutation-horde#readme"
     const val OPEN_CONFIG_TEXT = "Open Config"
 
-    const val COPY_PROMPT_UNTRUSTED = "Trust this project in the Mutation Explorer before copying a prompt: it reads the project's tests."
     const val TRUST_DIALOG_TITLE = "Trust Project to Run Mutation Commands?"
     const val TRUST_DIALOG_YES = "Trust Project"
     const val TRUST_DIALOG_NO = "Don't Trust"

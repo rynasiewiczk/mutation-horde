@@ -20,13 +20,9 @@ class GuardedLauncher(
 ) {
     /** Returns whether the command was started. */
     fun launch(argv: List<String>, env: Map<String, String>, workingDir: Path): Boolean {
-        if (!isTrusted()) {
-            notify("Mutation runs start commands from the project's config, so they stay off until you trust this project.")
-            return false
-        }
-        val errors = configErrors()
-        if (errors.isNotEmpty()) {
-            notify("The mutation config has errors: " + errors.joinToString("; ") { it.message })
+        val refusal = ExecutionPolicy.launchRefusal(isTrusted(), configErrors().map { it.message })
+        if (refusal != null) {
+            notify(refusal)
             return false
         }
         delegate.launch(argv, env, workingDir)

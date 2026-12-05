@@ -4,6 +4,7 @@ import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
+import pl.rynasiewicz.mutationtesting.run.ExecutionPolicy
 import org.junit.jupiter.api.io.TempDir
 import pl.rynasiewicz.mutationtesting.config.Adapter
 import pl.rynasiewicz.mutationtesting.config.Capability
@@ -202,9 +203,9 @@ class RunConfigCheckTest {
             listTargets = { launches++; CaptureOutcome.Printed("[]") },
             discover = { Discovery(emptyList(), emptyList()) },
         )
-        assertTrue(problems.single().contains("trust"))
+        assertEquals(ExecutionPolicy.refusal(ExecutionPolicy.Reason.RUN), problems.single())
         assertEquals(0, launches)
-        assertFalse(choices.error.isNullOrEmpty())
+        assertEquals(ExecutionPolicy.refusal(ExecutionPolicy.Reason.DISCOVERY), choices.error)
     }
 
     @Test

@@ -30,7 +30,7 @@ class GuardedLauncherTest {
     fun `an untrusted project starts no process and says why`() {
         assertEquals(listOf(false, false, false, false), launchEach())
         assertEquals(emptyList<List<String>>(), delegate.launched)
-        assertTrue(notices.isNotEmpty() && notices.all { "trust" in it.lowercase() })
+        assertEquals(List(4) { ExecutionPolicy.refusal(ExecutionPolicy.Reason.RUN) }, notices)
     }
 
     @Test
@@ -47,7 +47,7 @@ class GuardedLauncherTest {
         errors = listOf(LocatedError("/configVersion", "bad", null))
         assertFalse(guarded.launch(listOf("run"), emptyMap(), Path.of(".")))
         assertEquals(emptyList<List<String>>(), delegate.launched)
-        assertTrue(notices.single().contains("bad"))
+        assertEquals("The mutation config has errors: bad", notices.single())
     }
 
     @Test

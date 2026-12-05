@@ -8,6 +8,7 @@ import com.intellij.openapi.components.service
 import com.intellij.openapi.ide.CopyPasteManager
 import com.intellij.openapi.progress.ProgressManager
 import pl.rynasiewicz.mutationtesting.config.isTrustedForMutationRuns
+import pl.rynasiewicz.mutationtesting.run.ExecutionPolicy
 import com.intellij.openapi.project.DumbAwareAction
 import pl.rynasiewicz.mutationtesting.config.ConfigLoader
 import pl.rynasiewicz.mutationtesting.controller.PromptException
@@ -57,7 +58,7 @@ class CopyRunPromptAction : DumbAwareAction("Copy as Prompt", "Copies the worksp
         val target = target(properties, e.getData(AbstractTestProxy.DATA_KEY)) ?: return
         val projectRoot = Path.of(project.basePath ?: return)
         if (!project.isTrustedForMutationRuns()) {
-            com.intellij.openapi.ui.Messages.showInfoMessage(project, pl.rynasiewicz.mutationtesting.toolwindow.explorer.ExplorerSetup.COPY_PROMPT_UNTRUSTED, TITLE)
+            com.intellij.openapi.ui.Messages.showInfoMessage(project, ExecutionPolicy.refusal(ExecutionPolicy.Reason.READ_TESTS), TITLE)
             return
         }
         val result = runCatching {

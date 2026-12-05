@@ -35,8 +35,9 @@ class HardCodedScanTest {
         ("config/ConfigDisplay.kt" to "120") to "longest one-line text shown before a View link; display width, not configuration",
         ("config/ConfigOverview.kt" to "\"^/workspaces/(\\\\d+)(/.*)\$\"") to "reads the workspace index of a merged-config pointer; the pointer syntax of the config, not configuration",
         ("controller/CommandRunner.kt" to "10") to "how many trailing stderr lines a failed capture keeps; plumbing, no effect on results",
-        ("toolwindow/explorer/FirstRunState.kt" to "\"Mutation runs and test discovery are off until you trust this project\"") to "user-facing empty-state sentence, not configuration",
         ("wizard/SetupCheck.kt" to "\"\"\"\\\$\\{(workspaceRoot|adapterDir|projectRoot|configDir)}|^\\.{1,2}[/\\\\]\"\"\"") to "recognises a probe program found through the checked-out repo; command syntax, not configuration",
+        ("run/ExecutionPolicy.kt" to "\"Mutation runs and test discovery stay off until you trust this project\"") to "user-facing Explorer headline, not configuration",
+        ("run/ExecutionPolicy.kt" to "\"\"\"\\\$\\{(workspaceRoot|adapterDir|projectRoot|configDir)}|^\\.{1,2}[/\\\\]\"\"\"") to "recognises a probe program found through the checked-out repo; command syntax, not configuration",
         ("toolwindow/explorer/ExplorerSetup.kt" to "\"https://github.com/rynasiewicz/mutation-horde#readme\"") to "Learn more link target; a documentation URL, not a workspace path",
         ("controller/CommandRunner.kt" to "50") to "poll interval of the run loop in ms; plumbing, no effect on results",
         ("controller/CommandRunner.kt" to "8192") to "stream read buffer size; plumbing, no effect on results",
@@ -171,6 +172,21 @@ class HardCodedScanTest {
     private fun rootFiles() = roots.flatMap { root -> Files.list(root).use { s -> s.filter { Files.isRegularFile(it) && it.toString().endsWith(".kt") }.toList() }.map { root to it } }
 
     private fun violations() = (scanTree() + rootFiles().flatMap { (root, file) -> HardCodedScan.scan(root.relativize(file).toString(), Files.readString(file)) }).filter { !allowed(it, lineText(it)) }
+
+    /** The trust refusal sentences live only in the execution policy; every surface asks it. */
+    @Test
+    fun `no trust refusal sentence is written outside the execution policy`() {
+        val pending = setOf("wizard/WizardVerification.kt")
+        val offenders = roots.flatMap { root ->
+            Files.walk(root).use { stream ->
+                stream.filter { it.toString().endsWith(".kt") }.toList().filter { file ->
+                    val rel = root.relativize(file).toString().replace('\\', '/')
+                    rel != "run/ExecutionPolicy.kt" && rel !in pending && Files.readString(file).contains("you trust this project")
+                }.map { root.relativize(it).toString() }
+            }
+        }
+        assertEquals(emptyList<String>(), offenders)
+    }
 
     @Test
     fun `controller sources hold no hard-coded values outside the allow-list`() {

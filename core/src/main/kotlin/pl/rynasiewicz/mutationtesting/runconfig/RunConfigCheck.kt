@@ -12,6 +12,7 @@ import pl.rynasiewicz.mutationtesting.controller.CaptureOutcome
 import pl.rynasiewicz.mutationtesting.discovery.Discovery
 import pl.rynasiewicz.mutationtesting.discovery.TargetsRejected
 import pl.rynasiewicz.mutationtesting.protocol.ProtocolSchema
+import pl.rynasiewicz.mutationtesting.run.ExecutionPolicy
 import java.nio.file.Files
 import java.nio.file.Path
 
@@ -35,7 +36,7 @@ data class Gates(val timeout: Boolean, val sample: Boolean, val nested: Boolean,
 /** Validates a run configuration against the merged config; no command is started. */
 class RunConfigCheck(private val isTrusted: () -> Boolean, private val isRunning: (String) -> Boolean) {
     fun check(settings: RunSettings, projectRoot: Path): List<String> {
-        if (!isTrusted()) return listOf(UNTRUSTED)
+        if (!isTrusted()) return listOf(ExecutionPolicy.refusal(ExecutionPolicy.Reason.RUN))
         val base = ConfigLoader.load(projectRoot, emptyList())
         if (base.errors.isNotEmpty()) return errors(base)
         if (settings.legacyRerun) return listOf("This run configuration is a re-run saved by an older version; run Re-run this mutant again from the Explorer")
@@ -88,7 +89,6 @@ class RunConfigCheck(private val isTrusted: () -> Boolean, private val isRunning
     companion object {
         private const val PROTOCOL_VERSION = "protocolVersion"
         private const val JOBS_IGNORED = "jobs is set, but the adapter does not declare parallel jobs"
-        private const val UNTRUSTED = "Mutation runs start commands from the project's config, so they stay off until you trust this project."
 
         fun workspaceNames(load: LoadResult): List<String> =
             load.merged?.path("workspaces")?.mapNotNull { it.path("name").textValue() }.orEmpty()
@@ -111,7 +111,7 @@ data class TargetChoices(val targets: List<String>, val error: String?, val deta
             discover: () -> Discovery,
         ): TargetChoices {
             if (workspace.adapter?.listTargets == null) return TargetChoices(discover().targets.map { it.path }, null)
-            if (!isTrusted()) return TargetChoices(emptyList(), "Targets are not listed until you trust this project.")
+            if (!isTrusted()) return TargetChoices(emptyList(), ExecutionPolicy.refusal(ExecutionPolicy.Reason.DISCOVERY))
             return when (val outcome = listTargets()) {
                 is CaptureOutcome.Printed -> try {
                     TargetChoices(Discovery.fromListTargets(outcome.output).targets.map { it.path }, null)
