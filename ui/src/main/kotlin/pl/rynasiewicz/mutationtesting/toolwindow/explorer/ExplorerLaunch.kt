@@ -56,6 +56,7 @@ object ExplorerLaunch {
         "Settings" to "Open the mutation testing settings",
         "Restore Dismissed Badges" to "Show every dismissed 'Outdated: tests changed' badge again",
         MutationTerms.RERUN_WIZARD to "Run the setup wizard again; finishing it rewrites the mutation configuration files",
+        ExplorerActions.CHECK_SETUP to "Check the trust, configuration and adapters and report what is missing",
     )
 
     private const val NOTIFICATION_GROUP = MutationTerms.NOTIFICATION_GROUP_ID

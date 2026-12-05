@@ -98,6 +98,7 @@ class HardCodedScanTest {
         ("wizard/ui/WizardDialog.kt" to "12") to "scan-failure details text rows; layout only, no effect on results",
         ("wizard/ui/WizardDialog.kt" to "520") to "scan-failure dialog preferred width; Swing layout, no effect on results",
         ("wizard/ui/WizardDialog.kt" to "240") to "scan-failure dialog preferred height; Swing layout, no effect on results",
+        ("wizard/ui/WizardDialog.kt" to "140") to "prerequisite hint box preferred height; Swing layout, no effect on results",
         ("wizard/ui/WizardDialog.kt" to "2") to "column index of the workspace table's root column; Swing table model",
         ("wizard/BundledAdapters.kt" to "\"\$ROOT/index.json\"") to "bundled index of the adapter bundles the build writes",
         ("wizard/BundledAdapters.kt" to "\"\$ROOT/\$adapter/bundle.json\"") to "bundled adapter manifest the build writes",

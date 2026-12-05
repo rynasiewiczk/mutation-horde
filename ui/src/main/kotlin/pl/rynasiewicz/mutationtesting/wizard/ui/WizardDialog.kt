@@ -193,7 +193,9 @@ class WizardDialog(private val project: Project, private val flow: WizardFlow) :
         return JPanel(BorderLayout()).apply {
             add(JPanel(BorderLayout()).apply { add(JBLabel("<html>${PrerequisiteGuide.HEADER}</html>"), BorderLayout.NORTH); add(prereqBanner, BorderLayout.SOUTH) }, BorderLayout.NORTH)
             add(JBScrollPane(prereqTable), BorderLayout.CENTER)
-            add(JPanel(BorderLayout()).apply { add(buttons, BorderLayout.NORTH); add(prereqMessage, BorderLayout.CENTER) }, BorderLayout.SOUTH)
+            // A hint can be a whole pom snippet: keep it in a bounded, scrollable box so it never pushes the table out.
+            val message = JBScrollPane(prereqMessage).apply { preferredSize = JBUI.size(0, 140); border = JBUI.Borders.empty() }
+            add(JPanel(BorderLayout()).apply { add(buttons, BorderLayout.NORTH); add(message, BorderLayout.CENTER) }, BorderLayout.SOUTH)
         }
     }
 

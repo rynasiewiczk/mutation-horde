@@ -6,7 +6,7 @@ import org.junit.jupiter.api.Test
 class ExplorerLaunchTest {
     @Test
     fun `every toolbar action has a non-blank description`() {
-        val names = listOf("Run", "Run Outdated", "Copy as Prompt", "Needs Attention", "Sort by Status", "Refresh", "Settings", "Restore Dismissed Badges", pl.rynasiewicz.mutationtesting.MutationTerms.RERUN_WIZARD)
+        val names = listOf("Run", "Run Outdated", "Copy as Prompt", "Needs Attention", "Sort by Status", "Refresh") + ExplorerActions.gear
         names.forEach { assertTrue(ExplorerLaunch.description(it).isNotBlank(), it) }
     }
 
