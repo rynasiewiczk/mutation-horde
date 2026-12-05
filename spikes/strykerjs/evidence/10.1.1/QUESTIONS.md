@@ -1,0 +1,12 @@
+# Open questions (research.md section 7), StrykerJS 10.1.1, vitest 5 runner
+
+Runs used a scratch copy of the fixture (node_modules junctioned, nothing in the fixture touched). Reports and configs are in q/ (q/dis.js and q/multi.test.js are the extra sources added to the copy).
+
+- Q2 mutate range edge: a mutant is included only when fully inside the range (columns 1-based start, end exclusive of the mutant's end). `src/math.js:2:3-2:12` with mutant at 2:10-2:15 gave 0 mutants (straddle.json). `src/math.js:1:1-3:1` included both mutants, 2:10-2:15 and 1:27-3:2 (straddle2.json).
+- Q3 incremental: NOT dropped. `incremental: true` in a user config was honoured (log "No incremental result file found", reports/stryker-incremental.json written). The adapter must force `incremental: false` itself.
+- Q4 testFiles: vitest runner honours the run-wide `testFiles` (tf.json: strings tests only -> math mutants Survived with 0 covering tests, not NoCoverage; tf2.json: multi.test.js only -> killedBy limited to its tests 0,1,2). Use testSelection mapping to this; audit narrowing needs the adapter to treat Survived-with-no-coveredBy as not-tested. Only vitest installed: jest and mocha NOT answered (no install allowed).
+- Q4 killedBy: default bail gives one id (bail.json: ["0"]); `disableBail: true` gives all killing tests (nobail.json: ["0","10","11","12"]). vitest only.
+- Q4 ignorers plugin: works. A plugin `{kind:'Ignore', name, injectableClass}` exported as `strykerPlugins` with `ignorers:["call-ignorer"]` ignored Math.max call mutants before testing (ign.json/ign.mjs: status Ignored, statusReason = plugin string, never executed).
+- Q5 disabled mutant testable: no switch found. DirectiveBookkeeper (instrumenter) ignores at instrumentation, no option; mutants never run. Not testable.
+- Q6 report form: `// Stryker disable next-line X: why` -> status Ignored, statusReason "why"; with no reason -> "Ignored using a comment" (dis.json). No killedBy, coveredBy empty.
+- Q7 mutator names: report `mutatorName` is PascalCase StrykerJS names (ArithmeticOperator, ArrayDeclaration, BlockStatement, ConditionalExpression, EqualityOperator, MethodExpression, StringLiteral, UpdateOperator). StrykerMutatorTypes.kt keys are lower-case .NET display names, so token() returns null for all of them. The disable-comment token is the mutatorName itself (case-insensitive, or `all`); the Explorer needs a JS path using it directly.

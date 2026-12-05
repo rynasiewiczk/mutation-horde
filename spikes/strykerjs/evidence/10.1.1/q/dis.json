@@ -1,0 +1,1 @@
+{"testRunner":"vitest","checkers":["typescript"],"tsconfigFile":"tsconfig.json","reporters":["json"],"coverageAnalysis":"perTest","timeoutMS":5000,"jsonReporter":{"fileName":"reports/dis.json"},"mutate":["src/dis.js"],"disableBail":true}

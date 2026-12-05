@@ -1,0 +1,1 @@
+{"testRunner":"vitest","checkers":["typescript"],"tsconfigFile":"tsconfig.json","reporters":["json"],"coverageAnalysis":"perTest","timeoutMS":5000,"jsonReporter":{"fileName":"reports/ign.json"},"mutate":["src/math.js"],"disableBail":true,"ignorers":["call-ignorer"],"plugins":["@stryker-mutator/*","./ign.mjs"]}
