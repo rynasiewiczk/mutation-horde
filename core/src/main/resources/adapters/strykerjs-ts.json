@@ -1,0 +1,231 @@
+{
+  "$schema": "../schema/adapter-descriptor.schema.json",
+  "descriptorVersion": 1,
+  "id": "strykerjs-ts",
+  "displayName": "TypeScript (StrykerJS)",
+  "adapter": "strykerjs",
+  "mutatorSelection": "pre-test-filter",
+  "markers": [
+    "tsconfig.json"
+  ],
+  "gitignore": [
+    ".stryker-tmp/",
+    "reports/"
+  ],
+  "extract": {
+    "buildOutput": [
+      "**/node_modules/**"
+    ],
+    "include": [
+      "src/**",
+      "package.json"
+    ],
+    "exclude": [
+      "**/*.test.mjs"
+    ]
+  },
+  "prerequisites": [
+    {
+      "id": "node",
+      "kind": "tool",
+      "description": "Node.js, which runs the adapter and StrykerJS",
+      "command": [
+        "node",
+        "--version"
+      ],
+      "windows": {
+        "executable": "node.exe"
+      },
+      "versionPattern": "^v(\\d+\\.\\d+\\.\\d+)",
+      "minVersion": "22",
+      "hint": "Install Node.js 22 or newer (https://nodejs.org) and put node on PATH",
+      "install": {
+        "docs": "https://nodejs.org/en/download",
+        "runBy": "user"
+      }
+    },
+    {
+      "id": "strykerCore",
+      "kind": "buildFileContains",
+      "description": "StrykerJS core 10.x, installed in the project",
+      "files": [
+        "package.json"
+      ],
+      "pattern": "\"@stryker-mutator/core\"",
+      "hint": "Install it in the project: npm install --save-dev @stryker-mutator/core (10.x; the adapter is tested with 10.1.1)",
+      "install": {
+        "command": [
+          "npm",
+          "install",
+          "--save-dev",
+          "@stryker-mutator/core"
+        ],
+        "runBy": "user",
+        "docs": "https://stryker-mutator.io/docs/stryker-js/getting-started/",
+        "windows": {
+          "executable": "npm.cmd"
+        }
+      },
+      "versionPattern": "\"@stryker-mutator/core\"\\s*:\\s*\"[\\^~]?(\\d+(?:\\.\\d+)*)",
+      "minVersion": "10",
+      "supported": {
+        "from": "10.0.0",
+        "before": "11.0.0",
+        "label": "10.x"
+      }
+    },
+    {
+      "id": "strykerRunner",
+      "kind": "buildFileContains",
+      "description": "A StrykerJS test runner plugin",
+      "files": [
+        "package.json"
+      ],
+      "pattern": "\"@stryker-mutator/(?:vitest|jest|mocha|karma|jasmine|cucumber|tap)-runner\"",
+      "hint": "Install the runner plugin matching your tests, e.g. npm install --save-dev @stryker-mutator/vitest-runner (or jest-runner, mocha-runner)",
+      "install": {
+        "command": [
+          "npm",
+          "install",
+          "--save-dev",
+          "@stryker-mutator/vitest-runner"
+        ],
+        "runBy": "user",
+        "docs": "https://stryker-mutator.io/docs/stryker-js/getting-started/",
+        "windows": {
+          "executable": "npm.cmd"
+        }
+      }
+    },
+    {
+      "id": "strykerChecker",
+      "kind": "buildFileContains",
+      "description": "The StrykerJS TypeScript checker, which drops mutants that do not compile",
+      "files": [
+        "package.json"
+      ],
+      "pattern": "\"@stryker-mutator/typescript-checker\"",
+      "hint": "npm install --save-dev @stryker-mutator/typescript-checker",
+      "install": {
+        "command": [
+          "npm",
+          "install",
+          "--save-dev",
+          "@stryker-mutator/typescript-checker"
+        ],
+        "runBy": "user",
+        "docs": "https://stryker-mutator.io/docs/stryker-js/getting-started/",
+        "windows": {
+          "executable": "npm.cmd"
+        }
+      }
+    }
+  ],
+  "questions": [],
+  "workspace": {
+    "sources": {
+      "include": [
+        "**/*.ts",
+        "**/*.tsx",
+        "**/*.mts"
+      ],
+      "exclude": [
+        "**/node_modules/**",
+        "**/dist/**",
+        "**/*.test.*",
+        "**/*.spec.*",
+        "**/*.d.ts"
+      ]
+    },
+    "tests": {
+      "include": [
+        "**/*.test.*",
+        "**/*.spec.*"
+      ],
+      "exclude": [
+        "**/node_modules/**"
+      ],
+      "preset": "ts",
+      "manifests": [
+        "{package.json,**/package.json}",
+        "{package-lock.json,**/package-lock.json}",
+        "{pnpm-lock.yaml,**/pnpm-lock.yaml}",
+        "{yarn.lock,**/yarn.lock}",
+        "{stryker.config.*,**/stryker.config.*}",
+        "{.stryker.conf.*,**/.stryker.conf.*}",
+        "{tsconfig*.json,**/tsconfig*.json}"
+      ]
+    },
+    "adapter": {
+      "minAdapterVersion": "1.0.0",
+      "describe": [
+        "node",
+        "${adapterDir}/src/cli.mjs",
+        "describe",
+        "--workspace",
+        "${workspaceRoot}"
+      ],
+      "listTargets": [
+        "node",
+        "${adapterDir}/src/cli.mjs",
+        "listTargets",
+        "--workspace",
+        "${workspaceRoot}"
+      ],
+      "listImports": [
+        "node",
+        "${adapterDir}/src/cli.mjs",
+        "listImports",
+        "--workspace",
+        "${workspaceRoot}"
+      ],
+      "run": [
+        "node",
+        "${adapterDir}/src/cli.mjs",
+        "run",
+        "--workspace",
+        "${workspaceRoot}",
+        "--target",
+        "${target}",
+        "--tests",
+        "${tests}",
+        "--jobs",
+        "${jobs}",
+        "--timeout",
+        "${timeout}",
+        "--events-file",
+        "${eventsFile}",
+        "--report-path",
+        "${reportPath}"
+      ],
+      "cleanup": [
+        "node",
+        "${adapterDir}/src/cli.mjs",
+        "cleanup",
+        "--workspace",
+        "${workspaceRoot}"
+      ],
+      "events": "file",
+      "mutatesInPlace": false,
+      "ignoreMarkerDialect": "stryker-js",
+      "capabilities": [
+        "liveEvents",
+        "fileTarget",
+        "mutantTimeout",
+        "parallelJobs",
+        "mutatorSelection",
+        "ignores",
+        "audit"
+      ],
+      "windows": {
+        "executable": "node.exe"
+      }
+    },
+    "defaults": {
+      "timeout": 60
+    },
+    "storage": {
+      "reports": "reports/mutation/runs"
+    }
+  }
+}

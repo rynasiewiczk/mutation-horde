@@ -140,7 +140,7 @@ class AdapterDescriptorTest {
     @Test
     fun `only a descriptor whose adapter reads that comment sets a dialect`() {
         // pit: the listener reads inline markers. stryker-net: Stryker.NET reads its own disable comments.
-        val readers = mapOf("pit-gradle" to "pit", "pit-maven" to "pit", "stryker-net" to "stryker")
+        val readers = mapOf("pit-gradle" to "pit", "pit-maven" to "pit", "stryker-net" to "stryker", "strykerjs-js" to "stryker-js", "strykerjs-ts" to "stryker-js")
         AdapterDescriptors.bundled().forEach {
             assertEquals(readers[it.id], it.workspace["adapter"].path("ignoreMarkerDialect").takeUnless { n -> n.isMissingNode }?.asText(), it.id)
         }

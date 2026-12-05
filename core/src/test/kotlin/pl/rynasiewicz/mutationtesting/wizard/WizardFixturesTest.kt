@@ -40,7 +40,7 @@ class WizardFixturesTest {
 
         val missing = WizardFixtures.unfixtured(AdapterDescriptors.bundled(), WizardFixtures.discover(root))
 
-        assertEquals(listOf("pit-gradle", "pit-maven", "stryker-net"), missing)
+        assertEquals(listOf("pit-gradle", "pit-maven", "stryker-net", "strykerjs-js", "strykerjs-ts"), missing)
     }
 
     @Test
