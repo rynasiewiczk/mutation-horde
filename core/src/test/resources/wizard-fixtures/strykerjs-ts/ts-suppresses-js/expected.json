@@ -12,7 +12,8 @@
           "include": [
             "**/*.ts",
             "**/*.tsx",
-            "**/*.mts"
+            "**/*.mts",
+          "**/*.cts"
           ],
           "exclude": [
             "**/node_modules/**",

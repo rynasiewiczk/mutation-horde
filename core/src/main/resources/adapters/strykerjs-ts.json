@@ -125,7 +125,9 @@
     {
       "command": [
         "npm",
-        "install"
+        "install",
+        "--no-audit",
+        "--no-fund"
       ],
       "windows": {
         "executable": "npm.cmd"
@@ -138,7 +140,8 @@
       "include": [
         "**/*.ts",
         "**/*.tsx",
-        "**/*.mts"
+        "**/*.mts",
+        "**/*.cts"
       ],
       "exclude": [
         "**/node_modules/**",

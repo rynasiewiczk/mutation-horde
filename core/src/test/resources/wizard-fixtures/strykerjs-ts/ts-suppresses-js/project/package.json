@@ -1,5 +1,5 @@
 {
-  "name": "wizard-fixture",
+  "name": "wizard-fixture-ts-suppresses-js",
   "private": true,
   "type": "module",
   "devDependencies": {

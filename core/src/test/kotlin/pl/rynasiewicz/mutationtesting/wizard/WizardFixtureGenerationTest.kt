@@ -30,8 +30,7 @@ class WizardFixtureGenerationTest {
 
         val detected = WorkspaceDetection.detect(project, AdapterDescriptors.bundled(), project)
 
-        assertEquals(listOf("strykerjs-ts"), detected.proposals.filter { it.checked }.map { it.descriptor.id })
-        assertTrue(detected.proposals.none { it.descriptor.id == "strykerjs-js" && it.checked })
+        assertEquals(listOf("strykerjs-ts"), detected.proposals.map { it.descriptor.id })
     }
 
     @ParameterizedTest(name = "{0}")

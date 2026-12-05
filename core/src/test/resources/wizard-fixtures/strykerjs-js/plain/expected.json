@@ -12,7 +12,8 @@
           "include": [
             "**/*.js",
             "**/*.jsx",
-            "**/*.mjs"
+            "**/*.mjs",
+          "**/*.cjs"
           ],
           "exclude": [
             "**/node_modules/**",

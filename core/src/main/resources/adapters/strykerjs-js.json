@@ -14,7 +14,7 @@
         "tsconfig.json"
       ],
       "pattern": "^",
-      "reason": "A TypeScript project is proposed as TypeScript (StrykerJS) instead"
+      "reason": "The pattern ^ matches any content, so any tsconfig.json present suppresses this proposal: a TypeScript project is proposed as TypeScript (StrykerJS) instead"
     }
   ],
   "gitignore": [
@@ -111,7 +111,9 @@
     {
       "command": [
         "npm",
-        "install"
+        "install",
+        "--no-audit",
+        "--no-fund"
       ],
       "windows": {
         "executable": "npm.cmd"
@@ -124,7 +126,8 @@
       "include": [
         "**/*.js",
         "**/*.jsx",
-        "**/*.mjs"
+        "**/*.mjs",
+        "**/*.cjs"
       ],
       "exclude": [
         "**/node_modules/**",
