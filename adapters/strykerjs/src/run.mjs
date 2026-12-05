@@ -2,9 +2,9 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, isAbsolute, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { buildRun } from './config.mjs';
+import { FALLBACK_MUTATE, buildRun } from './config.mjs';
 import { CORE_PACKAGE, installedCoreVersion } from './describe.mjs';
-import { EVENTS_ENV, WORKSPACE_ENV, appendEvent } from './events-reporter.mjs';
+import { AUDIT_ENV, EVENTS_ENV, EXCLUDED_ENV, NARROWED_ENV, WORKSPACE_ENV, appendEvent } from './events-reporter.mjs';
 import { IGNORE_FILE, applyIgnores, negatedPatterns, readIgnoreRules } from './ignores.mjs';
 import { toWorkspacePath } from './paths.mjs';
 import { listTargets } from './targets.mjs';
@@ -14,13 +14,14 @@ import { loadUserConfig } from './user-config.mjs';
 const PLUGIN_PATH = fileURLToPath(new URL('./events-reporter.mjs', import.meta.url)).replace(/\\/g, '/');
 
 /** The report with workspace-relative `/` keys, final statuses only and no per-test data when nothing reports it. */
-export function normalizeReport(report, { workspace, testRunner }) {
+export function normalizeReport(report, { workspace, testRunner, excluded = [] }) {
   const files = {};
   let pending = 0;
+  const dropped = new Set(excluded);
   for (const [name, file] of Object.entries(report.files ?? {})) {
     files[toWorkspacePath(workspace, name)] = {
       ...file,
-      mutants: file.mutants.map((m) => {
+      mutants: file.mutants.filter((m) => !dropped.has(m.mutatorName)).map((m) => {
         if (m.status === 'Pending') pending += 1;
         return { ...m, id: String(m.id), status: mapStatus(m.status) };
       }),
@@ -33,22 +34,42 @@ export function normalizeReport(report, { workspace, testRunner }) {
   return { report: out, pending };
 }
 
-const DRY_RUN_FAILURE = /initial test run|dry.?run|failed tests/i;
+/** The two failures core throws when the initial (dry) test run fails: `3-dry-run-executor.js`. */
+const DRY_RUN_FAILURES = new Set([
+  'There were failed tests in the initial test run.',
+  'Something went wrong in the initial test run',
+]);
 
-function coreEntry(workspace) {
+/** The installed core's package directory and parsed package.json, found like Node would. */
+function corePackage(workspace) {
   installedCoreVersion(workspace);
   for (let dir = workspace; ; dir = dirname(dir)) {
     const pkgDir = join(dir, 'node_modules', ...CORE_PACKAGE.split('/'));
     try {
-      const pkg = JSON.parse(readFileSync(join(pkgDir, 'package.json'), 'utf8'));
-      const root = pkg.exports?.['.'] ?? pkg.main;
-      const rel = typeof root === 'string' ? root : (root?.import ?? root?.default);
-      return pathToFileURL(join(pkgDir, typeof rel === 'string' ? rel : rel?.default)).href;
+      return { pkgDir, pkg: JSON.parse(readFileSync(join(pkgDir, 'package.json'), 'utf8')) };
     } catch (e) {
       if (e.code !== 'ENOENT') throw e;
     }
     if (dirname(dir) === dir) throw new Error(`${CORE_PACKAGE} is not installed in ${workspace}`);
   }
+}
+
+function coreEntry(workspace) {
+  const { pkgDir, pkg } = corePackage(workspace);
+  const root = pkg.exports?.['.'] ?? pkg.main;
+  const rel = typeof root === 'string' ? root : (root?.import ?? root?.default);
+  return pathToFileURL(join(pkgDir, typeof rel === 'string' ? rel : rel?.default)).href;
+}
+
+/** `mutate.default` from the installed core's schema; the 10.1.1 copy when it cannot be read. */
+export function coreDefaultMutate(workspace) {
+  try {
+    const { pkgDir } = corePackage(workspace);
+    const schema = JSON.parse(readFileSync(join(pkgDir, 'schema', 'stryker-schema.json'), 'utf8'));
+    const value = schema.properties?.mutate?.default;
+    if (Array.isArray(value) && value.length > 0 && value.every((v) => typeof v === 'string')) return value;
+  } catch { /* fall back */ }
+  return FALLBACK_MUTATE;
 }
 
 function parseJson(text, name) {
@@ -78,8 +99,16 @@ export async function run({ workspace, params, env = process.env, importCore = (
     coreVersion,
     params: { ...params, reportPath, pluginPath: PLUGIN_PATH, ruleNegations: audit ? [] : negatedPatterns(ignores.rules) },
     selection,
+    defaultMutate: coreDefaultMutate(workspace),
   });
   built.warnings.forEach(warn);
+  if (!built.refusal && !audit) {
+    const withoutMutants = ignores.rules.filter((r) => r.path !== undefined && !r.hasMutatorFilter);
+    const files = listTargets(workspace, env).filter((t) => withoutMutants.some((r) => r.pathRe.test(t.target)));
+    if (files.length > 0) {
+      warn(`strykerjs: ${files.length} file(s) are excluded by path rules without mutators in ${IGNORE_FILE}: they have no mutants and are not reported as Ignored`);
+    }
+  }
   if (built.refusal) {
     warn(built.refusal);
     emit({ type: 'runFinished', report: params.reportPath, partial: true, partialReason: built.refusal, error: built.refusal });
@@ -89,9 +118,15 @@ export async function run({ workspace, params, env = process.env, importCore = (
   const configDir = mkdtempSync(join(tmpdir(), 'strykerjs-adapter-'));
   const configFile = join(configDir, 'stryker.config.json');
   writeFileSync(configFile, JSON.stringify(built.options));
-  const previous = { events: process.env[EVENTS_ENV], workspace: process.env[WORKSPACE_ENV], cwd: process.cwd() };
-  process.env[EVENTS_ENV] = eventsFile;
-  process.env[WORKSPACE_ENV] = workspace;
+  const adapterEnv = {
+    [EVENTS_ENV]: eventsFile,
+    [WORKSPACE_ENV]: workspace,
+    [AUDIT_ENV]: audit ? '1' : '0',
+    [NARROWED_ENV]: env.MUTATION_TESTS_NARROWED === '1' ? '1' : '0',
+    [EXCLUDED_ENV]: JSON.stringify(built.excluded ?? []),
+  };
+  const previous = { env: Object.fromEntries(Object.keys(adapterEnv).map((k) => [k, process.env[k]])), cwd: process.cwd() };
+  Object.assign(process.env, adapterEnv);
   rmSync(reportPath, { force: true });
   let failure;
   try {
@@ -113,7 +148,7 @@ export async function run({ workspace, params, env = process.env, importCore = (
     }
     if (failure && raw === undefined) {
       const message = `StrykerJS failed: ${failure.message ?? failure}`;
-      if (DRY_RUN_FAILURE.test(String(failure.message))) {
+      if (DRY_RUN_FAILURES.has(String(failure.message))) {
         emit({ type: 'runFinished', partial: true, partialReason: message, error: message });
       } else warn(message);
       return 1;
@@ -121,6 +156,7 @@ export async function run({ workspace, params, env = process.env, importCore = (
     const { report, pending } = normalizeReport(raw, {
       workspace,
       testRunner: built.options.testRunner,
+      excluded: built.excluded,
     });
     const applied = applyIgnores({
       report,
@@ -133,19 +169,22 @@ export async function run({ workspace, params, env = process.env, importCore = (
     writeFileSync(reportPath, JSON.stringify(report));
     const finished = { type: 'runFinished', report: toWorkspacePath(workspace, reportPath) };
     if (audit && applied.unaudited > 0) finished.unaudited = applied.unaudited;
-    if (ignores.malformed) Object.assign(finished, { partial: true, partialReason: `${IGNORE_FILE} is not usable: no ignore rule was applied` });
-    if (pending > 0) Object.assign(finished, { partial: true, partialReason: `${pending} mutant(s) never finished and became RuntimeError` });
+    const reasons = [];
+    if (ignores.malformed) reasons.push(`${IGNORE_FILE} is not usable: no ignore rule was applied`);
+    if (pending > 0) reasons.push(`${pending} mutant(s) never finished and became RuntimeError`);
     if (failure) {
       const message = `StrykerJS failed: ${failure.message ?? failure}`;
       warn(message);
-      Object.assign(finished, { partial: true, partialReason: message });
+      reasons.push(message);
     }
+    if (reasons.length > 0) Object.assign(finished, { partial: true, partialReason: reasons.join('; ') });
     emit(finished);
     return failure ? 1 : 0;
   } finally {
     process.chdir(previous.cwd);
-    if (previous.events === undefined) delete process.env[EVENTS_ENV]; else process.env[EVENTS_ENV] = previous.events;
-    if (previous.workspace === undefined) delete process.env[WORKSPACE_ENV]; else process.env[WORKSPACE_ENV] = previous.workspace;
+    for (const [k, v] of Object.entries(previous.env)) {
+      if (v === undefined) delete process.env[k]; else process.env[k] = v;
+    }
     rmSync(configDir, { recursive: true, force: true });
   }
 }

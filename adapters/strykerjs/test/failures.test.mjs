@@ -84,3 +84,14 @@ test('an empty plan gives a valid empty report and runFinished', async () => {
   assert.equal(r.code, 0);
   assert.deepEqual(types(r), ['runFinished']);
 });
+
+test('a failure that merely mentions a dry run is a warning, not a dry-run runFinished', async () => {
+  const r = await go(async () => { throw new Error('plugin said dry run is slow'); });
+  assert.equal(r.code, 1);
+  assert.deepEqual(types(r), ['warning']);
+});
+
+test('the other core initial-run failure is a runFinished with error', async () => {
+  const r = await go(async () => { throw new Error('Something went wrong in the initial test run'); });
+  assert.deepEqual(types(r), ['runFinished']);
+});

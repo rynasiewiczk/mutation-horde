@@ -158,6 +158,9 @@ const auditReason = (source, status, narrowed) => ({
   NoCoverage: `ignore ${source} not reached by the selected tests`,
 })[status];
 
+/** Core's statusReason for a mutant a `mutator.excludedMutations` entry removed. */
+export const EXCLUDED_REASON = 'Ignored because of excluded mutation';
+
 const TESTED = new Set(['Killed', 'Survived', 'NoCoverage', 'Timeout', 'CompileError', 'RuntimeError']);
 
 /**
@@ -207,7 +210,7 @@ export function applyIgnores({ report, rules, audit = false, narrowed = false, t
         if (hit.hasMutatorFilter || hit.call !== undefined) relabelled.set(hit.index, (relabelled.get(hit.index) ?? 0) + 1);
       } else if (hit && status === 'Ignored' && !mutant.statusReason?.includes(hit.source)) {
         mutant.statusReason = hit.statusReason;
-      } else if (status === 'Ignored') {
+      } else if (status === 'Ignored' && !mutant.statusReason?.startsWith(EXCLUDED_REASON)) {
         const line = commentLine(source, mutant.location.start.line);
         const where = `${path}:${line ?? mutant.location.start.line}`;
         mutant.statusReason = mutant.statusReason ? `${mutant.statusReason} (ignored by ${where})` : `ignored by ${where}`;

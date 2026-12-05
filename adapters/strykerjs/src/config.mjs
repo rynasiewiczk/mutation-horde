@@ -4,7 +4,6 @@ import { filterUserConfig } from './user-config.mjs';
 
 const REAL_RUNNERS = new Set(['vitest', 'jest', 'mocha']);
 const SOURCE = /\.(?:[cm]?[jt]s|[jt]sx)$/;
-const SOURCE_GLOB = '**/*.{js,jsx,ts,tsx,mjs,cjs,mts,cts}';
 
 const major = (v) => String(v).split('.')[0];
 
@@ -43,12 +42,35 @@ export function excludedMutators(selection, mutators) {
   return { excluded, warnings };
 }
 
-const DEFAULT_MUTATE = '{src,lib}/**/!(*.+(s|S)pec|*.+(t|T)est).+(cjs|mjs|js|ts|mts|cts|jsx|tsx)';
+const EXTENSIONS = 'cjs|mjs|js|ts|mts|cts|jsx|tsx';
+/** Stryker's own `mutate.default` for core 10.1.1, used only when the installed core's schema cannot be read. */
+export const FALLBACK_MUTATE = [
+  `{src,lib}/**/!(*.+(s|S)pec|*.+(t|T)est).+(${EXTENSIONS}|html|vue|svelte)`,
+  `!{src,lib}/**/__tests__/**/*.+(${EXTENSIONS}|html|vue|svelte)`,
+];
 
-function mutateFor(targets, negated) {
-  if (targets.length === 0) return [DEFAULT_MUTATE, ...negated];
-  const positives = targets.map((t) => (SOURCE.test(t) ? t : `${t.replace(/\/+$/, '')}/${SOURCE_GLOB}`));
-  return [...positives, ...negated];
+/** A directory target mutates its source files except tests, as Stryker's default does. */
+function directoryPatterns(dir) {
+  const base = dir.replace(/\/+$/, '');
+  return {
+    positive: `${base}/**/!(*.+(s|S)pec|*.+(t|T)est).+(${EXTENSIONS})`,
+    negative: `!${base}/**/__tests__/**`,
+  };
+}
+
+function mutateFor(targets, negated, defaultMutate) {
+  if (targets.length === 0) return [...defaultMutate, ...negated];
+  const positives = [];
+  const negatives = [];
+  for (const t of targets) {
+    if (SOURCE.test(t)) positives.push(t);
+    else {
+      const d = directoryPatterns(t);
+      positives.push(d.positive);
+      negatives.push(d.negative);
+    }
+  }
+  return [...positives, ...negatives, ...negated];
 }
 
 /**
@@ -56,7 +78,7 @@ function mutateFor(targets, negated) {
  * (comma-separated files), tests (`;`-separated files), and ruleNegations (`!` patterns of path ignore rules). `selection` is the parsed MUTATION_MUTATORS.
  * Returns `{options, warnings}` or `{refusal, warnings}` when the run must not start.
  */
-export function buildRun({ userConfig = {}, coreVersion, params, selection }) {
+export function buildRun({ userConfig = {}, coreVersion, params, selection, defaultMutate = FALLBACK_MUTATE }) {
   const core = checkCore(coreVersion);
   const warnings = [...core.warnings];
   if (core.refusal) return { refusal: core.refusal, warnings };
@@ -85,7 +107,8 @@ export function buildRun({ userConfig = {}, coreVersion, params, selection }) {
     jsonReporter: { fileName: params.reportPath },
     plugins: [...new Set([...(user.plugins ?? ['@stryker-mutator/*']), params.pluginPath])],
     mutator: { excludedMutations: [...new Set([...userExcluded, ...selected.excluded])] },
-    timeoutFactor: 1,
+    // The controller's timeout is already the final one; without it Stryker's own 1.5 factor applies.
+    timeoutFactor: params.timeout === undefined ? 1.5 : 1,
     incremental: false,
     inPlace: false,
     allowEmpty: false,
@@ -93,11 +116,22 @@ export function buildRun({ userConfig = {}, coreVersion, params, selection }) {
     force: false,
     thresholds: { high: 80, low: 60, break: null },
   };
-  if (params.timeout !== undefined) options.timeoutMS = Math.round(Number(params.timeout) * 1000);
-  if (params.jobs !== undefined) options.concurrency = Number(params.jobs);
+  if (params.timeout !== undefined) {
+    const seconds = Number(params.timeout);
+    if (Number.isFinite(seconds) && seconds > 0) options.timeoutMS = Math.round(seconds * 1000);
+    else {
+      warnings.push(`timeout '${params.timeout}' is not a positive number of seconds; Stryker's own timeout applies`);
+      options.timeoutFactor = 1.5;
+    }
+  }
+  if (params.jobs !== undefined) {
+    const jobs = Number(params.jobs);
+    if (Number.isInteger(jobs) && jobs > 0) options.concurrency = jobs;
+    else warnings.push(`jobs '${params.jobs}' is not a positive integer; Stryker's own concurrency applies`);
+  }
   const negated = [...new Set([...(user.mutate ?? []), ...(params.ruleNegations ?? [])])];
-  if (targets.length > 0 || negated.length > 0) options.mutate = mutateFor(targets, negated);
+  if (targets.length > 0 || negated.length > 0) options.mutate = mutateFor(targets, negated, defaultMutate);
   if (REAL_RUNNERS.has(testRunner)) options.disableBail = true;
   if (testRunner === 'vitest' && tests.length > 0) options.testFiles = tests;
-  return { options, warnings };
+  return { options, warnings, excluded: selected.excluded };
 }

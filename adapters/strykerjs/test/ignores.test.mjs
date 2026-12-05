@@ -96,3 +96,11 @@ test('a malformed file fails closed and a bad rule is dropped with a warning', (
   assert.equal(r.rules.length, 1);
   assert.equal(r.warnings.length, 1);
 });
+
+test('a mutant removed by the user excludedMutations stays Ignored and is not named as a comment ignore', () => {
+  const reason = 'Ignored because of excluded mutation "StringLiteral"';
+  const report = reportOf({ 'src/a.js': { source: 'x', mutants: [mutant(1, 'Ignored', { statusReason: reason })] } });
+  const { unaudited } = applyIgnores({ report, rules: [], audit: true });
+  assert.equal(report.files['src/a.js'].mutants[0].statusReason, reason);
+  assert.equal(unaudited, 0);
+});

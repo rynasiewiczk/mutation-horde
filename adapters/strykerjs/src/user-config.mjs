@@ -37,7 +37,7 @@ export function filterUserConfig(config = {}) {
   for (const [key, value] of Object.entries(config)) {
     if (KEPT.has(key)) kept[key] = value;
     else if (FORCED.has(key) || SILENT.has(key) || key === 'inPlace' || key === 'coverageAnalysis') continue;
-    else if (WARNED.has(key)) drop(key, key === 'timeoutFactor' ? 'the adapter forces timeoutFactor to 1' : 'the controller owns it');
+    else if (WARNED.has(key)) drop(key, key === 'timeoutFactor' ? 'the adapter owns timeoutFactor' : 'the controller owns it');
     else if (WARNED_WHEN_TRUTHY.has(key)) {
       if (value) drop(key, key === 'ignoreStatic' ? 'static mutants run against all tests' : 'the controller owns it');
     } else if (key === 'ignorers') {
@@ -49,6 +49,7 @@ export function filterUserConfig(config = {}) {
     } else if (key === 'mutate') {
       const negated = (Array.isArray(value) ? value : []).filter((p) => typeof p === 'string' && p.startsWith('!'));
       if (negated.length) kept.mutate = negated;
+      if (!Array.isArray(value) || negated.length !== value.length) warnings.push("Stryker config 'mutate' positives dropped: the controller sets targets");
     } else if (key === 'mutator') {
       const { excludedMutations, plugins } = value ?? {};
       if (!isEmpty(excludedMutations)) kept.mutator = { excludedMutations: [...excludedMutations] };

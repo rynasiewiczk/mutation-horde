@@ -115,3 +115,43 @@ test('core 10.0.0 warns, 11.x warns and is refused, 10.1.1 is silent', () => {
   assert.ok(next.refusal);
   assert.ok(buildRun({ coreVersion: '11.2.0', params }).refusal);
 });
+
+test('default mutate is read from the core schema and kept whole when a negation is added', () => {
+  const defaults = ['a/**', '!a/**/__tests__/**'];
+  const { options } = build({ params: { ...params, ruleNegations: ['!src/x.js'] }, defaultMutate: defaults });
+  assert.deepEqual(options.mutate, [...defaults, '!src/x.js']);
+  const fallback = build({ params: { ...params, ruleNegations: ['!src/x.js'] } }).options.mutate;
+  assert.equal(fallback.length, 3);
+  assert.match(fallback[0], /html\|vue\|svelte/);
+  assert.match(fallback[1], /^!\{src,lib\}\/\*\*\/__tests__/);
+});
+
+test('a directory target excludes spec, test and __tests__ files', () => {
+  const { options } = build({ params: { ...params, target: 'lib/' } });
+  assert.equal(options.mutate[0], 'lib/**/!(*.+(s|S)pec|*.+(t|T)est).+(cjs|mjs|js|ts|mts|cts|jsx|tsx)');
+  assert.ok(options.mutate.includes('!lib/**/__tests__/**'));
+});
+
+test('the user mutate positives are dropped with one warning', () => {
+  const { warnings } = filterUserConfig({ mutate: ['src/**/*.js', '!src/gen.js'] });
+  assert.equal(warnings.filter((w) => w.includes("'mutate'")).length, 1);
+  assert.equal(filterUserConfig({ mutate: ['!src/gen.js'] }).warnings.length, 0);
+});
+
+test('without a controller timeout Stryker keeps its 1.5 factor', () => {
+  assert.equal(build().options.timeoutFactor, 1.5);
+  assert.equal(build().options.timeoutMS, undefined);
+});
+
+test('invalid jobs and timeout are dropped with a warning instead of NaN', () => {
+  const { options, warnings } = build({ params: { ...params, jobs: 'abc', timeout: 'x' } });
+  assert.equal(options.concurrency, undefined);
+  assert.equal(options.timeoutMS, undefined);
+  assert.equal(options.timeoutFactor, 1.5);
+  assert.equal(warnings.length, 2);
+});
+
+test('buildRun reports the mutators the selection excluded', () => {
+  const { excluded } = build({ selection: { include: ['ArithmeticOperator'] } });
+  assert.ok(excluded.length > 0 && !excluded.includes('ArithmeticOperator'));
+});
