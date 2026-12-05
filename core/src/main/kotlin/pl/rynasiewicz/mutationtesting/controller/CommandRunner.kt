@@ -112,13 +112,13 @@ sealed interface RunOutcome {
 
 data class RunResult(val outcome: RunOutcome, val events: List<AdapterEvent>, val invalid: Boolean)
 
-/** The result of a command whose stdout is its whole answer (`listTargets`, `describe`). */
 /** A program the launcher could not start: [program] is argv[0] as displayed (variables unexpanded), [cause] the launcher's message. */
 data class StartFailure(val program: String, val cause: String?) {
     /** The console/log line for [argv], the command as displayed. */
     fun text(argv: List<String>) = "could not start ${argv.joinToString(" ")}: $cause"
 }
 
+/** The result of a command whose stdout is its whole answer (`listTargets`, `describe`). */
 sealed interface CaptureOutcome {
     data class Printed(val output: String) : CaptureOutcome
     /** [argv] is the command as shown to the user: an `${env:NAME}` reference stays as written, never its value. */

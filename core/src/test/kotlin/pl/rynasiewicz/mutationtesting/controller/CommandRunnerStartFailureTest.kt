@@ -65,4 +65,20 @@ class CommandRunnerStartFailureTest {
         val problem = listTargets(emptyList()) as CaptureOutcome.ConfigProblem
         assertNull(problem.startFailure)
     }
+
+    @Test
+    fun `a prepare command that cannot start gives the same console text`() {
+        val ws = Workspace(name = "app", adapter = Adapter(prepare = listOf("prep", "-q"), run = listOf("run")))
+        val runner = CommandRunner(ThrowingLauncher { IOException("error=2") }, RunSlots(), NoLock)
+        val outcome = runner.run(ws, context(), RecordingObserver()).outcome as RunOutcome.ConfigProblem
+        assertEquals("could not start prep -q: error=2", outcome.message)
+    }
+
+    @Test
+    fun `a prepare command whose IOException has no message prints null as before`() {
+        val ws = Workspace(name = "app", adapter = Adapter(prepare = listOf("prep"), run = listOf("run")))
+        val runner = CommandRunner(ThrowingLauncher { IOException() }, RunSlots(), NoLock)
+        val outcome = runner.run(ws, context(), RecordingObserver()).outcome as RunOutcome.ConfigProblem
+        assertEquals("could not start prep: null", outcome.message)
+    }
 }
