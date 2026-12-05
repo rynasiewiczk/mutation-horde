@@ -120,7 +120,7 @@ class AdapterDescriptorTest {
     }
 
     @Test
-    fun `the descriptor accepts the three marker dialects and rejects any other`() {
+    fun `the descriptor accepts the four marker dialects and rejects any other`() {
         for (dialect in listOf("mutation-ignore", "pit", "stryker", "stryker-js")) {
             val ok = valid().also { (it["workspace"]["adapter"] as ObjectNode).put("ignoreMarkerDialect", dialect) }
             assertTrue(AdapterDescriptors.parse(ok) is DescriptorLoad.Ok, dialect)

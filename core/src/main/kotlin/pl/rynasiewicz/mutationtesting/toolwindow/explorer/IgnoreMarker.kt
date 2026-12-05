@@ -36,7 +36,7 @@ object IgnoreMarker {
         IgnoreMarkerDialect.MUTATION_IGNORE -> diffFilter
         IgnoreMarkerDialect.PIT -> mutator.takeIf { it.isNotBlank() && it.none(Char::isWhitespace) }
         IgnoreMarkerDialect.STRYKER -> StrykerMutatorTypes.token(mutator)
-        IgnoreMarkerDialect.STRYKER_JS -> mutator.takeIf { it.isNotBlank() && it.none(Char::isWhitespace) }
+        IgnoreMarkerDialect.STRYKER_JS -> mutator.takeIf { it.isNotBlank() && it.none { c -> c.isWhitespace() || c == ',' || c == ':' } }
     }
 
     /** Where a marker for a mutant goes ([line], 1-based) and the mutator [filter] it carries. */
@@ -72,6 +72,7 @@ object IgnoreMarker {
     const val MAX_REASON = 120
     const val NEEDS_REASON = "Enter a reason"
     const val NO_STRYKER_TYPE = "No Stryker mutator type is known for this mutant"
+    const val NO_MUTATOR_NAME = "This mutant's mutator name cannot go in a marker"
     const val FILE_CHANGED = "The file changed since the run; run it again before ignoring this mutant"
 
     fun tooLong() = "Use $MAX_REASON characters or fewer"
@@ -102,7 +103,10 @@ object IgnoreMarker {
 
     /** The comment [insertion] would write (without indentation), with a placeholder while [reason] is blank. */
     fun preview(filter: String?, reason: String, dialect: IgnoreMarkerDialect = IgnoreMarkerDialect.MUTATION_IGNORE): String {
-        val text = oneLine(reason).ifEmpty { "<reason>" }
+        return comment(dialect, filter, oneLine(reason).ifEmpty { "<reason>" })
+    }
+
+    private fun comment(dialect: IgnoreMarkerDialect, filter: String?, text: String): String {
         val head = filter?.let { " $it" }.orEmpty()
         return when (dialect) {
             IgnoreMarkerDialect.STRYKER -> "// Stryker disable once$head : $text"
@@ -131,14 +135,9 @@ object IgnoreMarker {
         }
         val offset = lines.take(line - 1).sumOf { it.length + 1 }
         val indent = lines[line - 1].takeWhile { it == ' ' || it == '\t' }
-        val head = filter?.let { " $it" }.orEmpty()
-        val comment = when (dialect) {
-            IgnoreMarkerDialect.STRYKER ->
-                if (filter == null) return Insertion.Refused(NO_STRYKER_TYPE) else "// Stryker disable once$head : $oneLine"
-            IgnoreMarkerDialect.STRYKER_JS ->
-                if (filter == null) return Insertion.Refused(NO_STRYKER_TYPE) else "// Stryker disable next-line$head: $oneLine"
-            else -> "// mutation-ignore next-line$head : $oneLine"
-        }
+        if (filter == null && dialect == IgnoreMarkerDialect.STRYKER) return Insertion.Refused(NO_STRYKER_TYPE)
+        if (filter == null && dialect == IgnoreMarkerDialect.STRYKER_JS) return Insertion.Refused(NO_MUTATOR_NAME)
+        val comment = comment(dialect, filter, oneLine)
         return Insertion.Ok(offset, "$indent$comment\n")
     }
 
