@@ -36,7 +36,8 @@ class PitDescriptorTest {
         val adapter = descriptor(id).workspace["adapter"]
         assertEquals("1.1.2", adapter["minAdapterVersion"].asText())
         val hint = descriptor(id).prerequisites.filterIsInstance<Prerequisite.BuildFileContains>().single { it.id == "listener" }.hint
-        assertTrue("pit-listener:1.1.4" in hint || "<version>1.1.4</version>" in hint, hint)
+        if (id == "pit-maven") assertTrue("<version>1.1.4</version>" in hint, hint)
+        else assertTrue("pit-listener" !in hint, "the init script supplies the jar, so the snippet names no coordinate: $hint")
         assertTrue("1.0.0</version>" !in hint.replace("<version>1.30.1</version>", "") && "pit-listener:1.0.0" !in hint, hint)
     }
 
@@ -73,7 +74,7 @@ class PitDescriptorTest {
         val argv = adapter["listImports"].map { it.asText() }
         assertEquals(
             listOf(
-                "java", "-cp", "\${adapterDir}/listener/build/libs/pit-listener-1.1.4.jar",
+                "java", "-cp", "\${adapterDir}/lib/pit-listener-1.1.4.jar",
                 "pl.rynasiewicz.mutationtesting.pit.ListImports", "--workspace", "\${workspaceRoot}",
             ),
             argv,
@@ -146,7 +147,7 @@ class PitDescriptorTest {
     fun `it does not mutate in place and extracts only the listener`(id: String) {
         val descriptor = descriptor(id)
         assertEquals(false, descriptor.workspace["adapter"]["mutatesInPlace"].asBoolean())
-        assertEquals(listOf("listener/**"), descriptor.extractInclude)
+        assertEquals(listOf("listener.init.gradle", "listener/**", "lib/**"), descriptor.extractInclude)
         assertTrue(strings(descriptor.workspace).none { (it.contains("pl.rynasiewicz") && !it.endsWith(".pit.Launcher") && !it.endsWith(".pit.ListImports")) || it.contains("sample.") })
     }
 
@@ -175,7 +176,9 @@ class PitDescriptorTest {
     fun `the Gradle listener prerequisite carries the Gradle snippet`() {
         val listener = descriptor("pit-gradle").prerequisites.filterIsInstance<Prerequisite.BuildFileContains>().single { it.id == "listener" }
         assertEquals(listOf("build.gradle.kts", "build.gradle"), listener.files)
-        assertTrue("pitest(\"pl.rynasiewicz.mutationtesting:pit-listener:" in listener.hint, listener.hint)
+        assertTrue("pit-listener" !in listener.hint && "pitest(" !in listener.hint, "no listener dependency line: ${listener.hint}")
+        assertTrue("describe" !in listener.hint, "the init script registers describe: ${listener.hint}")
+        assertEquals("CONTROLLER_EVENTS", listener.pattern)
         assertTrue("CONTROLLER_EVENTS" in listener.hint && "Intrinsics" in listener.hint, listener.hint)
         assertTrue(Regex(listener.pattern).containsMatchIn(listener.hint), "the snippet satisfies its own check")
     }
@@ -200,9 +203,9 @@ class PitDescriptorTest {
     }
 
     @org.junit.jupiter.api.Test
-    fun `the Gradle snippet sets targetClasses, which the plugin otherwise derives from project group`() {
+    fun `the Gradle snippet sets targetClasses explicitly, which the plugin otherwise derives from project group`() {
         val listener = descriptor("pit-gradle").prerequisites.filterIsInstance<Prerequisite.BuildFileContains>().single { it.id == "listener" }
-        assertTrue(Regex("""targetClasses\s*=\s*listOf\("\*"\)""").containsMatchIn(listener.hint), listener.hint)
+        assertTrue(Regex("""targetClasses\s*=\s*listOf\("[a-z.]+\.\*"\)""").containsMatchIn(listener.hint), listener.hint)
         assertTrue(Regex(listener.pattern).containsMatchIn(listener.hint), "the snippet satisfies its own check")
     }
 
@@ -301,17 +304,45 @@ class PitDescriptorTest {
             val argv = os.first.map { it.asText() }
             assertEquals(listOf("java", "-cp"), argv.take(2))
             assertEquals("pl.rynasiewicz.mutationtesting.pit.Launcher", argv[3])
-            assertTrue(argv[2].endsWith("/listener/build/libs/pit-listener-1.1.4.jar"), argv.toString())
+            assertTrue(argv[2].endsWith("/lib/pit-listener-1.1.4.jar"), argv.toString())
             assertTrue(argv.any { it == "--build=" + id.removePrefix("pit-") }, argv.toString())
             assertTrue(argv.any { it == "--tests=\${tests}" }, argv.toString())
             val pit = argv.drop(argv.indexOf("--") + 1)
             assertTrue(pit.any { it == "pitest" || it == "org.pitest:pitest-maven:mutationCoverage" }, pit.toString())
-            assertTrue("jar" in os.second.map { it.asText() }, "prepare must build the launcher jar")
+            if (id == "pit-maven") assertTrue("jar" in os.second.map { it.asText() }, "prepare must build the launcher jar")
         }
     }
 
     @org.junit.jupiter.api.Test
     fun `a directory without a marker is no match`(@org.junit.jupiter.api.io.TempDir dir: java.nio.file.Path) {
         assertEquals(Detection.NoMarker, descriptor("pit-gradle").detect(dir))
+    }
+
+    @org.junit.jupiter.api.Test
+    fun `the Gradle route has no prepare, and run and describe pass the init script with -I before the task`() {
+        val adapter = descriptor("pit-gradle").workspace["adapter"]
+        assertTrue(adapter["prepare"] == null && adapter["windows"]["prepare"] == null, "nothing is built or published on the user's machine")
+        for ((argv, wrapper) in listOf(
+            adapter["describe"] to "gradlew", adapter["run"] to "gradlew", adapter["windows"]["describe"] to "gradlew.bat", adapter["windows"]["run"] to "gradlew.bat",
+        )) {
+            val args = argv.map { it.asText() }
+            val at = args.indexOf("\${workspaceRoot}/$wrapper")
+            assertEquals(listOf("-I", "\${adapterDir}/listener.init.gradle"), args.subList(at + 1, at + 3), args.toString())
+        }
+    }
+
+    @org.junit.jupiter.api.Test
+    fun `the init script adds the bundled jar to pitest and registers describe unless the build has its own`() {
+        val script = java.nio.file.Path.of("../adapters/pit/listener.init.gradle").toFile().readText()
+        assertTrue("lib" in script && "pit-listener-" in script && "'pitest'" in script, script)
+        assertTrue("withId('info.solidsoft.pitest')" in script, script)
+        assertTrue("describe" in script && "tasks.names" in script, script)
+        assertTrue("1.1.4" !in script, "the version comes from the file name")
+    }
+
+    @org.junit.jupiter.api.Test
+    fun `the Gradle snippet names a base package, since a star target crashes PIT's coverage step`() {
+        val hint = listener("pit-gradle").hint
+        assertTrue("targetClasses = listOf(\"your.base.package.*\")" in hint && "listOf(\"*\")" !in hint, hint)
     }
 }

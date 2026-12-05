@@ -14,6 +14,20 @@ and the rest are passed to PIT as `${target}`.
 The descriptors (`core/src/main/resources/adapters/pit-gradle.json`, `pit-maven.json`) are strict
 JSON with no comment syntax, so this note lives here rather than in them.
 
+## Listener delivery (Gradle)
+
+The listener jar ships prebuilt in the plugin (reproducible, see `listener/build.gradle.kts`) and is extracted to
+`lib/pit-listener-<v>.jar`. Nothing is built or installed on the user's machine, and `~/.m2` is never touched. The
+controller passes `-I <adapterDir>/listener.init.gradle` to `describe` and `pitest`; the script adds the jar to the
+`pitest` configuration of any build that applies `info.solidsoft.pitest`, and registers `describe` unless the build
+defines its own. The user's build keeps its visible `pitest { ... }` block and has no listener line; the `listener`
+prerequisite checks for `CONTROLLER_EVENTS`. `targetClasses` must name the project's base package: `*` crashes PIT's
+coverage step on Gradle.
+
+Configuration cache: checked 2026-12-05 with Gradle 9.1.0 and gradle-pitest-plugin 1.19.0 (two consecutive
+`--configuration-cache pitest` runs and a `describe` run, all exit 0, no problems reported), so the script is safe with it.
+`PitGradleInitScriptTest` (`./gradlew adapterContractTest`) runs the route against an empty `GRADLE_USER_HOME`.
+
 ## Reusing results
 
 `--reuse` needs the adapter's `listImports` command: `java -cp pit-listener-<v>.jar ...pit.ListImports --workspace DIR`

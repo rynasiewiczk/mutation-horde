@@ -10,11 +10,12 @@ allprojects {
         afterEvaluate {
             // A build that defines its own describe keeps it.
             if (!tasks.names.contains('describe')) {
+                def buildFilePath = buildFile.absolutePath
+                def mutators = extensions.getByName('pitest').mutators
+                def pitestConfiguration = configurations.getByName('pitest')
                 tasks.register('describe', JavaExec) {
-                    classpath = configurations.getByName('pitest')
+                    classpath = pitestConfiguration
                     mainClass = 'pl.rynasiewicz.mutationtesting.pit.Describe'
-                    def buildFilePath = buildFile.absolutePath
-                    def mutators = extensions.getByName('pitest').mutators
                     argumentProviders.add({ ['--mutators', mutators.getOrElse([] as Set).join(','), '--input', buildFilePath] } as CommandLineArgumentProvider)
                 }
             }

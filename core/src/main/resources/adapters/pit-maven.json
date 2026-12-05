@@ -24,7 +24,9 @@
   "extract": {
     "buildOutput": ["**/build/**", "**/target/**", "**/.gradle/**", "**/.kotlin/**", "**/.intellijPlatform/**", "**/.idea/**"],
     "include": [
-      "listener/**"
+      "listener.init.gradle",
+      "listener/**",
+      "lib/**"
     ]
   },
   "prerequisites": [
@@ -112,7 +114,7 @@
       "listImports": [
         "java",
         "-cp",
-        "${adapterDir}/listener/build/libs/pit-listener-1.1.4.jar",
+        "${adapterDir}/lib/pit-listener-1.1.4.jar",
         "pl.rynasiewicz.mutationtesting.pit.ListImports",
         "--workspace",
         "${workspaceRoot}"
@@ -120,7 +122,7 @@
       "run": [
         "java",
         "-cp",
-        "${adapterDir}/listener/build/libs/pit-listener-1.1.4.jar",
+        "${adapterDir}/lib/pit-listener-1.1.4.jar",
         "pl.rynasiewicz.mutationtesting.pit.Launcher",
         "--build=maven",
         "--wrapper=${workspaceRoot}/mvnw",
@@ -171,7 +173,7 @@
         "run": [
           "java",
           "-cp",
-          "${adapterDir}/listener/build/libs/pit-listener-1.1.4.jar",
+          "${adapterDir}/lib/pit-listener-1.1.4.jar",
           "pl.rynasiewicz.mutationtesting.pit.Launcher",
           "--build=maven",
           "--wrapper=${workspaceRoot}/mvnw.cmd",

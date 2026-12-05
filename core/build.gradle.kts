@@ -63,7 +63,7 @@ val bundleAdapters by tasks.registering {
             target.mkdirs()
             val extra = if (name == "pit") mapOf("lib/${listenerJar.name}" to listenerJar) else emptyMap()
             AdapterBundle.writeZip(source, files, target.resolve("files.zip"), extra)
-            val bundle = mapOf("files" to files, "executables" to AdapterBundle.executables(source, files))
+            val bundle = mapOf("files" to (files + extra.keys).sorted(), "executables" to AdapterBundle.executables(source, files))
             target.resolve("bundle.json").writeText(groovy.json.JsonOutput.toJson(bundle))
         }
         root.resolve("index.json").writeText(groovy.json.JsonOutput.toJson(buildOutput.keys.toList()))

@@ -15,10 +15,9 @@
       "tests": { "include": ["src/test/kotlin/**/*.kt", "src/test/java/**/*.java"], "preset": "kotlin", "manifests": ["{build.gradle,**/build.gradle}", "{build.gradle.kts,**/build.gradle.kts}", "{settings.gradle,**/settings.gradle}", "{settings.gradle.kts,**/settings.gradle.kts}", "gradle.properties", "gradle/libs.versions.toml", "gradle/wrapper/gradle-wrapper.properties", "{gradle.lockfile,**/*.lockfile}"] },
       "adapter": {
         "minAdapterVersion": "1.1.2",
-        "prepare": ["${workspaceRoot}/.mutation/adapters/pit/listener/gradlew", "-q", "-p", "${workspaceRoot}/.mutation/adapters/pit/listener", "jar", "publishToMavenLocal"],
-        "describe": ["${workspaceRoot}/gradlew", "-q", "describe"],
-        "listImports": ["java", "-cp", "${workspaceRoot}/.mutation/adapters/pit/listener/build/libs/pit-listener-1.1.4.jar", "pl.rynasiewicz.mutationtesting.pit.ListImports", "--workspace", "${workspaceRoot}"],
-        "run": ["java", "-cp", "${workspaceRoot}/.mutation/adapters/pit/listener/build/libs/pit-listener-1.1.4.jar", "pl.rynasiewicz.mutationtesting.pit.Launcher", "--build=gradle", "--wrapper=${workspaceRoot}/gradlew", "--workspace=${workspaceRoot}", "--events=${eventsFile}", "--report=${reportPath}", "--tests=${tests}", "--", "${workspaceRoot}/gradlew", "-q", "pitest", "-PeventsFile=${eventsFile}", "-PreportPath=${reportPath}", "-PworkspaceRoot=${workspaceRoot}", "-Ptarget=${target}", "-Ptests=${tests}"],
+        "describe": ["${workspaceRoot}/gradlew", "-I", "${workspaceRoot}/.mutation/adapters/pit/listener.init.gradle", "-q", "describe"],
+        "listImports": ["java", "-cp", "${workspaceRoot}/.mutation/adapters/pit/lib/pit-listener-1.1.4.jar", "pl.rynasiewicz.mutationtesting.pit.ListImports", "--workspace", "${workspaceRoot}"],
+        "run": ["java", "-cp", "${workspaceRoot}/.mutation/adapters/pit/lib/pit-listener-1.1.4.jar", "pl.rynasiewicz.mutationtesting.pit.Launcher", "--build=gradle", "--wrapper=${workspaceRoot}/gradlew", "--workspace=${workspaceRoot}", "--events=${eventsFile}", "--report=${reportPath}", "--tests=${tests}", "--", "${workspaceRoot}/gradlew", "-I", "${workspaceRoot}/.mutation/adapters/pit/listener.init.gradle", "-q", "pitest", "-PeventsFile=${eventsFile}", "-PreportPath=${reportPath}", "-PworkspaceRoot=${workspaceRoot}", "-Ptarget=${target}", "-Ptests=${tests}"],
         "events": "file",
         "mutatesInPlace": false,
         "mutantRunMutatesInPlace": false,
@@ -26,9 +25,8 @@
         "ignoreMarkerDialect": "pit",
         "capabilities": ["testSelection", "liveEvents", "fileTarget", "changedLines", "mutatorSelection", "ignores", "audit", "mutantTarget", "baselineRuns"],
         "windows": {
-          "prepare": ["${workspaceRoot}/.mutation/adapters/pit/listener/gradlew.bat", "-q", "-p", "${workspaceRoot}/.mutation/adapters/pit/listener", "jar", "publishToMavenLocal"],
-          "describe": ["${workspaceRoot}/gradlew.bat", "-q", "describe"],
-          "run": ["java", "-cp", "${workspaceRoot}/.mutation/adapters/pit/listener/build/libs/pit-listener-1.1.4.jar", "pl.rynasiewicz.mutationtesting.pit.Launcher", "--build=gradle", "--wrapper=${workspaceRoot}/gradlew.bat", "--workspace=${workspaceRoot}", "--events=${eventsFile}", "--report=${reportPath}", "--tests=${tests}", "--", "${workspaceRoot}/gradlew.bat", "-q", "pitest", "-PeventsFile=${eventsFile}", "-PreportPath=${reportPath}", "-PworkspaceRoot=${workspaceRoot}", "-Ptarget=${target}", "-Ptests=${tests}"]
+          "describe": ["${workspaceRoot}/gradlew.bat", "-I", "${workspaceRoot}/.mutation/adapters/pit/listener.init.gradle", "-q", "describe"],
+          "run": ["java", "-cp", "${workspaceRoot}/.mutation/adapters/pit/lib/pit-listener-1.1.4.jar", "pl.rynasiewicz.mutationtesting.pit.Launcher", "--build=gradle", "--wrapper=${workspaceRoot}/gradlew.bat", "--workspace=${workspaceRoot}", "--events=${eventsFile}", "--report=${reportPath}", "--tests=${tests}", "--", "${workspaceRoot}/gradlew.bat", "-I", "${workspaceRoot}/.mutation/adapters/pit/listener.init.gradle", "-q", "pitest", "-PeventsFile=${eventsFile}", "-PreportPath=${reportPath}", "-PworkspaceRoot=${workspaceRoot}", "-Ptarget=${target}", "-Ptests=${tests}"]
         }
       },
       "storage": { "reports": "build/mutation-reports" }

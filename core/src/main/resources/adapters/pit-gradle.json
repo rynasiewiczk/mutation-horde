@@ -11,21 +11,36 @@
   ],
   "skip": [
     {
-      "files": ["build.gradle.kts", "build.gradle"],
+      "files": [
+        "build.gradle.kts",
+        "build.gradle"
+      ],
       "pattern": "com\\.android\\.(application|library|test|dynamic-feature)|id\\s*\\(?\\s*['\"]android['\"]|plugins\\.android\\.(application|library|test|dynamic\\.feature)|(?m)^\\s*android\\s*\\{",
       "reason": "Android Gradle projects are not supported: the pit-gradle preset runs JVM unit tests only"
     },
     {
-      "files": ["settings.gradle.kts", "settings.gradle"],
+      "files": [
+        "settings.gradle.kts",
+        "settings.gradle"
+      ],
       "pattern": "(?m)^\\s*include\\b",
       "reason": "Multi-module Gradle builds are not supported: add one workspace per module by hand",
       "ancestors": true
     }
   ],
   "extract": {
-    "buildOutput": ["**/build/**", "**/target/**", "**/.gradle/**", "**/.kotlin/**", "**/.intellijPlatform/**", "**/.idea/**"],
+    "buildOutput": [
+      "**/build/**",
+      "**/target/**",
+      "**/.gradle/**",
+      "**/.kotlin/**",
+      "**/.intellijPlatform/**",
+      "**/.idea/**"
+    ],
     "include": [
-      "listener/**"
+      "listener.init.gradle",
+      "listener/**",
+      "lib/**"
     ]
   },
   "prerequisites": [
@@ -59,13 +74,13 @@
     {
       "id": "listener",
       "kind": "buildFileContains",
-      "description": "The PIT plugin with the controller listener in the build",
+      "description": "The PIT plugin configured for the controller listener (the listener jar itself is supplied by the init script)",
       "files": [
         "build.gradle.kts",
         "build.gradle"
       ],
-      "pattern": "pl\\.rynasiewicz\\.mutationtesting:pit-listener",
-      "hint": "Add to build.gradle.kts (Groovy DSL: the same blocks in Groovy syntax):\n\nplugins {\n    id(\"info.solidsoft.pitest\") version \"1.19.0\"\n}\ndependencies {\n    pitest(\"pl.rynasiewicz.mutationtesting:pit-listener:1.1.4\")\n}\npitest {\n    pitestVersion = \"1.30.1\"\n    junit5PluginVersion = \"1.2.3\"\n    // Every class in the build; the listener keeps only mutants in the controller's target.\n    targetClasses = listOf(\"*\")\n    outputFormats = listOf(\"CONTROLLER_EVENTS\")\n    timestampedReports = false\n    // Applies the workspace mutator selection to the mutators PIT generates.\n    mutationEngine = \"controller\"\n    // An include that names no known mutator leaves no mutants; that must not fail the build.\n    failWhenNoMutations = false\n    pluginConfiguration.putAll(provider {\n        listOf(\"eventsFile\", \"reportPath\", \"workspaceRoot\", \"target\", \"tests\")\n            .associateWith { providers.gradleProperty(it).getOrElse(\"\") } +\n            // Kotlin's parameter null checks are equivalent mutants.\n            mapOf(\"excludeDescriptions\" to \"removed call to kotlin/jvm/internal/Intrinsics::.*\")\n    })\n}\nval describe by tasks.registering(JavaExec::class) {\n    classpath = configurations[\"pitest\"]\n    mainClass = \"pl.rynasiewicz.mutationtesting.pit.Describe\"\n    args(\"--mutators\", pitest.mutators.getOrElse(emptySet()).joinToString(\",\"), \"--input\", buildFile.absolutePath)\n}"
+      "pattern": "CONTROLLER_EVENTS",
+      "hint": "Add to build.gradle.kts (Groovy DSL: the same blocks in Groovy syntax). The listener jar and the version-reporting task come from the init script the controller passes with -I, so there is no listener dependency line:\n\nplugins {\n    id(\"info.solidsoft.pitest\") version \"1.19.0\"\n}\npitest {\n    pitestVersion = \"1.30.1\"\n    junit5PluginVersion = \"1.2.3\"\n    // Your code's base package: PIT cannot instrument every class on the classpath (`*` crashes its coverage step).\n    // The listener keeps only mutants in the controller's target.\n    targetClasses = listOf(\"your.base.package.*\")\n    outputFormats = listOf(\"CONTROLLER_EVENTS\")\n    timestampedReports = false\n    // Applies the workspace mutator selection to the mutators PIT generates.\n    mutationEngine = \"controller\"\n    // An include that names no known mutator leaves no mutants; that must not fail the build.\n    failWhenNoMutations = false\n    pluginConfiguration.putAll(provider {\n        listOf(\"eventsFile\", \"reportPath\", \"workspaceRoot\", \"target\", \"tests\")\n            .associateWith { providers.gradleProperty(it).getOrElse(\"\") } +\n            // Kotlin's parameter null checks are equivalent mutants.\n            mapOf(\"excludeDescriptions\" to \"removed call to kotlin/jvm/internal/Intrinsics::.*\")\n    })\n}"
     },
     {
       "id": "controllerEngine",
@@ -107,23 +122,17 @@
     "adapter": {
       "minAdapterVersion": "1.1.2",
       "ignoreMarkerDialect": "pit",
-      "prepare": [
-        "${adapterDir}/listener/gradlew",
-        "-q",
-        "-p",
-        "${adapterDir}/listener",
-        "jar",
-        "publishToMavenLocal"
-      ],
       "describe": [
         "${workspaceRoot}/gradlew",
+        "-I",
+        "${adapterDir}/listener.init.gradle",
         "-q",
         "describe"
       ],
       "listImports": [
         "java",
         "-cp",
-        "${adapterDir}/listener/build/libs/pit-listener-1.1.4.jar",
+        "${adapterDir}/lib/pit-listener-1.1.4.jar",
         "pl.rynasiewicz.mutationtesting.pit.ListImports",
         "--workspace",
         "${workspaceRoot}"
@@ -131,7 +140,7 @@
       "run": [
         "java",
         "-cp",
-        "${adapterDir}/listener/build/libs/pit-listener-1.1.4.jar",
+        "${adapterDir}/lib/pit-listener-1.1.4.jar",
         "pl.rynasiewicz.mutationtesting.pit.Launcher",
         "--build=gradle",
         "--wrapper=${workspaceRoot}/gradlew",
@@ -141,6 +150,8 @@
         "--tests=${tests}",
         "--",
         "${workspaceRoot}/gradlew",
+        "-I",
+        "${adapterDir}/listener.init.gradle",
         "-q",
         "pitest",
         "-PeventsFile=${eventsFile}",
@@ -165,23 +176,17 @@
         "baselineRuns"
       ],
       "windows": {
-        "prepare": [
-          "${adapterDir}/listener/gradlew.bat",
-          "-q",
-          "-p",
-          "${adapterDir}/listener",
-          "jar",
-          "publishToMavenLocal"
-        ],
         "describe": [
           "${workspaceRoot}/gradlew.bat",
+          "-I",
+          "${adapterDir}/listener.init.gradle",
           "-q",
           "describe"
         ],
         "run": [
           "java",
           "-cp",
-          "${adapterDir}/listener/build/libs/pit-listener-1.1.4.jar",
+          "${adapterDir}/lib/pit-listener-1.1.4.jar",
           "pl.rynasiewicz.mutationtesting.pit.Launcher",
           "--build=gradle",
           "--wrapper=${workspaceRoot}/gradlew.bat",
@@ -191,6 +196,8 @@
           "--tests=${tests}",
           "--",
           "${workspaceRoot}/gradlew.bat",
+          "-I",
+          "${adapterDir}/listener.init.gradle",
           "-q",
           "pitest",
           "-PeventsFile=${eventsFile}",

@@ -144,7 +144,7 @@ class PrerequisiteCheckTest {
         root.resolve("build.gradle.kts").writeText("plugins { java }\n")
         assertEquals(PrerequisiteCheck.Status.MISSING, check(pit, probe()).getValue("listener").status)
 
-        root.resolve("build.gradle.kts").writeText("dependencies { pitest(\"pl.rynasiewicz.mutationtesting:pit-listener:1.0.0\") }\n")
+        root.resolve("build.gradle.kts").writeText("pitest { outputFormats = listOf(\"CONTROLLER_EVENTS\") }\n")
         assertEquals(PrerequisiteCheck.Status.OK, check(pit, probe()).getValue("listener").status)
     }
 

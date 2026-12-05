@@ -42,7 +42,10 @@ class BundledAdaptersTest {
                 .inputStream.bufferedReader().readLines()
                 .filterNot { excluded.containsMatchIn(it) }
                 .sorted()
-            assertEquals(tracked, BundledAdapters.bundle(name).files, name)
+            // The PIT listener jar is built by `bundleAdapters` and is not tracked.
+            val bundled = BundledAdapters.bundle(name).files
+            assertEquals(tracked, bundled.filterNot { it.startsWith("lib/pit-listener-") }, name)
+            if (name == "pit") assertEquals(1, bundled.count { Regex("""lib/pit-listener-[0-9.]+\.jar""").matches(it) }, bundled.toString())
         }
     }
 
