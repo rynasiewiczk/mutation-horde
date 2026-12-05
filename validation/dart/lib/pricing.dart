@@ -9,5 +9,5 @@ int total(List<int> items) {
 
 /// Deliberately never called by any test (NoCoverage).
 String legacyFormat(int amount) {
-  return 'SEK ' + amount.toString();
+  return 'SEK ' + amount.toString(); // ignore: prefer_interpolation_to_compose_strings
 }
