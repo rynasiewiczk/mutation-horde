@@ -1,0 +1,130 @@
+{
+  "targets": 1,
+  "missingInBuild": [],
+  "committed": {
+    "configVersion": 1,
+    "protocolVersion": 1,
+    "workspaces": [
+      {
+        "name": "plain",
+        "root": ".",
+        "sources": {
+          "include": [
+            "**/*.ts",
+            "**/*.tsx",
+            "**/*.mts"
+          ],
+          "exclude": [
+            "**/node_modules/**",
+            "**/dist/**",
+            "**/*.test.*",
+            "**/*.spec.*",
+            "**/*.d.ts"
+          ]
+        },
+        "tests": {
+          "include": [
+            "**/*.test.*",
+            "**/*.spec.*"
+          ],
+          "exclude": [
+            "**/node_modules/**"
+          ],
+          "preset": "ts",
+          "manifests": [
+            "{package.json,**/package.json}",
+            "{package-lock.json,**/package-lock.json}",
+            "{pnpm-lock.yaml,**/pnpm-lock.yaml}",
+            "{yarn.lock,**/yarn.lock}",
+            "{stryker.config.*,**/stryker.config.*}",
+            "{.stryker.conf.*,**/.stryker.conf.*}",
+            "{tsconfig*.json,**/tsconfig*.json}"
+          ]
+        },
+        "adapter": {
+          "minAdapterVersion": "1.0.0",
+          "describe": [
+            "node",
+            "${workspaceRoot}/.mutation/adapters/strykerjs/src/cli.mjs",
+            "describe",
+            "--workspace",
+            "${workspaceRoot}"
+          ],
+          "listTargets": [
+            "node",
+            "${workspaceRoot}/.mutation/adapters/strykerjs/src/cli.mjs",
+            "listTargets",
+            "--workspace",
+            "${workspaceRoot}"
+          ],
+          "listImports": [
+            "node",
+            "${workspaceRoot}/.mutation/adapters/strykerjs/src/cli.mjs",
+            "listImports",
+            "--workspace",
+            "${workspaceRoot}"
+          ],
+          "run": [
+            "node",
+            "${workspaceRoot}/.mutation/adapters/strykerjs/src/cli.mjs",
+            "run",
+            "--workspace",
+            "${workspaceRoot}",
+            "--target",
+            "${target}",
+            "--tests",
+            "${tests}",
+            "--jobs",
+            "${jobs}",
+            "--timeout",
+            "${timeout}",
+            "--events-file",
+            "${eventsFile}",
+            "--report-path",
+            "${reportPath}"
+          ],
+          "cleanup": [
+            "node",
+            "${workspaceRoot}/.mutation/adapters/strykerjs/src/cli.mjs",
+            "cleanup",
+            "--workspace",
+            "${workspaceRoot}"
+          ],
+          "events": "file",
+          "mutatesInPlace": false,
+          "ignoreMarkerDialect": "stryker-js",
+          "capabilities": [
+            "liveEvents",
+            "fileTarget",
+            "mutantTimeout",
+            "parallelJobs",
+            "mutatorSelection",
+            "ignores",
+            "audit"
+          ],
+          "windows": {
+            "executable": "node.exe"
+          }
+        },
+        "storage": {
+          "reports": "reports/mutation/runs"
+        },
+        "defaults": {
+          "timeout": 60
+        }
+      }
+    ]
+  },
+  "local": {
+    "configVersion": 1,
+    "protocolVersion": 1,
+    "workspaces": [
+      {
+        "name": "plain",
+        "defaults": {
+          "jobs": 1
+        }
+      }
+    ]
+  }
+}
