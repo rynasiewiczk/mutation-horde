@@ -16,8 +16,8 @@ export async function main(argv, out = process.stdout, err = process.stderr) {
   try {
     switch (command) {
       case 'describe': {
-        const description = describe(resolve(option(rest, '--workspace') ?? '.'));
-        for (const w of description.warnings) err.write(`warning: ${w}\n`);
+        const { warnings, ...description } = describe(resolve(option(rest, '--workspace') ?? '.'));
+        for (const w of warnings) err.write(`warning: ${w}\n`);
         out.write(`${JSON.stringify(description)}\n`);
         return 0;
       }
