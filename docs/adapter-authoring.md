@@ -306,7 +306,7 @@ Optional keys besides `run`, `mutatesInPlace` and `capabilities`:
 |---|---|
 | `mutantRunMutatesInPlace` | Boolean. Whether a single-mutant run edits source in place, so it is journalled, locks the editor and is restored. Absent = the value of `mutatesInPlace`. dart_mutant sets `true` with `mutatesInPlace: false`. |
 | `exclusiveRun` | Boolean. Only one run of the workspace at a time (PIT's shared build output). Any in-place or single-mutant run is exclusive anyway; a second run is refused as Busy. |
-| `ignoreMarkerDialect` | `mutation-ignore` (default), `pit` or `stryker`: the comment Ignore... writes. `pit` uses the PIT mutator id; `stryker` writes `// Stryker disable once <Type>`. Shared cases: `adapters/ignore_marker_dialect_cases.json`. |
+| `ignoreMarkerDialect` | `mutation-ignore` (default), `pit`, `stryker` or `stryker-js`: the comment Ignore... writes. `pit` uses the PIT mutator id; `stryker` writes `// Stryker disable once <Type>`; `stryker-js` writes `// Stryker disable next-line <mutatorName>: <reason>`, the form StrykerJS reads (`disable once` is Stryker.NET's). Shared cases: `adapters/ignore_marker_dialect_cases.json`. |
 | `minAdapterVersion` | Dotted numeric string. The run is refused (config problem, CLI exit 1) when `describe`'s `adapterVersion` is older or unreported; compared per segment as numbers, `-SNAPSHOT` ignored. |
 
 ### Prerequisites

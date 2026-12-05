@@ -114,7 +114,7 @@ _Avoid_: Exclusion, suppression, skip list
 A comment that ignores the mutants whose edit starts on the next code line: `// mutation-ignore next-line
 [<filter>] : <reason>`, or on Stryker.NET its own `// Stryker disable once <Type> : reason`. The adapter's
 marker dialect (descriptor key `ignoreMarkerDialect`) says which: `mutation-ignore` with a diff filter,
-`pit` with a mutator id, `stryker`.
+`pit` with a mutator id, `stryker`, `stryker-js` (`// Stryker disable next-line <mutatorName>: <reason>`).
 _Avoid_: Pragma, annotation, ignore comment
 
 **Stale ignore**:

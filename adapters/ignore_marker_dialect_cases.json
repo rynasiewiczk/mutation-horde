@@ -48,5 +48,35 @@
     "mutator": "Equality mutation",
     "reason": "boundary is irrelevant",
     "expected": "class A\n{\n\t// Stryker disable once Equality : boundary is irrelevant\n\tbool F(int a) => a >= 0;\n}\n"
+  },
+  {
+    "name": "StrykerJS comment on a JS line keeps the mutator name and reason",
+    "dialect": "stryker-js",
+    "language": "javascript",
+    "source": "function f(a) {\n  return a > 0;\n}\n",
+    "line": 2,
+    "mutator": "EqualityOperator",
+    "reason": "covered elsewhere",
+    "expected": "function f(a) {\n  // Stryker disable next-line EqualityOperator: covered elsewhere\n  return a > 0;\n}\n"
+  },
+  {
+    "name": "StrykerJS comment on a TS line keeps its tab indentation",
+    "dialect": "stryker-js",
+    "language": "typescript",
+    "source": "function f(a: number): boolean {\n\treturn a + 1 > 0;\n}\n",
+    "line": 2,
+    "mutator": "ArithmeticOperator",
+    "reason": "covered elsewhere",
+    "expected": "function f(a: number): boolean {\n\t// Stryker disable next-line ArithmeticOperator: covered elsewhere\n\treturn a + 1 > 0;\n}\n"
+  },
+  {
+    "name": "StrykerJS comment goes between an earlier Stryker comment and the line",
+    "dialect": "stryker-js",
+    "language": "typescript",
+    "source": "function f(a: number) {\n  // Stryker disable next-line StringLiteral: label\n  return a > 0 ? 'x' : 'y';\n}\n",
+    "line": 3,
+    "mutator": "ConditionalExpression",
+    "reason": "covered elsewhere",
+    "expected": "function f(a: number) {\n  // Stryker disable next-line StringLiteral: label\n  // Stryker disable next-line ConditionalExpression: covered elsewhere\n  return a > 0 ? 'x' : 'y';\n}\n"
   }
 ]

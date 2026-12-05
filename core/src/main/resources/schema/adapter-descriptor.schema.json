@@ -130,7 +130,7 @@
             "mutatesInPlace": { "type": "boolean" },
             "mutantRunMutatesInPlace": { "type": "boolean" },
             "exclusiveRun": { "type": "boolean" },
-            "ignoreMarkerDialect": { "enum": ["mutation-ignore", "pit", "stryker"] },
+            "ignoreMarkerDialect": { "enum": ["mutation-ignore", "pit", "stryker", "stryker-js"] },
             "minAdapterVersion": { "type": "string", "pattern": "^[0-9]+(\\.[0-9]+)*$" },
             "capabilities": { "type": "array", "items": { "type": "string" } }
           }

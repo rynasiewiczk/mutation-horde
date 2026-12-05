@@ -22,6 +22,7 @@ class IgnoreMarkerDialectTest {
     private fun dialect(name: String) = when (name) {
         "pit" -> IgnoreMarkerDialect.PIT
         "stryker" -> IgnoreMarkerDialect.STRYKER
+        "stryker-js" -> IgnoreMarkerDialect.STRYKER_JS
         else -> IgnoreMarkerDialect.MUTATION_IGNORE
     }
 
@@ -54,6 +55,18 @@ class IgnoreMarkerDialectTest {
         assertTrue(IgnoreMarker.offered(row.copy(mutator = "Equality mutation"), ignores, IgnoreMarkerDialect.STRYKER))
         assertNull(IgnoreMarker.filterFor(IgnoreMarkerDialect.STRYKER, "Mystery mutation", null))
         assertTrue(IgnoreMarker.insertion("x\n", 1, "x", null, "why", IgnoreMarkerDialect.STRYKER) is IgnoreMarker.Insertion.Refused)
+    }
+
+    @Test
+    fun `a StrykerJS mutator name is written as is, and a blank or spaced one is neither offered nor written`() {
+        val row = SurvivorRow("src/a.ts", "src/a.ts", "1", 1, 1, "EqualityOperator", "a", "b", noCoverage = false, reason = null)
+        val ignores = setOf(Capability.IGNORES)
+        assertTrue(IgnoreMarker.offered(row, ignores, IgnoreMarkerDialect.STRYKER_JS))
+        assertFalse(IgnoreMarker.offered(row.copy(mutator = "two words"), ignores, IgnoreMarkerDialect.STRYKER_JS))
+        assertEquals("EqualityOperator", IgnoreMarker.filterFor(IgnoreMarkerDialect.STRYKER_JS, "EqualityOperator", null))
+        assertNull(IgnoreMarker.filterFor(IgnoreMarkerDialect.STRYKER_JS, "", null))
+        assertEquals("// Stryker disable next-line EqualityOperator: why", IgnoreMarker.preview("EqualityOperator", "why", IgnoreMarkerDialect.STRYKER_JS))
+        assertTrue(IgnoreMarker.insertion("x\n", 1, "x", null, "why", IgnoreMarkerDialect.STRYKER_JS) is IgnoreMarker.Insertion.Refused)
     }
 
     @TestFactory

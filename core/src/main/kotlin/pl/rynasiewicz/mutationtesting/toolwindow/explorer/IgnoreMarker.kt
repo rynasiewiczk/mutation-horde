@@ -26,7 +26,7 @@ object IgnoreMarker {
      */
     fun offered(row: SurvivorRow?, capabilities: Set<Capability>, dialect: IgnoreMarkerDialect = IgnoreMarkerDialect.MUTATION_IGNORE): Boolean =
         row != null && Capability.IGNORES in capabilities && !row.noCoverage &&
-            (dialect != IgnoreMarkerDialect.STRYKER || StrykerMutatorTypes.token(row.mutator) != null)
+            (dialect != IgnoreMarkerDialect.STRYKER && dialect != IgnoreMarkerDialect.STRYKER_JS || filterFor(dialect, row.mutator, null) != null)
 
     /**
      * What goes after the keyword for [row]: the diff filter for mutation-ignore ([diffFilter], from [target]),
@@ -36,6 +36,7 @@ object IgnoreMarker {
         IgnoreMarkerDialect.MUTATION_IGNORE -> diffFilter
         IgnoreMarkerDialect.PIT -> mutator.takeIf { it.isNotBlank() && it.none(Char::isWhitespace) }
         IgnoreMarkerDialect.STRYKER -> StrykerMutatorTypes.token(mutator)
+        IgnoreMarkerDialect.STRYKER_JS -> mutator.takeIf { it.isNotBlank() && it.none(Char::isWhitespace) }
     }
 
     /** Where a marker for a mutant goes ([line], 1-based) and the mutator [filter] it carries. */
@@ -105,6 +106,7 @@ object IgnoreMarker {
         val head = filter?.let { " $it" }.orEmpty()
         return when (dialect) {
             IgnoreMarkerDialect.STRYKER -> "// Stryker disable once$head : $text"
+            IgnoreMarkerDialect.STRYKER_JS -> "// Stryker disable next-line$head: $text"
             else -> "// mutation-ignore next-line$head : $text"
         }
     }
@@ -133,6 +135,8 @@ object IgnoreMarker {
         val comment = when (dialect) {
             IgnoreMarkerDialect.STRYKER ->
                 if (filter == null) return Insertion.Refused(NO_STRYKER_TYPE) else "// Stryker disable once$head : $oneLine"
+            IgnoreMarkerDialect.STRYKER_JS ->
+                if (filter == null) return Insertion.Refused(NO_STRYKER_TYPE) else "// Stryker disable next-line$head: $oneLine"
             else -> "// mutation-ignore next-line$head : $oneLine"
         }
         return Insertion.Ok(offset, "$indent$comment\n")

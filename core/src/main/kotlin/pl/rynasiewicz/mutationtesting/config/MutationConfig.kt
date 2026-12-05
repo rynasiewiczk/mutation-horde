@@ -146,11 +146,12 @@ enum class EventChannel {
     @JsonProperty("file") FILE,
 }
 
-/** How an inline ignore marker is written: dart_mutant's, PIT's mutator-id one, or Stryker.NET's own comment. */
+/** How an inline ignore marker is written: dart_mutant's, PIT's mutator-id one, Stryker.NET's own comment, or StrykerJS's. */
 enum class IgnoreMarkerDialect {
     @JsonProperty("mutation-ignore") MUTATION_IGNORE,
     @JsonProperty("pit") PIT,
     @JsonProperty("stryker") STRYKER,
+    @JsonProperty("stryker-js") STRYKER_JS,
 }
 
 enum class Capability {

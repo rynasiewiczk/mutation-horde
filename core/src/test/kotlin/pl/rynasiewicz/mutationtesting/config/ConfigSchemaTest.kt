@@ -122,8 +122,8 @@ class ConfigSchemaTest {
     }
 
     @Test
-    fun `ignoreMarkerDialect takes only mutation-ignore, pit or stryker, and absent means mutation-ignore`() {
-        for (dialect in listOf("mutation-ignore", "pit", "stryker")) {
+    fun `ignoreMarkerDialect takes only mutation-ignore, pit, stryker or stryker-js, and absent means mutation-ignore`() {
+        for (dialect in listOf("mutation-ignore", "pit", "stryker", "stryker-js")) {
             assertEquals(emptyList<String>(), pointers(example().apply { adapter().put("ignoreMarkerDialect", dialect) }), dialect)
         }
         assertEquals(listOf("/workspaces/0/adapter/ignoreMarkerDialect"), pointers(example().apply { adapter().put("ignoreMarkerDialect", "jacoco") }))
