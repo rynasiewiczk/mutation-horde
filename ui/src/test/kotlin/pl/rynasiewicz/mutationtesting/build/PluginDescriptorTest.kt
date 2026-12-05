@@ -57,3 +57,27 @@ class PluginDescriptorTest {
         assertFalse(email.endsWith("work.example"), "vendor email must not be a work domain")
     }
 }
+
+class PluginIconTest {
+    private fun text(path: String): String =
+        javaClass.classLoader.getResourceAsStream(path)!!.use { String(it.readBytes()) }
+
+    @Test
+    fun `plugin logo svgs are 40x40 and under 3 kB`() {
+        for (p in listOf("META-INF/pluginIcon.svg", "META-INF/pluginIcon_dark.svg")) {
+            val body = text(p)
+            assertTrue(body.contains("width=\"40\" height=\"40\""), p)
+            assertTrue(body.toByteArray().size < 3000, "$p is ${body.toByteArray().size} bytes")
+        }
+    }
+
+    @Test
+    fun `tool window uses its own 16 px icon with a dark variant`() {
+        val xml = text("META-INF/plugin.xml")
+        assertTrue(xml.contains("icon=\"/icons/mutationExplorer.svg\""))
+        assertFalse(Regex("<toolWindow[^>]*AllIcons").containsMatchIn(xml))
+        for (p in listOf("icons/mutationExplorer.svg", "icons/mutationExplorer_dark.svg")) {
+            assertTrue(text(p).contains("width=\"16\" height=\"16\""), p)
+        }
+    }
+}
