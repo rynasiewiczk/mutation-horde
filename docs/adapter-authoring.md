@@ -325,6 +325,9 @@ plus an optional Install hint and `satisfiedBy`:
   "label": "1.30.x"}` is the tool range the adapter is tested with, `from` inclusive and `before` exclusive. A version
   outside it only warns in the prerequisite guide (status stays OK) and never blocks a run. `minVersion` still refuses
   versions that cannot work at all.
+  `refuseOutsideMajor` (boolean, default false, off in every bundled descriptor; set it to `true`) makes a version whose major differs
+  from `from`'s major `Unsupported` instead of a warning: the one case where a version blocks. A different minor of the
+  same major still only warns.
 - `install` (the Install hint): `docs` (an `https://` link) and/or `command` (argv), optional
   `windows.executable`, and `runBy`: `user` or `wizard`. Only a project-local, idempotent command may be
   `runBy: wizard`; installing a tool or SDK is always `user`.

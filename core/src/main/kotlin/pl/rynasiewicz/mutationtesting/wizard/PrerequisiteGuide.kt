@@ -52,11 +52,11 @@ class PrerequisiteGuide(
     /** Non-null while any row is MISSING or TOO_OLD, or a tool version is outside its supported range. */
     val warning: String?
         get() {
-            val bad = rows.filter { it.status == PrerequisiteCheck.Status.MISSING || it.status == PrerequisiteCheck.Status.TOO_OLD }
+            val bad = rows.filter { it.status in setOf(PrerequisiteCheck.Status.MISSING, PrerequisiteCheck.Status.TOO_OLD, PrerequisiteCheck.Status.UNSUPPORTED) }
             val unsupported = rows.filter { it.status == PrerequisiteCheck.Status.OK && it.result.warning != null }
             val parts = listOfNotNull(
                 bad.takeIf { it.isNotEmpty() }?.let { missing ->
-                    "${missing.size} prerequisite(s) missing or too old: " +
+                    "${missing.size} prerequisite(s) missing, too old or unsupported: " +
                         missing.joinToString(", ") { "${it.workspace.name}: ${it.result.prerequisite.description}" } +
                         ". The configuration can still be written; runs fail until they are installed."
                 },
@@ -161,6 +161,7 @@ class PrerequisiteGuide(
             PrerequisiteCheck.Status.MISSING -> "Not found"
             PrerequisiteCheck.Status.TOO_OLD -> if (minVersion != null) "Too old (need ≥ $minVersion)" else "Too old"
             PrerequisiteCheck.Status.WILL_RUN_IN_SETUP -> "Created during setup"
+            PrerequisiteCheck.Status.UNSUPPORTED -> if (version != null) "Unsupported version $version" else "Unsupported version"
         }
 
         fun statusLabel(result: PrerequisiteCheck.Result): String {
@@ -169,7 +170,16 @@ class PrerequisiteGuide(
                 is Prerequisite.BuildFileContains -> p.minVersion
                 else -> null
             }
-            return statusLabel(result.status, result.found, minVersion) + (result.warning?.let { " ($it)" } ?: "")
+            val supported = when (val p = result.prerequisite) {
+                is Prerequisite.Tool -> p.supported
+                is Prerequisite.BuildFileContains -> p.supported
+                else -> null
+            }
+            val label = statusLabel(result.status, result.found, minVersion)
+            return when {
+                result.status == PrerequisiteCheck.Status.UNSUPPORTED && supported != null -> "$label (need ${supported.label})"
+                else -> label + (result.warning?.let { " ($it)" } ?: "")
+            }
         }
 
         /** Text above the table: the empty state or the all-found note; null when some row needs attention. */

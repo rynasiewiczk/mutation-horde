@@ -29,8 +29,11 @@ data class Install(val docs: String?, val command: List<String>, val windowsExec
     fun argv(template: DescriptorTemplate, os: Os): List<String> = template.argv(command, windowsExecutable, os)
 }
 
-/** Tool versions from [from] (inclusive) to [before] (exclusive) that the adapter is tested with; [label] is how the range reads. */
-data class SupportedRange(val from: String, val before: String, val label: String)
+/**
+ * Tool versions from [from] (inclusive) to [before] (exclusive) that the adapter is tested with; [label] is how the
+ * range reads. A version outside it only warns, unless [refuseOutsideMajor] is set and its major differs from [from]'s.
+ */
+data class SupportedRange(val from: String, val before: String, val label: String, val refuseOutsideMajor: Boolean = false)
 
 /** A check the wizard reports with [hint] when it fails; [install] says how to satisfy it. */
 sealed interface Prerequisite {
@@ -391,7 +394,7 @@ object AdapterDescriptors {
     }
 
     private fun supported(node: JsonNode): SupportedRange? =
-        node["supported"]?.let { SupportedRange(it["from"].asText(), it["before"].asText(), it["label"].asText()) }
+        node["supported"]?.let { SupportedRange(it["from"].asText(), it["before"].asText(), it["label"].asText(), it.path("refuseOutsideMajor").asBoolean(false)) }
 
     /** The version is the pattern's first group, so a pattern without one could never find it. */
     private fun versionPatternError(pattern: String, pointer: String): ConfigError? = try {

@@ -360,4 +360,17 @@ class PrerequisiteGuideTest {
         assertTrue(g.warning!!.contains("outside the supported range") && g.warning!!.contains("never blocks"), g.warning)
         assertNull(guide(ws(), probe = allDart).row("dartMutant").result.warning)
     }
+
+    @Test
+    fun `an unsupported version is listed as needing attention and never reads as all found`() {
+        val strict = dart.copy(prerequisites = dart.prerequisites.map { p ->
+            if (p is Prerequisite.Tool && p.id == "dartMutant") p.copy(supported = p.supported!!.copy(refuseOutsideMajor = true)) else p
+        })
+        val g = guide(ws(descriptor = strict), probe = probe("dart_mutant" to ok("dart_mutant 1.0.0"), "flutter" to ok("Flutter 3.38.1")))
+        val row = g.row("dartMutant")
+        assertEquals(PrerequisiteCheck.Status.UNSUPPORTED, row.status)
+        assertNull(PrerequisiteGuide.summary(listOf(row)))
+        assertTrue(g.warning!!.contains("dart_mutant") || g.warning!!.contains(row.result.prerequisite.description), g.warning)
+        assertTrue("Unsupported" in PrerequisiteGuide.statusLabel(row.result))
+    }
 }

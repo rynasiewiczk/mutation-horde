@@ -338,4 +338,38 @@ class PrerequisiteCheckTest {
         assertEquals("1.30.1", ok.found)
         assertNull(ok.warning)
     }
+
+    private fun refusing(descriptor: AdapterDescriptor, id: String) = descriptor.copy(
+        prerequisites = descriptor.prerequisites.map { p ->
+            if (p is Prerequisite.Tool && p.id == id) p.copy(supported = p.supported!!.copy(refuseOutsideMajor = true)) else p
+        },
+    )
+
+    @Test
+    fun `with refuseOutsideMajor a different major is Unsupported and blocks, while the same major only warns`() {
+        val strict = refusing(AdapterDescriptors.bundled().single { it.id == "stryker-net" }, "strykerNet")
+        fun at(version: String) = check(strict, probe("dotnet" to ok("Package Id      Version      Commands\n-----\ndotnet-stryker  $version  dotnet-stryker\n"))).getValue("strykerNet")
+        assertEquals(PrerequisiteCheck.Status.OK, at("5.3.1").status)
+        assertNull(at("5.3.1").warning)
+        val sameMajor = at("5.99.0")
+        assertEquals(PrerequisiteCheck.Status.OK, sameMajor.status)
+        val newer = at("6.0.0")
+        assertEquals(PrerequisiteCheck.Status.UNSUPPORTED, newer.status)
+        assertTrue("5.x" in newer.detail!!, newer.detail)
+        assertEquals("Unsupported version 6.0.0 (need 5.x)", PrerequisiteGuide.statusLabel(newer))
+    }
+
+    @Test
+    fun `the refusal is off in every bundled descriptor, so no bundled adapter blocks on a version`() {
+        val flagged = AdapterDescriptors.bundled().flatMap { d ->
+            d.prerequisites.mapNotNull { p ->
+                when (p) {
+                    is Prerequisite.Tool -> p.supported?.takeIf { it.refuseOutsideMajor }?.let { "${d.id}/${p.id}" }
+                    is Prerequisite.BuildFileContains -> p.supported?.takeIf { it.refuseOutsideMajor }?.let { "${d.id}/${p.id}" }
+                    else -> null
+                }
+            }
+        }
+        assertEquals(emptyList<String>(), flagged)
+    }
 }

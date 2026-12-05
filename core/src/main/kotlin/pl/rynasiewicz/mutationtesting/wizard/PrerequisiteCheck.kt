@@ -67,7 +67,12 @@ fun interface VersionProbe {
  */
 object PrerequisiteCheck {
     /** WILL_RUN_IN_SETUP: missing, but a `verifySetup` command creates it and setup has not run yet. */
-    enum class Status { OK, MISSING, TOO_OLD, WILL_RUN_IN_SETUP }
+    enum class Status {
+        OK, MISSING, TOO_OLD, WILL_RUN_IN_SETUP,
+
+        /** Outside a supported range whose descriptor sets `refuseOutsideMajor`: the one case where a version blocks. */
+        UNSUPPORTED,
+    }
 
     /** [found] is the detected version; [detail] says why a check failed; [hint] has its variables expanded. */
     data class Result(
@@ -111,7 +116,7 @@ object PrerequisiteCheck {
                         version == null -> Result(p, Status.MISSING, hint, detail = "${file!!.fileName} names no version")
                         p.minVersion != null && compare(version, p.minVersion) < 0 ->
                             Result(p, Status.TOO_OLD, hint, found = version, detail = "$version is below ${p.minVersion}")
-                        else -> Result(p, Status.OK, hint, found = version, warning = outsideRange(version, p.supported))
+                        else -> ranged(p, hint, version, p.supported)
                     }
                 }
             }
@@ -153,12 +158,21 @@ object PrerequisiteCheck {
         val version = listOf(output.stdout, output.stderr).firstNotNullOfOrNull { pattern.find(it)?.groupValues?.getOrNull(1) }
             ?: return Result(p, Status.MISSING, hint, detail = "$shown printed no version")
         val tooOld = p.minVersion != null && compare(version, p.minVersion) < 0
-        return Result(
-            p, if (tooOld) Status.TOO_OLD else Status.OK, hint, found = version,
-            detail = if (tooOld) "$version is below ${p.minVersion}" else null,
-            warning = if (tooOld) null else outsideRange(version, p.supported),
-        )
+        if (tooOld) return Result(p, Status.TOO_OLD, hint, found = version, detail = "$version is below ${p.minVersion}")
+        return ranged(p, hint, version, p.supported)
     }
+
+    /** OK inside [range] (or with none); outside it a warning, or Unsupported when the range refuses another major. */
+    private fun ranged(p: Prerequisite, hint: String, version: String, range: SupportedRange?): Result {
+        val outside = outsideRange(version, range) ?: return Result(p, Status.OK, hint, found = version)
+        return if (range!!.refuseOutsideMajor && major(version) != major(range.from)) {
+            Result(p, Status.UNSUPPORTED, hint, found = version, detail = "$version is $outside; the adapter refuses another major version")
+        } else {
+            Result(p, Status.OK, hint, found = version, warning = outside)
+        }
+    }
+
+    private fun major(version: String): Int = version.substringBefore('.').takeWhile(Char::isDigit).toIntOrNull() ?: 0
 
     /** The warning for a [version] outside [range] (below `from` or at/above `before`); null inside it or with no range. */
     private fun outsideRange(version: String, range: SupportedRange?): String? =
