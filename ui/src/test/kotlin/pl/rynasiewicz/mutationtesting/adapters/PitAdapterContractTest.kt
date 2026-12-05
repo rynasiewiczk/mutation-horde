@@ -2,13 +2,20 @@ package pl.rynasiewicz.mutationtesting.adapters
 
 import com.fasterxml.jackson.databind.JsonNode
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertInstanceOf
+import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Tag
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
 import pl.rynasiewicz.mutationtesting.config.ConfigJson
 import pl.rynasiewicz.mutationtesting.protocol.ContractSuite
+import pl.rynasiewicz.mutationtesting.config.ConfigFiles
+import pl.rynasiewicz.mutationtesting.wizard.AdapterDescriptors
+import pl.rynasiewicz.mutationtesting.wizard.AdapterExtraction
 import pl.rynasiewicz.mutationtesting.wizard.BundledAdapters
+import pl.rynasiewicz.mutationtesting.wizard.ExtractionResult
+import pl.rynasiewicz.mutationtesting.wizard.WizardFixtures
 import java.nio.file.Files
 import java.nio.file.Path
 import kotlin.io.path.invariantSeparatorsPathString
@@ -77,6 +84,28 @@ class PitAdapterContractTest {
         assertTrue(driver.output.any { "PIT mutation score: " in it }, driver.output.toString())
         assertTrue(Files.isDirectory(localRepo.resolve("org/pitest")), "the run used the empty repository")
         assertTrue(!Files.exists(localRepo.resolve("pl/rynasiewicz")), "the listener is read from the tail, never copied into the user's repository")
+    }
+
+    @Test
+    @Tag("adapter")
+    fun `a fresh clone configured by the wizard reaches describe and a run with an empty local repository and no prepare step`() {
+        val root = Path.of("build/pit-fresh-clone-scratch").toAbsolutePath()
+        root.toFile().deleteRecursively()
+        val fixture = WizardFixtures.discover(Path.of("../core/src/test/resources/wizard-fixtures")).single { it.descriptorId == "pit-maven" && it.case == "configured" }
+        val project = WizardFixtures.materialize(fixture, root.resolve("fresh clone"))
+        val localRepo = root.resolve("local-repo")
+        Files.createDirectories(project.resolve(".mvn"))
+        Files.writeString(project.resolve(".mvn/maven.config"), "-Dmaven.repo.local=${localRepo.invariantSeparatorsPathString}\n")
+        val generated = WizardFixtures.generate(fixture, project)
+        assertNull(generated.committed["workspaces"][0]["adapter"]["prepare"], "the wizard writes no prepare step for PIT")
+        Files.writeString(project.resolve(ConfigFiles.COMMITTED), ConfigJson.mapper.writeValueAsString(generated.committed))
+        Files.writeString(project.resolve(ConfigFiles.LOCAL), ConfigJson.mapper.writeValueAsString(generated.local))
+        assertInstanceOf(ExtractionResult.Extracted::class.java, AdapterExtraction.extract(project, AdapterDescriptors.bundled().single { it.id == "pit-maven" }))
+        val driver = ConfigDriver(project, "", scratch, mapOf("tests" to ""))
+        val result = ContractSuite().check(driver)
+        assertTrue(result.passed, result.findings.toString())
+        assertTrue(driver.output.any { "PIT mutation score: " in it }, driver.output.toString())
+        assertTrue(!Files.exists(localRepo.resolve("pl/rynasiewicz")), "nothing of the listener was installed")
     }
 
     @Test

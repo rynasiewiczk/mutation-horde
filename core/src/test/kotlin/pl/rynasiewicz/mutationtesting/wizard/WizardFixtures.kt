@@ -61,7 +61,9 @@ object WizardFixtures {
 
     fun toolGate(fixture: WizardFixture, probe: VersionProbe = VersionProbe.process()): ToolGate {
         val descriptor = AdapterDescriptors.bundled().single { it.id == fixture.descriptorId }
-        val tools = PrerequisiteCheck.check(descriptor, fixture.project.toAbsolutePath(), probe = probe)
+        // A fixture that only has `copy` entries has no project folder yet; probe from the fixture folder then.
+        val dir = if (Files.isDirectory(fixture.project)) fixture.project else fixture.dir
+        val tools = PrerequisiteCheck.check(descriptor, dir.toAbsolutePath(), probe = probe)
             .filter { it.prerequisite is Prerequisite.Tool }
         fun shown(results: List<PrerequisiteCheck.Result>) =
             results.joinToString("; ") { "${(it.prerequisite as Prerequisite.Tool).command.first()}: ${it.detail}" }

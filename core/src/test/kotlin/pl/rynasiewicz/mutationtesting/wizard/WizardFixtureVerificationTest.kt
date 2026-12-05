@@ -1,7 +1,10 @@
 package pl.rynasiewicz.mutationtesting.wizard
 
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertInstanceOf
+import org.junit.jupiter.api.Assertions.assertNull
+import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Assertions.fail
 import org.junit.jupiter.api.Assumptions.assumeTrue
 import org.junit.jupiter.api.Tag
@@ -17,6 +20,7 @@ import pl.rynasiewicz.mutationtesting.controller.JavaProcessLauncher
 import pl.rynasiewicz.mutationtesting.controller.RunSlots
 import java.nio.file.Files
 import java.nio.file.Path
+import kotlin.io.path.invariantSeparatorsPathString
 
 /**
  * Each fixture through the whole wizard for real: generate with default answers, write both files,
@@ -46,6 +50,13 @@ class WizardFixtureVerificationTest {
             WizardFixtures.ToolGate.Ready -> Unit
         }
         val project = WizardFixtures.materialize(fixture, scratch.resolve(fixture.case))
+        // A fresh clone on a machine that never ran Maven: an empty local repository, so nothing the build needs may
+        // come from `~/.m2`, and no `prepare` step may install the listener there.
+        val localRepo = scratch.resolve("local-repo")
+        if (fixture.descriptorId == "pit-maven") {
+            Files.createDirectories(project.resolve(".mvn"))
+            Files.writeString(project.resolve(".mvn/maven.config"), "-Dmaven.repo.local=${localRepo.invariantSeparatorsPathString}\n")
+        }
         val generated = WizardFixtures.generate(fixture, project)
         Files.writeString(project.resolve(ConfigFiles.COMMITTED), ConfigJson.mapper.writeValueAsString(generated.committed))
         Files.writeString(project.resolve(ConfigFiles.LOCAL), ConfigJson.mapper.writeValueAsString(generated.local))
@@ -63,6 +74,11 @@ class WizardFixtureVerificationTest {
         assertEquals(emptyList<WizardVerification.Step>(), steps.filterNot { it.ok }, steps.toString())
         val targets = steps.single { it.name == WizardVerification.TARGETS }.message
         assertEquals("${fixture.expected["targets"].asInt()} targets", targets)
+        if (fixture.descriptorId.startsWith("pit-")) assertNull(workspace.adapter?.prepare, "the PIT routes need no prepare step")
+        if (fixture.descriptorId == "pit-maven") {
+            assertTrue(Files.isDirectory(localRepo.resolve("org/pitest")), "describe resolved PIT into the empty repository")
+            assertFalse(Files.exists(localRepo.resolve("pl/rynasiewicz")), "the listener is read from the bundled tail, never installed")
+        }
     }
 
     companion object {
