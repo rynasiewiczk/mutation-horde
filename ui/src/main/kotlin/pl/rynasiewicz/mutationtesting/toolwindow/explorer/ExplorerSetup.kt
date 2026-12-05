@@ -6,40 +6,14 @@ import com.intellij.openapi.project.Project
 import pl.rynasiewicz.mutationtesting.config.ConfigFiles
 import pl.rynasiewicz.mutationtesting.config.FileLocation
 import pl.rynasiewicz.mutationtesting.config.LocatedError
-import java.nio.file.Files
 import java.nio.file.Path
 
-/** Whether the Explorer's empty state links the setup wizard. */
+/** Trust confirmation, config navigation and wrapping for the Explorer's first-run state. */
 object ExplorerSetup {
-    const val EMPTY_TEXT = "No mutation testing configuration"
-    const val LINK_TEXT = "Set Up Mutation Testing..."
     const val TRUST_LINK_TEXT = "Trust Project"
     /** Placeholder until the public repository exists. */
     const val LEARN_MORE_URL = "https://github.com/rynasiewicz/mutation-horde#readme"
     const val OPEN_CONFIG_TEXT = "Open Config"
-    const val UNTRUSTED_TEXT = "Mutation runs and test discovery are off until you trust this project"
-
-    /** A link the empty state offers; the panel maps each to its action. */
-    enum class Link { OPEN_CONFIG, WIZARD, TRUST }
-
-    /** The tree's empty text and the links shown under it, in order. */
-    data class EmptyState(val text: String, val links: List<Link>)
-
-    /**
-     * The empty state for [projectRoot]: the setup text with the wizard link when [offersSetup], plus
-     * the trust explanation and link when the project is not [trusted]; null when neither applies.
-     */
-    fun emptyState(projectRoot: Path, loadErrors: List<LocatedError>, trusted: Boolean): EmptyState? {
-        val setup = emptyText(projectRoot, loadErrors)
-        val parts = listOfNotNull(setup, UNTRUSTED_TEXT.takeIf { !trusted })
-        if (parts.isEmpty()) return null
-        val links = listOfNotNull(
-            Link.OPEN_CONFIG.takeIf { loadErrors.isNotEmpty() },
-            Link.WIZARD.takeIf { setup != null },
-            Link.TRUST.takeIf { !trusted },
-        )
-        return EmptyState(parts.joinToString(". "), links)
-    }
 
     const val COPY_PROMPT_UNTRUSTED = "Trust this project in the Mutation Explorer before copying a prompt: it reads the project's tests."
     const val TRUST_DIALOG_TITLE = "Trust Project to Run Mutation Commands?"
@@ -82,26 +56,6 @@ object ExplorerSetup {
             }
         }
     }
-
-    /**
-     * Without the committed file (a local file alone configures nothing), or when the configuration
-     * fails to load with [loadErrors]: the wizard's regenerate path can repair it.
-     */
-    fun offersSetup(projectRoot: Path, loadErrors: List<LocatedError> = emptyList()): Boolean =
-        loadErrors.isNotEmpty() || !Files.isRegularFile(projectRoot.resolve(ConfigFiles.COMMITTED))
-
-    /**
-     * The tree's empty text when [offersSetup]; null otherwise. Load errors are only counted here:
-     * their JSON pointers belong in the config file and the settings page, not in an empty state.
-     */
-    fun emptyText(projectRoot: Path, loadErrors: List<LocatedError>): String? = when {
-        loadErrors.isNotEmpty() -> errorSummary(loadErrors.size)
-        offersSetup(projectRoot) -> EMPTY_TEXT
-        else -> null
-    }
-
-    /** "Config file has 1 error" / "Config file has N errors". */
-    fun errorSummary(count: Int): String = "Config file has $count error${if (count == 1) "" else "s"}"
 
     /**
      * Where "Open config" lands: the located error with the lowest line (the file's first problem,

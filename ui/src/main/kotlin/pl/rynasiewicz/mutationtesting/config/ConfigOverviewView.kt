@@ -2,7 +2,6 @@ package pl.rynasiewicz.mutationtesting.config
 
 import com.intellij.icons.AllIcons
 import com.intellij.openapi.ui.DialogPanel
-import pl.rynasiewicz.mutationtesting.toolwindow.explorer.ExplorerSetup
 import javax.swing.SwingConstants
 import com.intellij.ui.components.ActionLink
 import com.intellij.ui.components.JBLabel
@@ -137,7 +136,7 @@ class ConfigOverviewView(
 
     private fun Panel.banner() {
         val first = model.errors.firstOrNull() ?: return
-        val text = "${ExplorerSetup.errorSummary(model.errors.size)}: ${first.message}"
+        val text = "${errorSummary(model.errors.size)}: ${first.message}"
         bannerText = text
         row {
             cell(JBLabel(text, AllIcons.General.Error, SwingConstants.LEFT))
@@ -315,6 +314,9 @@ class ConfigOverviewView(
         const val RUN_WIZARD = "Run setup wizard…"
         const val RERUN_WIZARD = "Re-run setup wizard…"
         const val OPEN = "mutation.openSource"
+
+        /** "Config file has 1 error" / "Config file has N errors". */
+        fun errorSummary(count: Int): String = "Config file has $count error${if (count == 1) "" else "s"}"
 
         /** The first workspace starts open; a stored choice wins. */
         fun initiallyExpanded(index: Int, stored: Boolean?): Boolean = stored ?: (index == 0)

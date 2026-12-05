@@ -76,7 +76,6 @@ class HardCodedScanTest {
         ("toolwindow/explorer/ExplorerStatus.kt" to "\"Write a test, or add a related-test pattern\"") to "a tooltip action sentence; \"test\" is prose, not a path",
         ("toolwindow/explorer/ExplorerSelection.kt" to "\"The selection has no related tests; add a test that covers it, then Refresh\"") to "a disabled-Run reason; \"test\" is prose, not a path",
         ("toolwindow/explorer/ExplorerSelection.kt" to "\"Tick at least one related test to run\"") to "a disabled-Run reason; \"test\" is prose, not a path",
-        ("toolwindow/explorer/ExplorerSetup.kt" to "\"Mutation runs and test discovery are off until you trust this project\"") to "untrusted-project empty-state text; \"test\" is prose, not a path",
         ("wizard/AdapterDescriptor.kt" to "\"/schema/adapter-descriptor.schema.json\"") to "bundled descriptor schema resource",
         ("report/HtmlExport.kt" to "\"/vendor/mutation-testing-elements/mutation-test-elements.js\"") to "bundled classpath resource holding the report viewer script, not a workspace path",
         ("report/HtmlExport.kt" to "\"<mutation-test-report-app id=\\\"app\\\"></mutation-test-report-app>\\n\"") to "markup of the exported HTML page; closing tag text, not a path",
