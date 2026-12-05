@@ -1,0 +1,23 @@
+// Passed with -I by the controller's PIT Gradle commands. Adds the bundled listener jar to the
+// `pitest` configuration of any build that applies gradle-pitest-plugin, and registers the
+// `describe` task, so the user's build needs no listener line and nothing is installed into ~/.m2.
+def jar = new File(initscript.sourceFile.parentFile, 'lib').listFiles({ f -> f.name ==~ /pit-listener-.*\.jar/ } as FileFilter)?.sort()?.last()
+if (jar == null) throw new GradleException("No pit-listener jar under ${new File(initscript.sourceFile.parentFile, 'lib')}; re-extract the adapter")
+
+allprojects {
+    plugins.withId('info.solidsoft.pitest') {
+        dependencies.add('pitest', files(jar))
+        afterEvaluate {
+            // A build that defines its own describe keeps it.
+            if (!tasks.names.contains('describe')) {
+                tasks.register('describe', JavaExec) {
+                    classpath = configurations.getByName('pitest')
+                    mainClass = 'pl.rynasiewicz.mutationtesting.pit.Describe'
+                    def buildFilePath = buildFile.absolutePath
+                    def mutators = extensions.getByName('pitest').mutators
+                    argumentProviders.add({ ['--mutators', mutators.getOrElse([] as Set).join(','), '--input', buildFilePath] } as CommandLineArgumentProvider)
+                }
+            }
+        }
+    }
+}
