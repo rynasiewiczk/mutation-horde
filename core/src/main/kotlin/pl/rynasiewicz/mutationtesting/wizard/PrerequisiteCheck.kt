@@ -70,7 +70,7 @@ object PrerequisiteCheck {
     enum class Status {
         OK, MISSING, TOO_OLD, WILL_RUN_IN_SETUP,
 
-        /** Outside a supported range whose descriptor sets `refuseOutsideMajor`: the one case where a version blocks. */
+        /** Outside a supported range whose descriptor sets `refuseOutsideMajor`: flagged in the guide; refusing the run is not implemented yet. */
         UNSUPPORTED,
     }
 
@@ -109,14 +109,20 @@ object PrerequisiteCheck {
                     val file = p.files.map(workspaceRoot::resolve).firstOrNull(Files::isRegularFile)
                     val text = file?.let { runCatching { Files.readString(it) }.getOrNull() }
                     val ok = text != null && Regex(p.pattern).containsMatchIn(text)
-                    val version = if (ok && p.versionPattern != null) Regex(p.versionPattern).find(text!!)?.groupValues?.getOrNull(1) else null
+                    // Every occurrence counts (a pom names the listener twice): the lowest decides the minimum, the highest the range.
+                    val versions = if (ok && p.versionPattern != null) Regex(p.versionPattern).findAll(text!!).mapNotNull { it.groupValues.getOrNull(1) }.toList() else emptyList()
+                    val version = versions.minWithOrNull(::compare)
                     when {
                         !ok -> Result(p, Status.MISSING, hint, detail = if (file == null) "none of ${p.files} exists" else null)
                         p.versionPattern == null -> Result(p, Status.OK, hint)
                         version == null -> Result(p, Status.MISSING, hint, detail = "${file!!.fileName} names no version")
                         p.minVersion != null && compare(version, p.minVersion) < 0 ->
                             Result(p, Status.TOO_OLD, hint, found = version, detail = "$version is below ${p.minVersion}")
-                        else -> ranged(p, hint, version, p.supported)
+                        else -> {
+                            val low = ranged(p, hint, version, p.supported)
+                            val high = versions.maxWithOrNull(::compare)!!
+                            if (low.status == Status.OK && low.warning == null && high != version) ranged(p, hint, high, p.supported) else low
+                        }
                     }
                 }
             }

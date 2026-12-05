@@ -22,6 +22,21 @@ class PitDescriptorTest {
         else -> node.flatMap(::strings)
     }
 
+    @org.junit.jupiter.api.Test
+    fun `every listener version literal in the descriptors equals the version of the listener the plugin bundles`() {
+        val bundled = java.io.File("../adapters/pit/listener/build.gradle.kts").readLines()
+            .first { it.startsWith("version = ") }.substringAfter('"').substringBefore('"')
+        for (id in listOf("pit-gradle", "pit-maven")) {
+            val text = strings(descriptor(id).workspace).joinToString(" ") + listener(id).hint
+            val named = Regex("""pit-listener-(\d+(?:\.\d+)*)\.jar""").findAll(text).map { it.groupValues[1] }.toSet()
+            assertEquals(setOf(bundled), named, "$id names a listener jar other than $bundled")
+        }
+        val maven = listener("pit-maven")
+        assertEquals(bundled, maven.minVersion)
+        assertEquals(bundled, maven.supported!!.from)
+        assertTrue("<version>$bundled</version>" in maven.hint)
+    }
+
     @ParameterizedTest
     @ValueSource(strings = ["pit-gradle", "pit-maven"])
     fun `it passes the descriptor schema`(id: String) {

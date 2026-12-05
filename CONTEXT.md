@@ -315,3 +315,15 @@ _Avoid_: Project config, shared config
 **Local overrides**:
 `.mutation-controller.local.json`, gitignored and per machine. It holds `jobs`, every machine path and the settings page's `timeout`/`sample` overrides, and names only workspaces the Committed config declares. A wizard re-run keeps every override it does not set itself.
 _Avoid_: User config, local config
+
+**Bundled listener**:
+The prebuilt PIT listener jar the plugin ships inside the pit adapter bundle (`lib/`, and `m2/` as a one-version Maven repository). Gradle gets it through the adapter's init script, Maven through the Repository tail. Nothing is installed into the user's `~/.m2`.
+_Avoid_: Published listener, listener install
+
+**Repository tail**:
+Maven's `maven.repo.local.tail` (3.9.0 or newer): a read-only extra local repository, here the adapter's `m2/`, consulted after the user's own.
+_Avoid_: file:// plugin repository
+
+**Supported range**:
+The tool versions a descriptor says the adapter is tested with (`supported`, `from` inclusive, `before` exclusive). Outside it the prerequisite guide warns and the status stays OK. With `refuseOutsideMajor` a different major is Unsupported in the guide; refusing the run is not implemented yet.
+_Avoid_: Compatible versions, version gate (that is the Adapter version gate, a different check)

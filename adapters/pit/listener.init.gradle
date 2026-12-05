@@ -1,11 +1,21 @@
 // Passed with -I by the controller's PIT Gradle commands. Adds the bundled listener jar to the
 // `pitest` configuration of any build that applies gradle-pitest-plugin, and registers the
 // `describe` task, so the user's build needs no listener line and nothing is installed into ~/.m2.
-def jar = new File(initscript.sourceFile.parentFile, 'lib').listFiles({ f -> f.name ==~ /pit-listener-.*\.jar/ } as FileFilter)?.sort()?.last()
-if (jar == null) throw new GradleException("No pit-listener jar under ${new File(initscript.sourceFile.parentFile, 'lib')}; re-extract the adapter")
+def libDir = new File(initscript.sourceFile.parentFile, 'lib')
+def jars = libDir.listFiles({ f -> f.name ==~ /pit-listener-.*\.jar/ } as FileFilter) ?: new File[0]
+if (jars.length != 1) throw new GradleException("Expected exactly one pit-listener jar under ${libDir}, found ${jars.length}; re-extract the adapter")
+def jar = jars[0]
 
 allprojects {
     plugins.withId('info.solidsoft.pitest') {
+        afterEvaluate {
+            // A listener the build declares itself (the pre-bundle hint) would put two controller engines on PIT's classpath.
+            def own = configurations.getByName('pitest').dependencies.findAll { it.group == 'pl.rynasiewicz.mutationtesting' && it.name == 'pit-listener' }
+            if (own) {
+                logger.warn("Removing the build's own pit-listener dependency; the controller supplies its bundled listener. Delete that line from ${buildFile.name}.")
+                configurations.getByName('pitest').dependencies.removeAll(own)
+            }
+        }
         dependencies.add('pitest', files(jar))
         afterEvaluate {
             // A build that defines its own describe keeps it.

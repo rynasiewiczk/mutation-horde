@@ -53,14 +53,14 @@ class PrerequisiteGuide(
     val warning: String?
         get() {
             val bad = rows.filter { it.status in setOf(PrerequisiteCheck.Status.MISSING, PrerequisiteCheck.Status.TOO_OLD, PrerequisiteCheck.Status.UNSUPPORTED) }
-            val unsupported = rows.filter { it.status == PrerequisiteCheck.Status.OK && it.result.warning != null }
+            val outsideRange = rows.filter { it.status == PrerequisiteCheck.Status.OK && it.result.warning != null }
             val parts = listOfNotNull(
                 bad.takeIf { it.isNotEmpty() }?.let { missing ->
                     "${missing.size} prerequisite(s) missing, too old or unsupported: " +
                         missing.joinToString(", ") { "${it.workspace.name}: ${it.result.prerequisite.description}" } +
-                        ". The configuration can still be written; runs fail until they are installed."
+                        ". The configuration can still be written; install or update them before running."
                 },
-                unsupported.takeIf { it.isNotEmpty() }?.let { rows ->
+                outsideRange.takeIf { it.isNotEmpty() }?.let { rows ->
                     "${rows.size} tool version(s) outside the supported range: " +
                         rows.joinToString(", ") { "${it.workspace.name}: ${it.result.prerequisite.description} ${it.result.found} (${it.result.warning})" } +
                         ". This never blocks a run, but the adapter is not tested with it."

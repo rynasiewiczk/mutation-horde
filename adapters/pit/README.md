@@ -35,8 +35,10 @@ The pom keeps the listener coordinates (it names them under `pitest-maven` and `
 read-only repository chained behind the user's local repository, holding only the bundled listener version. Maven copies
 nothing from it into the user's repository, so `~/.m2` stays untouched, and there is no `prepare` step. It needs Maven
 3.9.0 or newer (the property does not exist before), which the `mavenWrapper` prerequisite reads from
-`.mvn/wrapper/maven-wrapper.properties`. A pom naming an older listener cannot resolve from the tail, so the `listener`
-prerequisite reports it as Too old with the updated snippet. The `file://` plugin repository route is not used: it
+`.mvn/wrapper/maven-wrapper.properties`. The tail holds only the bundled listener version, so a pom naming an older version is Too old with the updated
+snippet and a newer one warns; every listener version in the pom counts, not the first. (An older listener still
+in the user's own `~/.m2` from the former `publishToMavenLocal` would resolve from there, which is why the check
+flags it.) The `file://` plugin repository route is not used: it
 warns about missing checksums and caches the listener in the user's repository, so a rebuilt jar of the same version is
 not picked up. `PitAdapterContractTest` runs this route on a project in a folder with spaces, against an empty local
 repository, and asserts that no listener file reaches it.
@@ -123,7 +125,7 @@ A build without the controller engine ignores the selection and tests and report
 
 ## Unmutated test runs
 
-With the `baselineRuns` capability the controller sets `MUTATION_BASELINE_RUNS` (N). The descriptor's `run` is `java -cp <pit-listener jar> pl.rynasiewicz.mutationtesting.pit.Launcher <options> -- <the build's PIT command>`; `prepare` builds that jar next to publishing it. No build file change is needed: the launcher runs the build's own test task, so the wizard has no new prerequisite or hint beyond the existing `java` one (the descriptor runs `java` from `PATH`; the launcher is compiled for Java 11).
+With the `baselineRuns` capability the controller sets `MUTATION_BASELINE_RUNS` (N). The descriptor's `run` is `java -cp <pit-listener jar> pl.rynasiewicz.mutationtesting.pit.Launcher <options> -- <the build's PIT command>`; The plugin ships that jar prebuilt in the adapter bundle. No build file change is needed: the launcher runs the build's own test task, so the wizard has no new prerequisite or hint beyond the existing `java` one (the descriptor runs `java` from `PATH`; the launcher is compiled for Java 11).
 
 - **Absent or 1:** PIT starts directly. Its own check still catches a red suite: the launcher scans PIT's output for `did not pass without mutation`, and when PIT exits non-zero with an empty events file it ends the run as `runFinished.partial` instead of an adapter error.
 - **N >= 2:** the test task runs N times first (Maven `mvnw -q test [-Dtest=<classes>]`, Gradle `gradlew -q cleanTest test --continue [--tests <class>...]`). `${tests}` (`;`-separated, as the controller joins it; `,` is accepted too) maps `src/test/java` and `src/test/kotlin` files to class names; Gradle also gets `--no-build-cache`, so a cached `test` result cannot hide a flip; the report directory (`target/surefire-reports`, `build/test-results/test`) is cleared before each run, and an empty directory after a green run is a setup error, and so is a build that reports it ran no test (`No tests were executed`, `No tests found for given includes`), which is an error and not a Partial run. A test whose outcome differs between runs is flaky; the names go to the listener in a hand-off file (`MUTATION_BASELINE_HANDOFF`), which emits one `flakyTests` event and the warnings after it truncates the events file. A red or all-crashed baseline ends the run as partial with a reason and an empty report; PIT is not started. A non-zero exit with no failing test named is a crash, dropped from the comparison.

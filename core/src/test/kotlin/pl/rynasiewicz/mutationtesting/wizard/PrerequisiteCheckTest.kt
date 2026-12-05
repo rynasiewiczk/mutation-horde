@@ -276,6 +276,28 @@ class PrerequisiteCheckTest {
         assertEquals(PrerequisiteCheck.Status.OK, check(pitMaven, probe()).getValue("listener").status)
     }
 
+    @Test
+    fun `a pom naming a newer listener than the bundled one warns, since m2 holds only the bundled one`() {
+        pom("1.1.5")
+        val newer = check(pitMaven, probe()).getValue("listener")
+        assertEquals(PrerequisiteCheck.Status.OK, newer.status)
+        assertEquals("1.1.5", newer.found)
+        assertTrue(newer.warning != null, "a listener the repository tail cannot resolve must be flagged")
+    }
+
+    @Test
+    fun `a pom naming the listener twice is judged by its lowest and highest version, not the first`() {
+        val twice = { first: String, second: String ->
+            root.resolve("pom.xml").writeText(
+                "<artifactId>pit-listener</artifactId><version>$first</version><artifactId>pit-listener</artifactId><version>$second</version>",
+            )
+            check(pitMaven, probe()).getValue("listener")
+        }
+        assertEquals(PrerequisiteCheck.Status.TOO_OLD, twice("1.1.4", "1.1.3").status)
+        assertTrue(twice("1.1.4", "1.1.6").warning != null)
+        assertEquals(null, twice("1.1.4", "1.1.4").warning)
+    }
+
     private fun supportedTool(version: String) = check(dart, probe("dart_mutant" to ok("dart_mutant $version"), "flutter" to ok("Flutter 3.38.1"))).getValue("dartMutant")
 
     @Test

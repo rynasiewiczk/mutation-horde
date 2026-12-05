@@ -241,12 +241,12 @@
       "type": "object",
       "additionalProperties": false,
       "required": ["from", "before", "label"],
-      "description": "The tool versions the adapter is tested with: from (inclusive) up to before (exclusive). A version outside it warns in the prerequisite guide and never blocks a run, unless refuseOutsideMajor is set.",
+      "description": "The tool versions the adapter is tested with: from (inclusive) up to before (exclusive). A version outside it warns in the prerequisite guide and never blocks a run; refuseOutsideMajor only changes how the guide flags it today.",
       "properties": {
         "from": { "type": "string", "pattern": "^\\d+(\\.\\d+)*$" },
         "before": { "type": "string", "pattern": "^\\d+(\\.\\d+)*$" },
         "label": { "type": "string", "minLength": 1, "description": "How the range reads in the warning, e.g. 1.30.x." },
-        "refuseOutsideMajor": { "type": "boolean", "description": "Off by default. When true, a version whose major differs from from's major is Unsupported (the adapter refuses it) instead of a warning; a newer or older minor of the same major still only warns." }
+        "refuseOutsideMajor": { "type": "boolean", "description": "Off by default. When true, a version whose major differs from from's major is flagged Unsupported (run refusal is not implemented yet) instead of a warning; a newer or older minor of the same major still only warns." }
       }
     },
     "question": {

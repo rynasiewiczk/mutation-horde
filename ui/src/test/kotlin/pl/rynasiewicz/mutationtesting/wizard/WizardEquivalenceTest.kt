@@ -10,15 +10,14 @@ import pl.rynasiewicz.mutationtesting.config.BuiltInDefaults
 import pl.rynasiewicz.mutationtesting.config.ConfigFiles
 import pl.rynasiewicz.mutationtesting.config.ConfigJson
 import pl.rynasiewicz.mutationtesting.config.ConfigMerge
-import pl.rynasiewicz.mutationtesting.wizard.EquivalenceNormalisation.EXTRACTED
-import pl.rynasiewicz.mutationtesting.wizard.EquivalenceNormalisation.SOURCE_TREE
 import java.nio.file.Files
 import java.nio.file.Path
 
 /**
  * The wizard, run with default answers on a copy of `mobile/app`, writes a config equal to the
- * hand-written one, lined up by [EquivalenceNormalisation]: this repo keeps pointing at its
- * source-tree adapter, and `prompts`, `output.noisePatterns` and the `--history` pair are hand
+ * hand-written one, lined up by [EquivalenceNormalisation]: this repo points at its
+ * extracted adapter (`.mutation/adapters`), only its `app` workspace is compared (the others are
+ * validation fixtures for other adapters), and `prompts`, `output.noisePatterns` and the `--history` pair are hand
  * additions the wizard does not ask for.
  */
 class WizardEquivalenceTest {
@@ -38,6 +37,12 @@ class WizardEquivalenceTest {
 
     private fun read(file: Path): JsonNode? = file.takeIf(Files::isRegularFile)?.let { ConfigJson.read(Files.readString(it)) }
 
+    /** [config] reduced to its `app` workspace, the one the wizard's dart_mutant proposal corresponds to. */
+    private fun appWorkspaceOnly(config: ObjectNode): ObjectNode {
+        val app = config["workspaces"].single { it["name"].asText() == "app" }
+        return config.deepCopy().also { it.putArray("workspaces").add(app) }
+    }
+
     private fun json(text: String) = ConfigJson.read(text) as ObjectNode
 
     /** Both sides normalised and naming reconciled, then diffed. */
@@ -53,7 +58,9 @@ class WizardEquivalenceTest {
         val copy = Files.createDirectories(scratch.resolve(app.fileName.toString()))
         Files.copy(app.resolve("pubspec.yaml"), copy.resolve("pubspec.yaml"))
         val generated = generate(copy)
-        val handWritten = merged(read(app.resolve(ConfigFiles.COMMITTED))!!, read(app.resolve(ConfigFiles.LOCAL)))
+        // Committed file only: the gitignored local file holds machine-specific values such as jobs.
+        val handWritten = appWorkspaceOnly(merged(read(app.resolve(ConfigFiles.COMMITTED))!!, null))
+        (handWritten["workspaces"][0]["defaults"] as ObjectNode).put("jobs", ConfigGenerator.defaultJobs(cores))
 
         assertEquals("dart-flat", generated.committed["workspaces"][0]["tests"]["preset"].asText())
         assertEquals(emptyList<String>(), compare(handWritten, merged(generated.committed, generated.local)))
@@ -121,22 +128,6 @@ class WizardEquivalenceTest {
     fun `history in the generated config is a difference`() {
         val hand = json("""{"workspaces":[{"adapter":{"run":["a"]}}]}""")
         val gen = json("""{"workspaces":[{"adapter":{"run":["a","--history","tool/mutation/HISTORY.md"]}}]}""")
-
-        assertEquals(2, compare(hand, gen).size)
-    }
-
-    @Test
-    fun `the adapter path is mapped in windows and unix argv overrides too`() {
-        val hand = json("""{"workspaces":[{"adapter":{"windows":{"run":["dart.bat","$SOURCE_TREE/bin/adapter.dart"]},"unix":{"describe":["$SOURCE_TREE/d"]}}}]}""")
-        val gen = json("""{"workspaces":[{"adapter":{"windows":{"run":["dart.bat","$EXTRACTED/bin/adapter.dart"]},"unix":{"describe":["$EXTRACTED/d"]}}}]}""")
-
-        assertEquals(emptyList<String>(), compare(hand, gen))
-    }
-
-    @Test
-    fun `the adapter path is mapped only inside adapter argvs`() {
-        val hand = json("""{"workspaces":[{"storage":{"reports":"$SOURCE_TREE/r"},"adapter":{"events":"$SOURCE_TREE"}}]}""")
-        val gen = json("""{"workspaces":[{"storage":{"reports":"$EXTRACTED/r"},"adapter":{"events":"$EXTRACTED"}}]}""")
 
         assertEquals(2, compare(hand, gen).size)
     }

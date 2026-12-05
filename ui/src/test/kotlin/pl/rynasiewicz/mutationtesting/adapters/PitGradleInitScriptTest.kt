@@ -101,4 +101,26 @@ class PitGradleInitScriptTest {
         // Recorded in adapters/pit/README.md: this test only states what is true today.
         assertEquals(0, code, output)
     }
+
+    @Test
+    fun `a lib folder with no jar fails with the re-extract message, not a collection error`() {
+        val project = project()
+        Files.list(project.resolve(".mutation/adapters/pit/lib")).use { it.forEach(Files::delete) }
+        val (code, output) = gradle(project, "describe")
+        assertTrue(code != 0)
+        assertTrue("re-extract the adapter" in output && "NoSuchElement" !in output, output)
+    }
+
+    @Test
+    fun `a build still declaring its own pit-listener dependency has it replaced by the bundled jar`() {
+        val project = project()
+        project.resolve("build.gradle.kts").let {
+            Files.writeString(it, Files.readString(it) + System.lineSeparator() +
+                "dependencies { pitest(\"pl.rynasiewicz.mutationtesting:pit-listener:0.0.1\") }")
+        }
+        // The old coordinates exist nowhere: the run only works when the script drops that line before resolution.
+        val (code, output) = gradle(project, "describe")
+        assertEquals(0, code, output)
+        assertTrue("Removing the build's own pit-listener dependency" in output, output)
+    }
 }

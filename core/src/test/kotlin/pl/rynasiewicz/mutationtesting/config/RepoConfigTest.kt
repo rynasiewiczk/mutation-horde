@@ -48,7 +48,7 @@ class RepoConfigTest {
         val adapter = loadedWorkspace().adapter!!
         for (os in listOf(Os.WINDOWS, Os.LINUX)) {
             assertEquals(
-                listOf(dart(os), "run", "tool/mutation/adapters/dart_mutant/bin/list_targets.dart", "--package", "photomatch_fieldtest", "--workspace", "\${workspaceRoot}"),
+                listOf(dart(os), "run", "\${workspaceRoot}/.mutation/adapters/dart_mutant/bin/list_targets.dart", "--package", "photomatch_fieldtest", "--workspace", "\${workspaceRoot}"),
                 adapter.forOs(os).listTargets,
                 "$os",
             )
@@ -64,12 +64,12 @@ class RepoConfigTest {
 
     @Test
     fun `with no local file the merged values equal today's plugin and run sh defaults`() {
-        val workspace = ConfigLoader.load(copyOf(committed), emptyList()).config!!.workspaces!!.single()
+        val workspace = ConfigLoader.load(copyOf(committed), emptyList()).config!!.workspaces!!.single { it.name == "app" }
         assertEquals(".", workspace.root)
         assertEquals(160, workspace.defaults!!.timeout)
         // dart_mutant declares neither sample nor nested (spec § Out of scope).
         assertNull(workspace.defaults!!.sample)
-        assertEquals(2, workspace.defaults!!.jobs)
+        assertNull(workspace.defaults!!.jobs) // machine-specific: set in the local file
         assertNull(workspace.defaults!!.nested)
         assertEquals(300, workspace.timeouts?.listTargets) // built-in default
         assertEquals(120, workspace.timeouts?.describe) // built-in default; a cold `dart run` of describe can approach 60 s
@@ -78,7 +78,7 @@ class RepoConfigTest {
         assertEquals(listOf("**/*.g.dart", "**/*.freezed.dart", "**/*.mocks.dart", "**/generated/**"), workspace.sources!!.exclude)
         assertEquals(false, workspace.adapter!!.mutatesInPlace)
         assertFalse(Capability.STABLE_IDS in workspace.adapter!!.capabilities!!)
-        assertFalse(Capability.MUTANT_TARGET in workspace.adapter!!.capabilities!!)
+        assertTrue(Capability.MUTANT_TARGET in workspace.adapter!!.capabilities!!)
     }
 
     @Test
@@ -101,15 +101,14 @@ class RepoConfigTest {
                 "HISTORY.md is adapter output (run.sh --history); the Git Bash path is machine-specific, so it is in the local file; the plugin zip pattern goes with Update Plugin; the temp-file prefix is the controller's own eventsFile."
             ),
         "Layout" to (
-            listOf("/workspaces/0/sources/include", "/workspaces/0/tests/include", "/workspaces/0/tests/naming") to
+            listOf("/workspaces/0/sources/include", "/workspaces/0/tests/include", "/workspaces/0/tests/preset") to
                 "The package name and pubspec.yaml are read by the adapter."
             ),
         "Excludes" to (listOf("/workspaces/0/sources/exclude") to null),
         "Numbers" to (
             listOf(
                 "/workspaces/0/defaults/timeout",
-                "/workspaces/0/defaults/jobs",
-            ) to "One run at a time is the built-in concurrency.parallelRuns default, so the committed file leaves it out."
+            ) to "Jobs is machine-specific, so it is in the local file. One run at a time is the built-in concurrency.parallelRuns default, so the committed file leaves it out."
             ),
         "Commands" to (
             listOf("/workspaces/0/adapter/run") to
@@ -117,12 +116,12 @@ class RepoConfigTest {
             ),
         "Env vars" to (emptyList<String>() to "DART_MUTANT_TESTS, DART_MUTANT_PROGRESS and the ; separator are between run.sh and its shim, inside the adapter."),
         "Parsing" to (
-            listOf("/workspaces/0/output/noisePatterns") to
-                "The progress regex is replaced by protocol events; the HISTORY table belongs to the adapter."
+            emptyList<String>() to
+                "The noise patterns went with the adapter (no console scraping); the progress regex is replaced by protocol events; the HISTORY table belongs to the adapter."
             ),
         "Results" to (emptyList<String>() to "Score and Timeout-as-killed are Stryker's definitions in the controller; statusMap presentation keeps the built-in default."),
         "Heuristics" to (emptyList<String>() to "The test-start regex and Dart keyword list are language knowledge, so they move into the adapter."),
-        "Text" to (listOf("/workspaces/0/prompts/survivors") to null),
+        "Text" to (emptyList<String>() to "The survivors prompt is no longer set in the committed config; the built-in prompt applies."),
     )
 
     @Test
@@ -142,11 +141,11 @@ class RepoConfigTest {
     }
 
     private val runTail = listOf(
-        "run", "tool/mutation/adapters/dart_mutant/bin/adapter.dart",
+        "run", "\${workspaceRoot}/.mutation/adapters/dart_mutant/bin/adapter.dart",
         "--lib", "lib", "--test-dir", "test", "--package", "photomatch_fieldtest",
         "--exclude", "**/*.g.dart", "--exclude", "**/*.freezed.dart", "--exclude", "**/*.mocks.dart", "--exclude", "**/generated/**",
         "--target", "\${target}", "--tests", "\${tests}", "--timeout", "\${timeout}", "--jobs", "\${jobs}",
-        "--events", "\${eventsFile}", "--report", "\${reportPath}", "--history", "tool/mutation/HISTORY.md",
+        "--events", "\${eventsFile}", "--report", "\${reportPath}",
     )
 
     /** The run argv as it was written out per OS before the `executable` override existed. */
@@ -154,14 +153,14 @@ class RepoConfigTest {
 
     private fun dart(os: Os) = if (os == Os.WINDOWS) "dart.bat" else "dart"
 
-    private fun loadedWorkspace() = ConfigLoader.load(copyOf(committed), emptyList()).config!!.workspaces!!.single()
+    private fun loadedWorkspace() = ConfigLoader.load(copyOf(committed), emptyList()).config!!.workspaces!!.single { it.name == "app" }
 
     @Test
     fun `the merged run and describe argv are unchanged on Windows and Unix`() {
         val adapter = loadedWorkspace().adapter!!
         for (os in listOf(Os.WINDOWS, Os.LINUX)) {
             assertEquals(expectedRun(os), adapter.forOs(os).run, "$os")
-            assertEquals(listOf(dart(os), "run", "tool/mutation/adapters/dart_mutant/bin/describe.dart"), adapter.forOs(os).describe, "$os")
+            assertEquals(listOf(dart(os), "run", "\${workspaceRoot}/.mutation/adapters/dart_mutant/bin/describe.dart"), adapter.forOs(os).describe, "$os")
         }
     }
 
