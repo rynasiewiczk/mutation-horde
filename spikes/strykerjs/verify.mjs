@@ -7,33 +7,27 @@ const events = fs.readFileSync(eventsPath, 'utf8').trim().split('\n').map((l) =>
 const report = JSON.parse(fs.readFileSync(reportPath, 'utf8'));
 
 const fromReport = new Map();
-for (const file of Object.values(report.files)) {
-  for (const m of file.mutants) fromReport.set(m.id, m.status);
+for (const [file, data] of Object.entries(report.files)) {
+  for (const m of data.mutants) fromReport.set(m.id, { status: m.status, file });
 }
-const started = new Map();
-const finished = new Map();
-for (const e of events) {
-  if (e.type === 'mutantStarted') started.set(e.id, (started.get(e.id) ?? 0) + 1);
-  if (e.type === 'mutantFinished') finished.set(e.id, e.status);
-}
+const tested = events.filter((e) => e.type === 'mutantTested');
+const byId = new Map(tested.map((e) => [e.id, e]));
 const problems = [];
-for (const [id, status] of fromReport) {
-  if (started.get(id) !== 1) problems.push(`${id}: started ${started.get(id) ?? 0} times`);
-  if (!finished.has(id)) problems.push(`${id}: no finished event`);
-  else if (finished.get(id) !== status) problems.push(`${id}: event ${finished.get(id)} != report ${status}`);
+for (const [id, r] of fromReport) {
+  const e = byId.get(id);
+  if (!e) problems.push(`${id}: no mutantTested event`);
+  else if (e.status !== r.status) problems.push(`${id}: event ${e.status} != report ${r.status}`);
 }
-for (const id of finished.keys()) if (!fromReport.has(id)) problems.push(`${id}: event without report entry`);
-
-const counts = {};
-for (const s of fromReport.values()) counts[s] = (counts[s] ?? 0) + 1;
+if (byId.size !== tested.length) problems.push('duplicate mutantTested ids');
+const bad = tested.filter((e) => e.file.includes(String.fromCharCode(92)) || /^([A-Za-z]:|\/)/.test(e.file));
+if (bad.length) problems.push(`${bad.length} non workspace-relative paths`);
 const types = events.map((e) => e.type);
+const plan = events.find((e) => e.type === 'planReady');
+if (plan?.mutants !== fromReport.size) problems.push(`planReady ${plan?.mutants} != report ${fromReport.size}`);
 console.log(JSON.stringify({
   reportMutants: fromReport.size,
-  finishedEvents: finished.size,
-  statuses: counts,
-  first: types[0],
-  last: types.at(-1),
-  liveSpanMs: events.at(-1).t - events[0].t,
-  problems,
+  mutantTestedEvents: tested.length,
+  mutantStarted: types.filter((t) => t === 'mutantStarted').length,
+  first: types[0], last: types.at(-1), problems,
 }, null, 1));
 process.exitCode = problems.length ? 1 : 0;

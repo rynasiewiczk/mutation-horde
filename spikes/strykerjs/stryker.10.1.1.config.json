@@ -1,0 +1,9 @@
+{
+  "testRunner": "command",
+  "commandRunner": { "command": "npm test" },
+  "mutate": ["src/**/*.js"],
+  "plugins": ["C:/Users/alice/PyCharmMiscProject/mobile/app/tool/mutation/spikes/strykerjs/events-reporter.mjs"],
+  "reporters": ["controller-events", "json"],
+  "timeoutMS": 3000,
+  "concurrency": 2
+}

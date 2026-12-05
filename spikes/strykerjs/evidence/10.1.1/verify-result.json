@@ -1,0 +1,8 @@
+{
+ "reportMutants": 32,
+ "mutantTestedEvents": 32,
+ "mutantStarted": 0,
+ "first": "planReady",
+ "last": "runFinished",
+ "problems": []
+}
