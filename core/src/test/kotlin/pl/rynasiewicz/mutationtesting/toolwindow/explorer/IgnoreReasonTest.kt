@@ -43,7 +43,7 @@ class IgnoreReasonTest {
     @Test
     fun `precheck refuses a Stryker mutant with no known type`() {
         assertEquals(
-            "No Stryker mutator type is known for this mutant",
+            "Can't add an ignore marker: this mutator has no Stryker mutator type to name in the comment",
             IgnoreMarker.precheck("a\n", 1, "a", null, IgnoreMarkerDialect.STRYKER),
         )
     }

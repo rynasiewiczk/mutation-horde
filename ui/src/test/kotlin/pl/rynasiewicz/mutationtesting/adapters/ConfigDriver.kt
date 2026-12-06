@@ -20,6 +20,7 @@ class ConfigDriver(
     private val target: String,
     private val scratch: Path,
     extraVariables: Map<String, String> = emptyMap(),
+    workspaceName: String? = null,
 ) : AdapterDriver {
     val workspace: Workspace
     private val adapter: Adapter
@@ -27,7 +28,8 @@ class ConfigDriver(
     init {
         val result = ConfigLoader.load(projectRoot, emptyList())
         check(result.errors.isEmpty()) { result.errors.toString() }
-        workspace = result.config!!.workspaces!!.single()
+        val workspaces = result.config!!.workspaces!!
+        workspace = if (workspaceName == null) workspaces.single() else workspaces.single { it.name == workspaceName }
         adapter = workspace.adapter!!.forOs(Os.current())
     }
 

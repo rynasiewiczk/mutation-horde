@@ -38,6 +38,7 @@ class DartMutantAdapterContractTest {
             target,
             scratch,
             mapOf("tests" to "test/navigation/compass_math_test.dart", "timeout" to "120", "jobs" to "1"),
+            workspaceName = "app",
         )
         try {
             // Mutants live in shard worktrees, so the controller needs no snapshot/restore guard.
@@ -76,6 +77,7 @@ class DartMutantAdapterContractTest {
                 "timeout" to "120",
                 "jobs" to "2",
             ),
+            workspaceName = "app",
         )
         try {
             val result = ContractSuite().check(driver)
@@ -105,6 +107,7 @@ class DartMutantAdapterContractTest {
             target,
             scratch,
             mapOf("tests" to "test/navigation/compass_math_test.dart", "timeout" to "120", "jobs" to "1"),
+            workspaceName = "app",
         )
         // Same file and byte the Dart ShardLock locks: both sides use LockFileEx / fcntl.
         val lockFile = gitCommonDir().resolve(".mutation-shards.lock")
