@@ -114,4 +114,12 @@ class ExplorerSessionTest {
         assertNull(s.adapterOf("none"))
         assertEquals(project, s.workspaceRoot("app"))
     }
+
+    @Test
+    fun `before the first load the session claims nothing`() {
+        val empty = ExplorerSession.empty(project)
+        assertEquals(FirstRunView.Loaded.NONE, empty.firstRun)
+        assertTrue(empty.roots.isEmpty())
+        assertNull(empty.updateNotice)
+    }
 }

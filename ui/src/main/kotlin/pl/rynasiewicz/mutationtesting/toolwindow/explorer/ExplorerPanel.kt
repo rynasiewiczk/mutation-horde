@@ -112,7 +112,10 @@ class ExplorerPanel(private val project: Project) : SimpleToolWindowPanel(true, 
     private var warningsExpanded = false
     private var flakyExpanded = false
     /** Everything one load found, replaced as a whole so a render never mixes two loads. */
-    @Volatile private var session = ExplorerSession(true, emptyList(), null, null, null, emptyList(), root)
+    @Volatile private var session = ExplorerSession.empty(root)
+
+    /** The newest load, built on a pooled thread; [session] adopts it on the EDT together with the tree, so no query sees one load's session with another's nodes. */
+    @Volatile private var loadedSession: ExplorerSession? = null
     private var survivorGeneration = 0
     private var survivorList = SurvivorList(null, null, ExplorerSurvivors.NO_RUN, emptyList())
     private val actionState = ExplorerActionStateCache()
@@ -207,7 +210,7 @@ class ExplorerPanel(private val project: Project) : SimpleToolWindowPanel(true, 
                 override fun update(e: AnActionEvent) = present(e, ExplorerAction.AUDIT_IGNORES)
                 override fun getActionUpdateThread() = ActionUpdateThread.EDT
             },
-            toolbarAction("Copy as Prompt", AllIcons.Actions.Copy) { copyPrompt() },
+            toolbarAction("Copy as Prompt", AllIcons.Actions.Copy, enabled = { available(ExplorerAction.COPY_PROMPT).enabled }) { copyPrompt() },
             object : com.intellij.openapi.actionSystem.ToggleAction("Needs Attention", ExplorerLaunch.description("Needs Attention"), AllIcons.General.Filter), DumbAware {
                 override fun getActionUpdateThread() = ActionUpdateThread.EDT
                 override fun isSelected(e: AnActionEvent) = needsAttention
@@ -237,7 +240,7 @@ class ExplorerPanel(private val project: Project) : SimpleToolWindowPanel(true, 
         PopupHandler.installPopupMenu(
             tree,
             DefaultActionGroup(
-                action(MutationTerms.JUMP_TO_SOURCE, AllIcons.Actions.EditSource) { openSource() },
+                action(MutationTerms.JUMP_TO_SOURCE, AllIcons.Actions.EditSource, enabled = { available(ExplorerAction.OPEN_SOURCE).enabled }) { openSource() },
                 runSurvivors,
                 action("Copy as Prompt", AllIcons.Actions.Copy, enabled = { available(ExplorerAction.COPY_PROMPT_TREE).enabled }) { copyPrompt() },
                 eventAction("Open Test", AllIcons.RunConfigurations.Junit, enabled = { available(ExplorerAction.OPEN_TEST).enabled }) { openTestFor(it) },
@@ -272,7 +275,7 @@ class ExplorerPanel(private val project: Project) : SimpleToolWindowPanel(true, 
                 },
                 eventAction("Open Test", AllIcons.RunConfigurations.Junit, enabled = { available(ExplorerAction.SURVIVOR_OPEN_TEST).enabled }) { openSurvivorTest(it) },
                 action("Show Diff", AllIcons.Actions.Diff, enabled = { available(ExplorerAction.SHOW_DIFF).enabled }) { showDiff() },
-                action("Copy as Prompt", AllIcons.Actions.Copy) { copyPrompt() },
+                action("Copy as Prompt", AllIcons.Actions.Copy, enabled = { available(ExplorerAction.COPY_PROMPT).enabled }) { copyPrompt() },
                 object : DumbAwareAction("Ignore…", IGNORE_DESCRIPTION, AllIcons.RunConfigurations.TestIgnored) {
                     override fun actionPerformed(e: AnActionEvent) { survivors.selectedValue?.let(::ignoreSurvivor) }
                     override fun update(e: AnActionEvent) = present(e, ExplorerAction.IGNORE, IGNORE_DESCRIPTION)
@@ -293,7 +296,13 @@ class ExplorerPanel(private val project: Project) : SimpleToolWindowPanel(true, 
             add(manager.createActionToolbar(PLACE, group, true).also { it.targetComponent = this@ExplorerPanel }.component, BorderLayout.CENTER)
             add(manager.createActionToolbar(PLACE, rightGroup, true).also { it.targetComponent = this@ExplorerPanel }.component, BorderLayout.EAST)
         }
-        state.onChange { roots -> ApplicationManager.getApplication().invokeLater { show(roots) } }
+        state.onChange {
+            ApplicationManager.getApplication().invokeLater {
+                val next = loadedSession ?: return@invokeLater
+                session = next
+                show(next.roots)
+            }
+        }
         state.connect(project, this)
         project.messageBus.connect(this)
             .subscribe(pl.rynasiewicz.mutationtesting.console.MutantRerunListener.TOPIC, pl.rynasiewicz.mutationtesting.console.MutantRerunListener { _, id, status ->
@@ -325,8 +334,9 @@ class ExplorerPanel(private val project: Project) : SimpleToolWindowPanel(true, 
         }
         val trusted = project.isTrustedForMutationRuns()
         val views = if (config != null && FirstRunView.listsTargets(trusted, hasConfig = true)) loadViews(config) else emptyList()
-        session = ExplorerSession(trusted, result.errors, versionRefusal, notice, config, views, root)
-        return session.roots
+        val next = ExplorerSession(trusted, result.errors, versionRefusal, notice, config, views, root)
+        loadedSession = next
+        return next.roots
     }
 
     /** One view per workspace: the reads of history, attempts, hashes and discovery that need the disk. */
@@ -757,8 +767,7 @@ class ExplorerPanel(private val project: Project) : SimpleToolWindowPanel(true, 
 
     private fun survivorRunPlan(): SurvivorRun.Plan {
         val q = query()
-        val workspace = (q.pick as? ExplorerPick.Target)?.workspace
-        return session.survivorRunPlan(q) { file -> workspace?.let { java.nio.file.Files.exists(wsRoot(it).resolve(file)) } ?: true }
+        return session.survivorRunPlan(q, q.actionState::fileExists)
     }
 
     private fun staleSettings() = session.staleSettings(query())

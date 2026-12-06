@@ -12,6 +12,7 @@ import pl.rynasiewicz.mutationtesting.config.MutationConfig
 import pl.rynasiewicz.mutationtesting.config.Thresholds
 import pl.rynasiewicz.mutationtesting.config.Workspace
 import pl.rynasiewicz.mutationtesting.console.RelatedTest as CoveringTest
+import pl.rynasiewicz.mutationtesting.controller.DepsCheck
 import pl.rynasiewicz.mutationtesting.controller.StaleReason
 import pl.rynasiewicz.mutationtesting.controller.Staleness
 import pl.rynasiewicz.mutationtesting.discovery.DiscoveredTarget
@@ -37,6 +38,7 @@ class ExplorerAvailabilityTest {
     private val forbidden = WorkspaceView(
         "app", Discovery(listOf(DiscoveredTarget("lib/a.dart", listOf(test))), emptyList()), NoRuns, emptyMap(), false, Thresholds(), null,
         sourceHashes = { if (armed) error("an availability query read file hashes") else emptyMap() },
+        deps = { _ -> if (armed) error("an availability query read the dependency check") else DepsCheck(emptySet(), 0, { emptyList() }, { _, _ -> false }) },
     )
 
     private fun target(path: String = "lib/a.dart", reason: StaleReason = StaleReason.SOURCE_CHANGED, tests: List<RelatedTest> = listOf(test), key: String? = null) =
@@ -183,7 +185,8 @@ class ExplorerAvailabilityTest {
             query(node = target(reason = StaleReason.FRESH)), query(unticked = setOf("test/a_test.dart")),
         )
         for (s in scenarios) for (q in queries) for (a in ExplorerAction.values()) {
-            s.of(a, q)
+            val answer = s.of(a, q)
+            if (a == ExplorerAction.RUN && s.view("app") == null) assertEquals(noReason, answer.description, "nothing is selectable without a listed workspace")
         }
         // Targets are never listed before trust or without a config, so nothing is selectable: every run action says so.
         for (s in listOf(session(trusted = false), session(errors = error, hasConfig = false), session(errors = error, refusal = "newer than this plugin", hasConfig = false))) {

@@ -53,6 +53,11 @@ class ExplorerSession(
 
     fun view(workspace: String): WorkspaceView? = byName[workspace]
 
+    companion object {
+        /** Before the first load: no config problem is claimed, nothing is listed, and [firstRun] is [FirstRunView.Loaded.NONE]. */
+        fun empty(projectRoot: Path) = ExplorerSession(true, emptyList(), null, null, null, emptyList(), projectRoot)
+    }
+
     fun workspace(name: String): Workspace? = config?.workspaces.orEmpty().firstOrNull { it.name == name }
 
     fun adapterOf(name: String): Adapter? = workspace(name)?.adapter

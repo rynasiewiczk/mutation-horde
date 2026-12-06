@@ -155,7 +155,8 @@ class ExplorerCharacterizationTest {
         assertNull(ExplorerRunSettings.staleSettings("app", emptyList()))
     }
 
-    // Survivor rows: Killed, Survived, NoCoverage, Timeout, RuntimeError.
+    // Survivor rows: the pane lists only Survived and NoCoverage mutants (ExplorerSurvivors), so a row is one of those two;
+    // the other statuses reach the pane only as a rerun result, which afterRerun maps for all of them.
 
     @Test
     fun `rerun is offered for a survivor row and not for one no test reached`() {

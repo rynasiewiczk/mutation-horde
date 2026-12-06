@@ -13,17 +13,29 @@ class ExplorerPanelSnapshotTest {
     @Test
     fun `a load is published through one volatile session and nothing else carries load results`() {
         assertEquals(1, Regex("""@Volatile\s+private var session\b""").findAll(source).count())
-        assertEquals(1, Regex("""\n\s+@Volatile""").findAll(source).count(), "no other volatile load field")
-        for (stale in listOf("private var loaded", "private var updateNotice", "private var firstRun", "private data class Loaded")) {
+        assertEquals(2, Regex("""\n\s+@Volatile""").findAll(source).count(), "the published session and the pending load only")
+        for (stale in listOf("private var loaded =", "private var updateNotice", "private var firstRun", "private data class Loaded")) {
             assertTrue(stale !in source, "$stale was replaced by the session")
         }
     }
 
     @Test
-    fun `load writes the session exactly once, after every read it needs`() {
+    fun `load builds the session off the EDT and the EDT adopts it with the tree`() {
         val load = source.substringAfter("private fun load(): List<ExplorerRoot> {").substringBefore("/** One view per workspace")
-        assertEquals(1, Regex("""\bsession\s*=""").findAll(load).count())
-        assertTrue(load.indexOf("loadViews(") < load.indexOf("session ="))
+        assertEquals(0, Regex("""\bsession\s*=""").findAll(load).count(), "load never writes the published session")
+        assertEquals(1, Regex("""loadedSession\s*=\s*next""").findAll(load).count())
+        assertTrue(load.indexOf("loadViews(") < load.indexOf("loadedSession ="))
+        val adopt = source.substringAfter("state.onChange {").substringBefore("state.connect(")
+        assertTrue("invokeLater" in adopt && Regex("""session\s*=\s*next""").containsMatchIn(adopt) && "show(next.roots)" in adopt)
+        // Every write of the published session is on the EDT: the adoption and the dismissal re-badge.
+        assertEquals(2, Regex("""(?<![\w.])session\s*=\s*(next|session\.withDismissed)""").findAll(source).count())
+    }
+
+    @Test
+    fun `the Run Survivors click launches the plan the tooltip showed, with no disk read on the EDT`() {
+        val plan = source.substringAfter("private fun survivorRunPlan()").substringBefore("private fun staleSettings")
+        assertTrue("q.actionState::fileExists" in plan)
+        assertTrue("Files.exists" !in plan)
     }
 
     @Test
