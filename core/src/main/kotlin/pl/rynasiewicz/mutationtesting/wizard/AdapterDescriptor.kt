@@ -108,8 +108,20 @@ data class Question(
  */
 data class SkipRule(val files: List<String>, val pattern: String, val reason: String, val ancestors: Boolean = false)
 
-/** A command verification runs before the adapter's own `prepare`, in the workspace root. */
-data class SetupCommand(val command: List<String>, val windowsExecutable: String?)
+/**
+ * A command verification runs before the adapter's own `prepare`, in the workspace root. It runs only when one of
+ * [whenFiles] exists there (no entries: always) and none of [unlessFiles] does.
+ */
+data class SetupCommand(
+    val command: List<String>,
+    val windowsExecutable: String?,
+    val whenFiles: List<String> = emptyList(),
+    val unlessFiles: List<String> = emptyList(),
+) {
+    fun applies(workspaceRoot: Path): Boolean =
+        (whenFiles.isEmpty() || whenFiles.any { Files.exists(workspaceRoot.resolve(it)) }) &&
+            unlessFiles.none { Files.exists(workspaceRoot.resolve(it)) }
+}
 
 /** Whether a directory is a root for a descriptor. */
 sealed interface Detection {
@@ -176,7 +188,7 @@ data class AdapterDescriptor(
     /** [setup] for [os], with `${adapterDir}` and `${workspaceRoot}` expanded for [workspaceRoot]. */
     fun verifySetup(workspaceRoot: Path, os: Os = Os.current()): List<List<String>> {
         val template = DescriptorTemplate(this, workspaceRoot)
-        return setup.map { c -> template.argv(c.command, c.windowsExecutable, os) }
+        return setup.filter { it.applies(workspaceRoot) }.map { c -> template.argv(c.command, c.windowsExecutable, os) }
     }
 
     /** [prerequisite]'s install argv for [os], expanded like [verifySetup]; empty when it has none. */
@@ -343,7 +355,12 @@ object AdapterDescriptors {
                     )
                 },
                 setup = tree.path("verifySetup").map { c ->
-                    SetupCommand(c["command"].map { it.asText() }, c["windows"]?.get("executable")?.asText())
+                    SetupCommand(
+                        c["command"].map { it.asText() },
+                        c["windows"]?.get("executable")?.asText(),
+                        c.path("whenFiles").map { it.asText() },
+                        c.path("unlessFiles").map { it.asText() },
+                    )
                 },
                 fallbackMarkers = tree.path("fallbackMarkers").map { it.asText() },
                 suppressedBy = tree.path("suppressedBy").map { it.asText() },

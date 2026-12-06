@@ -293,7 +293,7 @@ A descriptor tells the Configuration wizard how to detect, check, extract and co
 | `skip` | no | Rules withdrawing a marker match: `files` to search, a regex `pattern`, a `reason`, and `ancestors` to search parent folders too. |
 | `mutatorSelection` | with the capability only | `generation` or `pre-test-filter` (section 5). Required with `mutatorSelection` in `capabilities`, forbidden without. |
 | `gitignore` | no | Folder names ending in `/` that the tool writes when run by hand; the wizard adds them to `.gitignore`. |
-| `verifySetup` | no | Commands (`command`, optional `windows.executable`) the wizard's verification runs before `prepare` and `describe`, in a trusted project only. |
+| `verifySetup` | no | Commands (`command`, optional `windows.executable`) the wizard's verification runs before `prepare` and `describe`, in a trusted project only. Optional `whenFiles` (run only if one exists in the workspace root) and `unlessFiles` (skip if any exists) pick a command by lockfile. |
 | `extract` | yes | `include` and `exclude` globs of the adapter files copied into the project, and `buildOutput` globs that are never bundled, extracted or hashed. No `include` may lie inside `buildOutput`. |
 | `prerequisites` | yes | What must be present before a run (below). |
 | `questions` | yes | Extra answers the template needs (below); may be empty. |

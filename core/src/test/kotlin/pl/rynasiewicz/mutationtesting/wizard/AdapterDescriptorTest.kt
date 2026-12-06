@@ -465,4 +465,31 @@ class AdapterDescriptorTest {
         Files.writeString(dir.resolve("build.sample"), "")
         assertEquals(Detection.Match, d.detect(dir))
     }
+
+    private fun installFor(id: String, dir: Path, vararg lockfiles: String): List<String> {
+        lockfiles.forEach { Files.writeString(dir.resolve(it), "") }
+        val d = AdapterDescriptors.bundled().single { it.id == id }
+        return d.verifySetup(dir, pl.rynasiewicz.mutationtesting.config.Os.LINUX).map { it.take(2).joinToString(" ") }
+    }
+
+    @Test
+    fun `StrykerJS verification installs with the package manager of the lockfile`(@TempDir dir: Path) {
+        for (id in listOf("strykerjs-js", "strykerjs-ts")) {
+            assertEquals(listOf("npm install"), installFor(id, dir), id)
+        }
+        assertEquals(listOf("yarn install"), installFor("strykerjs-ts", dir, "yarn.lock"))
+        assertEquals(listOf("pnpm install"), installFor("strykerjs-ts", dir, "pnpm-lock.yaml"))
+        assertEquals(listOf("npm install"), installFor("strykerjs-js", dir.resolveSibling(dir.fileName.toString() + "x").also { Files.createDirectories(it) }, "package-lock.json"))
+    }
+
+    @Test
+    fun `whenFiles needs one file and unlessFiles skips on any`(@TempDir dir: Path) {
+        val c = SetupCommand(listOf("x"), null, listOf("a", "b"), listOf("c"))
+        assertTrue(!c.applies(dir))
+        Files.writeString(dir.resolve("b"), "")
+        assertTrue(c.applies(dir))
+        Files.writeString(dir.resolve("c"), "")
+        assertTrue(!c.applies(dir))
+        assertTrue(SetupCommand(listOf("x"), null).applies(dir))
+    }
 }

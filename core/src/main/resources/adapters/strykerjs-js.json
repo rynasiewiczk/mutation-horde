@@ -110,10 +110,42 @@
   "verifySetup": [
     {
       "command": [
+        "pnpm",
+        "install",
+        "--no-frozen-lockfile"
+      ],
+      "whenFiles": [
+        "pnpm-lock.yaml"
+      ],
+      "windows": {
+        "executable": "pnpm.cmd"
+      }
+    },
+    {
+      "command": [
+        "yarn",
+        "install"
+      ],
+      "whenFiles": [
+        "yarn.lock"
+      ],
+      "unlessFiles": [
+        "pnpm-lock.yaml"
+      ],
+      "windows": {
+        "executable": "yarn.cmd"
+      }
+    },
+    {
+      "command": [
         "npm",
         "install",
         "--no-audit",
         "--no-fund"
+      ],
+      "unlessFiles": [
+        "pnpm-lock.yaml",
+        "yarn.lock"
       ],
       "windows": {
         "executable": "npm.cmd"

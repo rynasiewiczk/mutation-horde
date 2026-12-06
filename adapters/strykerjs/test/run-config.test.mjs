@@ -144,7 +144,7 @@ test('without a controller timeout Stryker keeps its 1.5 factor', () => {
 });
 
 test('invalid jobs and timeout are dropped with a warning instead of NaN', () => {
-  const { options, warnings } = build({ params: { ...params, jobs: 'abc', timeout: 'x' } });
+  const { options, warnings } = build({ params: { ...params, jobs: 'abc', timeout: 'x' }, userConfig: { testRunner: 'vitest' } });
   assert.equal(options.concurrency, undefined);
   assert.equal(options.timeoutMS, undefined);
   assert.equal(options.timeoutFactor, 1.5);
@@ -154,4 +154,20 @@ test('invalid jobs and timeout are dropped with a warning instead of NaN', () =>
 test('buildRun reports the mutators the selection excluded', () => {
   const { excluded } = build({ selection: { include: ['ArithmeticOperator'] } });
   assert.ok(excluded.length > 0 && !excluded.includes('ArithmeticOperator'));
+});
+
+test('a real runner is named explicitly in the default plugins (pnpm strict layout)', () => {
+  const { options } = build({ userConfig: { testRunner: 'vitest' } });
+  assert.deepEqual(options.plugins, ['@stryker-mutator/*', '@stryker-mutator/vitest-runner', params.pluginPath]);
+});
+
+test('the command runner keeps only the glob; user plugins win over the default', () => {
+  assert.deepEqual(build({ userConfig: { testRunner: 'command' } }).options.plugins, ['@stryker-mutator/*', params.pluginPath]);
+  const { options } = build({ userConfig: { testRunner: 'vitest', plugins: ['@stryker-mutator/vitest-runner'] } });
+  assert.deepEqual(options.plugins, ['@stryker-mutator/vitest-runner', params.pluginPath]);
+});
+
+test('a missing testRunner warns once; a configured one does not', () => {
+  assert.equal(build({ userConfig: {} }).warnings.filter((w) => w.includes("'testRunner'")).length, 1);
+  assert.equal(build({ userConfig: { testRunner: 'mocha' } }).warnings.filter((w) => w.includes("'testRunner'")).length, 0);
 });

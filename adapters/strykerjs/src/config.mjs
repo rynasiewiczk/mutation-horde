@@ -5,6 +5,10 @@ import { filterUserConfig } from './user-config.mjs';
 const REAL_RUNNERS = new Set(['vitest', 'jest', 'mocha']);
 const SOURCE = /\.(?:[cm]?[jt]s|[jt]sx)$/;
 
+/** The glob alone loads no runner under pnpm's strict layout, so a real runner is also named explicitly. */
+const defaultPlugins = (testRunner) =>
+  REAL_RUNNERS.has(testRunner) ? ['@stryker-mutator/*', `@stryker-mutator/${testRunner}-runner`] : ['@stryker-mutator/*'];
+
 const major = (v) => String(v).split('.')[0];
 
 /** A different major is refused; any other version than the pinned one only warns. */
@@ -91,6 +95,11 @@ export function buildRun({ userConfig = {}, coreVersion, params, selection, defa
 
   const user = filtered.config;
   const testRunner = user.testRunner ?? 'command';
+  if (user.testRunner === undefined) {
+    warnings.push(
+      "no 'testRunner' in the Stryker config: the 'command' runner runs 'npm test' (lint and type checks too); set e.g. \"testRunner\": \"vitest\" in stryker.config.json",
+    );
+  }
   const mutators = mutatorsFor(coreVersion);
   const selected = excludedMutators(selection, mutators);
   warnings.push(...selected.warnings);
@@ -105,7 +114,7 @@ export function buildRun({ userConfig = {}, coreVersion, params, selection, defa
     testRunner,
     reporters: ['json', REPORTER_NAME],
     jsonReporter: { fileName: params.reportPath },
-    plugins: [...new Set([...(user.plugins ?? ['@stryker-mutator/*']), params.pluginPath])],
+    plugins: [...new Set([...(user.plugins ?? defaultPlugins(testRunner)), params.pluginPath])],
     mutator: { excludedMutations: [...new Set([...userExcluded, ...selected.excluded])] },
     // `${timeout}` is added to the dry-run time (factor 1): a minimum, not a ceiling. Without it Stryker's own 1.5 factor applies.
     timeoutFactor: params.timeout === undefined ? 1.5 : 1,
