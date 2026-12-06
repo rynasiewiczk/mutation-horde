@@ -14,7 +14,7 @@ public class DescribeTests
         using var solution = TempSolution.Fixture();
         var json = Describe(solution, FakeRunner.WithStryker());
         Assert.Equal("stryker-net", (string?)json["adapter"]!["id"]);
-        Assert.Equal("1.1.2", (string?)json["adapter"]!["version"]);
+        Assert.Equal("1.1.3", (string?)json["adapter"]!["version"]);
         Assert.Equal("dotnet-stryker", (string?)json["tool"]!["name"]);
         Assert.Equal("5.0.0", (string?)json["tool"]!["version"]);
         Assert.Equal("dotnet", (string?)json["sdk"]!["name"]);

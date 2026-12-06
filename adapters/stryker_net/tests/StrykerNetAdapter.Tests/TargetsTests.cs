@@ -96,7 +96,25 @@ public class TargetsTests
         var targets = List(solution);
         Assert.Equal(["tests/Core.Tests/ParserTests.cs", "tests/Integration.Tests/ParserTest.cs"], targets["src/Core/Parser.cs"]);
         Assert.Equal(["tests/Core.V3Tests/LexerTests.cs"], targets["src/Core/Text/Lexer.cs"]);
-        Assert.Empty(targets["src/Multi/Range.cs"]);
+        // Nothing is named after Range, so it gets the test files of the one project reaching it.
+        Assert.Equal(["tests/Core.Tests/ParserTests.cs"], targets["src/Multi/Range.cs"]);
+    }
+
+    [Fact]
+    public void A_target_without_a_named_test_gets_every_test_file_of_the_projects_reaching_it()
+    {
+        using var solution = WithSources()
+            .File("src/Core/Plain.cs", "class Plain {}")
+            .File("tests/Core.Tests/Misc.cs", "x");
+        var targets = List(solution);
+        Assert.Equal(["tests/Core.Tests/Misc.cs", "tests/Core.Tests/ParserTests.cs", "tests/Core.V3Tests/LexerTests.cs", "tests/Integration.Tests/ParserTest.cs"], targets["src/Core/Plain.cs"]);
+    }
+
+    [Fact]
+    public void A_named_test_wins_over_the_fallback()
+    {
+        using var solution = WithSources().File("tests/Core.Tests/Misc.cs", "x");
+        Assert.Equal(["tests/Core.Tests/ParserTests.cs", "tests/Integration.Tests/ParserTest.cs"], List(solution)["src/Core/Parser.cs"]);
     }
 
     [Fact]

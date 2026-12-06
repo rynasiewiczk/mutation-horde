@@ -7,7 +7,7 @@ public sealed record TargetEntry(string Target, IReadOnlyList<string> Tests);
 /// The protocol's `listTargets` output. Targets are the hand-written `.cs` files of C# source
 /// projects; a file compiled into several projects is left out because a run could mutate only one
 /// of its builds, and F#/VB projects are left out because Stryker.NET mutates C# only. A target's
-/// tests are `{name}Tests.cs` / `{name}Test.cs` inside the test projects that reach its project.
+/// tests are `{name}Tests.cs` / `{name}Test.cs` inside the test projects that reach its project, or, when none is named so, every `.cs` file of those test projects.
 /// </summary>
 public static class Targets
 {
@@ -33,7 +33,10 @@ public static class Targets
             {
                 var name = Path.GetFileNameWithoutExtension(file);
                 var related = tests.Where(t => Path.GetFileName(t) is var n
-                    && (string.Equals(n, name + "Tests.cs", StringComparison.Ordinal) || string.Equals(n, name + "Test.cs", StringComparison.Ordinal)));
+                    && (string.Equals(n, name + "Tests.cs", StringComparison.Ordinal) || string.Equals(n, name + "Test.cs", StringComparison.Ordinal))).ToList();
+                // No test is named after the file: run every test file of the reaching projects rather than none,
+                // so a project that names tests after something else can still run.
+                if (related.Count == 0) related = tests;
                 entries.Add(new TargetEntry(file, related.Order(StringComparer.Ordinal).ToList()));
             }
         }

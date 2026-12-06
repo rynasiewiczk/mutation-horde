@@ -6,7 +6,7 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
-    <Version>1.1.2</Version>
+    <Version>1.1.3</Version>
     <AssemblyName>stryker-net-adapter</AssemblyName>
     <RootNamespace>StrykerNetAdapter</RootNamespace>
     <InvariantGlobalization>true</InvariantGlobalization>
