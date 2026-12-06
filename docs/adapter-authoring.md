@@ -17,12 +17,13 @@ Paths below are relative to `mobile/app/tool/mutation/` (this guide sits in its 
 files are under `core/src/main/kotlin/pl/rynasiewicz/mutationtesting/` (core) or
 `ui/src/main/kotlin/pl/rynasiewicz/mutationtesting/` (ui).
 
-The three reference adapters are worked examples of everything here:
+The reference adapters are worked examples of everything here:
 
 | Adapter folder | Tool | Shape |
 |---|---|---|
 | `adapters/pit` | PIT | cooperative: a PIT listener emits live events |
 | `adapters/stryker_net` | Stryker.NET | cooperative: reads the tool's report at the end |
+| `adapters/strykerjs` | StrykerJS | cooperative: a StrykerJS reporter plugin emits live events (`planReady`, `mutantTested`; no `mutantStarted`) |
 | `adapters/dart_mutant` | dart_mutant | hostile: a `dart` shim, diff-reconstructed events, shards |
 
 ## 1. Commands

@@ -40,6 +40,7 @@ into `.mutation/adapters/<adapter>/`.
 | [`dart_mutant`](adapters/dart_mutant/README.md) | Dart / Flutter | `dart_mutant` | live, per mutant |
 | `pit` | Java (Gradle, Maven) | `pit-gradle`, `pit-maven` | live, per mutant |
 | [`stryker_net`](adapters/stryker_net/README.md) | C# (Stryker.NET 5.0.0+) | `stryker-net` | at end of run; a cancelled run gives no partial results |
+| `strykerjs` | JavaScript / TypeScript (StrykerJS 10.1.1) | `strykerjs-js`, `strykerjs-ts` | live, per mutant (a reporter plugin; no per-mutant start event) |
 
 Stryker.NET has no usable live event source, so the C# adapter reads the final report and only
 then emits each mutant. The wizard adds `StrykerOutput/` to `.gitignore` for hand-run

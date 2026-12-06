@@ -25,7 +25,7 @@ process and owner actions. Calendar time is dominated by the dogfooding gate (Ph
 | `mutationvalidation` | 7 / 27 | Phases 5-6 open (`validationTest` task, `IDE-CHECKLIST.md`, doc drift). Needed for the release gate. |
 | `mutationparity` | 21 / 25 | PIT and Stryker.NET capability gaps (`MUTATION_RERUN`, ignores, audit). Ships users a visibly weaker PIT/.NET. |
 | `mutationflakyparity`, `mutationreuseparity` | 17 / 0, 15 / 0 | Not started. Feature parity, not release blockers. |
-| `mutationstrykerjs` | 27 / 0 | New adapter. Out of 1.0 scope per spec (v1 = PIT, dart_mutant, Stryker.NET). |
+| `mutationstrykerjs` | 27 / 0 | Landed (`adapters/strykerjs`). In 1.0 scope (owner decision 2026-12-05). |
 | `mutation-controller-findings.md` | 7 open entries | See F-9. |
 
 Registry hygiene: `conductor/tracks.md` lists `mobile_mutationdartfidelity` twice (lines ~308 and ~331).
@@ -227,12 +227,12 @@ Phase 1.
    last cheap moment to change fingerprints and history.
 3. **Phase 1-2 of the release track:** identity, version scheme, trust gate and its test, first-run states,
    removal-scheduled API, listener delivery without `~/.m2`.
-4. **Phase 3 dogfooding** with a non-author tester; log friction; run the three adapters on Linux/macOS once.
+4. **Phase 3 dogfooding** with a non-author tester; log friction; run the four adapters (including StrykerJS) on Linux/macOS once.
 5. **Finish `mutationparity`;** generate the capability matrix.
 6. **Phases 4-7** as planned; add LICENSE/NOTICE, SECURITY.md, support process; tag `1.0.0-beta.1` on the `beta`
    channel first if the Marketplace allows it, since the spec already defines the channel.
 
-Defer without guilt: StrykerJS, flaky and reuse parity, Maven Central listener, VS Code front-end, score-trend view
+Defer without guilt: flaky and reuse parity, Maven Central listener, VS Code front-end, score-trend view
 (all already "Deferred past v1" in `IDEAS.md`).
 
 ## 6. Why this order

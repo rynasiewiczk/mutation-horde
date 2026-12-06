@@ -7,8 +7,7 @@ Entry format: `- **Name** (source, date): what and why.`
 
 ## Deferred past v1
 
-- **More adapters** (controller spec, Out of scope): StrykerJS (spiked; reporter plugin or the
-  MSP bridge), then mutmut.
+- **More adapters** (controller spec, Out of scope): mutmut next. StrykerJS has landed as a bundled adapter.
 - **"Own files only" folder runs** (controller spec, Out of scope): the controller expands a folder
   to its direct files and passes them as the comma-separated `${target}` (needs `fileTarget`).
   Stored as a subset run, so it never becomes the folder's last score or clears stale dots. Then
@@ -63,7 +62,7 @@ Entry format: `- **Name** (source, date): what and why.`
 - **Score trend view** (gap review 3.6, 2026-11-15): per-target score over time from stored
   history entries, marking runs whose fingerprint changed.
 - **Infection and cargo-mutants adapters** (gap review 3.7, 2026-11-15): candidates after
-  StrykerJS and mutmut; cargo-mutants has no schema report and needs conversion.
+  mutmut; cargo-mutants has no schema report and needs conversion.
 
 - **Flaky-kill re-run during a normal run** (review follow-ups m7, 2026-11-21): re-run a Killed mutant whose only failing tests are flaky and report it as a RuntimeError instead of Killed. The robustness track chose flag-only (2026-11-19); the status stays Killed with the reason "killed only by flaky test(s)". Needs the failing-test ids in `killedBy` and costs one extra mutant run per flaky kill.
 - **Align IDE and CLI learned discovery** (review follow-ups m5, 2026-11-21): the CLI turns learned test discovery off while the IDE uses it, so the same target can select different tests in the two. Decide one behaviour, or make the difference visible in the run summary.
