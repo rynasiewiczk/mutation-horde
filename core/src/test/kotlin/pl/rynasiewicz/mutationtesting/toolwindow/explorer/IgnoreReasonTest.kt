@@ -4,6 +4,7 @@ import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Test
 import pl.rynasiewicz.mutationtesting.config.IgnoreMarkerDialect
+import pl.rynasiewicz.mutationtesting.config.MarkerDescription
 
 class IgnoreReasonTest {
     @Test
@@ -43,20 +44,20 @@ class IgnoreReasonTest {
     @Test
     fun `precheck refuses a Stryker mutant with no known type`() {
         assertEquals(
-            "Can't add an ignore marker: this mutator has no Stryker mutator type to name in the comment",
-            IgnoreMarker.precheck("a\n", 1, "a", null, IgnoreMarkerDialect.STRYKER),
+            IgnoreMarker.NO_FILTER,
+            IgnoreMarker.precheck("a\n", 1, "a", null, MarkerDescription.of(IgnoreMarkerDialect.STRYKER)),
         )
     }
 
     @Test
     fun `preview is the exact comment that will be written, without indentation`() {
-        assertEquals("// mutation-ignore next-line a→b : why", IgnoreMarker.preview("a→b", "  why ", IgnoreMarkerDialect.MUTATION_IGNORE))
-        assertEquals("// mutation-ignore next-line : why", IgnoreMarker.preview(null, "why", IgnoreMarkerDialect.MUTATION_IGNORE))
-        assertEquals("// Stryker disable once Arithmetic : why", IgnoreMarker.preview("Arithmetic", "why", IgnoreMarkerDialect.STRYKER))
+        assertEquals("// mutation-ignore next-line a→b : why", IgnoreMarker.preview("a→b", "  why ", MarkerDescription.of(IgnoreMarkerDialect.MUTATION_IGNORE)))
+        assertEquals("// mutation-ignore next-line : why", IgnoreMarker.preview(null, "why", MarkerDescription.of(IgnoreMarkerDialect.MUTATION_IGNORE)))
+        assertEquals("// Stryker disable once Arithmetic : why", IgnoreMarker.preview("Arithmetic", "why", MarkerDescription.of(IgnoreMarkerDialect.STRYKER)))
     }
 
     @Test
     fun `preview of a blank reason shows a placeholder, not a marker`() {
-        assertEquals("// mutation-ignore next-line a→b : <reason>", IgnoreMarker.preview("a→b", " ", IgnoreMarkerDialect.MUTATION_IGNORE))
+        assertEquals("// mutation-ignore next-line a→b : <reason>", IgnoreMarker.preview("a→b", " ", MarkerDescription.of(IgnoreMarkerDialect.MUTATION_IGNORE)))
     }
 }

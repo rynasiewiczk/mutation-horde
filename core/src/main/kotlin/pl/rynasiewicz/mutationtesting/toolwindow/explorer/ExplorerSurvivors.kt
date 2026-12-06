@@ -24,7 +24,7 @@ data class SurvivorRow(
     val noCoverage: Boolean,
     val reason: String?,
     /** Where "Ignore..." writes its marker and the filter it carries ([IgnoreMarker.target]). */
-    val ignoreTarget: IgnoreMarker.Target = IgnoreMarker.Target(line, null),
+    val ignoreTarget: IgnoreMarker.Target = IgnoreMarker.Target(line, null, null),
     /** The marked line as the run saw it, so "Ignore..." refuses once the file has changed. */
     val lineText: String = "",
     /** Newly survived since the previous run of the target. */
@@ -34,6 +34,8 @@ data class SurvivorRow(
     val rawReplacement: String? = null,
     /** The token the adapter says a marker for this mutant names (`ignoreMarkerFilter` on the report's mutant), if it sent one. */
     val ignoreMarkerFilter: String? = null,
+    /** Whether any mutant of the row's report carried `ignoreMarkerFilter`; false means an adapter that predates the field. */
+    val markerFiltersReported: Boolean = false,
 ) {
     /** "line 12 · Replaced > with >="; a NoCoverage mutant never ran, so it says that too, and a newly survived one is marked new. */
     val text: String
@@ -99,6 +101,7 @@ object ExplorerSurvivors {
         )
         val newlySurvived = inPath.filter { it.second.key in delta?.newlySurvivedKeys.orEmpty() }
             .map { it.first.file to it.first.mutant.id }.toSet()
+        val markerFiltersReported = report.files.values.any { f -> f.mutants.any { it.raw.has("ignoreMarkerFilter") } }
         val rows = report.files.flatMap { (key, file) ->
             val workspacePath = ReportKeys.toWorkspace(key, reportRoot)
             if (!ReportKeys.encloses(path, workspacePath)) return@flatMap emptyList()
@@ -123,6 +126,7 @@ object ExplorerSurvivors {
                     location = m.location,
                     rawReplacement = m.replacement,
                     ignoreMarkerFilter = m.raw["ignoreMarkerFilter"]?.takeUnless { it.isNull }?.asText(),
+                    markerFiltersReported = markerFiltersReported,
                 )
             }
         }.sortedWith(compareBy<SurvivorRow> { it.file }.thenBy { it.line }.thenBy { it.column })

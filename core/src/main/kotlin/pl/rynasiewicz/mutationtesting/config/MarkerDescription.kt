@@ -44,7 +44,10 @@ data class MarkerDescription(
     val whitespace: MarkerWhitespace = MarkerWhitespace.NONE,
 ) {
     /** Whether [text] can stand as the filter. */
-    fun allows(text: String): Boolean = text.isNotBlank() && text.none { it in forbiddenChars } && when (whitespace) {
+    fun allows(text: String): Boolean = text.isNotBlank() && allowsSide(text)
+
+    /** Whether [text], possibly empty, holds nothing the description forbids; one side of a diff filter. */
+    fun allowsSide(text: String): Boolean = text.none { it in forbiddenChars } && when (whitespace) {
         MarkerWhitespace.NONE -> text.none(Char::isWhitespace)
         MarkerWhitespace.INNER -> text == text.trim()
     }

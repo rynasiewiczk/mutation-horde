@@ -63,6 +63,7 @@ class ExplorerSurvivorsTest {
         val without = mutant("a2", 2, "Survived")
         val run = entry("r1", "lib/a.dart") to report("lib/a.dart" to listOf(withFilter, without))
         assertEquals(listOf("Equality", null), rows("lib/a.dart", run).rows.map { it.ignoreMarkerFilter })
+        assertEquals(listOf(true, true), rows("lib/a.dart", run).rows.map { it.markerFiltersReported })
     }
 
     @Test

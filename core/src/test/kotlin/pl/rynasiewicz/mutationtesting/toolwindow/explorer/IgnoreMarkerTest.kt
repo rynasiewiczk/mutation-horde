@@ -32,7 +32,7 @@ class IgnoreMarkerTest {
             val source = c["source"].asText()
             val location = Location(pos(c["location"]["start"]), pos(c["location"]["end"]))
             val target = IgnoreMarker.target(source, location, c["replacement"].asText())
-            val result = IgnoreMarker.insertion(source, target.line, source.lines()[target.line - 1], target.filter, c["reason"].asText())
+            val result = IgnoreMarker.insertion(source, target.line, source.lines()[target.line - 1], target.diffFilter(IgnoreMarker.DEFAULT), c["reason"].asText())
             assertEquals(c["expected"].asText(), apply(source, result))
         }
     }
@@ -63,7 +63,7 @@ class IgnoreMarkerTest {
     fun `both sides unwritable gives no filter`() {
         val source = "x ? a : b;\n"
         // "?" -> ":": neither side fits the marker grammar
-        assertEquals(null, IgnoreMarker.target(source, Location(Position(1, 3), Position(1, 4)), ":").filter)
+        assertEquals(null, IgnoreMarker.target(source, Location(Position(1, 3), Position(1, 4)), ":").diffFilter(IgnoreMarker.DEFAULT))
     }
 
     @Test

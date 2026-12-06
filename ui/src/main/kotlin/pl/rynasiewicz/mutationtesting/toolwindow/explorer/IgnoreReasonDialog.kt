@@ -8,7 +8,7 @@ import com.intellij.ui.components.JBLabel
 import com.intellij.ui.components.JBTextField
 import com.intellij.ui.dsl.builder.AlignX
 import com.intellij.ui.dsl.builder.panel
-import pl.rynasiewicz.mutationtesting.config.IgnoreMarkerDialect
+import pl.rynasiewicz.mutationtesting.config.MarkerDescription
 import java.awt.Font
 import javax.swing.JComponent
 import javax.swing.event.DocumentEvent
@@ -20,7 +20,7 @@ class IgnoreReasonDialog(
     private val mutant: String,
     private val line: Int,
     private val filter: String?,
-    private val dialect: IgnoreMarkerDialect,
+    private val marker: MarkerDescription,
 ) : DialogWrapper(project) {
     private val reasonField = JBTextField(REASON_COLUMNS).apply { emptyText.text = "e.g. equivalent mutant, logging only" }
     private val preview = JBLabel().apply {
@@ -44,7 +44,7 @@ class IgnoreReasonDialog(
     }
 
     private fun onChange() {
-        preview.text = IgnoreMarker.preview(filter, reason, dialect)
+        preview.text = IgnoreMarker.preview(filter, reason, marker)
         // No red error while the field is still empty on open: only the OK button waits for a reason.
         isOKActionEnabled = IgnoreMarker.validateReason(reason) == null
         if (reason.isNotBlank()) initValidation()

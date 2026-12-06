@@ -11,6 +11,8 @@ import org.junit.jupiter.api.TestFactory
 import pl.rynasiewicz.mutationtesting.config.Capability
 import pl.rynasiewicz.mutationtesting.config.ConfigJson
 import pl.rynasiewicz.mutationtesting.config.IgnoreMarkerDialect
+import pl.rynasiewicz.mutationtesting.config.MarkerDescription
+import pl.rynasiewicz.mutationtesting.config.MarkerFilterSource
 import java.nio.file.Files
 import java.nio.file.Path
 
@@ -19,19 +21,28 @@ class IgnoreMarkerDialectTest {
     private val cases: List<JsonNode> =
         ConfigJson.read(Files.readString(Path.of("../adapters/ignore_marker_dialect_cases.json"))).toList()
 
-    private fun dialect(name: String) = when (name) {
-        "pit" -> IgnoreMarkerDialect.PIT
-        "stryker" -> IgnoreMarkerDialect.STRYKER
-        "stryker-js" -> IgnoreMarkerDialect.STRYKER_JS
-        else -> IgnoreMarkerDialect.MUTATION_IGNORE
-    }
+    private fun marker(name: String) = MarkerDescription.of(
+        when (name) {
+            "pit" -> IgnoreMarkerDialect.PIT
+            "stryker" -> IgnoreMarkerDialect.STRYKER
+            "stryker-js" -> IgnoreMarkerDialect.STRYKER_JS
+            else -> IgnoreMarkerDialect.MUTATION_IGNORE
+        },
+    )
+
+    private val stryker = MarkerDescription.of(IgnoreMarkerDialect.STRYKER)
+    private val strykerJs = MarkerDescription.of(IgnoreMarkerDialect.STRYKER_JS)
+    private val pit = MarkerDescription.of(IgnoreMarkerDialect.PIT)
+    private val ignores = setOf(Capability.IGNORES)
+    private fun row(mutator: String, filter: String? = null, reported: Boolean = false) =
+        SurvivorRow("src/a", "src/a", "1", 1, 1, mutator, "a", "b", noCoverage = false, reason = null, ignoreMarkerFilter = filter, markerFiltersReported = reported)
 
     @TestFactory
-    fun `each dialect writes its comment above the mutant's line`() = cases.map { c ->
+    fun `each description writes its comment above the mutant's line`() = cases.map { c ->
         DynamicTest.dynamicTest(c["name"].asText()) {
             val source = c["source"].asText()
             val line = c["line"].asInt()
-            val d = dialect(c["dialect"].asText())
+            val d = marker(c["dialect"].asText())
             val filter = IgnoreMarker.filterFor(d, c["mutator"].asText(), null, c["markerFilter"]?.asText())
             val result = IgnoreMarker.insertion(source, line, source.lines()[line - 1], filter, c["reason"].asText(), d) as IgnoreMarker.Insertion.Ok
             assertEquals(c["expected"].asText(), source.substring(0, result.offset) + result.text + source.substring(result.offset))
@@ -39,62 +50,70 @@ class IgnoreMarkerDialectTest {
     }
 
     @Test
-    fun `the default dialect is the mutation-ignore marker, unchanged`() {
+    fun `the default is the mutation-ignore marker, unchanged`() {
         val source = "void f() {\n  g();\n}\n"
         val result = IgnoreMarker.insertion(source, 2, "  g();", "a→b", "why") as IgnoreMarker.Insertion.Ok
         assertEquals("  // mutation-ignore next-line a→b : why\n", result.text)
-        assertEquals("a→b", IgnoreMarker.filterFor(IgnoreMarkerDialect.MUTATION_IGNORE, "ArithmeticOperator", "a→b", null))
+        assertEquals("a→b", IgnoreMarker.filterFor(IgnoreMarker.DEFAULT, "ArithmeticOperator", "a→b", null))
     }
 
     @Test
-    fun `a Stryker mutator without a type token is not offered and cannot be written`() {
-        val row = SurvivorRow("src/A.cs", "src/A.cs", "1", 1, 1, "Mystery mutation", "a", "b", noCoverage = false, reason = null)
-        val ignores = setOf(Capability.IGNORES)
-        assertFalse(IgnoreMarker.offered(row, ignores, IgnoreMarkerDialect.STRYKER))
-        assertEquals(IgnoreMarker.NO_STRYKER_TYPE, IgnoreMarker.unavailableReason(row, IgnoreMarkerDialect.STRYKER))
-        assertTrue(IgnoreMarker.offered(row, ignores, IgnoreMarkerDialect.PIT))
-        assertTrue(IgnoreMarker.offered(row.copy(ignoreMarkerFilter = "Equality"), ignores, IgnoreMarkerDialect.STRYKER))
-        assertNull(IgnoreMarker.filterFor(IgnoreMarkerDialect.STRYKER, "Mystery mutation", null, null))
-        assertEquals("Equality", IgnoreMarker.filterFor(IgnoreMarkerDialect.STRYKER, "Equality mutation", null, "Equality"))
-        assertTrue(IgnoreMarker.insertion("x\n", 1, "x", null, "why", IgnoreMarkerDialect.STRYKER) is IgnoreMarker.Insertion.Refused)
+    fun `a made-up fifth description writes and refuses by its own rules`() {
+        val fifth = MarkerDescription("# lint-ignore", " -- ", MarkerFilterSource.ADAPTER, filterRequired = true, forbiddenChars = "-,;")
+        val source = "x = 1\n"
+        val ok = IgnoreMarker.insertion(source, 1, "x = 1", IgnoreMarker.filterFor(fifth, "M", null, "RULE_7"), "why", fifth) as IgnoreMarker.Insertion.Ok
+        assertEquals("# lint-ignore RULE_7 -- why\n", ok.text)
+        assertNull(IgnoreMarker.filterFor(fifth, "M", null, "A-B"))
+        assertNull(IgnoreMarker.filterFor(fifth, "M", null, "A B"))
+        assertEquals(IgnoreMarker.forbidden("A-B", fifth), IgnoreMarker.unavailableReason(row("M", "A-B", true), fifth))
+        assertEquals("# other RULE_7: why", IgnoreMarker.preview("RULE_7", "why", fifth.copy(commentPrefix = "# other", reasonSeparator = ": ")))
     }
 
     @Test
-    fun `a StrykerJS mutator name is written as is, and a blank or spaced one is neither offered nor written`() {
-        val row = SurvivorRow("src/a.ts", "src/a.ts", "1", 1, 1, "EqualityOperator", "a", "b", noCoverage = false, reason = null)
-        val ignores = setOf(Capability.IGNORES)
-        assertTrue(IgnoreMarker.offered(row, ignores, IgnoreMarkerDialect.STRYKER_JS))
-        assertFalse(IgnoreMarker.offered(row.copy(mutator = "two words"), ignores, IgnoreMarkerDialect.STRYKER_JS))
-        assertEquals("EqualityOperator", IgnoreMarker.filterFor(IgnoreMarkerDialect.STRYKER_JS, "EqualityOperator", null, null))
-        assertNull(IgnoreMarker.filterFor(IgnoreMarkerDialect.STRYKER_JS, "", null, null))
-        assertEquals("// Stryker disable next-line EqualityOperator: why", IgnoreMarker.preview("EqualityOperator", "why", IgnoreMarkerDialect.STRYKER_JS))
-        assertTrue(IgnoreMarker.insertion("x\n", 1, "x", null, "why", IgnoreMarkerDialect.STRYKER_JS) is IgnoreMarker.Insertion.Refused)
+    fun `a description that takes the adapter filter with a non-Stryker prefix and source id works`() {
+        val d = MarkerDescription("-- noqa", " # ", MarkerFilterSource.MUTATOR_ID, forbiddenChars = "#", whitespace = pl.rynasiewicz.mutationtesting.config.MarkerWhitespace.NONE)
+        assertEquals("-- noqa EQ # why", IgnoreMarker.preview(IgnoreMarker.filterFor(d, "EQ", null, null), "why", d))
     }
 
     @Test
-    fun `a blank adapter filter is no filter`() {
-        assertNull(IgnoreMarker.filterFor(IgnoreMarkerDialect.STRYKER, "Equality mutation", null, ""))
-        assertNull(IgnoreMarker.filterFor(IgnoreMarkerDialect.STRYKER, "Equality mutation", null, "  "))
+    fun `the diff filter's forbidden characters come from the description`() {
+        val target = IgnoreMarker.Target(1, "a;b", "c")
+        assertEquals("a;b→c", target.diffFilter(IgnoreMarker.DEFAULT))
+        val strict = IgnoreMarker.DEFAULT.copy(forbiddenChars = IgnoreMarker.DEFAULT.forbiddenChars + ";")
+        assertEquals("*→c", target.diffFilter(strict))
     }
 
     @Test
-    fun `PIT writes no filter for a blank or spaced mutator name`() {
-        assertNull(IgnoreMarker.filterFor(IgnoreMarkerDialect.PIT, "", null, null))
-        assertNull(IgnoreMarker.filterFor(IgnoreMarkerDialect.PIT, "two words", null, null))
-    }
-
-    @Test
-    fun `an unwritable StrykerJS mutator name is visible but disabled with the reason`() {
-        val row = SurvivorRow("src/a.ts", "src/a.ts", "1", 1, 1, "EqualityOperator", "a", "b", noCoverage = false, reason = null)
-        assertNull(IgnoreMarker.unavailableReason(row, IgnoreMarkerDialect.STRYKER_JS))
-        listOf("", "a b", "a,b", "a:b").forEach { name ->
-            val bad = row.copy(mutator = name)
-            val reason = IgnoreMarker.unavailableReason(bad, IgnoreMarkerDialect.STRYKER_JS)
-            assertEquals(IgnoreMarker.noMutatorName(name), reason)
-            assertTrue(reason!!.contains("\"${name.ifEmpty { "<blank>" }}\""))
-            assertTrue(IgnoreMarker.visible(bad, setOf(Capability.IGNORES)))
+    fun `every cause has its own text, identical from unavailableReason and insertion`() {
+        val causes = mapOf(
+            "a older report" to Triple(stryker, row("Mystery mutation"), IgnoreMarker.olderReport()),
+            "b unknown mutator" to Triple(stryker, row("Mystery mutation", reported = true), IgnoreMarker.unknownMutator("Mystery mutation")),
+            "c forbidden char" to Triple(stryker, row("Equality mutation", "Equal,ity", true), IgnoreMarker.forbidden("Equal,ity", stryker)),
+            "d blank mutator" to Triple(strykerJs, row(""), IgnoreMarker.blankMutator()),
+            "c js forbidden" to Triple(strykerJs, row("two words"), IgnoreMarker.forbidden("two words", strykerJs)),
+        )
+        assertEquals(causes.size, causes.values.map { it.third }.toSet().size)
+        for ((name, c) in causes) {
+            val (d, r, text) = c
+            val reason = IgnoreMarker.unavailableReason(r, d)
+            assertEquals(text, reason, name)
+            val filter = IgnoreMarker.filterFor(d, r)
+            val refused = IgnoreMarker.insertion("x\n", 1, "x", filter, "why", d, reason) as IgnoreMarker.Insertion.Refused
+            assertEquals(reason, refused.message, name)
+            assertFalse(IgnoreMarker.offered(r, ignores, d), name)
+            assertTrue(IgnoreMarker.visible(r, ignores), name)
         }
-        assertFalse(IgnoreMarker.visible(row.copy(noCoverage = true), setOf(Capability.IGNORES)))
-        assertFalse(IgnoreMarker.visible(row, emptySet()))
+        assertTrue(IgnoreMarker.olderReport().contains("run the target again"))
+    }
+
+    @Test
+    fun `a usable filter is offered, and PIT never refuses`() {
+        assertTrue(IgnoreMarker.offered(row("Mystery", "Equality", true), ignores, stryker))
+        assertTrue(IgnoreMarker.offered(row("EqualityOperator"), ignores, strykerJs))
+        assertTrue(IgnoreMarker.offered(row(""), ignores, pit))
+        assertNull(IgnoreMarker.filterFor(pit, "", null, null))
+        assertNull(IgnoreMarker.filterFor(pit, "two words", null, null))
+        assertEquals("// Stryker disable next-line EqualityOperator: why", IgnoreMarker.preview("EqualityOperator", "why", strykerJs))
+        assertNull(IgnoreMarker.filterFor(stryker, "Equality mutation", null, "  "))
     }
 }

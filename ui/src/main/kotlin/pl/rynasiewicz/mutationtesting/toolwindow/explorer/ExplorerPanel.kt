@@ -1,5 +1,6 @@
 package pl.rynasiewicz.mutationtesting.toolwindow.explorer
 
+import pl.rynasiewicz.mutationtesting.config.markerDescription
 import pl.rynasiewicz.mutationtesting.MutationTerms
 import com.intellij.icons.AllIcons
 import pl.rynasiewicz.mutationtesting.report.ScoreLevel
@@ -301,7 +302,7 @@ class ExplorerPanel(private val project: Project) : SimpleToolWindowPanel(true, 
                     override fun update(e: AnActionEvent) {
                         val row = survivors.selectedValue
                         val visible = IgnoreMarker.visible(row, selectedCapabilities())
-                        val reason = if (visible && row != null) IgnoreMarker.unavailableReason(row, selectedDialect()) else null
+                        val reason = if (visible && row != null) IgnoreMarker.unavailableReason(row, selectedMarker()) else null
                         e.presentation.isVisible = visible
                         e.presentation.isEnabled = visible && reason == null
                         e.presentation.description = reason ?: IGNORE_DESCRIPTION
@@ -632,12 +633,13 @@ class ExplorerPanel(private val project: Project) : SimpleToolWindowPanel(true, 
         val file = com.intellij.openapi.vfs.LocalFileSystem.getInstance().refreshAndFindFileByNioFile(wsRoot(selected.workspace).resolve(row.file))
         val document = file?.let { com.intellij.openapi.fileEditor.FileDocumentManager.getInstance().getDocument(it) }
             ?: return refusal("${row.file} no longer exists.")
-        val dialect = selectedDialect()
-        val filter = IgnoreMarker.filterFor(dialect, row.mutator, row.ignoreTarget.filter, row.ignoreMarkerFilter)
-        IgnoreMarker.precheck(document.text, row.ignoreTarget.line, row.lineText, filter, dialect)?.let {
+        val marker = selectedMarker()
+        val filter = IgnoreMarker.filterFor(marker, row)
+        val unavailable = IgnoreMarker.unavailableReason(row, marker)
+        IgnoreMarker.precheck(document.text, row.ignoreTarget.line, row.lineText, filter, marker, unavailable)?.let {
             return refusal("${row.file}:${row.ignoreTarget.line}: $it.")
         }
-        val dialog = IgnoreReasonDialog(project, row.text, row.ignoreTarget.line, filter, dialect)
+        val dialog = IgnoreReasonDialog(project, row.text, row.ignoreTarget.line, filter, marker)
         if (!dialog.showAndGet()) return
         val reason = dialog.reason
         // Asked outside the write command: VCS may check the file out (and show its own dialog) to make it writable.
@@ -654,7 +656,7 @@ class ExplorerPanel(private val project: Project) : SimpleToolWindowPanel(true, 
         // The line check and the insert share one write command, so the document cannot change between them.
         val result = com.intellij.openapi.command.WriteCommandAction.writeCommandAction(project).withName("Ignore Mutant")
             .compute<IgnoreMarker.Applied, RuntimeException> {
-                IgnoreMarker.apply(markerDocument, row.ignoreTarget.line, row.lineText, filter, reason, dialect)
+                IgnoreMarker.apply(markerDocument, row.ignoreTarget.line, row.lineText, filter, reason, marker, unavailable)
             }
         when (result) {
             is IgnoreMarker.Applied.Refused -> refusal("${row.file}: ${result.message}.")
@@ -783,8 +785,8 @@ class ExplorerPanel(private val project: Project) : SimpleToolWindowPanel(true, 
     }
 
     /** The ignore-marker comment style of the selected workspace's adapter. */
-    private fun selectedDialect(): pl.rynasiewicz.mutationtesting.config.IgnoreMarkerDialect =
-        selected()?.let { adapterOf(it.workspace)?.ignoreMarkerDialect } ?: pl.rynasiewicz.mutationtesting.config.IgnoreMarkerDialect.MUTATION_IGNORE
+    private fun selectedMarker(): pl.rynasiewicz.mutationtesting.config.MarkerDescription =
+        selected()?.let { adapterOf(it.workspace)?.markerDescription() } ?: IgnoreMarker.DEFAULT
 
     /** The capabilities the selected workspace's adapter declares; empty without a selection. */
     private fun selectedCapabilities(): Set<pl.rynasiewicz.mutationtesting.config.Capability> =
