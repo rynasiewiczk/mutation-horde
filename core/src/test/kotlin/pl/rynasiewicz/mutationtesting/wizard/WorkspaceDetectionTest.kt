@@ -34,6 +34,21 @@ class WorkspaceDetectionTest {
     }
 
     @Test
+    fun `dependency folders are never searched`() {
+        file("pubspec.yaml", "name: app
+")
+        file("node_modules/pkg/pom.xml", "<project/>
+")
+        file("node_modules/.pnpm/x@1/node_modules/y/package.json", "{}
+")
+
+        val detected = detect(mainRoot = "")
+
+        assertEquals(listOf("."), detected.proposals.map { it.root })
+        assertEquals(emptyList<String>(), detected.skipped.map { it.root })
+    }
+
+    @Test
     fun `Gradle and Maven markers propose their presets`() {
         file("svc-gradle/build.gradle.kts", "plugins { java }\n")
         file("svc-groovy/build.gradle", "apply plugin: 'java'\n")

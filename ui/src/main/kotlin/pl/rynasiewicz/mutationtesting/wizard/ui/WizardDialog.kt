@@ -134,10 +134,25 @@ class WizardDialog(private val project: Project, private val flow: WizardFlow) :
             add(
                 JPanel(BorderLayout()).apply {
                     add(buttons, BorderLayout.NORTH)
-                    if (skipped.isNotEmpty()) add(JBLabel("<html>${skipped.replace("\n", "<br>")}</html>").apply { foreground = JBColor.GRAY }, BorderLayout.SOUTH)
+                    if (skipped.isNotEmpty()) add(skippedNotes(skipped), BorderLayout.SOUTH)
                 },
                 BorderLayout.SOUTH,
             )
+        }
+    }
+
+    /** The skipped-root notes in a read-only area of at most [SKIPPED_ROWS] rows; more scroll, so they never stretch the dialog. */
+    private fun skippedNotes(text: String): JComponent {
+        val area = JBTextArea(text).apply {
+            isEditable = false
+            lineWrap = true
+            wrapStyleWord = true
+            foreground = JBColor.GRAY
+            rows = minOf(SKIPPED_ROWS, text.lines().size)
+        }
+        return JBScrollPane(area).apply {
+            val row = area.getFontMetrics(area.font).height
+            preferredSize = java.awt.Dimension(preferredSize.width, row * area.rows + insets.top + insets.bottom)
         }
     }
 
@@ -464,6 +479,7 @@ class WizardDialog(private val project: Project, private val flow: WizardFlow) :
     }
 
     companion object {
+        private const val SKIPPED_ROWS = 7
         private const val DIFF_CARD = "diff"
         private const val REFUSED_CARD = "refused"
         /**

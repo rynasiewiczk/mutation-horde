@@ -25,8 +25,8 @@ object WorkspaceDetection {
         val fallbacks: List<Fallback> = if (proposals.isEmpty()) listOf(Fallback.MANUAL, Fallback.CUSTOM) else emptyList()
     }
 
-    /** Folders never searched: build output, tool caches, adapters the wizard extracted, VCS metadata. */
-    private val skippedNames = setOf("build", ".dart_tool", ".git")
+    /** Folders never searched: build output, tool caches, installed dependencies, adapters the wizard extracted, VCS metadata. */
+    private val skippedNames = setOf("build", ".dart_tool", ".git", "node_modules")
 
     private fun skippedDir(dir: Path): Boolean {
         val name = dir.fileName?.toString() ?: return false
