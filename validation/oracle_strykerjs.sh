@@ -39,9 +39,12 @@ out="$(mktemp -d)"
 echo "commit $(git -C "$repo" rev-parse HEAD)"
 echo "stryker $(node -p "require('$repo/node_modules/@stryker-mutator/core/package.json').version")"
 
-(cd "$repo" && npx --no-install stryker run --mutate "$target" --reporters json --jsonReporter.fileName "$out/standalone.json" --incremental false) \
+# The CLI has no nested reporter options, so the json reporter writes its default file, which is copied out.
+rm -f "$repo/reports/mutation/mutation.json"
+(cd "$repo" && npx --no-install stryker run --mutate "$target" --reporters json) \
   >"$out/standalone.log" 2>&1 || die "standalone run failed, see $out/standalone.log"
-[[ -f "$out/standalone.json" ]] || die "standalone run wrote no report, see $out/standalone.log"
+[[ -f "$repo/reports/mutation/mutation.json" ]] || die "standalone run wrote no reports/mutation/mutation.json, see $out/standalone.log"
+cp "$repo/reports/mutation/mutation.json" "$out/standalone.json"
 
 (cd "$repo" && "$launcher" run --workspace "$workspace" --target "$target" --report-out "$out/plugin.json") \
   >"$out/plugin.log" 2>&1
