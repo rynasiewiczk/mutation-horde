@@ -32,7 +32,7 @@ done
 command -v node >/dev/null || die "node not on PATH"
 [[ -d "$repo/node_modules/@stryker-mutator/core" ]] || die "@stryker-mutator/core not installed in $repo (npm install, then add it as a dev dependency)"
 # The setup wizard's files, the plugin's own folders and the install are the only allowed changes.
-[[ -z "$(git -C "$repo" status --porcelain -- . ':!.mutation' ':!.mutation-controller.json' ':!.mutation-controller.local.json' ':!mutation-reports' ':!.gitignore' ':!node_modules' ':!package-lock.json' ':!pnpm-lock.yaml' ':!package.json' ':!.stryker-tmp' ':!reports')" ]] \
+[[ -z "$(git -C "$repo" status --porcelain -- . ':!.mutation' ':!.mutation-controller.json' ':!.mutation-controller.local.json' ':!mutation-reports' ':!.gitignore' ':!.idea' ':!node_modules' ':!package-lock.json' ':!pnpm-lock.yaml' ':!package.json' ':!.stryker-tmp' ':!reports')" ]] \
   || die "checkout is dirty: the oracle must run on the pinned commit"
 
 out="$(mktemp -d)"
