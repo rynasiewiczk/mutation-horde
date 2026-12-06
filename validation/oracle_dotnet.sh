@@ -32,8 +32,8 @@ done
 [[ -x "$launcher" || -f "$launcher" ]] || die "launcher not found: $launcher (./gradlew :cli:installDist in tool/mutation)"
 command -v dotnet >/dev/null || die "dotnet not on PATH"
 dotnet stryker --help >/dev/null 2>&1 || die "dotnet-stryker not installed (dotnet tool install -g dotnet-stryker --version 5.0.0)"
-# The setup wizard's own files (config, extracted adapter, .gitignore entry) are the only allowed changes.
-[[ -z "$(git -C "$repo" status --porcelain -- . ':!.mutation' ':!.mutation-controller.json' ':!.mutation-controller.local.json' ':!.gitignore')" ]]   || die "checkout is dirty: the oracle must run on the pinned commit"
+# The setup wizard's own files (config, extracted adapter, .gitignore entry) and the plugin's own mutation-reports/ are the only allowed changes.
+[[ -z "$(git -C "$repo" status --porcelain -- . ':!.mutation' ':!.mutation-controller.json' ':!.mutation-controller.local.json' ':!mutation-reports' ':!.gitignore')" ]]   || die "checkout is dirty: the oracle must run on the pinned commit"
 
 out="$(mktemp -d)"
 echo "commit $(git -C "$repo" rev-parse HEAD)"
