@@ -296,9 +296,16 @@ class ExplorerPanel(private val project: Project) : SimpleToolWindowPanel(true, 
                 eventAction("Open Test", AllIcons.RunConfigurations.Junit, enabled = { actionState.state.survivorTests(survivors.selectedValue).isNotEmpty() }) { openSurvivorTest(it) },
                 action("Show Diff", AllIcons.Actions.Diff, enabled = { survivors.selectedValue != null }) { showDiff() },
                 action("Copy as Prompt", AllIcons.Actions.Copy) { copyPrompt() },
-                object : DumbAwareAction("Ignore…", "Insert a mutation-ignore marker above this mutant", AllIcons.RunConfigurations.TestIgnored) {
+                object : DumbAwareAction("Ignore…", IGNORE_DESCRIPTION, AllIcons.RunConfigurations.TestIgnored) {
                     override fun actionPerformed(e: AnActionEvent) { survivors.selectedValue?.let(::ignoreSurvivor) }
-                    override fun update(e: AnActionEvent) { e.presentation.isEnabledAndVisible = IgnoreMarker.offered(survivors.selectedValue, selectedCapabilities(), selectedDialect()) }
+                    override fun update(e: AnActionEvent) {
+                        val row = survivors.selectedValue
+                        val visible = IgnoreMarker.visible(row, selectedCapabilities())
+                        val reason = if (visible && row != null) IgnoreMarker.unavailableReason(row, selectedDialect()) else null
+                        e.presentation.isVisible = visible
+                        e.presentation.isEnabled = visible && reason == null
+                        e.presentation.description = reason ?: IGNORE_DESCRIPTION
+                    }
                     override fun getActionUpdateThread() = ActionUpdateThread.EDT
                 },
                 object : DumbAwareAction(ExplorerActions.RERUN_MUTANT, "Rerun only this mutant against the tests that covered it", ExplorerActions.spec(ExplorerActions.RERUN_MUTANT).icon) {
@@ -1054,6 +1061,7 @@ class ExplorerPanel(private val project: Project) : SimpleToolWindowPanel(true, 
     }
 
     private companion object {
+        const val IGNORE_DESCRIPTION = "Add an ignore marker above this mutant so later runs skip it"
         const val PLACE = "MutationExplorer"
         const val DISMISS_TAG = "dismiss"
         const val SURVIVORS_PLACE = "MutationExplorerSurvivors"

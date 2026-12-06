@@ -108,7 +108,9 @@ Ignored, outside the score. Which mutator names a filter takes (a diff text on D
 Stryker type), what `call` reaches (a Dart statement, a PIT call and its operands, a Stryker.NET method) and
 whether the mutant is tested first are per adapter: "not tested" holds only for filters applied before testing.
 Only an adapter declaring `ignores` reads rules.
-_Avoid_: Exclusion, suppression, skip list
+A path rule without mutators on StrykerJS excludes the file instead: it is never mutated, has no mutants, is absent
+from the report and the denominator, and is not Ignored (an Ignored mutant was generated and, on StrykerJS, tested).
+_Avoid_: suppression, skip list; Exclusion as a synonym of Ignored (it names only the StrykerJS file case above)
 
 **Inline marker**:
 A comment that ignores the mutants whose edit starts on the next code line: `// mutation-ignore next-line
@@ -151,7 +153,8 @@ _Avoid_: Fixed, resolved
 
 **Per-mutant timeout (seconds)**:
 How long one mutant's test run may take before it counts as timed out. The same words label the
-field in the Configuration wizard and in the run configuration.
+field in the Configuration wizard and in the run configuration. A ceiling on most adapters; on StrykerJS the value is
+added to the dry-run time, so it is a minimum, not a ceiling.
 _Avoid_: Mutant timeout, timeout (s)
 
 **Parallel jobs**:

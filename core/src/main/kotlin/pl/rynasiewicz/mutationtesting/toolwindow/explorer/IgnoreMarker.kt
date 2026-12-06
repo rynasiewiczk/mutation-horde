@@ -21,12 +21,23 @@ object IgnoreMarker {
     }
 
     /**
-     * Whether "Ignore..." is offered for [row]: only an adapter declaring `ignores` reads a marker, and a
+     * Whether "Ignore..." is shown for [row] at all: only an adapter declaring `ignores` reads a marker, and a
      * row no test reached (NoCoverage) has no run to ignore. The list holds Survived and NoCoverage rows only.
      */
+    fun visible(row: SurvivorRow?, capabilities: Set<Capability>): Boolean =
+        row != null && Capability.IGNORES in capabilities && !row.noCoverage
+
+    /** Why a visible "Ignore..." is disabled for [row] under [dialect], or null when a marker can be written. */
+    fun unavailableReason(row: SurvivorRow, dialect: IgnoreMarkerDialect): String? = when {
+        filterFor(dialect, row.mutator, null) != null -> null
+        dialect == IgnoreMarkerDialect.STRYKER -> NO_STRYKER_TYPE
+        dialect == IgnoreMarkerDialect.STRYKER_JS -> noMutatorName(row.mutator)
+        else -> null
+    }
+
+    /** Whether "Ignore..." is both shown and enabled for [row]. */
     fun offered(row: SurvivorRow?, capabilities: Set<Capability>, dialect: IgnoreMarkerDialect = IgnoreMarkerDialect.MUTATION_IGNORE): Boolean =
-        row != null && Capability.IGNORES in capabilities && !row.noCoverage &&
-            (dialect != IgnoreMarkerDialect.STRYKER && dialect != IgnoreMarkerDialect.STRYKER_JS || filterFor(dialect, row.mutator, null) != null)
+        row != null && visible(row, capabilities) && unavailableReason(row, dialect) == null
 
     /**
      * What goes after the keyword for [row]: the diff filter for mutation-ignore ([diffFilter], from [target]),
@@ -71,8 +82,12 @@ object IgnoreMarker {
 
     const val MAX_REASON = 120
     const val NEEDS_REASON = "Enter a reason"
-    const val NO_STRYKER_TYPE = "No Stryker mutator type is known for this mutant"
-    const val NO_MUTATOR_NAME = "This mutant's mutator name cannot go in a marker"
+    const val NO_STRYKER_TYPE = "Can't add an ignore marker: this mutator has no Stryker mutator type to name in the comment"
+
+    fun noMutatorName(mutator: String): String {
+        val shown = mutator.ifEmpty { "<blank>" }
+        return "Can't add an ignore marker: Stryker can't match the mutator name \"$shown\" in a comment (it is blank or contains a space, comma or colon)"
+    }
     const val FILE_CHANGED = "The file changed since the run; run it again before ignoring this mutant"
 
     fun tooLong() = "Use $MAX_REASON characters or fewer"
@@ -136,7 +151,7 @@ object IgnoreMarker {
         val offset = lines.take(line - 1).sumOf { it.length + 1 }
         val indent = lines[line - 1].takeWhile { it == ' ' || it == '\t' }
         if (filter == null && dialect == IgnoreMarkerDialect.STRYKER) return Insertion.Refused(NO_STRYKER_TYPE)
-        if (filter == null && dialect == IgnoreMarkerDialect.STRYKER_JS) return Insertion.Refused(NO_MUTATOR_NAME)
+        if (filter == null && dialect == IgnoreMarkerDialect.STRYKER_JS) return Insertion.Refused(noMutatorName(""))
         val comment = comment(dialect, filter, oneLine)
         return Insertion.Ok(offset, "$indent$comment\n")
     }

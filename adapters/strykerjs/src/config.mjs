@@ -107,7 +107,7 @@ export function buildRun({ userConfig = {}, coreVersion, params, selection, defa
     jsonReporter: { fileName: params.reportPath },
     plugins: [...new Set([...(user.plugins ?? ['@stryker-mutator/*']), params.pluginPath])],
     mutator: { excludedMutations: [...new Set([...userExcluded, ...selected.excluded])] },
-    // The controller's timeout is already the final one; without it Stryker's own 1.5 factor applies.
+    // `${timeout}` is added to the dry-run time (factor 1): a minimum, not a ceiling. Without it Stryker's own 1.5 factor applies.
     timeoutFactor: params.timeout === undefined ? 1.5 : 1,
     incremental: false,
     inPlace: false,

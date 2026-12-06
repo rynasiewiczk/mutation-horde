@@ -106,12 +106,12 @@ export async function run({ workspace, params, env = process.env, importCore = (
     const withoutMutants = ignores.rules.filter((r) => r.path !== undefined && !r.hasMutatorFilter);
     const files = listTargets(workspace, env).filter((t) => withoutMutants.some((r) => r.pathRe.test(t.target)));
     if (files.length > 0) {
-      warn(`strykerjs: ${files.length} file(s) are excluded by path rules without mutators in ${IGNORE_FILE}: they have no mutants and are not reported as Ignored`);
+      warn(`strykerjs: ${files.length} file(s) are excluded by path rules without mutators in ${IGNORE_FILE}: they have no mutants and are not reported as Ignored: ${files.map((t) => t.target).join(', ')}`);
     }
   }
   if (built.refusal) {
     warn(built.refusal);
-    emit({ type: 'runFinished', report: params.reportPath, partial: true, partialReason: built.refusal, error: built.refusal });
+    emit({ type: 'runFinished', partial: true, partialReason: built.refusal, error: built.refusal });
     return 1;
   }
 
@@ -142,7 +142,9 @@ export async function run({ workspace, params, env = process.env, importCore = (
       raw = JSON.parse(readFileSync(reportPath, 'utf8'));
     } catch (e) {
       if (!failure) {
-        warn(`StrykerJS wrote no usable report at ${params.reportPath}: ${e.message}`);
+        const message = `StrykerJS wrote no usable report at ${params.reportPath}: ${e.message}`;
+        warn(message);
+        emit({ type: 'runFinished', partial: true, partialReason: message, error: message });
         return 1;
       }
     }

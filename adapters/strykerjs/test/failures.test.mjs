@@ -51,10 +51,14 @@ test('a crash with no report gives a warning and no runFinished', async () => {
   assert.deepEqual(types(r), ['warning']);
 });
 
-test('a clean exit without a report gives a warning and no runFinished', async () => {
+test('a clean exit without a report gives a warning and a partial runFinished', async () => {
   const r = await go(async () => {});
   assert.equal(r.code, 1);
-  assert.deepEqual(types(r), ['warning']);
+  assert.deepEqual(types(r), ['warning', 'runFinished']);
+  const finished = r.events[1];
+  assert.equal(finished.partial, true);
+  assert.match(finished.error, /no usable report/);
+  assert.equal(finished.partialReason, finished.error);
 });
 
 test('a failing dry run gives runFinished with error and no report', async () => {

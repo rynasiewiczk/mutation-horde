@@ -327,8 +327,8 @@ plus an optional Install hint and `satisfiedBy`:
   outside it only warns in the prerequisite guide (status stays OK) and never blocks a run. `minVersion` marks
   versions that cannot work at all as Too old in the guide; no run-time check reads either yet.
   `refuseOutsideMajor` (boolean, default false, off in every bundled descriptor; set it to `true`) makes a version whose major differs
-  from `from`'s major `Unsupported` instead of a warning. The guide flags it; refusing the run is not implemented yet (the StrykerJS
-  track adds that hook), so setting the flag today changes only the guide. A different minor of the same major still
+  from `from`'s major `Unsupported` instead of a warning. The guide flags it; the controller does not refuse the run on it, so setting the flag
+  changes only the guide. The StrykerJS adapter refuses a different major itself (see its README). A different minor of the same major still
   only warns. A range that spans majors (from 8.5, before 9.2) flags 9.3 as another major although 9.x is partly
   supported; major 0 never differs (0.5 and 0.9 share it). The PIT descriptors state the bundled listener version in
   several places; `PitDescriptorTest` fails when any differs from the listener's `build.gradle.kts`.

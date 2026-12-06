@@ -94,4 +94,19 @@ class IgnoreMarkerDialectTest {
         assertEquals("Assignment", StrykerMutatorTypes.token("AddAssignmentExpression to SubtractAssignmentExpression mutation"))
         assertNull(StrykerMutatorTypes.token("Something else"))
     }
+
+    @Test
+    fun `an unwritable StrykerJS mutator name is visible but disabled with the reason`() {
+        val row = SurvivorRow("src/a.ts", "src/a.ts", "1", 1, 1, "EqualityOperator", "a", "b", noCoverage = false, reason = null)
+        assertNull(IgnoreMarker.unavailableReason(row, IgnoreMarkerDialect.STRYKER_JS))
+        listOf("", "a b", "a,b", "a:b").forEach { name ->
+            val bad = row.copy(mutator = name)
+            val reason = IgnoreMarker.unavailableReason(bad, IgnoreMarkerDialect.STRYKER_JS)
+            assertEquals(IgnoreMarker.noMutatorName(name), reason)
+            assertTrue(reason!!.contains("\"${name.ifEmpty { "<blank>" }}\""))
+            assertTrue(IgnoreMarker.visible(bad, setOf(Capability.IGNORES)))
+        }
+        assertFalse(IgnoreMarker.visible(row.copy(noCoverage = true), setOf(Capability.IGNORES)))
+        assertFalse(IgnoreMarker.visible(row, emptySet()))
+    }
 }
