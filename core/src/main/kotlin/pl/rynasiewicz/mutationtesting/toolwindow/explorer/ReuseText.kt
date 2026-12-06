@@ -9,7 +9,7 @@ import java.time.ZoneId
  * How the Explorer marks reused results: as provenance next to a score, never as a status of its own, so the
  * score is unchanged and reuse never gates anything.
  */
-object ReuseText {
+internal object ReuseText {
     /** The muted text after a file node's name. */
     fun fileNote(file: ReusedFile, zone: ZoneId = ZoneId.systemDefault()): String =
         "reused - verified ${date(file.verifiedAtMillis, zone)} (hop ${file.hops}/$MAX_REUSE_HOPS)"

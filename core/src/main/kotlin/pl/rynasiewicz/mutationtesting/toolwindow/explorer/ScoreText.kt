@@ -4,7 +4,7 @@ package pl.rynasiewicz.mutationtesting.toolwindow.explorer
  * The score column text for a row: the score as the last full run measured it, marked as approximate when
  * the row is not fresh ([ExplorerStatus.approximate]).
  */
-object ScoreText {
+internal object ScoreText {
     const val REPORT_MISSING = "Report missing or unreadable"
     private const val APPROXIMATE = "~"
     private const val SAMPLED = " · sampled"

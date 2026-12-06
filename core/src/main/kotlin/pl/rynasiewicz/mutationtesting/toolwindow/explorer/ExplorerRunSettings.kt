@@ -5,7 +5,7 @@ import pl.rynasiewicz.mutationtesting.runconfig.RunRequest
 import pl.rynasiewicz.mutationtesting.runconfig.RunSettings
 
 /** The run settings the Explorer's Run and Run Outdated actions start. */
-object ExplorerRunSettings {
+internal object ExplorerRunSettings {
     /**
      * The run settings for [target], or null when no test would run (no related test, or all unticked).
      * Nothing unticked leaves `${tests}` to discovery; unticking some passes the rest as a selection.

@@ -3,7 +3,7 @@ package pl.rynasiewicz.mutationtesting.toolwindow.explorer
 import pl.rynasiewicz.mutationtesting.controller.AuditVerdict
 
 /** One ignore's verdict per Audit run: the strongest evidence among the mutants it covers wins (ADR 0027). */
-object AuditIgnores {
+internal object AuditIgnores {
     /** A mutant of an Audit run: its [ignore] id (`auditIgnore`, null from an older adapter), [file], [line] and [verdict]. */
     data class Audited(val ignore: String?, val file: String, val line: Int, val verdict: AuditVerdict)
 
