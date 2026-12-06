@@ -79,7 +79,18 @@ pitest {
     targetClasses = listOf("pl.rynasiewicz.mutationtesting.*")
     // Platform tests need a sandbox IDE that PIT's minions cannot start; the contract and
     // adapter tests start processes and are too slow to run once per mutant.
-    excludedTestClasses = listOf("*PlatformTest", "*.fake.*", "*.protocol.ContractSuiteTest", "*Adapter*Test")
+    excludedTestClasses = listOf("*PlatformTest", "*.fake.*", "*.protocol.ContractSuiteTest", "*Adapter*Test",
+        "*ConfigOverviewEditTest", "*ConfigOverviewViewTest",
+        "*MutationRunControllerTest", "*WizardFixtureVerificationTest")
+    // Tests read files relative to their own module, but a run has one working directory (the
+    // workspace root), so each workspace runs only its own module's tests.
+    excludedTestClasses.addAll(provider {
+        val own = providers.gradleProperty("workspaceRoot").orNull?.let { file(it).canonicalFile } ?: ui.asFile.canonicalFile
+        val other = if (own == core.asFile.canonicalFile) ui else core
+        val tests = other.dir("src/test/kotlin").asFile
+        tests.walkTopDown().filter { it.isFile && it.extension == "kt" }
+            .map { it.relativeTo(tests).path.removeSuffix(".kt").replace(File.separatorChar, '.') + "*" }.toList()
+    })
     outputFormats = listOf("CONTROLLER_EVENTS")
     timestampedReports = false
     // Applies the workspace mutator selection to the mutators PIT generates.
@@ -113,7 +124,7 @@ pitest {
 // Taken as plain files so that pitest does not depend on running the test task first.
 tasks.named<info.solidsoft.gradle.pitest.PitestTask>("pitest") {
     additionalClasspath.from(provider { tasks.test.get().classpath.files })
-    workingDir = ui.asFile
+    workingDir = providers.gradleProperty("workspaceRoot").map { file(it) }.getOrElse(ui.asFile)
     outputs.upToDateWhen { false }
     val bundled = core.dir("build/generated/bundled-adapters/bundled-adapters").asFile
     doFirst {

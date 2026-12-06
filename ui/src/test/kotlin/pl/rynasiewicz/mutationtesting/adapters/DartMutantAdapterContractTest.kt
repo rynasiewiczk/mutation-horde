@@ -44,7 +44,8 @@ class DartMutantAdapterContractTest {
             // Mutants live in shard worktrees, so the controller needs no snapshot/restore guard.
             assertFalse(driver.mutatesInPlace)
             assertTrue(Capability.LIVE_EVENTS in driver.capabilities)
-            assertFalse(Capability.STABLE_IDS in driver.capabilities || Capability.MUTANT_TARGET in driver.capabilities)
+            assertFalse(Capability.STABLE_IDS in driver.capabilities)
+            assertTrue(Capability.MUTANT_TARGET in driver.capabilities)
             assertNull(driver.workspace.adapter!!.cleanup)
             assertEquals(listOf(app.resolve(target)), driver.targetFiles)
 

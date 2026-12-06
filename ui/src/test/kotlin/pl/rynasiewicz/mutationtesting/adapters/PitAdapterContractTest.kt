@@ -47,7 +47,7 @@ class PitAdapterContractTest {
     @Tag("adapter")
     fun `the Gradle fixture passes the contract suite on the plugin's own Kotlin code`() {
         // One small file keeps the two runs the suite makes to check stableIds short.
-        val driver = ConfigDriver(Path.of("").toAbsolutePath(), "src/main/kotlin/pl/rynasiewicz/mutationtesting/config/NamingPattern.kt", scratch, workspaceName = "plugin")
+        val driver = ConfigDriver(Path.of("").toAbsolutePath(), "src/main/kotlin/pl/rynasiewicz/mutationtesting/config/NamingPattern.kt", scratch, workspaceName = "core")
         val result = ContractSuite().check(driver)
         assertTrue(result.passed) { "${result.findings}\n${driver.output.joinToString("\n")}" }
         val mutants = mutants(report())
