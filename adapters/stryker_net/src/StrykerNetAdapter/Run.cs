@@ -348,6 +348,7 @@ public static class Mapping
                 var id = (string?)m["id"] is { Length: > 0 } given ? given : throw new AdapterException($"Stryker.NET reported a mutant without an id in {target}");
                 if (!ids.Add(id)) throw new AdapterException($"Stryker.NET reported duplicate mutant id {id}");
                 MapStatus(m, filtered);
+                if (MutatorTypes.Of((string?)m["mutatorName"]) is { } markerFilter) m["ignoreMarkerFilter"] = markerFilter;
             }
             files[target] = file;
         }

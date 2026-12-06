@@ -6,7 +6,7 @@ namespace StrykerNetAdapter;
 /// Maps the `mutatorName` of a Stryker.NET report (a display name such as "Equality mutation") to the type token its
 /// `ignore-mutations` option, `// Stryker disable once` comment and a rule's `mutators` filter use. A name not known maps
 /// to null: a mutator-filtered rule never matches it and "Ignore..." is not offered. The table follows the 5.0.0 display
-/// names; ui/.../StrykerMutatorTypes.kt holds the same rules and both are tested against mutator_type_cases.json.
+/// names; the mapped report carries the result as `ignoreMarkerFilter` on each mutant, so core holds no copy of the table.
 /// </summary>
 public static partial class MutatorTypes
 {

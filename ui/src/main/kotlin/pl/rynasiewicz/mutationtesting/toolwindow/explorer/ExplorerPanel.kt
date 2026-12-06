@@ -633,7 +633,7 @@ class ExplorerPanel(private val project: Project) : SimpleToolWindowPanel(true, 
         val document = file?.let { com.intellij.openapi.fileEditor.FileDocumentManager.getInstance().getDocument(it) }
             ?: return refusal("${row.file} no longer exists.")
         val dialect = selectedDialect()
-        val filter = IgnoreMarker.filterFor(dialect, row.mutator, row.ignoreTarget.filter)
+        val filter = IgnoreMarker.filterFor(dialect, row.mutator, row.ignoreTarget.filter, row.ignoreMarkerFilter)
         IgnoreMarker.precheck(document.text, row.ignoreTarget.line, row.lineText, filter, dialect)?.let {
             return refusal("${row.file}:${row.ignoreTarget.line}: $it.")
         }

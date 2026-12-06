@@ -32,7 +32,7 @@ class IgnoreMarkerDialectTest {
             val source = c["source"].asText()
             val line = c["line"].asInt()
             val d = dialect(c["dialect"].asText())
-            val filter = IgnoreMarker.filterFor(d, c["mutator"].asText(), null)
+            val filter = IgnoreMarker.filterFor(d, c["mutator"].asText(), null, c["markerFilter"]?.asText())
             val result = IgnoreMarker.insertion(source, line, source.lines()[line - 1], filter, c["reason"].asText(), d) as IgnoreMarker.Insertion.Ok
             assertEquals(c["expected"].asText(), source.substring(0, result.offset) + result.text + source.substring(result.offset))
         }
@@ -51,9 +51,11 @@ class IgnoreMarkerDialectTest {
         val row = SurvivorRow("src/A.cs", "src/A.cs", "1", 1, 1, "Mystery mutation", "a", "b", noCoverage = false, reason = null)
         val ignores = setOf(Capability.IGNORES)
         assertFalse(IgnoreMarker.offered(row, ignores, IgnoreMarkerDialect.STRYKER))
+        assertEquals(IgnoreMarker.NO_STRYKER_TYPE, IgnoreMarker.unavailableReason(row, IgnoreMarkerDialect.STRYKER))
         assertTrue(IgnoreMarker.offered(row, ignores, IgnoreMarkerDialect.PIT))
-        assertTrue(IgnoreMarker.offered(row.copy(mutator = "Equality mutation"), ignores, IgnoreMarkerDialect.STRYKER))
-        assertNull(IgnoreMarker.filterFor(IgnoreMarkerDialect.STRYKER, "Mystery mutation", null))
+        assertTrue(IgnoreMarker.offered(row.copy(ignoreMarkerFilter = "Equality"), ignores, IgnoreMarkerDialect.STRYKER))
+        assertNull(IgnoreMarker.filterFor(IgnoreMarkerDialect.STRYKER, "Mystery mutation", null, null))
+        assertEquals("Equality", IgnoreMarker.filterFor(IgnoreMarkerDialect.STRYKER, "Equality mutation", null, "Equality"))
         assertTrue(IgnoreMarker.insertion("x\n", 1, "x", null, "why", IgnoreMarkerDialect.STRYKER) is IgnoreMarker.Insertion.Refused)
     }
 
@@ -69,30 +71,10 @@ class IgnoreMarkerDialectTest {
         assertTrue(IgnoreMarker.insertion("x\n", 1, "x", null, "why", IgnoreMarkerDialect.STRYKER_JS) is IgnoreMarker.Insertion.Refused)
     }
 
-    @TestFactory
-    fun `every Stryker display name maps to the type in the shared cases`() =
-        ConfigJson.read(Files.readString(Path.of("../adapters/stryker_net/mutator_type_cases.json"))).toList().map { c ->
-            DynamicTest.dynamicTest(c["name"].asText().ifEmpty { "(blank)" }) {
-                assertEquals(c["type"].takeUnless { it.isNull }?.asText(), StrykerMutatorTypes.token(c["name"].asText()))
-            }
-        }
-
     @Test
     fun `PIT writes no filter for a blank or spaced mutator name`() {
         assertNull(IgnoreMarker.filterFor(IgnoreMarkerDialect.PIT, "", null))
         assertNull(IgnoreMarker.filterFor(IgnoreMarkerDialect.PIT, "two words", null))
-    }
-
-    @Test
-    fun `display names map to Stryker types, exact names and the known aliases`() {
-        assertEquals("Arithmetic", StrykerMutatorTypes.token("Arithmetic mutation"))
-        assertEquals("Equality", StrykerMutatorTypes.token("Equality mutation"))
-        assertEquals("Linq", StrykerMutatorTypes.token("Linq method mutation"))
-        assertEquals("NullCoalescing", StrykerMutatorTypes.token("Null coalescing mutation"))
-        assertEquals("Conditional", StrykerMutatorTypes.token("Conditional (true) mutation"))
-        assertEquals("Conditional", StrykerMutatorTypes.token("Conditional (false) mutation"))
-        assertEquals("Assignment", StrykerMutatorTypes.token("AddAssignmentExpression to SubtractAssignmentExpression mutation"))
-        assertNull(StrykerMutatorTypes.token("Something else"))
     }
 
     @Test

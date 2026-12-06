@@ -32,6 +32,8 @@ data class SurvivorRow(
     /** The mutant's span and unflattened replacement, for the diff popup ([SurvivorActions.diff]). */
     val location: pl.rynasiewicz.mutationtesting.controller.Location? = null,
     val rawReplacement: String? = null,
+    /** The token the adapter says a marker for this mutant names (`ignoreMarkerFilter` on the report's mutant), if it sent one. */
+    val ignoreMarkerFilter: String? = null,
 ) {
     /** "line 12 · Replaced > with >="; a NoCoverage mutant never ran, so it says that too, and a newly survived one is marked new. */
     val text: String
@@ -120,6 +122,7 @@ object ExplorerSurvivors {
                     isNew = (key to m.id) in newlySurvived,
                     location = m.location,
                     rawReplacement = m.replacement,
+                    ignoreMarkerFilter = m.raw["ignoreMarkerFilter"]?.takeUnless { it.isNull }?.asText(),
                 )
             }
         }.sortedWith(compareBy<SurvivorRow> { it.file }.thenBy { it.line }.thenBy { it.column })

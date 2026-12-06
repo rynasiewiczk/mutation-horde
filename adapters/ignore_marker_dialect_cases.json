@@ -26,6 +26,7 @@
     "source": "class A\n{\n    bool F(int a) => a >= 0;\n}\n",
     "line": 3,
     "mutator": "Equality mutation",
+    "markerFilter": "Equality",
     "reason": "boundary is irrelevant",
     "expected": "class A\n{\n    // Stryker disable once Equality : boundary is irrelevant\n    bool F(int a) => a >= 0;\n}\n"
   },
@@ -36,6 +37,7 @@
     "source": "class A\n{\n    int F(string s) => s.Length;\n}\n",
     "line": 3,
     "mutator": "Linq method mutation",
+    "markerFilter": "Linq",
     "reason": "order does not matter",
     "expected": "class A\n{\n    // Stryker disable once Linq : order does not matter\n    int F(string s) => s.Length;\n}\n"
   },
@@ -46,6 +48,7 @@
     "source": "class A\n{\n\tbool F(int a) => a >= 0;\n}\n",
     "line": 3,
     "mutator": "Equality mutation",
+    "markerFilter": "Equality",
     "reason": "boundary is irrelevant",
     "expected": "class A\n{\n\t// Stryker disable once Equality : boundary is irrelevant\n\tbool F(int a) => a >= 0;\n}\n"
   },

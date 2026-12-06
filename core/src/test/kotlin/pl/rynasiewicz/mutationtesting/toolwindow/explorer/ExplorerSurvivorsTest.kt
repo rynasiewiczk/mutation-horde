@@ -58,6 +58,14 @@ class ExplorerSurvivorsTest {
         ExplorerSurvivors.rows(FakeHistory(runs.toList()), path, reportRoot = null, zone = ZoneOffset.UTC)
 
     @Test
+    fun `a mutant's ignoreMarkerFilter reaches its row, and an older report without it gives a null filter`() {
+        val withFilter = mutant("a1", 1, "Survived").also { it.put("ignoreMarkerFilter", "Equality") }
+        val without = mutant("a2", 2, "Survived")
+        val run = entry("r1", "lib/a.dart") to report("lib/a.dart" to listOf(withFilter, without))
+        assertEquals(listOf("Equality", null), rows("lib/a.dart", run).rows.map { it.ignoreMarkerFilter })
+    }
+
+    @Test
     fun `survivors come from the newest full run, not a newer sampled run`() {
         val full = entry("r1", "lib/a.dart") to report("lib/a.dart" to listOf(mutant("f1", 1, "Survived"), mutant("f2", 2, "Survived")))
         val sampled = entry("r2", "lib/a.dart", sampled = true) to report("lib/a.dart" to listOf(mutant("s1", 1, "Survived")))

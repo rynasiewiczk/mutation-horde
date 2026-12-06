@@ -29,7 +29,7 @@ object IgnoreMarker {
 
     /** Why a visible "Ignore..." is disabled for [row] under [dialect], or null when a marker can be written. */
     fun unavailableReason(row: SurvivorRow, dialect: IgnoreMarkerDialect): String? = when {
-        filterFor(dialect, row.mutator, null) != null -> null
+        filterFor(dialect, row.mutator, null, row.ignoreMarkerFilter) != null -> null
         dialect == IgnoreMarkerDialect.STRYKER -> NO_STRYKER_TYPE
         dialect == IgnoreMarkerDialect.STRYKER_JS -> noMutatorName(row.mutator)
         else -> null
@@ -41,12 +41,13 @@ object IgnoreMarker {
 
     /**
      * What goes after the keyword for [row]: the diff filter for mutation-ignore ([diffFilter], from [target]),
-     * the mutator id for PIT (a PIT report mutant has no replacement to diff), the type token for Stryker.
+     * the mutator id for PIT (a PIT report mutant has no replacement to diff), the adapter-supplied
+     * [markerFilter] (`ignoreMarkerFilter` on the report's mutant) for Stryker.NET.
      */
-    fun filterFor(dialect: IgnoreMarkerDialect, mutator: String, diffFilter: String?): String? = when (dialect) {
+    fun filterFor(dialect: IgnoreMarkerDialect, mutator: String, diffFilter: String?, markerFilter: String? = null): String? = when (dialect) {
         IgnoreMarkerDialect.MUTATION_IGNORE -> diffFilter
         IgnoreMarkerDialect.PIT -> mutator.takeIf { it.isNotBlank() && it.none(Char::isWhitespace) }
-        IgnoreMarkerDialect.STRYKER -> StrykerMutatorTypes.token(mutator)
+        IgnoreMarkerDialect.STRYKER -> markerFilter?.takeIf { it.isNotBlank() }
         IgnoreMarkerDialect.STRYKER_JS -> mutator.takeIf { it.isNotBlank() && it.none { c -> c.isWhitespace() || c == ',' || c == ':' } }
     }
 

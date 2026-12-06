@@ -39,7 +39,7 @@ the mutation controller. Commands: `describe`, `listTargets`, `run`, `cleanup` (
     explains are counted in one warning (or named as the user's own `ignore-methods`, when the adapter wrote none).
   - A `path` rule on a target, or a `call` rule whose method a target calls, to which no mutant is attributed gets a
     stale warning. A mutator display name the adapter does not know (`MutatorTypes`, tested against
-    `mutator_type_cases.json` with the Explorer's table) never matches a `mutators` filter.
+    `mutator_type_cases.json`; the report carries the result as `ignoreMarkerFilter`) never matches a `mutators` filter.
 - **`// Stryker disable` comments** are Stryker.NET's own ignores and are honoured as written. The adapter names the
   comment on each ignored mutant (`<path>:<line>`; a `disable` block by its opening line, found by a source scan) and
   warns about a comment that ignores nothing in the target. A `// mutation-ignore` comment in C# is not read: one warning.
