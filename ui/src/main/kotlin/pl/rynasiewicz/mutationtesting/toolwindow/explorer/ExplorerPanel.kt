@@ -232,7 +232,7 @@ class ExplorerPanel(private val project: Project) : SimpleToolWindowPanel(true, 
         )
         val runSurvivors = object : DumbAwareAction(SurvivorRun.TEXT, null, ExplorerActions.spec(SurvivorRun.TEXT).icon) {
             override fun actionPerformed(e: AnActionEvent) {
-                ExplorerLaunch.launch(project, survivorRunPlan().settings ?: return)
+                ExplorerLaunch.launch(project, survivorRunPlan(live = true).settings ?: return)
             }
             override fun update(e: AnActionEvent) = present(e, ExplorerAction.RUN_SURVIVORS)
             override fun getActionUpdateThread() = ActionUpdateThread.EDT
@@ -510,8 +510,9 @@ class ExplorerPanel(private val project: Project) : SimpleToolWindowPanel(true, 
             return
         }
         val path = selected.target.path
+        val loaded = session
         ApplicationManager.getApplication().executeOnPooledThread {
-            val read = session.survivorsFor(selected.workspace, path, { Files.isRegularFile(it) }) { it is com.intellij.openapi.progress.ProcessCanceledException }
+            val read = loaded.survivorsFor(selected.workspace, path, { Files.isRegularFile(it) }) { it is com.intellij.openapi.progress.ProcessCanceledException }
             ApplicationManager.getApplication().invokeLater {
                 if (generation == survivorGeneration && !project.isDisposed) publishSurvivors(selected, read.list, read.audit)
             }
@@ -750,9 +751,13 @@ class ExplorerPanel(private val project: Project) : SimpleToolWindowPanel(true, 
 
     private fun auditPlan() = session.auditPlan(query())
 
-    private fun survivorRunPlan(): SurvivorRun.Plan {
+    /** [live] checks the disk, as the click must; the enablement check reads the pooled job's cached answer instead. */
+    private fun survivorRunPlan(live: Boolean): SurvivorRun.Plan {
         val q = query()
-        return session.survivorRunPlan(q, q.actionState::fileExists)
+        val pick = q.pick as? ExplorerPick.Target
+        if (!live || pick == null) return session.survivorRunPlan(q, q.actionState::fileExists)
+        val workspaceRoot = wsRoot(pick.workspace)
+        return session.survivorRunPlan(q) { Files.exists(workspaceRoot.resolve(it)) }
     }
 
     private fun staleSettings() = session.staleSettings(query())

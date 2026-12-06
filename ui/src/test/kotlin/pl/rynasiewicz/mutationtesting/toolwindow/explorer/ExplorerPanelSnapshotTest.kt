@@ -32,10 +32,12 @@ class ExplorerPanelSnapshotTest {
     }
 
     @Test
-    fun `the Run Survivors click launches the plan the tooltip showed, with no disk read on the EDT`() {
-        val plan = source.substringAfter("private fun survivorRunPlan()").substringBefore("private fun staleSettings")
-        assertTrue("q.actionState::fileExists" in plan)
-        assertTrue("Files.exists" !in plan)
+    fun `the Run Survivors click checks the disk, as it did before the session, while enablement reads only the cached answer`() {
+        val plan = source.substringAfter("private fun survivorRunPlan(live: Boolean)").substringBefore("private fun staleSettings")
+        assertTrue("q.actionState::fileExists" in plan, "enablement and tooltip use the pooled job's cached existence answer")
+        assertTrue("Files.exists" in plan, "the click re-checks the survivors' files on disk")
+        assertTrue("survivorRunPlan(live = true)" in source, "the click asks for the live plan")
+        assertTrue("survivorRunPlan(live = false)" !in source && "present(e, ExplorerAction.RUN_SURVIVORS)" in source)
     }
 
     @Test

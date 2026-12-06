@@ -292,4 +292,14 @@ class ExplorerSessionTest {
         assertNull(onlyFlaky.summary)
         assertTrue(onlyFlaky.flakyLine!!.startsWith("1 flaky test"))
     }
+
+    @Test
+    fun `Run Survivors follows the existence check it is given, so a click can check the disk while enablement uses the cache`() {
+        val s = rerunSession()
+        val q = ExplorerQuery(ExplorerPick.Target("app", targetNode()), emptySet(), SurvivorList(null, null, null, listOf(survivor())), null, ExplorerActionState.EMPTY) { false }
+        assertTrue(s.survivorRunPlan(q) { true }.settings != null)
+        val gone = s.survivorRunPlan(q) { false }
+        assertNull(gone.settings)
+        assertEquals("Nothing to rerun: every survivor's file was deleted", gone.disabledReason)
+    }
 }
