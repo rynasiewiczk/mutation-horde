@@ -39,6 +39,19 @@ class StrykerNetDescriptorTest {
     }
 
     @Test
+    fun `the adapter folder shields its build from the host repo's msbuild files`() {
+        val dir = Path.of("../adapters/stryker_net/src/StrykerNetAdapter")
+        for (name in listOf("Directory.Build.props", "Directory.Build.targets", "Directory.Packages.props")) {
+            val file = dir.resolve(name)
+            assertTrue(Files.isRegularFile(file), "$name must exist so MSBuild stops searching upward at the adapter folder")
+            assertTrue(file.toFile().readText().contains("<Project"), name)
+        }
+        for (name in listOf("Directory.Build.props", "Directory.Build.targets", "Directory.Packages.props")) {
+            assertTrue(descriptor.extracts("src/StrykerNetAdapter/$name"), "$name must ship through the extract globs")
+        }
+    }
+
+    @Test
     fun `the run command does not pass a baseline directory while the mode is disabled`() {
         write("Foo.sln")
         val run = DescriptorWorkspace.generate(descriptor, "foo", ".", DescriptorWorkspace.defaultAnswers(descriptor, root))["adapter"]["run"].map { it.asText() }

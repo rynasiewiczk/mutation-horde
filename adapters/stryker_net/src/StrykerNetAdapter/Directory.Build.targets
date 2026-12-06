@@ -1,0 +1,2 @@
+<!-- Stops MSBuild from inheriting the host repository's Directory.Build.targets: this adapter is extracted inside the user's repo and must build with its own settings. -->
+<Project />
