@@ -35,12 +35,9 @@ class WorkspaceDetectionTest {
 
     @Test
     fun `dependency folders are never searched`() {
-        file("pubspec.yaml", "name: app
-")
-        file("node_modules/pkg/pom.xml", "<project/>
-")
-        file("node_modules/.pnpm/x@1/node_modules/y/package.json", "{}
-")
+        file("pubspec.yaml", "name: app\n")
+        file("node_modules/pkg/pom.xml", "<project/>\n")
+        file("node_modules/.pnpm/x@1/node_modules/y/package.json", "{}\n")
 
         val detected = detect(mainRoot = "")
 
