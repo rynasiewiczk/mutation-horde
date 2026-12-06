@@ -31,13 +31,13 @@ done
 [[ -f "$repo/.mutation-controller.json" ]] || die "no .mutation-controller.json in $repo (run the setup wizard first)"
 [[ -x "$launcher" || -f "$launcher" ]] || die "launcher not found: $launcher (./gradlew :cli:installDist in tool/mutation)"
 command -v dotnet >/dev/null || die "dotnet not on PATH"
-dotnet stryker --version >/dev/null 2>&1 || die "dotnet-stryker not installed (dotnet tool install -g dotnet-stryker --version 5.0.0)"
+dotnet stryker --help >/dev/null 2>&1 || die "dotnet-stryker not installed (dotnet tool install -g dotnet-stryker --version 5.0.0)"
 # The setup wizard's own files (config, extracted adapter, .gitignore entry) are the only allowed changes.
 [[ -z "$(git -C "$repo" status --porcelain -- . ':!.mutation' ':!.mutation-controller.json' ':!.mutation-controller.local.json' ':!.gitignore')" ]]   || die "checkout is dirty: the oracle must run on the pinned commit"
 
 out="$(mktemp -d)"
 echo "commit $(git -C "$repo" rev-parse HEAD)"
-echo "stryker $(dotnet stryker --version 2>&1 | tail -1)"
+echo "stryker $( (cd "$repo" && dotnet tool list; dotnet tool list -g) 2>/dev/null | awk '$1=="dotnet-stryker"{print $2; exit}')"
 
 (cd "${test_project:-$repo}" && dotnet stryker --mutate "$target" --reporter json --output "$out/standalone") \
   >"$out/standalone.log" 2>&1 || die "standalone run failed, see $out/standalone.log"
