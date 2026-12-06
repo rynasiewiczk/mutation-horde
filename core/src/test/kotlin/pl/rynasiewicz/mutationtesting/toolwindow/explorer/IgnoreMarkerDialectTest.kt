@@ -43,7 +43,7 @@ class IgnoreMarkerDialectTest {
         val source = "void f() {\n  g();\n}\n"
         val result = IgnoreMarker.insertion(source, 2, "  g();", "a→b", "why") as IgnoreMarker.Insertion.Ok
         assertEquals("  // mutation-ignore next-line a→b : why\n", result.text)
-        assertEquals("a→b", IgnoreMarker.filterFor(IgnoreMarkerDialect.MUTATION_IGNORE, "ArithmeticOperator", "a→b"))
+        assertEquals("a→b", IgnoreMarker.filterFor(IgnoreMarkerDialect.MUTATION_IGNORE, "ArithmeticOperator", "a→b", null))
     }
 
     @Test
@@ -65,16 +65,22 @@ class IgnoreMarkerDialectTest {
         val ignores = setOf(Capability.IGNORES)
         assertTrue(IgnoreMarker.offered(row, ignores, IgnoreMarkerDialect.STRYKER_JS))
         assertFalse(IgnoreMarker.offered(row.copy(mutator = "two words"), ignores, IgnoreMarkerDialect.STRYKER_JS))
-        assertEquals("EqualityOperator", IgnoreMarker.filterFor(IgnoreMarkerDialect.STRYKER_JS, "EqualityOperator", null))
-        assertNull(IgnoreMarker.filterFor(IgnoreMarkerDialect.STRYKER_JS, "", null))
+        assertEquals("EqualityOperator", IgnoreMarker.filterFor(IgnoreMarkerDialect.STRYKER_JS, "EqualityOperator", null, null))
+        assertNull(IgnoreMarker.filterFor(IgnoreMarkerDialect.STRYKER_JS, "", null, null))
         assertEquals("// Stryker disable next-line EqualityOperator: why", IgnoreMarker.preview("EqualityOperator", "why", IgnoreMarkerDialect.STRYKER_JS))
         assertTrue(IgnoreMarker.insertion("x\n", 1, "x", null, "why", IgnoreMarkerDialect.STRYKER_JS) is IgnoreMarker.Insertion.Refused)
     }
 
     @Test
+    fun `a blank adapter filter is no filter`() {
+        assertNull(IgnoreMarker.filterFor(IgnoreMarkerDialect.STRYKER, "Equality mutation", null, ""))
+        assertNull(IgnoreMarker.filterFor(IgnoreMarkerDialect.STRYKER, "Equality mutation", null, "  "))
+    }
+
+    @Test
     fun `PIT writes no filter for a blank or spaced mutator name`() {
-        assertNull(IgnoreMarker.filterFor(IgnoreMarkerDialect.PIT, "", null))
-        assertNull(IgnoreMarker.filterFor(IgnoreMarkerDialect.PIT, "two words", null))
+        assertNull(IgnoreMarker.filterFor(IgnoreMarkerDialect.PIT, "", null, null))
+        assertNull(IgnoreMarker.filterFor(IgnoreMarkerDialect.PIT, "two words", null, null))
     }
 
     @Test

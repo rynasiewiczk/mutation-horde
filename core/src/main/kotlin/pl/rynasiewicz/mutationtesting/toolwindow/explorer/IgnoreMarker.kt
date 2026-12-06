@@ -44,7 +44,7 @@ object IgnoreMarker {
      * the mutator id for PIT (a PIT report mutant has no replacement to diff), the adapter-supplied
      * [markerFilter] (`ignoreMarkerFilter` on the report's mutant) for Stryker.NET.
      */
-    fun filterFor(dialect: IgnoreMarkerDialect, mutator: String, diffFilter: String?, markerFilter: String? = null): String? = when (dialect) {
+    fun filterFor(dialect: IgnoreMarkerDialect, mutator: String, diffFilter: String?, markerFilter: String?): String? = when (dialect) {
         IgnoreMarkerDialect.MUTATION_IGNORE -> diffFilter
         IgnoreMarkerDialect.PIT -> mutator.takeIf { it.isNotBlank() && it.none(Char::isWhitespace) }
         IgnoreMarkerDialect.STRYKER -> markerFilter?.takeIf { it.isNotBlank() }
