@@ -2,7 +2,7 @@
 
     python tool/mutation/validation/oracle.py compare --standalone A.json --plugin B.json [--files-only]
 
-Both reports are mutation-testing-elements JSON. Compares total mutants, the per-status counts and the score
+Both reports are mutation-testing-elements JSON. Compares only the files the plugin report covers. Compares total mutants, the per-status counts and the score
 (killed+timeout over killed+survived+noCoverage+timeout; Ignored, CompileError and RuntimeError are out of it).
 Exit codes: 0 equal, 1 a value differs, 2 unreadable or malformed report.
 """
@@ -29,6 +29,20 @@ def load(path):
     return doc
 
 
+def _norm(path):
+    return path.replace("\\", "/")
+
+
+def restrict(standalone, plugin):
+    """The standalone report cut to the files the plugin report covers (it lists the whole project).
+
+    A file matches when one path is a suffix of the other, after turning backslashes into slashes."""
+    mine = [_norm(p) for p in plugin["files"]]
+    keep = {p: b for p, b in standalone["files"].items()
+            if any(_norm(p).endswith("/" + m) or _norm(p) == m or m.endswith("/" + _norm(p)) for m in mine)}
+    return {**standalone, "files": keep}
+
+
 def summarise(report):
     """{'mutants': n, 'statuses': {status: n}, 'score': percent or None}."""
     statuses = {}
@@ -43,8 +57,11 @@ def summarise(report):
 
 
 def differences(standalone, plugin):
+    standalone = restrict(standalone, plugin)
     a, b = summarise(standalone), summarise(plugin)
     out = []
+    if not standalone["files"]:
+        out.append("no standalone file matches the plugin report's files")
     if a["mutants"] != b["mutants"]:
         out.append(f"mutant count: standalone {a['mutants']}, plugin {b['mutants']}")
     for s in sorted(set(a["statuses"]) | set(b["statuses"])):

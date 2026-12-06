@@ -34,6 +34,17 @@ class OracleTest(unittest.TestCase):
         self.assertTrue(any(x.startswith("Survived") for x in d))
         self.assertTrue(any(x.startswith("score") for x in d))
 
+    def test_standalone_files_outside_the_plugin_report_are_ignored(self):
+        standalone = {"files": {"C:\w\src\A.cs": {"mutants": [{"status": "Killed"}]},
+                                "C:\w\src\B.cs": {"mutants": [{"status": "Ignored"}] * 5}}}
+        plugin = {"files": {"src/A.cs": {"mutants": [{"status": "Killed"}]}}}
+        self.assertEqual(oracle.differences(standalone, plugin), [])
+
+    def test_no_matching_file_is_a_difference(self):
+        standalone = {"files": {"C:\w\src\B.cs": {"mutants": [{"status": "Killed"}]}}}
+        plugin = {"files": {"src/A.cs": {"mutants": [{"status": "Killed"}]}}}
+        self.assertTrue(any("no standalone file" in d for d in oracle.differences(standalone, plugin)))
+
     def test_a_malformed_report_is_an_error(self):
         with tempfile.TemporaryDirectory() as d:
             p = os.path.join(d, "r.json")

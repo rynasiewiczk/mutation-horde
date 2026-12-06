@@ -4,7 +4,7 @@
 #   validation/oracle_dotnet.sh --repo <dir> --workspace <name> --target <file> [--test-project <dir>] [--launcher <file>]
 #
 # <dir> is a checkout at the pinned commit with a .mutation-controller.json naming the workspace (set it up with the
-# setup wizard in the IDE first). <target> is a source file relative to the workspace root; both runs mutate only it.
+# setup wizard in the IDE first). <target> is a source file relative to the workspace root; both runs mutate only it (standalone gets `**/<file name>`, since its globs are relative to the source project, so the file name must be unique in the project).
 # <test-project> defaults to the workspace root and is where `dotnet stryker` runs (it needs a stryker-config or a
 # single test project there). Writes the two reports under a scratch dir, prints the commit and compares them with oracle.py.
 # Exit 0 equal, 1 differs, 2 setup or driver error. Never run it on work code.
@@ -39,7 +39,7 @@ out="$(mktemp -d)"
 echo "commit $(git -C "$repo" rev-parse HEAD)"
 echo "stryker $( (cd "$repo" && dotnet tool list; dotnet tool list -g) 2>/dev/null | awk '$1=="dotnet-stryker"{print $2; exit}')"
 
-(cd "${test_project:-$repo}" && dotnet stryker --mutate "$target" --reporter json --output "$out/standalone") \
+(cd "${test_project:-$repo}" && dotnet stryker --mutate "**/${target##*/}" --reporter json --output "$out/standalone") \
   >"$out/standalone.log" 2>&1 || die "standalone run failed, see $out/standalone.log"
 standalone="$(find "$out/standalone" -name mutation-report.json | head -1)"
 [[ -n "$standalone" ]] || die "standalone run wrote no mutation-report.json under $out/standalone"
