@@ -6,6 +6,7 @@ import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import pl.rynasiewicz.mutationtesting.config.Adapter
+import pl.rynasiewicz.mutationtesting.console.RelatedTest as CoveringTest
 import pl.rynasiewicz.mutationtesting.config.LocatedError
 import pl.rynasiewicz.mutationtesting.config.MutationConfig
 import pl.rynasiewicz.mutationtesting.config.Thresholds
@@ -121,5 +122,59 @@ class ExplorerSessionTest {
         assertEquals(FirstRunView.Loaded.NONE, empty.firstRun)
         assertTrue(empty.roots.isEmpty())
         assertNull(empty.updateNotice)
+    }
+
+    private fun targetNode() = ExplorerTarget("lib/a.dart", pl.rynasiewicz.mutationtesting.controller.Staleness(pl.rynasiewicz.mutationtesting.controller.StaleReason.SOURCE_CHANGED), ScoreLabel("-", null), listOf(test), null)
+
+    private fun rerunQuery(running: Boolean = false) = ExplorerQuery(
+        ExplorerPick.Target("app", targetNode()), emptySet(), SurvivorList(null, null, null, emptyList()), null,
+        ExplorerActionState(survivorTests = mapOf("m1" to listOf(CoveringTest("test/a_test.dart", "t", 1, true)))),
+    ) { running }
+
+    private fun survivor(noCoverage: Boolean = false) = SurvivorRow("lib/a.dart", "lib/a.dart", "m1", 1, 1, "Mut", "a", "b", noCoverage, null)
+
+    private fun rerunSession() = session(
+        listOf(view("app", "lib/a.dart")),
+        config = MutationConfig(workspaces = listOf(Workspace(name = "app", root = ".", adapter = Adapter(
+            run = listOf("x", "\${mutants}"),
+            capabilities = listOf(pl.rynasiewicz.mutationtesting.config.Capability.MUTANT_TARGET, pl.rynasiewicz.mutationtesting.config.Capability.STABLE_IDS),
+        )))),
+    )
+
+    @Test
+    fun `a survivor rerun launches one mutant in its workspace`() {
+        val launch = rerunSession().rerun(rerunQuery(), survivor(), unsaved = false) { true }
+        val settings = (launch as ExplorerRerunLaunch.Launch).settings
+        assertEquals("app", settings.workspace)
+        assertEquals("m1", settings.mutants)
+        assertEquals("lib/a.dart", settings.target)
+    }
+
+    @Test
+    fun `a rerun is refused with the plan's reason while a run is going, for unsaved edits and when the file is gone`() {
+        val s = rerunSession()
+        assertEquals(ExplorerRerunLaunch.Refused("Cannot re-run this mutant: ${ExplorerSelection.RUN_IN_PROGRESS}"), s.rerun(rerunQuery(running = true), survivor(), false) { true })
+        assertTrue(s.rerun(rerunQuery(), survivor(), unsaved = true) { true } is ExplorerRerunLaunch.Refused)
+        assertTrue(s.rerun(rerunQuery(), survivor(), unsaved = false) { false } is ExplorerRerunLaunch.Refused)
+    }
+
+    @Test
+    fun `a rerun with nothing selected is not launched`() {
+        val none = ExplorerQuery(ExplorerPick.None, emptySet(), SurvivorList(null, null, null, emptyList()), null, ExplorerActionState.EMPTY) { false }
+        assertEquals(ExplorerRerunLaunch.NotSelected, rerunSession().rerun(none, survivor(), false) { true })
+    }
+
+    @Test
+    fun `the session's plans equal the selection's own for the same inputs, narrowed and stale included`() {
+        val s = rerunSession()
+        val q = rerunQuery()
+        val selection = s.selection(q)!!
+        assertEquals(selection.run(), s.runSettings(q))
+        assertEquals(selection.audit(), s.auditPlan(q))
+        assertEquals(selection.survivorRun(q.survivors) { true }, s.survivorRunPlan(q) { true })
+        assertEquals("lib/a.dart", s.staleSettings(q)?.target)
+        val narrowed = ExplorerQuery(q.pick, setOf("test/a_test.dart"), q.survivors, null, q.actionState) { false }
+        assertNull(s.runSettings(narrowed))
+        assertEquals(s.selection(narrowed)!!.runDisabledReason, s.runReason(narrowed))
     }
 }

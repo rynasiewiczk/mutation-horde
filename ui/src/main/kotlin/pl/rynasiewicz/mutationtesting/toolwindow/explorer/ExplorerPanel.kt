@@ -674,20 +674,17 @@ class ExplorerPanel(private val project: Project) : SimpleToolWindowPanel(true, 
     }
 
     private fun rerunMutant(row: SurvivorRow) {
-        val selection = selection() ?: return
         val selected = selected() ?: return
         val workspaceRoot = wsRoot(selected.workspace)
         val unsaved = com.intellij.openapi.vfs.LocalFileSystem.getInstance().findFileByNioFile(workspaceRoot.resolve(row.file))
             ?.let { com.intellij.openapi.fileEditor.FileDocumentManager.getInstance().isFileModified(it) } == true
-        val plan = selection.rerun(row, survivorList, actionState.state.survivorTests(row), unsaved) { file -> java.nio.file.Files.exists(workspaceRoot.resolve(file)) }
-        val base = pl.rynasiewicz.mutationtesting.runconfig.RunSettings(workspace = selected.workspace)
-        val settings = plan.settings(base) ?: run {
-            com.intellij.notification.NotificationGroupManager.getInstance().getNotificationGroup(NOTIFICATION_GROUP)
-                ?.createNotification("Cannot re-run this mutant: ${plan.disabledReason}", com.intellij.notification.NotificationType.WARNING)
+        when (val launch = session.rerun(query(), row, unsaved) { file -> java.nio.file.Files.exists(workspaceRoot.resolve(file)) }) {
+            is ExplorerRerunLaunch.Launch -> ExplorerLaunch.launch(project, launch.settings)
+            is ExplorerRerunLaunch.Refused -> com.intellij.notification.NotificationGroupManager.getInstance().getNotificationGroup(NOTIFICATION_GROUP)
+                ?.createNotification(launch.message, com.intellij.notification.NotificationType.WARNING)
                 ?.notify(project)
-            return
+            ExplorerRerunLaunch.NotSelected -> Unit
         }
-        ExplorerLaunch.launch(project, settings)
     }
 
     private fun openSurvivorTest(e: AnActionEvent) {

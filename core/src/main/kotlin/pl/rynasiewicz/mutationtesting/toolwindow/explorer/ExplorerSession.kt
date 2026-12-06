@@ -108,6 +108,19 @@ class ExplorerSession(
         selection(q)?.survivorRun(q.survivors, exists)
             ?: SurvivorRun.plan(q.survivors, runReason(q), false, RerunCapabilities.of(null), null)
 
+    /**
+     * What "Re-run this mutant" does for [row]: the run to launch, or the refusal to show. [unsaved] says whether the row's
+     * file has edits not yet on disk and [exists] whether a workspace-relative file is still there; the panel supplies both.
+     */
+    fun rerun(q: ExplorerQuery, row: SurvivorRow, unsaved: Boolean, exists: (String) -> Boolean): ExplorerRerunLaunch {
+        val selection = selection(q) ?: return ExplorerRerunLaunch.NotSelected
+        val plan = selection.rerun(row, q.survivors, q.actionState.survivorTests(row), unsaved, exists)
+        val pick = q.pick as ExplorerPick.Target
+        val settings = plan.settings(RunSettings(workspace = pick.workspace))
+            ?: return ExplorerRerunLaunch.Refused("Cannot re-run this mutant: ${plan.disabledReason}")
+        return ExplorerRerunLaunch.Launch(settings)
+    }
+
     /** One run of every file that needs one, below the selected file, folder or workspace; null when nothing does. */
     fun staleSettings(q: ExplorerQuery): RunSettings? = when (val pick = q.pick) {
         is ExplorerPick.Root -> ExplorerRunSettings.staleSettings(pick.workspace, pick.nodes)
@@ -140,4 +153,12 @@ class ExplorerSession(
             ExplorerAction.SURVIVOR_OPEN_TEST -> enabled(q.actionState.survivorTests(row).isNotEmpty())
         }
     }
+}
+
+/** The outcome of [ExplorerSession.rerun]. */
+sealed interface ExplorerRerunLaunch {
+    data class Launch(val settings: RunSettings) : ExplorerRerunLaunch
+    /** [message] is the whole balloon text. */
+    data class Refused(val message: String) : ExplorerRerunLaunch
+    data object NotSelected : ExplorerRerunLaunch
 }
