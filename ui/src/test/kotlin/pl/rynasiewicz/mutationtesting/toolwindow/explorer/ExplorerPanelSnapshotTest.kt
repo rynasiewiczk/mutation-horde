@@ -25,4 +25,15 @@ class ExplorerPanelSnapshotTest {
         assertEquals(1, Regex("""\bsession\s*=""").findAll(load).count())
         assertTrue(load.indexOf("loadViews(") < load.indexOf("session ="))
     }
+
+    @Test
+    fun `the panel asks the session what is enabled instead of deciding it`() {
+        for (decision in listOf(
+            "AuditRun.offered(", "IgnoreMarker.visible(", "IgnoreMarker.unavailableReason(row, selectedMarker", "SurvivorActions.rerunOffered(",
+            "TestsChangedDismissal.keys(", "ExplorerSelection.disabledReason(", "fun runReason", "fun selectedCapabilities", "fun canOpenTest",
+        )) {
+            assertTrue(decision !in source, "$decision is a decision the session owns")
+        }
+        assertEquals(0, Regex("""override fun update\(e: AnActionEvent\) \{""").findAll(source.substringBefore("private fun action(")).count(), "every update() is a one-line ask")
+    }
 }

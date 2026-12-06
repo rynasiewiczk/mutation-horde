@@ -1,10 +1,16 @@
 package pl.rynasiewicz.mutationtesting.toolwindow.explorer
 
 import pl.rynasiewicz.mutationtesting.config.Adapter
+import pl.rynasiewicz.mutationtesting.config.Capability
+import pl.rynasiewicz.mutationtesting.config.MarkerDescription
+import pl.rynasiewicz.mutationtesting.config.markerDescription
+import pl.rynasiewicz.mutationtesting.console.RerunCapabilities
+import pl.rynasiewicz.mutationtesting.controller.StaleReason
 import pl.rynasiewicz.mutationtesting.config.LocatedError
 import pl.rynasiewicz.mutationtesting.config.MutationConfig
 import pl.rynasiewicz.mutationtesting.config.Workspace
 import pl.rynasiewicz.mutationtesting.runconfig.RunRequest
+import pl.rynasiewicz.mutationtesting.runconfig.RunSettings
 import java.nio.file.Path
 
 /**
@@ -60,4 +66,73 @@ class ExplorerSession(
     /** The same load with each workspace's dismissed "tests changed" keys taken from [dismissed]; nothing is re-read. */
     fun withDismissed(dismissed: (String) -> Set<String>): ExplorerSession =
         ExplorerSession(trusted, errors, versionRefusal, updateNotice, config, listed.map { it.copy(dismissed = dismissed(it.name)) }, projectRoot)
+
+    // Queries: pure over this snapshot and the selection passed in; none touches the file system.
+
+    /** What the actions can do for the selected file or folder; null when none is selected. */
+    fun selection(q: ExplorerQuery): ExplorerSelection? {
+        val pick = q.pick as? ExplorerPick.Target ?: return null
+        val view = view(pick.workspace) ?: return null
+        return ExplorerSelection(pick.workspace, workspaceRoot(pick.workspace), adapterOf(pick.workspace), view, pick.node, q.unticked) { q.isRunning(pick.workspace) }
+    }
+
+    /** The Run settings of the selection, or null when nothing is selected or no test would run. */
+    fun runSettings(q: ExplorerQuery): RunSettings? = selection(q)?.run()
+
+    /** Why Run (and every action built on it) is disabled; null when it is available. */
+    fun runReason(q: ExplorerQuery): String? {
+        val selection = selection(q) ?: return ExplorerSelection.disabledReason(ExplorerSelection.RunState(selected = false, relatedTests = 0, keptTests = 0))
+        return selection.runDisabledReason
+    }
+
+    /** Why the survivors pane's Run link is disabled, or null when it is enabled: Run's own reason, else that no target would run. */
+    fun runLinkReason(q: ExplorerQuery): String? = runReason(q) ?: if (runSettings(q) == null) "No runnable target is selected" else null
+
+    private fun capabilities(q: ExplorerQuery): Set<Capability> =
+        (q.pick as? ExplorerPick.Target)?.let { adapterOf(it.workspace)?.capabilities.orEmpty().toSet() }.orEmpty()
+
+    /** The ignore-marker comment style of the selected workspace's adapter. */
+    fun marker(q: ExplorerQuery): MarkerDescription =
+        (q.pick as? ExplorerPick.Target)?.let { adapterOf(it.workspace)?.markerDescription() } ?: IgnoreMarker.DEFAULT
+
+    /** The "Audit Ignores" button's plan for the selection. */
+    fun auditPlan(q: ExplorerQuery): AuditRun.Plan = selection(q)?.audit() ?: AuditRun.plan(null, runReason(q), emptySet())
+
+    /** One plan behind both "Run Survivors" entries; [exists] says whether a survivor's workspace file is on disk. */
+    fun survivorRunPlan(q: ExplorerQuery, exists: (String) -> Boolean): SurvivorRun.Plan =
+        selection(q)?.survivorRun(q.survivors, exists)
+            ?: SurvivorRun.plan(q.survivors, runReason(q), false, RerunCapabilities.of(null), null)
+
+    /** One run of every file that needs one, below the selected file, folder or workspace; null when nothing does. */
+    fun staleSettings(q: ExplorerQuery): RunSettings? = when (val pick = q.pick) {
+        is ExplorerPick.Root -> ExplorerRunSettings.staleSettings(pick.workspace, pick.nodes)
+        is ExplorerPick.Target -> ExplorerRunSettings.staleSettings(pick.workspace, listOf(pick.node))
+        ExplorerPick.None -> null
+    }
+
+    /** Whether [action] is shown and enabled for [q], and the text for its tooltip. */
+    fun availability(action: ExplorerAction, q: ExplorerQuery): Availability {
+        val node = (q.pick as? ExplorerPick.Target)?.node
+        val row = q.survivorRow
+        fun enabled(on: Boolean) = Availability(true, on, null)
+        return when (action) {
+            ExplorerAction.RUN, ExplorerAction.RUN_SINCE -> runReason(q).let { Availability(true, it == null && runSettings(q) != null, it) }
+            ExplorerAction.RUN_OUTDATED -> enabled(staleSettings(q) != null)
+            ExplorerAction.AUDIT_IGNORES -> auditPlan(q).let { Availability(AuditRun.offered(capabilities(q)), it.settings != null, it.disabledReason ?: AuditRun.DESCRIPTION) }
+            ExplorerAction.RUN_SURVIVORS -> survivorRunPlan(q, q.actionState::fileExists).let { Availability(true, it.settings != null, it.description) }
+            ExplorerAction.IGNORE -> {
+                val visible = IgnoreMarker.visible(row, capabilities(q))
+                val reason = if (visible && row != null) IgnoreMarker.unavailableReason(row, marker(q)) else null
+                Availability(visible, visible && reason == null, reason)
+            }
+            ExplorerAction.RERUN_MUTANT -> SurvivorActions.rerunOffered(row).let { Availability(it, it, null) }
+            ExplorerAction.OPEN_SOURCE, ExplorerAction.COPY_PROMPT -> enabled(true)
+            ExplorerAction.COPY_PROMPT_TREE -> enabled(node != null)
+            ExplorerAction.OPEN_TEST -> enabled(node != null && (node.tests.isNotEmpty() || node.staleness.reason != StaleReason.NO_RUN))
+            ExplorerAction.PER_TEST_VIEW, ExplorerAction.OPEN_LAST_REPORT -> enabled(q.actionState.canOpenLastReport)
+            ExplorerAction.DISMISS -> enabled(node != null && TestsChangedDismissal.keys(node).isNotEmpty())
+            ExplorerAction.SURVIVOR_JUMP_TO_SOURCE, ExplorerAction.SHOW_DIFF -> enabled(row != null)
+            ExplorerAction.SURVIVOR_OPEN_TEST -> enabled(q.actionState.survivorTests(row).isNotEmpty())
+        }
+    }
 }

@@ -39,7 +39,6 @@ import pl.rynasiewicz.mutationtesting.config.navigatable
 import pl.rynasiewicz.mutationtesting.config.Os
 import pl.rynasiewicz.mutationtesting.console.ProjectDescribeCache
 import pl.rynasiewicz.mutationtesting.controller.Fingerprint
-import pl.rynasiewicz.mutationtesting.controller.StaleReason
 import pl.rynasiewicz.mutationtesting.controller.Watch
 import pl.rynasiewicz.mutationtesting.protocol.ProtocolSchema
 import pl.rynasiewicz.mutationtesting.history.AttemptStore
@@ -185,11 +184,7 @@ class ExplorerPanel(private val project: Project) : SimpleToolWindowPanel(true, 
         val group = DefaultActionGroup(
             object : DumbAwareAction("Run", ExplorerLaunch.description("Run"), AllIcons.Actions.Execute) {
                 override fun actionPerformed(e: AnActionEvent) = run()
-                override fun update(e: AnActionEvent) {
-                    val reason = runReason()
-                    e.presentation.isEnabled = reason == null && runSettings() != null
-                    e.presentation.description = reason ?: ExplorerLaunch.description("Run")
-                }
+                override fun update(e: AnActionEvent) = present(e, ExplorerAction.RUN, ExplorerLaunch.description("Run"))
                 override fun getActionUpdateThread() = ActionUpdateThread.EDT
             },
             object : DumbAwareAction(ExplorerActions.RUN_SINCE, ExplorerLaunch.description(ExplorerActions.RUN_SINCE), ExplorerActions.spec(ExplorerActions.RUN_SINCE).icon) {
@@ -201,24 +196,15 @@ class ExplorerPanel(private val project: Project) : SimpleToolWindowPanel(true, 
                     DiffBaseChoices.remember(project, base)
                     ExplorerLaunch.launch(project, ExplorerActions.sinceSettings(run, base) ?: return)
                 }
-                override fun update(e: AnActionEvent) {
-                    val reason = runReason()
-                    e.presentation.isEnabled = reason == null && runSettings() != null
-                    e.presentation.description = reason ?: ExplorerLaunch.description(ExplorerActions.RUN_SINCE)
-                }
+                override fun update(e: AnActionEvent) = present(e, ExplorerAction.RUN_SINCE, ExplorerLaunch.description(ExplorerActions.RUN_SINCE))
                 override fun getActionUpdateThread() = ActionUpdateThread.EDT
             },
-            toolbarAction(ExplorerActions.RUN_OUTDATED, ExplorerActions.spec(ExplorerActions.RUN_OUTDATED).icon, enabled = { staleSettings() != null }) { ExplorerLaunch.launch(project, staleSettings() ?: return@toolbarAction) },
+            toolbarAction(ExplorerActions.RUN_OUTDATED, ExplorerActions.spec(ExplorerActions.RUN_OUTDATED).icon, enabled = { available(ExplorerAction.RUN_OUTDATED).enabled }) { ExplorerLaunch.launch(project, staleSettings() ?: return@toolbarAction) },
             object : DumbAwareAction(AuditRun.TEXT, AuditRun.DESCRIPTION, AllIcons.General.InspectionsEye) {
                 override fun actionPerformed(e: AnActionEvent) {
                     ExplorerLaunch.launch(project, auditPlan().settings ?: return)
                 }
-                override fun update(e: AnActionEvent) {
-                    val plan = auditPlan()
-                    e.presentation.isVisible = AuditRun.offered(selectedCapabilities())
-                    e.presentation.isEnabled = plan.settings != null
-                    e.presentation.description = plan.disabledReason ?: AuditRun.DESCRIPTION
-                }
+                override fun update(e: AnActionEvent) = present(e, ExplorerAction.AUDIT_IGNORES)
                 override fun getActionUpdateThread() = ActionUpdateThread.EDT
             },
             toolbarAction("Copy as Prompt", AllIcons.Actions.Copy) { copyPrompt() },
@@ -245,11 +231,7 @@ class ExplorerPanel(private val project: Project) : SimpleToolWindowPanel(true, 
             override fun actionPerformed(e: AnActionEvent) {
                 ExplorerLaunch.launch(project, survivorRunPlan().settings ?: return)
             }
-            override fun update(e: AnActionEvent) {
-                val plan = survivorRunPlan()
-                e.presentation.isEnabled = plan.settings != null
-                e.presentation.description = plan.description
-            }
+            override fun update(e: AnActionEvent) = present(e, ExplorerAction.RUN_SURVIVORS)
             override fun getActionUpdateThread() = ActionUpdateThread.EDT
         }
         PopupHandler.installPopupMenu(
@@ -257,13 +239,13 @@ class ExplorerPanel(private val project: Project) : SimpleToolWindowPanel(true, 
             DefaultActionGroup(
                 action(MutationTerms.JUMP_TO_SOURCE, AllIcons.Actions.EditSource) { openSource() },
                 runSurvivors,
-                action("Copy as Prompt", AllIcons.Actions.Copy, enabled = { selected() != null }) { copyPrompt() },
-                eventAction("Open Test", AllIcons.RunConfigurations.Junit, enabled = { canOpenTest() }) { openTestFor(it) },
-                eventAction("Per-Test View", AllIcons.Actions.ListFiles, enabled = { actionState.state.canOpenLastReport }) { perTestView(it) },
-                action("Open Last Report", AllIcons.Actions.ListFiles, enabled = { actionState.state.canOpenLastReport }) { openLastReport() },
+                action("Copy as Prompt", AllIcons.Actions.Copy, enabled = { available(ExplorerAction.COPY_PROMPT_TREE).enabled }) { copyPrompt() },
+                eventAction("Open Test", AllIcons.RunConfigurations.Junit, enabled = { available(ExplorerAction.OPEN_TEST).enabled }) { openTestFor(it) },
+                eventAction("Per-Test View", AllIcons.Actions.ListFiles, enabled = { available(ExplorerAction.PER_TEST_VIEW).enabled }) { perTestView(it) },
+                action("Open Last Report", AllIcons.Actions.ListFiles, enabled = { available(ExplorerAction.OPEN_LAST_REPORT).enabled }) { openLastReport() },
                 action(
                     ExplorerActions.DISMISS, ExplorerActions.spec(ExplorerActions.DISMISS).icon,
-                    enabled = { selected()?.let { TestsChangedDismissal.keys(it.target).isNotEmpty() } == true },
+                    enabled = { available(ExplorerAction.DISMISS).enabled },
                     description = "Hide the warning for the tests as they are now; it returns on their next change",
                 ) { dismissTestsChanged() },
             ),
@@ -285,27 +267,20 @@ class ExplorerPanel(private val project: Project) : SimpleToolWindowPanel(true, 
         PopupHandler.installPopupMenu(
             survivors,
             DefaultActionGroup(
-                action(MutationTerms.JUMP_TO_SOURCE, AllIcons.Actions.EditSource, enabled = { survivors.selectedValue != null }) {
+                action(MutationTerms.JUMP_TO_SOURCE, AllIcons.Actions.EditSource, enabled = { available(ExplorerAction.SURVIVOR_JUMP_TO_SOURCE).enabled }) {
                     survivors.selectedValue?.let(::openSurvivor)
                 },
-                eventAction("Open Test", AllIcons.RunConfigurations.Junit, enabled = { actionState.state.survivorTests(survivors.selectedValue).isNotEmpty() }) { openSurvivorTest(it) },
-                action("Show Diff", AllIcons.Actions.Diff, enabled = { survivors.selectedValue != null }) { showDiff() },
+                eventAction("Open Test", AllIcons.RunConfigurations.Junit, enabled = { available(ExplorerAction.SURVIVOR_OPEN_TEST).enabled }) { openSurvivorTest(it) },
+                action("Show Diff", AllIcons.Actions.Diff, enabled = { available(ExplorerAction.SHOW_DIFF).enabled }) { showDiff() },
                 action("Copy as Prompt", AllIcons.Actions.Copy) { copyPrompt() },
                 object : DumbAwareAction("Ignore…", IGNORE_DESCRIPTION, AllIcons.RunConfigurations.TestIgnored) {
                     override fun actionPerformed(e: AnActionEvent) { survivors.selectedValue?.let(::ignoreSurvivor) }
-                    override fun update(e: AnActionEvent) {
-                        val row = survivors.selectedValue
-                        val visible = IgnoreMarker.visible(row, selectedCapabilities())
-                        val reason = if (visible && row != null) IgnoreMarker.unavailableReason(row, selectedMarker()) else null
-                        e.presentation.isVisible = visible
-                        e.presentation.isEnabled = visible && reason == null
-                        e.presentation.description = reason ?: IGNORE_DESCRIPTION
-                    }
+                    override fun update(e: AnActionEvent) = present(e, ExplorerAction.IGNORE, IGNORE_DESCRIPTION)
                     override fun getActionUpdateThread() = ActionUpdateThread.EDT
                 },
                 object : DumbAwareAction(ExplorerActions.RERUN_MUTANT, "Rerun only this mutant against the tests that covered it", ExplorerActions.spec(ExplorerActions.RERUN_MUTANT).icon) {
                     override fun actionPerformed(e: AnActionEvent) { survivors.selectedValue?.let(::rerunMutant) }
-                    override fun update(e: AnActionEvent) { e.presentation.isEnabledAndVisible = SurvivorActions.rerunOffered(survivors.selectedValue) }
+                    override fun update(e: AnActionEvent) = present(e, ExplorerAction.RERUN_MUTANT)
                     override fun getActionUpdateThread() = ActionUpdateThread.EDT
                 },
                 runSurvivors,
@@ -547,7 +522,7 @@ class ExplorerPanel(private val project: Project) : SimpleToolWindowPanel(true, 
     private fun publishSurvivors(selected: Selected?, list: SurvivorList, audit: AuditPane.Model?) {
         survivorList = list
         survivors.setListData(list.rows.toTypedArray())
-        val runReason = runReason() ?: if (runSettings() == null) "No runnable target is selected" else null
+        val runReason = session.runLinkReason(query())
         val empty = ExplorerSurvivors.emptyText(selected != null, list, runReason)
         survivors.emptyText.text = empty.text
         when (empty.runLink) {
@@ -607,6 +582,7 @@ class ExplorerPanel(private val project: Project) : SimpleToolWindowPanel(true, 
                 lastReport = { reports?.let { ExplorerLastReport.of(view.history, selected.target.path, view.reportRoot, it, selected.workspace) } },
                 exists = { Files.isRegularFile(it) },
                 rows = rows,
+                fileExists = { Files.exists(wsRoot.resolve(it)) },
             ) { row ->
                 val reconciled = run ?: return@compute emptyList()
                 SurvivorActions.tests(reconciled, row) { file -> runCatching { Files.isRegularFile(paths.resolve(file)) }.getOrDefault(false) }
@@ -621,7 +597,7 @@ class ExplorerPanel(private val project: Project) : SimpleToolWindowPanel(true, 
         val file = com.intellij.openapi.vfs.LocalFileSystem.getInstance().refreshAndFindFileByNioFile(wsRoot(selected.workspace).resolve(row.file))
         val document = file?.let { com.intellij.openapi.fileEditor.FileDocumentManager.getInstance().getDocument(it) }
             ?: return refusal("${row.file} no longer exists.")
-        val marker = selectedMarker()
+        val marker = session.marker(query())
         val filter = IgnoreMarker.filterFor(marker, row)
         val unavailable = IgnoreMarker.unavailableReason(row, marker)
         IgnoreMarker.precheck(document.text, row.ignoreTarget.line, row.lineText, filter, marker, unavailable)?.let {
@@ -754,49 +730,38 @@ class ExplorerPanel(private val project: Project) : SimpleToolWindowPanel(true, 
     /** The adapter of the named workspace, looked up from the loaded config. */
     private fun adapterOf(workspace: String) = session.adapterOf(workspace)
 
-    /** What the actions can do for the selected row, or null when nothing is selected. */
-    private fun selection(): ExplorerSelection? {
-        val selected = selected() ?: return null
-        val view = session.view(selected.workspace) ?: return null
-        return ExplorerSelection(selected.workspace, wsRoot(selected.workspace), adapterOf(selected.workspace), view, selected.target, unticked()) {
-            project.service<MutationRuns>().slots.isRunning(selected.workspace)
-        }
+    /** The selection the session's queries are asked about; the panel owns it, the session does not hold it. */
+    private fun query() = ExplorerQuery(pick(), unticked(), survivorList, survivors.selectedValue, actionState.state) { project.service<MutationRuns>().slots.isRunning(it) }
+
+    private fun pick(): ExplorerPick = when (val item = (tree.lastSelectedPathComponent as? DefaultMutableTreeNode)?.userObject) {
+        is ExplorerRoot -> ExplorerPick.Root(item.workspace, item.nodes)
+        is Selected -> ExplorerPick.Target(item.workspace, item.target)
+        else -> ExplorerPick.None
     }
 
-    /** Null when nothing is selected or no test would run, which also disables Run. */
-    private fun runSettings(): pl.rynasiewicz.mutationtesting.runconfig.RunSettings? = selection()?.run()
+    private fun available(action: ExplorerAction) = session.availability(action, query())
 
-    /** Why Run is disabled, or null when it is available. */
-    private fun runReason(): String? {
-        val selection = selection() ?: return ExplorerSelection.disabledReason(ExplorerSelection.RunState(selected = false, relatedTests = 0, keptTests = 0))
-        return selection.runDisabledReason
+    /** Shows the session's answer for [action]; [fallback] is the tooltip when the answer gives none. */
+    private fun present(e: AnActionEvent, action: ExplorerAction, fallback: String? = null) {
+        val answer = available(action)
+        e.presentation.isVisible = answer.visible
+        e.presentation.isEnabled = answer.enabled
+        (answer.description ?: fallback)?.let { e.presentation.description = it }
     }
 
-    /** The ignore-marker comment style of the selected workspace's adapter. */
-    private fun selectedMarker(): pl.rynasiewicz.mutationtesting.config.MarkerDescription =
-        selected()?.let { adapterOf(it.workspace)?.markerDescription() } ?: IgnoreMarker.DEFAULT
+    private fun selection(): ExplorerSelection? = session.selection(query())
 
-    /** The capabilities the selected workspace's adapter declares; empty without a selection. */
-    private fun selectedCapabilities(): Set<pl.rynasiewicz.mutationtesting.config.Capability> =
-        selected()?.let { adapterOf(it.workspace)?.capabilities.orEmpty().toSet() }.orEmpty()
+    private fun runSettings() = session.runSettings(query())
 
-    /** The "Audit Ignores" button's plan for the selection. */
-    private fun auditPlan(): AuditRun.Plan =
-        selection()?.audit() ?: AuditRun.plan(null, runReason(), emptySet())
+    private fun auditPlan() = session.auditPlan(query())
 
-    /** One plan behind both "Run Survivors" entries. */
     private fun survivorRunPlan(): SurvivorRun.Plan {
-        val selection = selection()
-        return selection?.survivorRun(survivorList) { file -> java.nio.file.Files.exists(wsRoot(selection.workspace).resolve(file)) }
-            ?: SurvivorRun.plan(survivorList, runReason(), false, pl.rynasiewicz.mutationtesting.console.RerunCapabilities.of(null), null)
+        val q = query()
+        val workspace = (q.pick as? ExplorerPick.Target)?.workspace
+        return session.survivorRunPlan(q) { file -> workspace?.let { java.nio.file.Files.exists(wsRoot(it).resolve(file)) } ?: true }
     }
 
-    private fun staleSettings(): pl.rynasiewicz.mutationtesting.runconfig.RunSettings? =
-        when (val item = (tree.lastSelectedPathComponent as? DefaultMutableTreeNode)?.userObject) {
-            is ExplorerRoot -> ExplorerRunSettings.staleSettings(item.workspace, item.nodes)
-            is Selected -> ExplorerRunSettings.staleSettings(item.workspace, listOf(item.target))
-            else -> null
-        }
+    private fun staleSettings() = session.staleSettings(query())
 
     private fun run() {
         ExplorerLaunch.launch(project, runSettings() ?: return)
@@ -822,11 +787,6 @@ class ExplorerPanel(private val project: Project) : SimpleToolWindowPanel(true, 
         val selected = selected() ?: return false
         val line = openable(selected).firstOrNull { it.path == path }?.line
         return ExplorerNavigation.open(project, wsRoot(selected.workspace), path, line)
-    }
-
-    private fun canOpenTest(): Boolean {
-        val target = selected()?.target ?: return false
-        return target.tests.isNotEmpty() || target.staleness.reason != StaleReason.NO_RUN
     }
 
     /** The selected entry's related tests with their lines: the last report covering it first, a text scan otherwise. */

@@ -27,7 +27,12 @@ object ExplorerLastReport {
 data class ExplorerActionState(
     val lastReport: LastReport? = null,
     val survivorTests: Map<String, List<RelatedTest>> = emptyMap(),
+    /** The survivor rows' workspace files found on disk; null until the pooled job has looked, when every file counts as present. */
+    val existingFiles: Set<String>? = null,
 ) {
+    /** Whether a survivor's workspace [file] is still on disk, as far as the pooled job has found out. */
+    fun fileExists(file: String): Boolean = existingFiles?.contains(file) ?: true
+
     /** "Open Last Report" is enabled exactly when the stored report file was found. */
     val canOpenLastReport: Boolean get() = lastReport != null
 
@@ -45,12 +50,14 @@ data class ExplorerActionState(
             lastReport: () -> LastReport?,
             exists: (Path) -> Boolean,
             rows: List<SurvivorRow>,
+            fileExists: (String) -> Boolean = { true },
             testsFor: (SurvivorRow) -> List<RelatedTest>,
         ): ExplorerActionState {
             val last = runCatching { lastReport()?.takeIf { exists(it.file) } }.getOrNull()
             val tests = rows.associate { row -> row.mutantId to runCatching { testsFor(row) }.getOrDefault(emptyList()) }
                 .filterValues { it.isNotEmpty() }
-            return ExplorerActionState(last, tests)
+            val existing = rows.map { it.file }.distinct().filter { runCatching { fileExists(it) }.getOrDefault(false) }.toSet()
+            return ExplorerActionState(last, tests, existing)
         }
     }
 }
