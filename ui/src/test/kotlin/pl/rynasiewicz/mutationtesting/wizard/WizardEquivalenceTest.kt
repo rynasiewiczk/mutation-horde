@@ -62,6 +62,11 @@ class WizardEquivalenceTest {
         // Committed file only: the gitignored local file holds machine-specific values such as jobs.
         val handWritten = appWorkspaceOnly(merged(read(app.resolve(ConfigFiles.COMMITTED))!!, null))
         (handWritten["workspaces"][0]["defaults"] as ObjectNode).put("jobs", ConfigGenerator.defaultJobs(cores))
+        // The repo's run command adds --history <path>, which the wizard does not generate.
+        (handWritten["workspaces"][0]["adapter"]["run"] as com.fasterxml.jackson.databind.node.ArrayNode).let { run ->
+            val at = (0 until run.size()).first { run[it].asText() == "--history" }
+            repeat(2) { run.remove(at) }
+        }
         // The checked-in file may be an older configVersion: it migrates in memory with identical content (ADR 0033).
         (handWritten as ObjectNode).put("configVersion", ConfigVersionGuard.CURRENT)
 

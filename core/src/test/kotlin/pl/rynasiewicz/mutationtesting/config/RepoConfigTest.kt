@@ -145,7 +145,7 @@ class RepoConfigTest {
         "--lib", "lib", "--test-dir", "test", "--package", "photomatch_fieldtest",
         "--exclude", "**/*.g.dart", "--exclude", "**/*.freezed.dart", "--exclude", "**/*.mocks.dart", "--exclude", "**/generated/**",
         "--target", "\${target}", "--tests", "\${tests}", "--timeout", "\${timeout}", "--jobs", "\${jobs}",
-        "--events", "\${eventsFile}", "--report", "\${reportPath}",
+        "--events", "\${eventsFile}", "--report", "\${reportPath}", "--history", "mutation-reports/HISTORY.md",
     )
 
     /** The run argv as it was written out per OS before the `executable` override existed. */
