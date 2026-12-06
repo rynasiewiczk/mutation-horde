@@ -16,7 +16,7 @@ class TreeOptions {
 
 /// `--history FILE` and `--reports-dir DIR`, with run.sh's defaults.
 TreeOptions parseTreeArgs(List<String> args) {
-  var history = 'tool/mutation/HISTORY.md';
+  var history = 'mutation-reports/HISTORY.md';
   var reportsDir = 'mutation-reports/runs';
   for (var i = 0; i < args.length; i++) {
     final flag = args[i];

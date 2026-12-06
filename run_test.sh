@@ -33,7 +33,7 @@ check "a missing file exits 64" '((rc == 64))'
 "$run" path lib/navigation --no-recursive --history "$tmp/H.md" --reports-dir "$tmp/runs" \
   --timeout 60 --tests 'test/navigation/compass_math_test.dart' -- --sample 1 >"$tmp/log" 2>&1
 check "--history writes to the given file" 'grep -q "| \`lib/navigation\` | no |" "$tmp/H.md"'
-check "default history untouched" '! grep -q "$tmp" tool/mutation/HISTORY.md 2>/dev/null'
+check "default history untouched" '! grep -q "$tmp" mutation-reports/HISTORY.md 2>/dev/null'
 check "report lands at <reports-dir>/<ts>_<folder>.json" \
   'ls "$tmp/runs" | grep -qE "^[0-9]{8}T[0-9]{6}Z_lib_navigation\.json$"'
 check "--timeout passed to dart_mutant" 'grep -q "+ dart_mutant .* -t 60 " "$tmp/log"'

@@ -9,7 +9,7 @@
 #   tool/mutation/run.sh path lib/x -- --sample 20  # extra dart_mutant args after --
 #
 #   --tests 'test/a_test.dart;test/b_test.dart'     # these tests instead of import tracing
-#   --history FILE                                  # default tool/mutation/HISTORY.md
+#   --history FILE                                  # default mutation-reports/HISTORY.md
 #   --reports-dir DIR                               # default mutation-reports/runs
 #   --timeout SECS                                  # per mutant, default 120
 #
@@ -19,7 +19,7 @@
 set -euo pipefail
 
 here="tool/mutation"
-history="$here/HISTORY.md"
+history="mutation-reports/HISTORY.md"
 reports_dir="mutation-reports/runs"
 timeout=120
 tests_override="" has_tests=0
