@@ -119,6 +119,20 @@
             "exclusiveRun": { "type": "boolean", "description": "Allow one run of the workspace at a time although the tool edits no file, because runs share build output. Overrides concurrency.parallelRuns." },
             "minAdapterVersion": { "type": "string", "pattern": "^[0-9]+(\\.[0-9]+)*$", "description": "The oldest adapter version, as describe reports it (adapter.version), this workspace needs. A run does not start when the adapter reports an older one or none. Compared segment by segment as numbers." },
             "ignoreMarkerDialect": { "enum": ["mutation-ignore", "pit", "stryker", "stryker-js"], "description": "The comment the Ignore... action writes and the adapter reads: a mutation-ignore marker with a diff filter (default), one with a PIT mutator id, Stryker.NET's disable-once comment, or StrykerJS's disable next-line comment." },
+            "ignoreMarker": {
+              "type": "object",
+              "required": ["commentPrefix", "reasonSeparator", "filterSource"],
+              "additionalProperties": false,
+              "description": "The marker described in full (configVersion 2); wins over ignoreMarkerDialect. The filter is what goes between the prefix and the reason.",
+              "properties": {
+                "commentPrefix": { "type": "string", "minLength": 1, "description": "The comment up to where the filter goes, e.g. // Stryker disable once." },
+                "reasonSeparator": { "type": "string", "minLength": 1, "description": "Between the filter (or the prefix) and the reason, e.g. ' : '." },
+                "filterSource": { "enum": ["diff", "mutatorId", "adapter"], "description": "Where the filter comes from: the mutant's diff, the mutator id, or the adapter's ignoreMarkerFilter on each mutant." },
+                "filterRequired": { "type": "boolean", "description": "A mutant without a usable filter gets no marker (default false: the marker is written without a filter)." },
+                "forbiddenChars": { "type": "string", "description": "Characters a filter may not contain; it must cover the separator's characters and line breaks." },
+                "whitespace": { "enum": ["inner", "none"], "description": "none (default): no whitespace in a filter; inner: spaces inside are fine." }
+              }
+            },
             "capabilities": {
               "type": "array",
               "uniqueItems": true,

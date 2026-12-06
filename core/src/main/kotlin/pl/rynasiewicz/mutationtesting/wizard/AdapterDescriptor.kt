@@ -293,6 +293,9 @@ object AdapterDescriptors {
     fun parse(tree: JsonNode): DescriptorLoad {
         val schemaErrors = schema.validate(tree).map { ConfigError(it.instanceLocation.toString(), it.message) }
         if (schemaErrors.isNotEmpty()) return DescriptorLoad.Invalid(schemaErrors)
+        val markerErrors = pl.rynasiewicz.mutationtesting.config.MarkerDescription.problemsOf(tree["workspace"]?.path("adapter")?.get("ignoreMarker"))
+            .map { ConfigError("/workspace/adapter/ignoreMarker", it) }
+        if (markerErrors.isNotEmpty()) return DescriptorLoad.Invalid(markerErrors)
         val capabilityErrors = capabilityErrors(tree)
         if (capabilityErrors.isNotEmpty()) return DescriptorLoad.Invalid(capabilityErrors)
         val questions = tree["questions"].map(::question)

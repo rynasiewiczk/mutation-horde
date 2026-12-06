@@ -79,6 +79,8 @@ data class Adapter(
     val exclusiveRun: Boolean? = null,
     /** The comment syntax the adapter reads for an inline ignore marker; absent, [IgnoreMarkerDialect.MUTATION_IGNORE]. */
     val ignoreMarkerDialect: IgnoreMarkerDialect? = null,
+    /** The marker described in full (`configVersion` 2); wins over [ignoreMarkerDialect]. */
+    val ignoreMarker: MarkerDescription? = null,
     /** The oldest adapter version (as `describe` reports it) this workspace works with; absent, no check. */
     val minAdapterVersion: String? = null,
     val capabilities: List<Capability>? = null,
@@ -86,6 +88,10 @@ data class Adapter(
     val windows: OsOverride? = null,
     val unix: OsOverride? = null,
 )
+
+/** The description of this adapter's inline ignore marker: [Adapter.ignoreMarker], else the short-hand's, else mutation-ignore's. */
+fun Adapter.markerDescription(): MarkerDescription =
+    ignoreMarker ?: MarkerDescription.of(ignoreMarkerDialect ?: IgnoreMarkerDialect.MUTATION_IGNORE)
 
 data class OsOverride(
     /** Replaces the first element of every command this override does not give in full. */

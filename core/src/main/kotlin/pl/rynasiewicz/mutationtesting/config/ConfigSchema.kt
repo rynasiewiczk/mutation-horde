@@ -61,8 +61,11 @@ object ConfigSchema {
 
     /** Rules JSON Schema cannot express. */
     private fun crossFieldErrors(tree: JsonNode): List<ConfigError> =
-        tree.path("workspaces").flatMapIndexed { i, workspace -> thresholdErrors(i, workspace) + namingErrors(i, workspace) } +
+        tree.path("workspaces").flatMapIndexed { i, workspace -> thresholdErrors(i, workspace) + namingErrors(i, workspace) + markerErrors("/workspaces/$i", workspace) } +
             duplicateNameErrors(tree.path("workspaces"))
+
+    private fun markerErrors(pointer: String, workspace: JsonNode): List<ConfigError> =
+        MarkerDescription.problemsOf(workspace.path("adapter").get("ignoreMarker")).map { ConfigError("$pointer/adapter/ignoreMarker", it) }
 
     private fun duplicateNameErrors(workspaces: JsonNode): List<ConfigError> {
         val seen = mutableSetOf<String>()

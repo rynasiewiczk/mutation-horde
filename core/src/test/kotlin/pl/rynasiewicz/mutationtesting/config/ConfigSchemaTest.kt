@@ -91,7 +91,7 @@ class ConfigSchemaTest {
             "/\$defs/workspace/properties/adapter/properties/events", "/\$defs/workspace/properties/adapter/properties/eventPrefix",
             "/\$defs/workspace/properties/adapter/properties/reportRoot",
             "/\$defs/workspace/properties/adapter/properties/mutatesInPlace", "/\$defs/workspace/properties/adapter/properties/mutantRunMutatesInPlace",
-            "/\$defs/workspace/properties/adapter/properties/exclusiveRun", "/\$defs/workspace/properties/adapter/properties/ignoreMarkerDialect", "/\$defs/workspace/properties/adapter/properties/minAdapterVersion",
+            "/\$defs/workspace/properties/adapter/properties/exclusiveRun", "/\$defs/workspace/properties/adapter/properties/ignoreMarkerDialect", "/\$defs/workspace/properties/adapter/properties/ignoreMarker", "/\$defs/workspace/properties/adapter/properties/minAdapterVersion",
             "/\$defs/workspace/properties/adapter/properties/capabilities",
             "/\$defs/workspace/properties/results/properties/statusMap", "/\$defs/workspace/properties/results/properties/thresholds",
             "/\$defs/workspace/properties/storage/properties/keepRuns", "/\$defs/workspace/properties/storage/properties/keepDays",

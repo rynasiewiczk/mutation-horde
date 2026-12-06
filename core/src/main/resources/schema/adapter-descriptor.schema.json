@@ -131,6 +131,20 @@
             "mutantRunMutatesInPlace": { "type": "boolean" },
             "exclusiveRun": { "type": "boolean" },
             "ignoreMarkerDialect": { "enum": ["mutation-ignore", "pit", "stryker", "stryker-js"] },
+            "ignoreMarker": {
+          "type": "object",
+          "required": ["commentPrefix", "reasonSeparator", "filterSource"],
+          "additionalProperties": false,
+          "description": "The marker described in full (configVersion 2); wins over ignoreMarkerDialect. The filter is what goes between the prefix and the reason.",
+          "properties": {
+            "commentPrefix": { "type": "string", "minLength": 1, "description": "The comment up to where the filter goes, e.g. // Stryker disable once." },
+            "reasonSeparator": { "type": "string", "minLength": 1, "description": "Between the filter (or the prefix) and the reason, e.g. ' : '." },
+            "filterSource": { "enum": ["diff", "mutatorId", "adapter"], "description": "Where the filter comes from: the mutant's diff, the mutator id, or the adapter's ignoreMarkerFilter on each mutant." },
+            "filterRequired": { "type": "boolean", "description": "A mutant without a usable filter gets no marker (default false: the marker is written without a filter)." },
+            "forbiddenChars": { "type": "string", "description": "Characters a filter may not contain; it must cover the separator's characters and line breaks." },
+            "whitespace": { "enum": ["inner", "none"], "description": "none (default): no whitespace in a filter; inner: spaces inside are fine." }
+          }
+        },
             "minAdapterVersion": { "type": "string", "pattern": "^[0-9]+(\\.[0-9]+)*$" },
             "capabilities": { "type": "array", "items": { "type": "string" } }
           }
