@@ -121,6 +121,58 @@ class ExplorerSession(
         return ExplorerRerunLaunch.Launch(settings)
     }
 
+    /**
+     * The survivors and audit pane of [path] in [workspace], read from the loaded history. Reads report files, so call it
+     * on a pooled thread; [isFile] says whether a path is a regular file. An unreadable report is a note, never an
+     * exception, except where [isCancellation] says the failure is the host cancelling the read.
+     */
+    fun survivorsFor(workspace: String, path: String, isFile: (Path) -> Boolean, isCancellation: (Exception) -> Boolean = { false }): SurvivorsRead {
+        val view = view(workspace) ?: return SurvivorsRead(SurvivorList(null, null, null, emptyList()), null)
+        val list = runCatching { ExplorerSurvivors.rows(view.history, path, view.reportRoot) }
+            .getOrElse { SurvivorsRead.log("Could not read the run report for $path", it); SurvivorList(null, null, ExplorerSurvivors.UNREADABLE, emptyList()) }
+        val reports = runCatching { workspaceRoot(workspace).resolve(workspace(workspace)!!.storage!!.reports!!) }.getOrNull()
+        val audit = try {
+            AuditPane.forPath(view.history, path, view.reportRoot, { e -> reports?.resolve(e.report)?.let(isFile) == true })
+        } catch (e: Exception) {
+            if (isCancellation(e)) throw e
+            SurvivorsRead.log("Could not build the audit pane for $path", e)
+            AuditPane.unreadable()
+        }
+        return SurvivorsRead(list, audit)
+    }
+
+    /** What the Survivors pane shows for [q] (its [ExplorerQuery.survivors] is the list shown) and the loaded [audit] pane. */
+    fun survivorsPane(q: ExplorerQuery, audit: AuditPane.Model?): SurvivorsPane {
+        val selected = q.pick is ExplorerPick.Target
+        val list = q.survivors
+        return SurvivorsPane(
+            empty = ExplorerSurvivors.emptyText(selected, list, runLinkReason(q)),
+            header = if (selected) SurvivorActions.title(list) else "Survivors",
+            headerTooltip = list.entry?.takeIf { selected }?.let(ExplorerSurvivors::runTooltip),
+            auditLines = audit?.let { listOfNotNull(it.summary) + it.rows + listOfNotNull(it.moreText, it.note) },
+        )
+    }
+
+    /** The banner over the survivors list: the run's warnings, its flaky tests and the update notice; null when none. */
+    fun banner(list: SurvivorList, warningsExpanded: Boolean, flakyExpanded: Boolean): SurvivorBanner? {
+        val flaky = ExplorerBadges.flaky(list.warnings, list.flakyNames)
+        return SurvivorBanner.of(flaky?.rest ?: list.warnings, updateNotice, warningsExpanded, flaky, flakyExpanded)
+    }
+
+    /**
+     * Whether "Ignore..." can write a marker for [row] into a file whose current text is [documentText]: the refusal to show,
+     * or the marker style and filter the reason dialog needs. Asked before the dialog so a typed reason is never lost.
+     */
+    fun ignore(q: ExplorerQuery, row: SurvivorRow, documentText: String): ExplorerIgnoreCheck {
+        val marker = marker(q)
+        val filter = IgnoreMarker.filterFor(marker, row)
+        val unavailable = IgnoreMarker.unavailableReason(row, marker)
+        IgnoreMarker.precheck(documentText, row.ignoreTarget.line, row.lineText, filter, marker, unavailable)?.let {
+            return ExplorerIgnoreCheck.Refused("${row.file}:${row.ignoreTarget.line}: $it.")
+        }
+        return ExplorerIgnoreCheck.Ask(marker, filter, unavailable)
+    }
+
     /** One run of every file that needs one, below the selected file, folder or workspace; null when nothing does. */
     fun staleSettings(q: ExplorerQuery): RunSettings? = when (val pick = q.pick) {
         is ExplorerPick.Root -> ExplorerRunSettings.staleSettings(pick.workspace, pick.nodes)
@@ -161,4 +213,23 @@ sealed interface ExplorerRerunLaunch {
     /** [message] is the whole balloon text. */
     data class Refused(val message: String) : ExplorerRerunLaunch
     data object NotSelected : ExplorerRerunLaunch
+}
+
+/** The Survivors pane's data for one target: the list and the audit pane, or null before any audit run. */
+class SurvivorsRead(val list: SurvivorList, val audit: AuditPane.Model?) {
+    companion object {
+        internal fun log(message: String, cause: Throwable) {
+            java.util.logging.Logger.getLogger(SurvivorsRead::class.java.name).log(java.util.logging.Level.WARNING, message, cause)
+        }
+    }
+}
+
+/** What the Survivors pane renders; [auditLines] is null while there is no audit pane to show. */
+data class SurvivorsPane(val empty: EmptyText, val header: String, val headerTooltip: String?, val auditLines: List<String>?)
+
+/** The outcome of [ExplorerSession.ignore]. [Refused.message] is the whole balloon text. */
+sealed interface ExplorerIgnoreCheck {
+    /** [unavailable] is [IgnoreMarker.unavailableReason], which the write command checks again against the live document. */
+    data class Ask(val marker: MarkerDescription, val filter: String?, val unavailable: String?) : ExplorerIgnoreCheck
+    data class Refused(val message: String) : ExplorerIgnoreCheck
 }

@@ -3,6 +3,7 @@ package pl.rynasiewicz.mutationtesting.toolwindow.explorer
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNull
+import org.junit.jupiter.api.Assertions.assertThrows
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import pl.rynasiewicz.mutationtesting.config.Adapter
@@ -176,5 +177,98 @@ class ExplorerSessionTest {
         val narrowed = ExplorerQuery(q.pick, setOf("test/a_test.dart"), q.survivors, null, q.actionState) { false }
         assertNull(s.runSettings(narrowed))
         assertEquals(s.selection(narrowed)!!.runDisabledReason, s.runReason(narrowed))
+    }
+
+    /** A history that reads fine until [damaged] is set, so the session builds and the survivor read then fails. */
+    private class Damageable : RunHistory {
+        var damaged = false
+        override val entries: List<HistoryEntry> get() = if (damaged) throw IllegalStateException("damaged") else emptyList()
+        override fun report(entry: HistoryEntry): MutationReport = error("damaged")
+    }
+
+    private fun sessionOver(history: RunHistory) = session(
+        listOf(WorkspaceView("app", Discovery(listOf(DiscoveredTarget("lib/a.dart", listOf(test))), emptyList()), history, emptyMap(), false, Thresholds(), null)),
+        config = MutationConfig(workspaces = listOf(Workspace(name = "app", root = ".", adapter = Adapter(run = listOf("x")), storage = pl.rynasiewicz.mutationtesting.config.Storage(reports = "reports")))),
+    )
+
+    @Test
+    fun `survivors of a target with no run say it never ran and have no audit pane`() {
+        val read = rerunSession().survivorsFor("app", "lib/a.dart", { true })
+        assertEquals(ExplorerSurvivors.NO_RUN, read.list.note)
+        assertNull(read.audit)
+    }
+
+    @Test
+    fun `an unreadable history gives the unreadable list and audit note, and a cancellation is not swallowed`() {
+        val history = Damageable()
+        val broken = sessionOver(history)
+        history.damaged = true
+        val read = broken.survivorsFor("app", "lib/a.dart", { true })
+        assertEquals(ExplorerSurvivors.UNREADABLE, read.list.note)
+        assertEquals(AuditPane.unreadable(), read.audit)
+        assertThrows(IllegalStateException::class.java) { broken.survivorsFor("app", "lib/a.dart", { true }, isCancellation = { true }) }
+    }
+
+    @Test
+    fun `the survivors pane says what the list, selection and run reason say`() {
+        val s = rerunSession()
+        val noRun = SurvivorList(null, null, ExplorerSurvivors.NO_RUN, emptyList())
+        val q = ExplorerQuery(ExplorerPick.Target("app", targetNode()), emptySet(), noRun, null, ExplorerActionState.EMPTY) { false }
+        val pane = s.survivorsPane(q, null)
+        assertEquals(EmptyText(ExplorerSurvivors.NO_RUN, RunLink.ENABLED, null), pane.empty)
+        assertEquals("Survivors (0)", pane.header)
+        assertNull(pane.headerTooltip)
+        assertNull(pane.auditLines)
+        val running = ExplorerQuery(q.pick, emptySet(), noRun, null, ExplorerActionState.EMPTY) { true }
+        assertEquals(RunLink.DISABLED, s.survivorsPane(running, null).empty.runLink)
+        val none = ExplorerQuery(ExplorerPick.None, emptySet(), noRun, null, ExplorerActionState.EMPTY) { false }
+        val unselected = s.survivorsPane(none, null)
+        assertEquals(ExplorerSurvivors.NO_SELECTION, unselected.empty.text)
+        assertEquals("Survivors", unselected.header)
+    }
+
+    @Test
+    fun `the audit pane lines are the summary, rows, more text and note in order`() {
+        val model = AuditPane.Model("2 audited", listOf("a", "b"), 3, "note")
+        val q = rerunQuery()
+        val lines = rerunSession().survivorsPane(q, model).auditLines
+        assertEquals(listOfNotNull(model.summary) + model.rows + listOfNotNull(model.moreText, model.note), lines)
+    }
+
+    @Test
+    fun `the banner collapses warnings, keeps flaky apart and carries the update notice`() {
+        val s = session(listOf(view("app", "lib/a.dart")), notice = "update available")
+        val list = SurvivorList(null, null, null, emptyList(), warnings = listOf("w1", "w2", "update available"))
+        val collapsed = s.banner(list, warningsExpanded = false, flakyExpanded = false)!!
+        assertEquals("2 warnings", collapsed.summary)
+        assertEquals("update available", collapsed.updateNotice)
+        assertTrue(collapsed.details.isEmpty())
+        assertEquals(listOf("w1", "w2"), s.banner(list, warningsExpanded = true, flakyExpanded = false)!!.details)
+        assertNull(session(listOf(view("app", "lib/a.dart"))).banner(SurvivorList(null, null, null, emptyList()), false, false))
+    }
+
+    @Test
+    fun `ignore is refused up front when the file changed or the marker cannot be written, else the dialog's marker and filter come back`() {
+        val s = rerunSession()
+        val row = survivor().copy(lineText = "a < b", ignoreTarget = IgnoreMarker.Target(1, null, null))
+        val ok = s.ignore(rerunQuery(), row, "a < b" + System.lineSeparator())
+        assertTrue(ok is ExplorerIgnoreCheck.Ask)
+        val stale = s.ignore(rerunQuery(), row, "something else" + System.lineSeparator())
+        assertTrue(stale is ExplorerIgnoreCheck.Refused)
+        assertTrue((stale as ExplorerIgnoreCheck.Refused).message.startsWith("lib/a.dart:1: "))
+        assertTrue(stale.message.endsWith("."))
+    }
+
+    @Test
+    fun `an in-place rerun result is applied to the list and a later reload supersedes it`() {
+        val a = survivor()
+        val b = survivor().copy(mutantId = "m2")
+        val list = SurvivorList(null, null, null, listOf(a, b))
+        val after = SurvivorActions.afterRerun(list, "m1", pl.rynasiewicz.mutationtesting.controller.MutantStatus.Killed)
+        assertEquals(listOf("m2"), after.rows.map { it.mutantId })
+        // The next load reads the survivors again from its own session, so the in-place edit does not outlive it.
+        val reloaded = rerunSession().survivorsFor("app", "lib/a.dart", { true })
+        assertEquals(ExplorerSurvivors.NO_RUN, reloaded.list.note)
+        assertEquals(2, list.rows.size)
     }
 }

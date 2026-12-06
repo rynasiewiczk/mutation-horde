@@ -505,26 +505,15 @@ class ExplorerPanel(private val project: Project) : SimpleToolWindowPanel(true, 
      */
     private fun showSurvivors(selected: Selected?) {
         val generation = ++survivorGeneration
-        val view = selected?.let { session.view(it.workspace) }
-        if (selected == null || view == null) {
+        if (selected == null || session.view(selected.workspace) == null) {
             publishSurvivors(selected, SurvivorList(null, null, null, emptyList()), null)
             return
         }
         val path = selected.target.path
         ApplicationManager.getApplication().executeOnPooledThread {
-            val list = runCatching { ExplorerSurvivors.rows(view.history, path, view.reportRoot) }
-                .getOrElse { LOG.warn("Could not read the run report for $path", it); SurvivorList(null, null, ExplorerSurvivors.UNREADABLE, emptyList()) }
-            val reports = runCatching { wsRoot(selected.workspace).resolve(workspace(selected.workspace).storage!!.reports!!) }.getOrNull()
-            val audit = try {
-                AuditPane.forPath(view.history, path, view.reportRoot, { e -> reports?.resolve(e.report)?.let { Files.isRegularFile(it) } == true })
-            } catch (e: com.intellij.openapi.progress.ProcessCanceledException) {
-                throw e
-            } catch (e: Exception) {
-                LOG.warn("Could not build the audit pane for $path", e)
-                AuditPane.unreadable()
-            }
+            val read = session.survivorsFor(selected.workspace, path, { Files.isRegularFile(it) }) { it is com.intellij.openapi.progress.ProcessCanceledException }
             ApplicationManager.getApplication().invokeLater {
-                if (generation == survivorGeneration && !project.isDisposed) publishSurvivors(selected, list, audit)
+                if (generation == survivorGeneration && !project.isDisposed) publishSurvivors(selected, read.list, read.audit)
             }
         }
     }
@@ -532,17 +521,16 @@ class ExplorerPanel(private val project: Project) : SimpleToolWindowPanel(true, 
     private fun publishSurvivors(selected: Selected?, list: SurvivorList, audit: AuditPane.Model?) {
         survivorList = list
         survivors.setListData(list.rows.toTypedArray())
-        val runReason = session.runLinkReason(query())
-        val empty = ExplorerSurvivors.emptyText(selected != null, list, runReason)
-        survivors.emptyText.text = empty.text
-        when (empty.runLink) {
+        val pane = session.survivorsPane(query(), audit)
+        survivors.emptyText.text = pane.empty.text
+        when (pane.empty.runLink) {
             RunLink.NONE -> Unit
             RunLink.ENABLED -> survivors.emptyText.appendText(" ").appendText("Run", SimpleTextAttributes.LINK_PLAIN_ATTRIBUTES) { run() }
-            RunLink.DISABLED -> survivors.emptyText.appendText(" Run (${empty.runDisabledReason})", SimpleTextAttributes.GRAYED_ATTRIBUTES)
+            RunLink.DISABLED -> survivors.emptyText.appendText(" Run (${pane.empty.runDisabledReason})", SimpleTextAttributes.GRAYED_ATTRIBUTES)
         }
-        survivorsHeader.text = if (selected == null) "Survivors" else SurvivorActions.title(list)
-        survivorsHeader.toolTipText = list.entry?.takeIf { selected != null }?.let(ExplorerSurvivors::runTooltip)
-        val auditLines = audit?.let { listOfNotNull(it.summary) + it.rows + listOfNotNull(it.moreText, it.note) }
+        survivorsHeader.text = pane.header
+        survivorsHeader.toolTipText = pane.headerTooltip
+        val auditLines = pane.auditLines
         auditHost.isVisible = auditLines != null
         auditResults.isVisible = auditLines != null
         auditResults.text = auditLines?.joinToString("<br>", "<html>", "</html>") { com.intellij.openapi.util.text.StringUtil.escapeXmlEntities(it) }.orEmpty()
@@ -552,8 +540,7 @@ class ExplorerPanel(private val project: Project) : SimpleToolWindowPanel(true, 
 
     private fun showBanner() {
         bannerHost.removeAll()
-        val flaky = ExplorerBadges.flaky(survivorList.warnings, survivorList.flakyNames)
-        val model = SurvivorBanner.of(flaky?.rest ?: survivorList.warnings, session.updateNotice, warningsExpanded, flaky, flakyExpanded)
+        val model = session.banner(survivorList, warningsExpanded, flakyExpanded)
         bannerHost.isVisible = model != null
         if (model != null) {
             val esc = com.intellij.openapi.util.text.StringUtil::escapeXmlEntities
@@ -607,12 +594,10 @@ class ExplorerPanel(private val project: Project) : SimpleToolWindowPanel(true, 
         val file = com.intellij.openapi.vfs.LocalFileSystem.getInstance().refreshAndFindFileByNioFile(wsRoot(selected.workspace).resolve(row.file))
         val document = file?.let { com.intellij.openapi.fileEditor.FileDocumentManager.getInstance().getDocument(it) }
             ?: return refusal("${row.file} no longer exists.")
-        val marker = session.marker(query())
-        val filter = IgnoreMarker.filterFor(marker, row)
-        val unavailable = IgnoreMarker.unavailableReason(row, marker)
-        IgnoreMarker.precheck(document.text, row.ignoreTarget.line, row.lineText, filter, marker, unavailable)?.let {
-            return refusal("${row.file}:${row.ignoreTarget.line}: $it.")
-        }
+        val check = session.ignore(query(), row, document.text)
+        val ask = check as? ExplorerIgnoreCheck.Ask ?: return refusal((check as ExplorerIgnoreCheck.Refused).message)
+        val marker = ask.marker
+        val filter = ask.filter
         val dialog = IgnoreReasonDialog(project, row.text, row.ignoreTarget.line, filter, marker)
         if (!dialog.showAndGet()) return
         val reason = dialog.reason
@@ -630,7 +615,7 @@ class ExplorerPanel(private val project: Project) : SimpleToolWindowPanel(true, 
         // The line check and the insert share one write command, so the document cannot change between them.
         val result = com.intellij.openapi.command.WriteCommandAction.writeCommandAction(project).withName("Ignore Mutant")
             .compute<IgnoreMarker.Applied, RuntimeException> {
-                IgnoreMarker.apply(markerDocument, row.ignoreTarget.line, row.lineText, filter, reason, marker, unavailable)
+                IgnoreMarker.apply(markerDocument, row.ignoreTarget.line, row.lineText, filter, reason, marker, ask.unavailable)
             }
         when (result) {
             is IgnoreMarker.Applied.Refused -> refusal("${row.file}: ${result.message}.")
