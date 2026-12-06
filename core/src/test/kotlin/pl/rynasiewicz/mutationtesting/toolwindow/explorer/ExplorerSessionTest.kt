@@ -180,9 +180,11 @@ class ExplorerSessionTest {
     }
 
     /** A history that reads fine until [damaged] is set, so the session builds and the survivor read then fails. */
+    private class Cancelled : Exception("cancelled")
+
     private class Damageable : RunHistory {
         var damaged = false
-        override val entries: List<HistoryEntry> get() = if (damaged) throw IllegalStateException("damaged") else emptyList()
+        override val entries: List<HistoryEntry> get() = if (damaged) throw Cancelled() else emptyList()
         override fun report(entry: HistoryEntry): MutationReport = error("damaged")
     }
 
@@ -203,10 +205,12 @@ class ExplorerSessionTest {
         val history = Damageable()
         val broken = sessionOver(history)
         history.damaged = true
+        // The list read swallows every failure; the audit read swallows all but the ones the host calls a cancellation.
         val read = broken.survivorsFor("app", "lib/a.dart", { true })
         assertEquals(ExplorerSurvivors.UNREADABLE, read.list.note)
         assertEquals(AuditPane.unreadable(), read.audit)
-        assertThrows(IllegalStateException::class.java) { broken.survivorsFor("app", "lib/a.dart", { true }, isCancellation = { true }) }
+        assertThrows(Cancelled::class.java) { broken.survivorsFor("app", "lib/a.dart", { true }, isCancellation = { it is Cancelled }) }
+        assertEquals(AuditPane.unreadable(), broken.survivorsFor("app", "lib/a.dart", { true }, isCancellation = { false }).audit)
     }
 
     @Test
@@ -252,7 +256,9 @@ class ExplorerSessionTest {
         val s = rerunSession()
         val row = survivor().copy(lineText = "a < b", ignoreTarget = IgnoreMarker.Target(1, null, null))
         val ok = s.ignore(rerunQuery(), row, "a < b" + System.lineSeparator())
-        assertTrue(ok is ExplorerIgnoreCheck.Ask)
+        val marker = s.marker(rerunQuery())
+        assertEquals(ExplorerIgnoreCheck.Ask(marker, IgnoreMarker.filterFor(marker, row), IgnoreMarker.unavailableReason(row, marker)), ok)
+        assertNull((ok as ExplorerIgnoreCheck.Ask).unavailable)
         val stale = s.ignore(rerunQuery(), row, "something else" + System.lineSeparator())
         assertTrue(stale is ExplorerIgnoreCheck.Refused)
         assertTrue((stale as ExplorerIgnoreCheck.Refused).message.startsWith("lib/a.dart:1: "))
@@ -260,15 +266,30 @@ class ExplorerSessionTest {
     }
 
     @Test
-    fun `an in-place rerun result is applied to the list and a later reload supersedes it`() {
-        val a = survivor()
-        val b = survivor().copy(mutantId = "m2")
-        val list = SurvivorList(null, null, null, listOf(a, b))
-        val after = SurvivorActions.afterRerun(list, "m1", pl.rynasiewicz.mutationtesting.controller.MutantStatus.Killed)
-        assertEquals(listOf("m2"), after.rows.map { it.mutantId })
-        // The next load reads the survivors again from its own session, so the in-place edit does not outlive it.
-        val reloaded = rerunSession().survivorsFor("app", "lib/a.dart", { true })
-        assertEquals(ExplorerSurvivors.NO_RUN, reloaded.list.note)
-        assertEquals(2, list.rows.size)
+    fun `ignore is refused up front when the adapter's dialect gives no usable filter`() {
+        val stryker = session(
+            listOf(view("app", "lib/a.dart")),
+            config = MutationConfig(workspaces = listOf(Workspace(name = "app", root = ".", adapter = Adapter(run = listOf("x"), ignoreMarkerDialect = pl.rynasiewicz.mutationtesting.config.IgnoreMarkerDialect.STRYKER)))),
+        )
+        val row = survivor().copy(lineText = "a < b", ignoreTarget = IgnoreMarker.Target(1, null, null))
+        val refused = stryker.ignore(rerunQuery(), row, "a < b" + System.lineSeparator())
+        assertEquals(ExplorerIgnoreCheck.Refused("lib/a.dart:1: ${IgnoreMarker.olderReport()}."), refused)
+    }
+
+    @Test
+    fun `the banner keeps flaky tests out of the warnings count and lists them only when expanded`() {
+        val s = session(listOf(view("app", "lib/a.dart")))
+        val list = SurvivorList(null, null, null, emptyList(), warnings = listOf("w1"), flakyNames = listOf("t1", "t2"))
+        val collapsed = s.banner(list, warningsExpanded = false, flakyExpanded = false)!!
+        assertEquals("1 warning", collapsed.summary)
+        assertTrue(collapsed.flakyLine!!.startsWith("2 flaky tests"))
+        assertEquals("Show tests", collapsed.flakyToggle)
+        assertTrue(collapsed.flakyDetails.isEmpty())
+        val expanded = s.banner(list, warningsExpanded = false, flakyExpanded = true)!!
+        assertEquals("Hide tests", expanded.flakyToggle)
+        assertEquals(listOf("t1", "t2"), expanded.flakyDetails)
+        val onlyFlaky = s.banner(SurvivorList(null, null, null, emptyList(), flakyNames = listOf("t1")), false, false)!!
+        assertNull(onlyFlaky.summary)
+        assertTrue(onlyFlaky.flakyLine!!.startsWith("1 flaky test"))
     }
 }

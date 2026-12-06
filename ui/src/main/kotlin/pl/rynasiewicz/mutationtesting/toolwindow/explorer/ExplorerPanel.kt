@@ -595,7 +595,10 @@ class ExplorerPanel(private val project: Project) : SimpleToolWindowPanel(true, 
         val document = file?.let { com.intellij.openapi.fileEditor.FileDocumentManager.getInstance().getDocument(it) }
             ?: return refusal("${row.file} no longer exists.")
         val check = session.ignore(query(), row, document.text)
-        val ask = check as? ExplorerIgnoreCheck.Ask ?: return refusal((check as ExplorerIgnoreCheck.Refused).message)
+        val ask = when (check) {
+            is ExplorerIgnoreCheck.Ask -> check
+            is ExplorerIgnoreCheck.Refused -> return refusal(check.message)
+        }
         val marker = ask.marker
         val filter = ask.filter
         val dialog = IgnoreReasonDialog(project, row.text, row.ignoreTarget.line, filter, marker)

@@ -113,9 +113,9 @@ class ExplorerSession(
      * file has edits not yet on disk and [exists] whether a workspace-relative file is still there; the panel supplies both.
      */
     fun rerun(q: ExplorerQuery, row: SurvivorRow, unsaved: Boolean, exists: (String) -> Boolean): ExplorerRerunLaunch {
+        val pick = q.pick as? ExplorerPick.Target ?: return ExplorerRerunLaunch.NotSelected
         val selection = selection(q) ?: return ExplorerRerunLaunch.NotSelected
         val plan = selection.rerun(row, q.survivors, q.actionState.survivorTests(row), unsaved, exists)
-        val pick = q.pick as ExplorerPick.Target
         val settings = plan.settings(RunSettings(workspace = pick.workspace))
             ?: return ExplorerRerunLaunch.Refused("Cannot re-run this mutant: ${plan.disabledReason}")
         return ExplorerRerunLaunch.Launch(settings)
@@ -129,13 +129,13 @@ class ExplorerSession(
     fun survivorsFor(workspace: String, path: String, isFile: (Path) -> Boolean, isCancellation: (Exception) -> Boolean = { false }): SurvivorsRead {
         val view = view(workspace) ?: return SurvivorsRead(SurvivorList(null, null, null, emptyList()), null)
         val list = runCatching { ExplorerSurvivors.rows(view.history, path, view.reportRoot) }
-            .getOrElse { SurvivorsRead.log("Could not read the run report for $path", it); SurvivorList(null, null, ExplorerSurvivors.UNREADABLE, emptyList()) }
+            .getOrElse { logWarning("Could not read the run report for $path", it); SurvivorList(null, null, ExplorerSurvivors.UNREADABLE, emptyList()) }
         val reports = runCatching { workspaceRoot(workspace).resolve(workspace(workspace)!!.storage!!.reports!!) }.getOrNull()
         val audit = try {
             AuditPane.forPath(view.history, path, view.reportRoot, { e -> reports?.resolve(e.report)?.let(isFile) == true })
         } catch (e: Exception) {
             if (isCancellation(e)) throw e
-            SurvivorsRead.log("Could not build the audit pane for $path", e)
+            logWarning("Could not build the audit pane for $path", e)
             AuditPane.unreadable()
         }
         return SurvivorsRead(list, audit)
@@ -216,12 +216,11 @@ sealed interface ExplorerRerunLaunch {
 }
 
 /** The Survivors pane's data for one target: the list and the audit pane, or null before any audit run. */
-class SurvivorsRead(val list: SurvivorList, val audit: AuditPane.Model?) {
-    companion object {
-        internal fun log(message: String, cause: Throwable) {
-            java.util.logging.Logger.getLogger(SurvivorsRead::class.java.name).log(java.util.logging.Level.WARNING, message, cause)
-        }
-    }
+data class SurvivorsRead(val list: SurvivorList, val audit: AuditPane.Model?)
+
+/** A read that could not finish; the Explorer shows a note and the cause goes to the log, which the IDE routes to idea.log. */
+private fun logWarning(message: String, cause: Throwable) {
+    java.util.logging.Logger.getLogger(ExplorerSession::class.java.name).log(java.util.logging.Level.WARNING, message, cause)
 }
 
 /** What the Survivors pane renders; [auditLines] is null while there is no audit pane to show. */
