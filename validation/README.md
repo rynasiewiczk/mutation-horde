@@ -105,3 +105,12 @@ Known gaps: the CLI prints no "newly killed" line, so the oracle has `newlySurvi
   is whatever is installed (recorded on 10.0.102). Thresholds are bracketed around Pricing 50% (`--break 50` passes) and Discount 75%
   (`--break 76` fails). Pricing shows 3 Ignored from Stryker's block-already-covered filter. `unknown-mutator-glob` asserts stdout (IDEAS.md).
 - .NET fixture (parity Phase 4, mobile_mutationparity_20261122): Audit and Checkout were added for the `call`-rule scenario; `MathUtil` no longer carries its `// Stryker disable` comment in the tree, the `stryker-disable-comment` and `inline-marker` scenarios add it by patch (the comment on line 7 is the source named in the golden). `ignore-rule-equivalent` uses a rule with a mutator filter, so its mutants are tested and relabelled Ignored; the audit run has no scenario (the CLI cannot start one, as for PIT). Stryker.NET 5.0.0 treats any `baseline` section as switching baseline mode on, so the adapter writes one only when the user's config has it; a real run found this, the fake-runner tests could not. Adapter warnings appear on stdout (`stdoutContains`), not as `warning:` lines.
+
+## Dogfooding gate helpers
+
+- `oracle.py compare --standalone A.json --plugin B.json`: a standalone tool's Stryker report against the plugin's;
+  checks mutant count, per-status counts and score. Exit 0 equal, 1 differs, 2 unreadable report.
+- `gate_status.py <spec.md>`: reads the friction log; fails on a Blocker not fixed or a Major neither fixed nor
+  deferred with a workaround, lists other open entries, prints the sign-off template when the gate holds.
+  Session and scenario coverage stay a hand check.
+- Tests: `python -m unittest tool/mutation/validation/test_gate.py` (from `mobile/app`).
