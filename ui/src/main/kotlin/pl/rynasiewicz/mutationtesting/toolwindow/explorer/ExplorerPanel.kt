@@ -42,7 +42,6 @@ import pl.rynasiewicz.mutationtesting.controller.Fingerprint
 import pl.rynasiewicz.mutationtesting.controller.StaleReason
 import pl.rynasiewicz.mutationtesting.controller.Watch
 import pl.rynasiewicz.mutationtesting.protocol.ProtocolSchema
-import pl.rynasiewicz.mutationtesting.discovery.Discovery
 import pl.rynasiewicz.mutationtesting.history.AttemptStore
 import pl.rynasiewicz.mutationtesting.history.HistoryStore
 import pl.rynasiewicz.mutationtesting.history.history
@@ -85,7 +84,6 @@ class ExplorerToolWindowFactory : ToolWindowFactory, DumbAware {
 /** Swing glue over [ExplorerModel]: the target tree, the selected target's related tests, and the toolbar. */
 class ExplorerPanel(private val project: Project) : SimpleToolWindowPanel(true, true), Disposable {
     private val root: Path get() = Path.of(project.basePath!!)
-    private var loaded = Loaded(null, emptyMap(), emptyMap())
     private val state = ExplorerState { load() }
     private val tree = Tree(DefaultTreeModel(DefaultMutableTreeNode()))
     private val tests = CheckBoxList<String>()
@@ -114,9 +112,8 @@ class ExplorerPanel(private val project: Project) : SimpleToolWindowPanel(true, 
     private val bannerHost = JPanel(BorderLayout()).apply { isVisible = false }
     private var warningsExpanded = false
     private var flakyExpanded = false
-    @Volatile private var updateNotice: String? = null
-    /** Everything the first-run view reads from one load, replaced as a whole so a render never mixes two loads. */
-    @Volatile private var firstRun: FirstRunView.Loaded = FirstRunView.Loaded.NONE
+    /** Everything one load found, replaced as a whole so a render never mixes two loads. */
+    @Volatile private var session = ExplorerSession(true, emptyList(), null, null, null, emptyList(), root)
     private var survivorGeneration = 0
     private var survivorList = SurvivorList(null, null, ExplorerSurvivors.NO_RUN, emptyList())
     private val actionState = ExplorerActionStateCache()
@@ -124,9 +121,6 @@ class ExplorerPanel(private val project: Project) : SimpleToolWindowPanel(true, 
     private val wizard = ExplorerRerun.Launcher(
         confirm = { Messages.showYesNoDialog(project, it.message, it.title, Messages.getQuestionIcon()) == Messages.YES },
     ) { pl.rynasiewicz.mutationtesting.wizard.ui.WizardDialog.show(project) }
-
-    /** The config and discovery the current roots were built from. */
-    private data class Loaded(val config: MutationConfig?, val discoveries: Map<String, Discovery>, val views: Map<String, WorkspaceView>)
 
     init {
         tree.isRootVisible = false
@@ -351,20 +345,21 @@ class ExplorerPanel(private val project: Project) : SimpleToolWindowPanel(true, 
         val result = ConfigLoader.load(root, emptyList())
         val config = result.config
         val versionRefusal = if (result.errors.isEmpty()) null else FirstRunView.versionRefusal(root.resolve(ConfigFiles.COMMITTED))
-        updateNotice = config?.let { c ->
+        val notice = config?.let { c ->
             AdapterUpdates.check(c.workspaces.orEmpty().map { RunRequest.workspaceRoot(root, it) }, AdapterDescriptors.bundled())
         }
         val trusted = project.isTrustedForMutationRuns()
-        val listsTargets = FirstRunView.listsTargets(trusted, hasConfig = config != null)
-        // `config == null` is repeated only so Kotlin smart-casts `config` below.
-        if (config == null || !listsTargets) return emptyList<ExplorerRoot>().also {
-            loaded = Loaded(config, emptyMap(), emptyMap())
-            firstRun = FirstRunView.Loaded(trusted, result.errors, versionRefusal, null, hasRuns = false)
-        }
+        val views = if (config != null && FirstRunView.listsTargets(trusted, hasConfig = true)) loadViews(config) else emptyList()
+        session = ExplorerSession(trusted, result.errors, versionRefusal, notice, config, views, root)
+        return session.roots
+    }
+
+    /** One view per workspace: the reads of history, attempts, hashes and discovery that need the disk. */
+    private fun loadViews(config: MutationConfig): List<WorkspaceView> {
         val slots = project.service<MutationRuns>().slots
         val describeCache = project.service<ProjectDescribeCache>().cache
         val hashes = project.service<ProjectHashCache>().cache
-        val views = config.workspaces.orEmpty().map { workspace ->
+        return config.workspaces.orEmpty().map { workspace ->
             val wsRoot = RunRequest.workspaceRoot(root, workspace)
             val described = describeCache.peek(workspace, wsRoot)?.keys.orEmpty()
             WorkspaceView(
@@ -383,11 +378,6 @@ class ExplorerPanel(private val project: Project) : SimpleToolWindowPanel(true, 
                 dismissed(workspace.name!!),
             )
         }
-        loaded = Loaded(config, views.associate { it.name to it.discovery }, views.associateBy { it.name })
-        val roots = ExplorerModel.roots(views)
-        val listing = FirstRunView.Listing(views.flatMap { it.discovery.problems }, views.firstNotNullOfOrNull { it.discovery.startFailure }, roots.any { it.nodes.isNotEmpty() }, views.firstOrNull()?.name)
-        firstRun = FirstRunView.Loaded(trusted, result.errors, versionRefusal, listing, hasRuns = views.any { it.history.entries.isNotEmpty() })
-        return roots
     }
 
     /** This workspace's dismissed "tests changed" keys, stored per project as `workspace|key`. */
@@ -444,16 +434,14 @@ class ExplorerPanel(private val project: Project) : SimpleToolWindowPanel(true, 
 
     /** Re-badges the loaded views with the stored dismissals; the dismissed set is the only input that changed, so nothing is re-read from disk. */
     private fun redisplayDismissed() {
-        val views = loaded.views.mapValues { (name, view) -> view.copy(dismissed = dismissed(name)) }
-        loaded = loaded.copy(views = views)
-        show(ExplorerModel.roots(views.values.toList()))
+        session = session.withDismissed(::dismissed)
+        show(session.roots)
     }
 
     private fun history(workspace: Workspace): HistoryStore = workspace.history(root)
 
     private fun show(roots: List<ExplorerRoot>) {
         all = roots
-        val notice = updateNotice
         showBanner()
         if (loading) { loading = false; tree.setPaintBusy(false) }
         val query = search.text
@@ -461,7 +449,7 @@ class ExplorerPanel(private val project: Project) : SimpleToolWindowPanel(true, 
         val shown = if (sortByStatus.enabled) filtered.map { it.copy(nodes = ExplorerSort.byStatus(it.nodes)) } else filtered
         tree.emptyText.text = ExplorerModel.emptyText(query) ?: com.intellij.util.ui.StatusText.getDefaultEmptyText()
         val setup = FirstRunView.of(
-            FirstRunView.Inputs(root, firstRun, roots.isEmpty(), query.isNotBlank()),
+            FirstRunView.Inputs(root, session.firstRun, roots.isEmpty(), query.isNotBlank()),
         )
         if (setup != null) {
             val maxChars = (tree.visibleRect.width - 2 * com.intellij.util.ui.JBUI.scale(EMPTY_TEXT_INSET))
@@ -532,7 +520,7 @@ class ExplorerPanel(private val project: Project) : SimpleToolWindowPanel(true, 
      */
     private fun showSurvivors(selected: Selected?) {
         val generation = ++survivorGeneration
-        val view = selected?.let { loaded.views[it.workspace] }
+        val view = selected?.let { session.view(it.workspace) }
         if (selected == null || view == null) {
             publishSurvivors(selected, SurvivorList(null, null, null, emptyList()), null)
             return
@@ -580,7 +568,7 @@ class ExplorerPanel(private val project: Project) : SimpleToolWindowPanel(true, 
     private fun showBanner() {
         bannerHost.removeAll()
         val flaky = ExplorerBadges.flaky(survivorList.warnings, survivorList.flakyNames)
-        val model = SurvivorBanner.of(flaky?.rest ?: survivorList.warnings, updateNotice, warningsExpanded, flaky, flakyExpanded)
+        val model = SurvivorBanner.of(flaky?.rest ?: survivorList.warnings, session.updateNotice, warningsExpanded, flaky, flakyExpanded)
         bannerHost.isVisible = model != null
         if (model != null) {
             val esc = com.intellij.openapi.util.text.StringUtil::escapeXmlEntities
@@ -607,7 +595,7 @@ class ExplorerPanel(private val project: Project) : SimpleToolWindowPanel(true, 
     private fun refreshActionState(selected: Selected?) {
         val gen = actionState.begin()
         if (selected == null) return
-        val view = loaded.views[selected.workspace] ?: return
+        val view = session.view(selected.workspace) ?: return
         val rows = survivorList.rows
         val entry = survivorList.entry
         val wsRoot = runCatching { wsRoot(selected.workspace) }.getOrNull() ?: return
@@ -673,7 +661,7 @@ class ExplorerPanel(private val project: Project) : SimpleToolWindowPanel(true, 
 
     private fun openSurvivor(row: SurvivorRow): Boolean {
         val selected = selected() ?: return false
-        val opened = ExplorerNavigation.openMutant(project, wsRoot(selected.workspace), loaded.views[selected.workspace]?.reportRoot, row)
+        val opened = ExplorerNavigation.openMutant(project, wsRoot(selected.workspace), session.view(selected.workspace)?.reportRoot, row)
         if (!opened) {
             com.intellij.notification.NotificationGroupManager.getInstance().getNotificationGroup(NOTIFICATION_GROUP)
                 ?.createNotification("Cannot open ${row.file}:${row.line}:${row.column}: the file is gone or shorter than the run saw", com.intellij.notification.NotificationType.WARNING)
@@ -718,7 +706,7 @@ class ExplorerPanel(private val project: Project) : SimpleToolWindowPanel(true, 
 
     private fun openSurvivorTest(e: AnActionEvent) {
         val selected = selected() ?: return
-        val view = loaded.views[selected.workspace] ?: return
+        val view = session.view(selected.workspace) ?: return
         val paths = pl.rynasiewicz.mutationtesting.report.ReportPaths(wsRoot(selected.workspace), view.reportRoot)
         val tests = actionState.state.survivorTests(survivors.selectedValue)
         val open = { t: pl.rynasiewicz.mutationtesting.console.RelatedTest -> pl.rynasiewicz.mutationtesting.console.OpenRelatedTestAction.open(project, paths, t) }
@@ -761,15 +749,15 @@ class ExplorerPanel(private val project: Project) : SimpleToolWindowPanel(true, 
 
     private fun unticked(): Set<String> = (0 until tests.itemsCount).mapNotNull { i -> tests.getItemAt(i)?.takeUnless { tests.isItemSelected(it) } }.toSet()
 
-    private fun workspace(name: String) = loaded.config?.workspaces.orEmpty().first { it.name == name }
+    private fun workspace(name: String) = session.workspace(name) ?: throw NoSuchElementException(name)
 
     /** The adapter of the named workspace, looked up from the loaded config. */
-    private fun adapterOf(workspace: String) = loaded.config?.workspaces.orEmpty().firstOrNull { it.name == workspace }?.adapter
+    private fun adapterOf(workspace: String) = session.adapterOf(workspace)
 
     /** What the actions can do for the selected row, or null when nothing is selected. */
     private fun selection(): ExplorerSelection? {
         val selected = selected() ?: return null
-        val view = loaded.views[selected.workspace] ?: return null
+        val view = session.view(selected.workspace) ?: return null
         return ExplorerSelection(selected.workspace, wsRoot(selected.workspace), adapterOf(selected.workspace), view, selected.target, unticked()) {
             project.service<MutationRuns>().slots.isRunning(selected.workspace)
         }
@@ -843,7 +831,7 @@ class ExplorerPanel(private val project: Project) : SimpleToolWindowPanel(true, 
 
     /** The selected entry's related tests with their lines: the last report covering it first, a text scan otherwise. */
     private fun openable(selected: Selected): List<OpenableTest> {
-        val view = loaded.views[selected.workspace]
+        val view = session.view(selected.workspace)
         val wsRoot = wsRoot(selected.workspace)
         val path = selected.target.path
         val report = view?.let { v ->
@@ -873,7 +861,7 @@ class ExplorerPanel(private val project: Project) : SimpleToolWindowPanel(true, 
     /** Tests of the last scored run by kills; a row opens its test file. Unavailable cases are a balloon, not a one-row popup. */
     private fun perTestView(e: AnActionEvent) {
         val selected = selected() ?: return
-        val view = loaded.views[selected.workspace] ?: return
+        val view = session.view(selected.workspace) ?: return
         val path = selected.target.path
         val workspace = selected.workspace
         // The report is read and parsed off the EDT; the popup or balloon is shown back on it.
@@ -939,7 +927,7 @@ class ExplorerPanel(private val project: Project) : SimpleToolWindowPanel(true, 
         val trusted = project.isTrustedForMutationRuns()
         ApplicationManager.getApplication().executeOnPooledThread {
             val descriptors = AdapterDescriptors.bundled()
-            val workspaceRoots = loaded.config?.workspaces.orEmpty().map { RunRequest.workspaceRoot(root, it) }
+            val workspaceRoots = session.workspaceRoots()
             val found = workspaceRoots.firstNotNullOfOrNull { wsRoot ->
                 descriptors.firstOrNull { AdapterStamp.read(wsRoot, it.adapter) is AdapterStamp.Read.Found }?.let { it to wsRoot }
             }
