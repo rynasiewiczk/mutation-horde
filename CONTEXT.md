@@ -113,10 +113,21 @@ from the report and the denominator, and is not Ignored (an Ignored mutant was g
 _Avoid_: suppression, skip list; Exclusion as a synonym of Ignored (it names only the StrykerJS file case above)
 
 **Inline marker**:
-A comment that ignores the mutants whose edit starts on the next code line: `// mutation-ignore next-line
-[<filter>] : <reason>`, or on Stryker.NET its own `// Stryker disable once <Type> : reason`. The adapter's
-marker dialect (descriptor key `ignoreMarkerDialect`) says which: `mutation-ignore` with a diff filter,
-`pit` with a mutator id, `stryker`, `stryker-js` (`// Stryker disable next-line <mutatorName>: <reason>`).
+A comment that ignores the mutants whose edit starts on the next code line, written by Ignore... in the
+shape the adapter's *marker dialect* describes: `// mutation-ignore next-line [<filter>] : <reason>`, Stryker.NET's
+`// Stryker disable once <Type> : <reason>`, StrykerJS's `// Stryker disable next-line <mutatorName>: <reason>`.
+
+**Marker dialect**:
+The description of an adapter's inline marker: comment prefix, reason separator, where the filter comes from
+(the mutant's diff, the mutator id, or the adapter), which characters a filter may not hold, and whether a
+missing filter blocks the marker. Descriptor and config key `ignoreMarker` (`configVersion` 2, ADR 0033); the
+short-hand `ignoreMarkerDialect` (`mutation-ignore`, `pit`, `stryker`, `stryker-js`) names a built-in one.
+_Avoid_: Comment style, syntax flag
+
+**Marker filter**:
+The token an adapter reports for one mutant (`ignoreMarkerFilter` on the report's mutant) for the marker to
+name, e.g. Stryker.NET's mutator type. Not the *mutator id*, which is what the report calls the mutator.
+_Avoid_: Mutator type (a Stryker.NET value of it), ignore token
 _Avoid_: Pragma, annotation, ignore comment
 
 **Stale ignore**:
