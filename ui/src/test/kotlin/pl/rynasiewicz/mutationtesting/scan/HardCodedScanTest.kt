@@ -63,6 +63,7 @@ class HardCodedScanTest {
         ("toolwindow/explorer/ExplorerPanel.kt" to "11") to "PassedBadge icon size in px; drawing only, no effect on results",
         ("toolwindow/explorer/AuditPane.kt" to "8") to "rows shown before the \"N more\" line; display only, no effect on results",
         ("toolwindow/explorer/IgnoreMarker.kt" to "120") to "longest reason accepted for an inline marker; keeps the written comment on one readable line, not configuration",
+        ("config/ConfigSchema.kt" to "2") to "first configVersion that allows an inline ignoreMarker (ADR 0033); a format version, not configuration",
         ("config/ConfigVersionGuard.kt" to "2") to "newest configVersion this plugin writes (ADR 0033); a test pins it to the schema's enum maximum",
         ("toolwindow/explorer/IgnoreReasonDialog.kt" to "40") to "reason field width in columns; layout only, no effect on results",
         ("toolwindow/explorer/ExplorerPerTest.kt" to "\"The \$workspace adapter doesn't report which test killed a mutant\"") to "user-facing wording; the word test is not a path",

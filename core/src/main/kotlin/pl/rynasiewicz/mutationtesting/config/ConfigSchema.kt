@@ -61,11 +61,19 @@ object ConfigSchema {
 
     /** Rules JSON Schema cannot express. */
     private fun crossFieldErrors(tree: JsonNode): List<ConfigError> =
-        tree.path("workspaces").flatMapIndexed { i, workspace -> thresholdErrors(i, workspace) + namingErrors(i, workspace) + markerErrors("/workspaces/$i", workspace) } +
+        tree.path("workspaces").flatMapIndexed { i, workspace -> thresholdErrors(i, workspace) + namingErrors(i, workspace) + markerErrors("/workspaces/$i", workspace, tree.path("configVersion").asInt(0)) } +
             duplicateNameErrors(tree.path("workspaces"))
 
-    private fun markerErrors(pointer: String, workspace: JsonNode): List<ConfigError> =
-        MarkerDescription.problemsOf(workspace.path("adapter").get("ignoreMarker")).map { ConfigError("$pointer/adapter/ignoreMarker", it) }
+    private fun markerErrors(pointer: String, workspace: JsonNode, configVersion: Int): List<ConfigError> {
+        val adapter = workspace.path("adapter")
+        val marker = adapter.get("ignoreMarker") ?: return emptyList()
+        val at = "$pointer/adapter/ignoreMarker"
+        val own = buildList {
+            if (configVersion < 2) add("ignoreMarker needs configVersion 2 or newer (ADR 0033)")
+            if (adapter.has("ignoreMarkerDialect")) add("set either ignoreMarker or ignoreMarkerDialect, not both")
+        }
+        return (own + MarkerDescription.problemsOf(marker)).map { ConfigError(at, it) }
+    }
 
     private fun duplicateNameErrors(workspaces: JsonNode): List<ConfigError> {
         val seen = mutableSetOf<String>()

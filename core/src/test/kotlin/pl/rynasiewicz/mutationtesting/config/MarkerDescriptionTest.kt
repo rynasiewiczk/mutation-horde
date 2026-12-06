@@ -51,10 +51,33 @@ class MarkerDescriptionTest {
     private val inline = """"ignoreMarker":{"commentPrefix":"# lint-ignore","reasonSeparator":" -- ","filterSource":"adapter","filterRequired":true,"forbiddenChars":"-,;","whitespace":"none"}"""
 
     @Test
-    fun `an inline description is parsed and wins over the short-hand`() {
-        val result = load(""",$inline,"ignoreMarkerDialect":"pit"""")
+    fun `an inline description is parsed`() {
+        val result = load(",$inline")
         assertEquals(emptyList<LocatedError>(), result.errors)
         assertEquals(fifth, result.config!!.workspaces!!.single().adapter!!.markerDescription())
+    }
+
+    @Test
+    fun `setting both the description and the short-hand is an error at the description`() {
+        val result = load(""",$inline,"ignoreMarkerDialect":"pit"""")
+        assertEquals(listOf("/workspaces/0/adapter/ignoreMarker"), result.errors.map { it.pointer }.distinct())
+        assertTrue(result.errors.single().message.contains("not both"))
+    }
+
+    @Test
+    fun `a description in a version 1 config is an error, as an older plugin would refuse it`() {
+        Files.writeString(root.resolve(ConfigFiles.COMMITTED), config(",$inline").replace("\"configVersion\":2", "\"configVersion\":1"))
+        val result = ConfigLoader.load(root, emptyList())
+        assertEquals(listOf("/workspaces/0/adapter/ignoreMarker"), result.errors.map { it.pointer })
+        assertTrue(result.errors.single().message.contains("configVersion 2"))
+    }
+
+    @Test
+    fun `a diff description must forbid the arrow and the placeholder`() {
+        val diff = MarkerDescription.of(IgnoreMarkerDialect.MUTATION_IGNORE)
+        assertEquals(emptyList<String>(), diff.problems())
+        assertTrue(diff.copy(forbiddenChars = ",:\n\r*?").problems().any { "→" in it })
+        assertTrue(diff.copy(forbiddenChars = ",:\n\r→?").problems().any { "'*'" in it })
     }
 
     @Test

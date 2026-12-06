@@ -62,6 +62,9 @@ data class MarkerDescription(
         for (c in reasonSeparator.trim().toSet()) {
             if (c !in forbiddenChars && !(whitespaceBlocked && c.isWhitespace())) add("forbiddenChars must contain '$c', or a filter could end the filter early")
         }
+        if (filterSource == MarkerFilterSource.DIFF) {
+            for (c in listOf('→', '*')) if (c !in forbiddenChars) add("forbiddenChars must contain '$c' for a diff filter, which joins its two sides with → and writes * for a side it cannot hold")
+        }
         for ((c, name) in listOf('\n' to "line break", '\r' to "line break")) {
             if (c !in forbiddenChars && !whitespaceBlocked) add("forbiddenChars must contain a $name, or whitespace must be none")
         }

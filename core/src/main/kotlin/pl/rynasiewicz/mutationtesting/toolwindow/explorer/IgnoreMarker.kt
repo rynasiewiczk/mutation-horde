@@ -34,22 +34,21 @@ object IgnoreMarker {
     val DEFAULT: MarkerDescription = MarkerDescription.of(IgnoreMarkerDialect.MUTATION_IGNORE)
 
     /** Why a visible "Ignore..." is disabled for [row] under [marker], or null when a marker can be written. */
-    fun unavailableReason(row: SurvivorRow, marker: MarkerDescription): String? {
-        if (!marker.filterRequired) return null
-        return when (marker.filterSource) {
-            MarkerFilterSource.DIFF -> if (row.ignoreTarget.diffFilter(marker) != null) null else NO_FILTER
-            MarkerFilterSource.MUTATOR_ID -> when {
-                row.mutator.isBlank() -> blankMutator()
-                !marker.allows(row.mutator) -> forbidden(row.mutator, marker)
-                else -> null
-            }
-            MarkerFilterSource.ADAPTER -> when {
-                row.ignoreMarkerFilter == null || row.ignoreMarkerFilter.isBlank() ->
-                    if (row.markerFiltersReported) unknownMutator(row.mutator) else olderReport()
-                !marker.allows(row.ignoreMarkerFilter) -> forbidden(row.ignoreMarkerFilter, marker)
-                else -> null
-            }
-        }
+    fun unavailableReason(row: SurvivorRow, marker: MarkerDescription): String? = when (marker.filterSource) {
+        MarkerFilterSource.DIFF -> if (!marker.filterRequired || row.ignoreTarget.diffFilter(marker) != null) null else NO_FILTER
+        MarkerFilterSource.MUTATOR_ID -> valueRefusal(row.mutator, marker, blankMutator())
+        MarkerFilterSource.ADAPTER -> valueRefusal(row.ignoreMarkerFilter, marker, if (row.markerFiltersReported) unknownMutator(row.mutator) else olderReport())
+    }
+
+    /**
+     * A value the description forbids is always refused, even when the filter is optional: the marker would
+     * otherwise be written without it and ignore every mutant on the line. A missing value is refused only
+     * when the filter is required, with [missing] as the reason.
+     */
+    private fun valueRefusal(value: String?, marker: MarkerDescription, missing: String): String? = when {
+        value.isNullOrBlank() -> missing.takeIf { marker.filterRequired }
+        !marker.allows(value) -> forbidden(value)
+        else -> null
     }
 
     /** Whether "Ignore..." is both shown and enabled for [row]. */
@@ -109,24 +108,20 @@ object IgnoreMarker {
 
     const val MAX_REASON = 120
     const val NEEDS_REASON = "Enter a reason"
-    const val NO_FILTER = "Can't add an ignore marker: no filter could be written for this mutant"
+    const val NO_FILTER = "Can't add an ignore marker: this mutant can't be matched by a marker"
     private const val CANT = "Can't add an ignore marker"
 
-    /** Cause (a): the report has no `ignoreMarkerFilter` on any mutant, as from an adapter that predates the field. */
-    fun olderReport() = "$CANT: this report has no marker filters (an older adapter wrote it); run the target again to turn Ignore on"
+    /** Cause (a), shown when no mutant of the report has a marker filter: the report may predate the field, or no mutator in it is known to the adapter. */
+    fun olderReport() = "$CANT: this report doesn't say how to mark mutants (it may come from an older version of the adapter)"
 
     /** Cause (b): the adapter sent filters for other mutants but none for this one. */
-    fun unknownMutator(mutator: String) = "$CANT: the adapter has no marker filter for the mutator \"${mutator.ifEmpty { "<blank>" }}\""
+    fun unknownMutator(mutator: String) = "$CANT: mutator \"$mutator\" isn't supported"
 
     /** Cause (c): the filter holds a character the marker cannot carry. */
-    fun forbidden(filter: String, marker: MarkerDescription): String {
-        val chars = marker.forbiddenChars.map { if (it == '\n' || it == '\r') "a line break" else "'$it'" }.distinct()
-        val what = (chars + listOfNotNull("whitespace".takeIf { marker.whitespace == pl.rynasiewicz.mutationtesting.config.MarkerWhitespace.NONE })).joinToString(", ")
-        return "$CANT: \"$filter\" cannot be written in the comment (it may not contain $what)"
-    }
+    fun forbidden(filter: String) = "$CANT: \"$filter\" contains characters a marker comment can't hold"
 
     /** Cause (d): the mutator name is blank. */
-    fun blankMutator() = "$CANT: the mutator name is blank"
+    fun blankMutator() = "$CANT: this mutant has no mutator name"
     const val FILE_CHANGED = "The file changed since the run; run it again before ignoring this mutant"
 
     fun tooLong() = "Use $MAX_REASON characters or fewer"
@@ -184,7 +179,8 @@ object IgnoreMarker {
         }
         val offset = lines.take(line - 1).sumOf { it.length + 1 }
         val indent = lines[line - 1].takeWhile { it == ' ' || it == '\t' }
-        if (filter == null && marker.filterRequired) return Insertion.Refused(refusal ?: NO_FILTER)
+        if (filter == null && refusal != null) return Insertion.Refused(refusal)
+        if (filter == null && marker.filterRequired) return Insertion.Refused(NO_FILTER)
         val comment = comment(marker, filter, oneLine)
         return Insertion.Ok(offset, "$indent$comment\n")
     }

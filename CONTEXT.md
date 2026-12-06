@@ -124,6 +124,11 @@ missing filter blocks the marker. Descriptor and config key `ignoreMarker` (`con
 short-hand `ignoreMarkerDialect` (`mutation-ignore`, `pit`, `stryker`, `stryker-js`) names a built-in one.
 _Avoid_: Comment style, syntax flag
 
+**Filter source**:
+Where a marker dialect takes its filter from: the mutant's `diff`, the `mutatorId`, or the `adapter` (its
+*marker filter*).
+_Avoid_: Filter origin
+
 **Marker filter**:
 The token an adapter reports for one mutant (`ignoreMarkerFilter` on the report's mutant) for the marker to
 name, e.g. Stryker.NET's mutator type. Not the *mutator id*, which is what the report calls the mutator.

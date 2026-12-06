@@ -65,7 +65,7 @@ class IgnoreMarkerDialectTest {
         assertEquals("# lint-ignore RULE_7 -- why\n", ok.text)
         assertNull(IgnoreMarker.filterFor(fifth, "M", null, "A-B"))
         assertNull(IgnoreMarker.filterFor(fifth, "M", null, "A B"))
-        assertEquals(IgnoreMarker.forbidden("A-B", fifth), IgnoreMarker.unavailableReason(row("M", "A-B", true), fifth))
+        assertEquals(IgnoreMarker.forbidden("A-B"), IgnoreMarker.unavailableReason(row("M", "A-B", true), fifth))
         assertEquals("# other RULE_7: why", IgnoreMarker.preview("RULE_7", "why", fifth.copy(commentPrefix = "# other", reasonSeparator = ": ")))
     }
 
@@ -88,9 +88,9 @@ class IgnoreMarkerDialectTest {
         val causes = mapOf(
             "a older report" to Triple(stryker, row("Mystery mutation"), IgnoreMarker.olderReport()),
             "b unknown mutator" to Triple(stryker, row("Mystery mutation", reported = true), IgnoreMarker.unknownMutator("Mystery mutation")),
-            "c forbidden char" to Triple(stryker, row("Equality mutation", "Equal,ity", true), IgnoreMarker.forbidden("Equal,ity", stryker)),
+            "c forbidden char" to Triple(stryker, row("Equality mutation", "Equal,ity", true), IgnoreMarker.forbidden("Equal,ity")),
             "d blank mutator" to Triple(strykerJs, row(""), IgnoreMarker.blankMutator()),
-            "c js forbidden" to Triple(strykerJs, row("two words"), IgnoreMarker.forbidden("two words", strykerJs)),
+            "c js forbidden" to Triple(strykerJs, row("two words"), IgnoreMarker.forbidden("two words")),
         )
         assertEquals(causes.size, causes.values.map { it.third }.toSet().size)
         for ((name, c) in causes) {
@@ -103,7 +103,23 @@ class IgnoreMarkerDialectTest {
             assertFalse(IgnoreMarker.offered(r, ignores, d), name)
             assertTrue(IgnoreMarker.visible(r, ignores), name)
         }
-        assertTrue(IgnoreMarker.olderReport().contains("run the target again"))
+        assertTrue(IgnoreMarker.olderReport().contains("older version"))
+    }
+
+    @Test
+    fun `an optional filter the description forbids is refused, never widened to the whole line`() {
+        for (id in listOf("A,B", "A:B", "A B")) {
+            val r = row(id)
+            val reason = IgnoreMarker.unavailableReason(r, pit)
+            assertEquals(IgnoreMarker.forbidden(id), reason, id)
+            val refused = IgnoreMarker.insertion("x\n", 1, "x", IgnoreMarker.filterFor(pit, r), "why", pit, reason)
+            assertTrue(refused is IgnoreMarker.Insertion.Refused, id)
+        }
+        assertNull(IgnoreMarker.unavailableReason(row(""), pit))
+        val blank = IgnoreMarker.insertion("x\n", 1, "x", null, "why", pit, null) as IgnoreMarker.Insertion.Ok
+        assertEquals("// mutation-ignore next-line : why\n", blank.text)
+        val valid = IgnoreMarker.insertion("x\n", 1, "x", IgnoreMarker.filterFor(pit, row("NEGATE_CONDITIONALS")), "why", pit) as IgnoreMarker.Insertion.Ok
+        assertEquals("// mutation-ignore next-line NEGATE_CONDITIONALS : why\n", valid.text)
     }
 
     @Test
