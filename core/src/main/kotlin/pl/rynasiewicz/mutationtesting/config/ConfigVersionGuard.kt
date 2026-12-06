@@ -11,8 +11,8 @@ import java.nio.file.Path
  * keys this plugin does not understand and would silently drop.
  */
 object ConfigVersionGuard {
-    /** Must equal the schema's `configVersion` const. */
-    const val CURRENT = 1
+    /** Must equal the newest value in the schema's `configVersion` enum. */
+    const val CURRENT = 2
 
     sealed interface Decision {
         /**

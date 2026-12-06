@@ -257,8 +257,13 @@ class ConfigSchemaTest {
 
     @Test
     fun `an unsupported configVersion is rejected`() {
-        val tree = example().apply { put("configVersion", 2) }
+        val tree = example().apply { put("configVersion", 3) }
         assertEquals(listOf("/configVersion"), pointers(tree))
+    }
+
+    @Test
+    fun `configVersion 1 and 2 are both accepted`() {
+        for (v in 1..2) assertEquals(emptyList<String>(), pointers(example().apply { put("configVersion", v) }), "v$v")
     }
 
     @Test
@@ -269,7 +274,7 @@ class ConfigSchemaTest {
 
     @Test
     fun `every error carries a message`() {
-        val tree = example().apply { put("configVersion", 2) }
+        val tree = example().apply { put("configVersion", 3) }
         assertTrue(ConfigSchema.validate(tree).single().message.isNotBlank())
     }
 

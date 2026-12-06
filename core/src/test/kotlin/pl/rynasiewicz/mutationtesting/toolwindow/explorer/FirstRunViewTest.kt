@@ -1,5 +1,6 @@
 package pl.rynasiewicz.mutationtesting.toolwindow.explorer
 
+import pl.rynasiewicz.mutationtesting.config.ConfigVersionGuard
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
@@ -22,7 +23,7 @@ class FirstRunViewTest {
     @TempDir
     lateinit var project: Path
 
-    private val newer = "f has configVersion 9, newer than the 1 this plugin writes; update the plugin."
+    private val newer = "f has configVersion 9, newer than the ${ConfigVersionGuard.CURRENT} this plugin writes; update the plugin."
     private fun err(message: String = "x") = LocatedError("/a", message, null)
     private val noConfig get() = listOf(err("${ConfigLoader.NO_CONFIG} /p"))
     private val openConfigTop get() = Target.OpenConfig(FileLocation(project.resolve(ConfigFiles.COMMITTED), 1, 1))

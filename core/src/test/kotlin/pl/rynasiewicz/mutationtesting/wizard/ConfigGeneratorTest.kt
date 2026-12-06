@@ -45,7 +45,7 @@ class ConfigGeneratorTest {
         val defaults = workspace.with("defaults").put("jobs", jobs)
         if (timeout != null) defaults.put("timeout", timeout)
         edit(workspace)
-        return ConfigJson.mapper.createObjectNode().put("configVersion", 1).put("protocolVersion", 1)
+        return ConfigJson.mapper.createObjectNode().put("configVersion", ConfigVersionGuard.CURRENT).put("protocolVersion", 1)
             .also { it.putArray("workspaces").add(workspace) }
     }
 

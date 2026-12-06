@@ -1,5 +1,6 @@
 package pl.rynasiewicz.mutationtesting.wizard
 
+import pl.rynasiewicz.mutationtesting.config.ConfigVersionGuard
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertInstanceOf
 import org.junit.jupiter.api.Assertions.assertTrue
@@ -182,7 +183,7 @@ class WizardFixturesTest {
 
         val problems = WizardFixtures.check(f, WizardFixtures.generate(f))
 
-        assertTrue(problems.any { it.startsWith("committed /configVersion: expected 99, got 1") }, problems.toString())
+        assertTrue(problems.any { it.startsWith("committed /configVersion: expected 99, got ${ConfigVersionGuard.CURRENT}") }, problems.toString())
         assertTrue(Files.isDirectory(f.project))
     }
 }

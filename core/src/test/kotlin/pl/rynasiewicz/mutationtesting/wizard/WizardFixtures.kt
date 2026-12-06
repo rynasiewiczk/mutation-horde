@@ -1,5 +1,6 @@
 package pl.rynasiewicz.mutationtesting.wizard
 
+import pl.rynasiewicz.mutationtesting.config.ConfigVersionGuard
 import com.fasterxml.jackson.databind.JsonNode
 import com.fasterxml.jackson.databind.node.ObjectNode
 import pl.rynasiewicz.mutationtesting.config.ConfigLayers
@@ -124,7 +125,7 @@ object WizardFixtures {
         val wrapper = ConfigJson.mapper.createObjectNode().also { it.putArray("workspaces").add(generated) }
         val workspace = ConfigMerge.merge(BuiltInDefaults.tree, listOf(wrapper))["workspaces"][0] as ObjectNode
         workspace.with("defaults").put("jobs", ConfigGenerator.defaultJobs(CORES))
-        val model = ConfigJson.mapper.createObjectNode().put("configVersion", 1).put("protocolVersion", 1)
+        val model = ConfigJson.mapper.createObjectNode().put("configVersion", ConfigVersionGuard.CURRENT).put("protocolVersion", 1)
             .also { it.putArray("workspaces").add(workspace) }
         return generated(model)
     }

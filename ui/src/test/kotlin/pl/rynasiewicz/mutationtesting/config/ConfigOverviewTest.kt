@@ -107,7 +107,7 @@ class ConfigOverviewTest {
 
     @Test
     fun `an invalid config shows its errors instead of values`() {
-        write(committed, "{ 'configVersion': 2, 'protocolVersion': 1, 'workspaces': [] }")
+        write(committed, "{ 'configVersion': 3, 'protocolVersion': 1, 'workspaces': [] }")
         val overview = overview()
         assertTrue(overview is ConfigOverview.Errors)
         assertFalse((overview as ConfigOverview.Errors).errors.isEmpty())

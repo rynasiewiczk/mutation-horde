@@ -91,8 +91,21 @@ class ConfigVersionGuardTest {
     }
 
     @Test
-    fun `current version equals the schema const`() {
+    fun `current version is the newest version the schema accepts`() {
         val schema = ConfigJson.read(javaClass.getResource("/schema/mutation-controller.schema.json")!!.readText())
-        assertEquals(schema.at("/properties/configVersion/const").asInt(), ConfigVersionGuard.CURRENT)
+        assertEquals(schema.at("/properties/configVersion/enum").maxOf { it.asInt() }, ConfigVersionGuard.CURRENT)
+        assertEquals(2, ConfigVersionGuard.CURRENT)
+    }
+
+    @Test
+    fun `a version 1 file is migrated to the current version`() {
+        Files.writeString(file, """{"configVersion": 1}""")
+        assertEquals(ConfigVersionGuard.Decision.Allowed(ConfigVersionGuard.CURRENT, migratedFrom = 1), ConfigVersionGuard.check(file))
+    }
+
+    @Test
+    fun `the schema accepts every version up to the current one and no newer`() {
+        val schema = ConfigJson.read(javaClass.getResource("/schema/mutation-controller.schema.json")!!.readText())
+        assertEquals((1..ConfigVersionGuard.CURRENT).toList(), schema.at("/properties/configVersion/enum").map { it.asInt() })
     }
 }

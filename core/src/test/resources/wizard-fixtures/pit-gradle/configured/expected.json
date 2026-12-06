@@ -6,7 +6,7 @@
   },
   "targets": 2,
   "committed": {
-    "configVersion": 1,
+    "configVersion": 2,
     "protocolVersion": 1,
     "workspaces": [{
       "name": "configured",
@@ -33,7 +33,7 @@
     }]
   },
   "local": {
-    "configVersion": 1,
+    "configVersion": 2,
     "protocolVersion": 1,
     "workspaces": [{ "name": "configured" }]
   }

@@ -6,7 +6,7 @@
     "gradle/wrapper": "../adapters/pit/presets/gradle/gradle/wrapper"
   },
   "committed": {
-    "configVersion": 1,
+    "configVersion": 2,
     "protocolVersion": 1,
     "workspaces": [{
       "name": "vanilla",
@@ -33,7 +33,7 @@
     }]
   },
   "local": {
-    "configVersion": 1,
+    "configVersion": 2,
     "protocolVersion": 1,
     "workspaces": [{ "name": "vanilla" }]
   }

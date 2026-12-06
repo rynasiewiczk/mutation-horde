@@ -2,7 +2,7 @@
   "targets": 1,
   "missingInBuild": [],
   "committed": {
-    "configVersion": 1,
+    "configVersion": 2,
     "protocolVersion": 1,
     "workspaces": [
       {
@@ -117,7 +117,7 @@
     ]
   },
   "local": {
-    "configVersion": 1,
+    "configVersion": 2,
     "protocolVersion": 1,
     "workspaces": [
       {

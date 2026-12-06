@@ -1,5 +1,6 @@
 package pl.rynasiewicz.mutationtesting.wizard
 
+import pl.rynasiewicz.mutationtesting.config.ConfigVersionGuard
 import com.fasterxml.jackson.databind.JsonNode
 import com.fasterxml.jackson.databind.node.ObjectNode
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -61,6 +62,8 @@ class WizardEquivalenceTest {
         // Committed file only: the gitignored local file holds machine-specific values such as jobs.
         val handWritten = appWorkspaceOnly(merged(read(app.resolve(ConfigFiles.COMMITTED))!!, null))
         (handWritten["workspaces"][0]["defaults"] as ObjectNode).put("jobs", ConfigGenerator.defaultJobs(cores))
+        // The checked-in file may be an older configVersion: it migrates in memory with identical content (ADR 0033).
+        (handWritten as ObjectNode).put("configVersion", ConfigVersionGuard.CURRENT)
 
         assertEquals("dart-flat", generated.committed["workspaces"][0]["tests"]["preset"].asText())
         assertEquals(emptyList<String>(), compare(handWritten, merged(generated.committed, generated.local)))
@@ -148,7 +151,7 @@ class WizardEquivalenceTest {
         val wrapper = ConfigJson.mapper.createObjectNode().also { it.putArray("workspaces").add(workspace) }
         val full = ConfigMerge.merge(BuiltInDefaults.tree, listOf(wrapper))["workspaces"][0] as ObjectNode
         full.with("defaults").put("jobs", ConfigGenerator.defaultJobs(cores))
-        val model = ConfigJson.mapper.createObjectNode().put("configVersion", 1).put("protocolVersion", 1)
+        val model = ConfigJson.mapper.createObjectNode().put("configVersion", ConfigVersionGuard.CURRENT).put("protocolVersion", 1)
             .also { it.putArray("workspaces").add(full) }
         return generated(model)
     }

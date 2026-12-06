@@ -13,7 +13,7 @@ class ConfigLayersTest {
     private fun q(text: String): JsonNode = ConfigJson.read(text.replace('\'', '"'))
 
     private fun model(workspace: String): ObjectNode =
-        q("{'configVersion': 1, 'protocolVersion': 1, 'workspaces': [$workspace]}") as ObjectNode
+        q("{'configVersion': ${ConfigVersionGuard.CURRENT}, 'protocolVersion': 1, 'workspaces': [$workspace]}") as ObjectNode
 
     @ParameterizedTest
     @CsvSource(

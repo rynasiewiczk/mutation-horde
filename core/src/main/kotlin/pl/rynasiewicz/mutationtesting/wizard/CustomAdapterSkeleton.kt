@@ -3,6 +3,7 @@ package pl.rynasiewicz.mutationtesting.wizard
 import com.fasterxml.jackson.databind.node.ObjectNode
 import pl.rynasiewicz.mutationtesting.config.ConfigJson
 import pl.rynasiewicz.mutationtesting.config.ConfigSchema
+import pl.rynasiewicz.mutationtesting.config.ConfigVersionGuard
 import java.nio.file.Path
 
 /** A custom-adapter workspace to finish by hand, and the guide the wizard links beside it. */
@@ -56,7 +57,7 @@ object CustomAdapterSkeleton {
      */
     fun keysToFill(): List<String> {
         val workspace = create("custom", ".").workspace
-        val config = ConfigJson.mapper.createObjectNode().put("configVersion", 1).put("protocolVersion", 1)
+        val config = ConfigJson.mapper.createObjectNode().put("configVersion", ConfigVersionGuard.CURRENT).put("protocolVersion", 1)
             .also { it.putArray("workspaces").add(workspace) }
         val prefix = "/workspaces/0/adapter/"
         val failing = ConfigSchema.validate(config).map { it.pointer }.filter { it.startsWith(prefix) }

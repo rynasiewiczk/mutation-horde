@@ -35,6 +35,16 @@ class ConfigLoaderTest {
     """
 
     @Test
+    fun `a version 1 file loads to the same config as the same file at version 2`() {
+        write(committedPath, validCommitted)
+        val v1 = load()
+        write(committedPath, validCommitted.replace("'configVersion': 1", "'configVersion': 2"))
+        val v2 = load()
+        assertEquals(emptyList<LocatedError>(), v1.errors)
+        assertEquals(v2.config!!.workspaces, v1.config!!.workspaces)
+    }
+
+    @Test
     fun `a valid committed file loads with no errors`() {
         write(committedPath, validCommitted)
         val result = load()
@@ -112,7 +122,7 @@ class ConfigLoaderTest {
             committedPath,
             """
             {
-              'configVersion': 2,
+              'configVersion': 3,
               'protocolVersion': 1,
               'workspaces': [{ 'name': 'app', 'root': 'a', 'adapter': { 'run': [] }, 'defaults': { 'jobs': 0 } }]
             }
