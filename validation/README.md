@@ -115,3 +115,4 @@ Known gaps: the CLI prints no "newly killed" line, so the oracle has `newlySurvi
   Session and scenario coverage stay a hand check.
 - Tests: `python -m unittest tool/mutation/validation/test_gate.py` (from `mobile/app`).
 - `oracle_dotnet.sh --repo <dir> --workspace <name> --target <file>`: runs standalone `dotnet stryker` and the plugin CLI on one file of a pinned, clean checkout, then calls `oracle.py`. Needs the CLI launcher and dotnet-stryker 5.0.0; not yet exercised on a real project.
+- `oracle_strykerjs.sh --repo <dir> --workspace <name> --target <file>`: same check for StrykerJS (`npx stryker run` against the plugin CLI, on a checkout with `npm install` done). Not yet exercised.
