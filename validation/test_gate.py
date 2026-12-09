@@ -30,7 +30,14 @@ class OracleTest(unittest.TestCase):
     def test_count_status_and_score_differences_are_named(self):
         d = oracle.differences(report("Killed", "Killed"), report("Killed", "Survived", "Survived"))
         self.assertTrue(any(x.startswith("mutant count") for x in d))
-        self.assertTrue(any(x.startswith("Killed") for x in d))
+        self.assertTrue(any(x.startswith("Detected") for x in d))
+        self.assertTrue(any(x.startswith("Survived") for x in d))
+        self.assertTrue(any(x.startswith("score") for x in d))
+
+    def test_killed_versus_timeout_is_not_a_difference_but_detected_versus_survived_is(self):
+        # Both are "detected": which of the two a mutant gets depends on the run's timeout setting.
+        self.assertEqual([], oracle.differences(report("Killed", "Killed", "Survived"), report("Killed", "Timeout", "Survived")))
+        d = oracle.differences(report("Killed", "Survived"), report("Timeout", "Timeout"))
         self.assertTrue(any(x.startswith("Survived") for x in d))
         self.assertTrue(any(x.startswith("score") for x in d))
 

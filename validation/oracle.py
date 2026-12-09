@@ -2,7 +2,7 @@
 
     python tool/mutation/validation/oracle.py compare --standalone A.json --plugin B.json [--files-only]
 
-Both reports are mutation-testing-elements JSON. Compares only the files the plugin report covers. Compares total mutants, the per-status counts and the score
+Both reports are mutation-testing-elements JSON. Compares only the files the plugin report covers. Compares total mutants, the per-status counts (Killed and Timeout counted together) and the score
 (killed+timeout over killed+survived+noCoverage+timeout; Ignored, CompileError and RuntimeError are out of it).
 Exit codes: 0 equal, 1 a value differs, 2 unreadable or malformed report.
 """
@@ -56,6 +56,14 @@ def summarise(report):
             "score": None if scored == 0 else round(100.0 * detected / scored, 2)}
 
 
+def _bucketed(statuses):
+    out = {}
+    for s, n in statuses.items():
+        key = "Detected (Killed+Timeout)" if s in DETECTED else s
+        out[key] = out.get(key, 0) + n
+    return out
+
+
 def differences(standalone, plugin):
     standalone = restrict(standalone, plugin)
     a, b = summarise(standalone), summarise(plugin)
@@ -64,8 +72,10 @@ def differences(standalone, plugin):
         out.append("no standalone file matches the plugin report's files")
     if a["mutants"] != b["mutants"]:
         out.append(f"mutant count: standalone {a['mutants']}, plugin {b['mutants']}")
-    for s in sorted(set(a["statuses"]) | set(b["statuses"])):
-        x, y = a["statuses"].get(s, 0), b["statuses"].get(s, 0)
+    # Killed and Timeout are one "Detected" bucket: which of the two a mutant gets depends on the run's timeout setting.
+    sa, sb = _bucketed(a["statuses"]), _bucketed(b["statuses"])
+    for s in sorted(set(sa) | set(sb)):
+        x, y = sa.get(s, 0), sb.get(s, 0)
         if x != y:
             out.append(f"{s}: standalone {x}, plugin {y}")
     if a["score"] != b["score"]:
