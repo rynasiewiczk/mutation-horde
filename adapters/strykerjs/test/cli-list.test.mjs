@@ -24,7 +24,7 @@ test('listTargets prints the targets as JSON', async () => {
   assert.equal(await main(['listTargets', '--workspace', workspace()], out, sink()), 0);
   assert.deepEqual(JSON.parse(out.text), [
     { target: 'src/a.js', tests: ['src/a.test.js'] },
-    { target: 'src/b.js', tests: [] },
+    { target: 'src/b.js', tests: ['src/a.test.js'] },
   ]);
 });
 

@@ -18,7 +18,26 @@ test('lists sources with related tests as workspace-relative paths', () => {
   const dir = project(['src/a.js', 'test/a.test.js', 'src/b.ts', 'package.json']);
   assert.deepEqual(listTargets(dir, {}), [
     { target: 'src/a.js', tests: ['test/a.test.js'] },
-    { target: 'src/b.ts', tests: [] },
+    { target: 'src/b.ts', tests: ['test/a.test.js'] },
+  ]);
+});
+
+test('a project without any test file lists targets with no tests', () => {
+  assert.deepEqual(listTargets(project(['src/b.ts']), {}), [{ target: 'src/b.ts', tests: [] }]);
+});
+
+test('files under test, tests and __tests__ folders are tests, not targets, whatever their name', () => {
+  const dir = project(['lib/index.js', 'test/test.js', 'test/support/env.js', 'tests/x.js', 'pkg/__tests__/y.js']);
+  assert.deepEqual(listTargets(dir, {}), [
+    { target: 'lib/index.js', tests: ['pkg/__tests__/y.js', 'test/support/env.js', 'test/test.js', 'tests/x.js'] },
+  ]);
+});
+
+test('a target without a name match is related to every test; one with a match keeps only its match', () => {
+  const dir = project(['src/a.js', 'src/b.js', 'src/a.test.js', 'test/other.js']);
+  assert.deepEqual(listTargets(dir, {}), [
+    { target: 'src/a.js', tests: ['src/a.test.js'] },
+    { target: 'src/b.js', tests: ['src/a.test.js', 'test/other.js'] },
   ]);
 });
 

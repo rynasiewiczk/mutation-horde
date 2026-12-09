@@ -5,6 +5,10 @@ const SKIP_DIRS = new Set(['node_modules', '.stryker-tmp', '.mutation', 'dist', 
 const SOURCE = /\.(?:[cm]?[jt]s|[jt]sx)$/;
 const DECLARATION = /\.d\.[cm]?ts$/;
 const TEST = /\.(?:test|spec)\.(?:[cm]?[jt]s|[jt]sx)$/;
+const TEST_DIR = /(?:^|\/)(?:tests?|__tests__)\//;
+
+/** A test by name (`a.test.js`) or by place (anything under a `test`, `tests` or `__tests__` folder). */
+const isTest = (file) => TEST.test(file) || TEST_DIR.test(file);
 
 function stem(file) {
   const base = file.slice(file.lastIndexOf('/') + 1);
@@ -35,8 +39,12 @@ export function listTargets(workspace, env = process.env) {
   const files = new Set();
   walk(workspace, '', nestedRoots(env), files);
   const sorted = [...files].sort();
-  const tests = sorted.filter((f) => TEST.test(f));
+  const tests = sorted.filter(isTest);
   return sorted
-    .filter((f) => !TEST.test(f))
-    .map((target) => ({ target, tests: tests.filter((t) => stem(t) === stem(target)) }));
+    .filter((f) => !isTest(f))
+    .map((target) => {
+      const named = tests.filter((t) => stem(t) === stem(target));
+      // No test carries the target's name (mocha's test/test.js, say): relate it to every test, so the run is not refused.
+      return { target, tests: named.length > 0 ? named : tests };
+    });
 }
