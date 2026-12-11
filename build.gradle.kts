@@ -1,7 +1,7 @@
 // Plugin versions are declared once here; the subprojects apply the plugins without a version.
 plugins {
     kotlin("jvm") version "2.3.20" apply false
-    id("org.jetbrains.intellij.platform") version "2.18.1" apply false
+    id("org.jetbrains.intellij.platform") version "2.20.1" apply false
 }
 
 // Manual validation run against the real tools (ADR 0027). Deliberately not a dependency of check or test:
