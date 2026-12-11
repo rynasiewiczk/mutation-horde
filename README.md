@@ -176,6 +176,14 @@ for the full 6.5k mutants.
 recorded oracles; see `validation/README.md`. Run it with `./gradlew validationTest` (`-PvalidationArgs="--adapter dart_mutant"`
 to pick one; on Windows set `VALIDATE_BASH` to Git Bash). It is not part of `check` or `test` and takes minutes per adapter.
 
+## IDE integration tests
+
+`./gradlew :ui:integrationTest` starts a real IntelliJ IDEA (2025.3) with the zip from `buildPlugin` installed and drives it
+with Starter + Driver (ADR 0034). Scenarios live in `ui/src/integrationTest/`, each on a fresh fixture copy in a temp
+directory whose path holds a space. It is not part of `check` or `test`. The first run downloads the IDE (several GB, cached
+in `out/` at the repository root, git-ignored). The IDE and Starter version is set once, in `ui/build.gradle.kts`
+(`integrationIdeVersion`).
+
 ## CI
 
 `mutation-controller run` is the headless front-end (ADR 0029). Run it from the project root.
