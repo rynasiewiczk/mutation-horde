@@ -1,3 +1,4 @@
+import java.time.Duration
 import org.jetbrains.intellij.platform.gradle.TestFrameworkType
 
 import pl.rynasiewicz.mutationtesting.release.PluginVersion
@@ -30,27 +31,22 @@ kotlin {
     compilerOptions { freeCompilerArgs.add("-jvm-default=no-compatibility") }
 }
 
-// The only place the IDE and the Starter/Driver version are chosen (ADR 0034). Starter's artifacts follow the
-// platform build of this IDE; a bump is its own commit.
+// The IDE the plugin compiles against and the one the testUi suite starts (ADR 0034). Starter's artifacts
+// follow its platform build; a bump is its own commit.
 val integrationIdeVersion = "2025.3"
 
 repositories {
     mavenCentral()
-    maven("https://cache-redirector.jetbrains.com/intellij-dependencies")
     intellijPlatform {
         defaultRepositories()
     }
 }
-
-val integrationTestSourceSet = sourceSets.create("integrationTest")
 
 dependencies {
     intellijPlatform {
         intellijIdea(integrationIdeVersion)
         bundledPlugin("com.intellij.modules.json")
         testFramework(TestFrameworkType.Platform)
-        // Starter and Driver only on the integrationTest source set (ADR 0034).
-        testFramework(TestFrameworkType.Starter, configurationName = "integrationTestImplementation")
     }
     // The platform supplies the Kotlin standard library, annotations and SLF4J; a second copy in the
     // plugin classloader clashes.
@@ -72,11 +68,14 @@ dependencies {
     testImplementation("junit:junit:4.13.2")
     testRuntimeOnly("org.junit.vintage:junit-vintage-engine:5.13.4")
 
-    "integrationTestImplementation"(kotlin("stdlib"))
-    // The platform artifacts exclude coroutines; Starter needs them in the test JVM.
-    "integrationTestImplementation"("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.10.2")
-    "integrationTestImplementation"("org.junit.jupiter:junit-jupiter:5.13.4")
-    "integrationTestRuntimeOnly"("org.junit.platform:junit-platform-launcher")
+    // Starter, Driver and JUnit Jupiter come with the platform plugin's testUi suite, on its own
+    // configurations only (ADR 0034). The platform artifacts exclude coroutines and the Starter graph
+    // pulls JUnit Vintage.
+    "testUiImplementation"(kotlin("stdlib"))
+    "testUiImplementation"("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.10.2")
+    "testUiImplementation"("org.junit.jupiter:junit-jupiter:5.13.4")
+    "testUiRuntimeOnly"("junit:junit:4.13.2")
+    "testUiRuntimeOnly"("org.junit.platform:junit-platform-launcher")
 }
 
 intellijPlatform {
@@ -130,17 +129,23 @@ val adapterContractTest by tasks.registering(Test::class) {
     outputs.upToDateWhen { false }
 }
 
-// Real IDE with the built zip installed (ADR 0034). Slow and needs a large IDE download on a cold cache, so it
-// is not part of `check`; run it with `./gradlew :ui:integrationTest`.
-val integrationTest by tasks.registering(Test::class) {
-    description = "Starts a real IDE with the built plugin zip (Starter + Driver)."
-    group = "verification"
-    testClassesDirs = integrationTestSourceSet.output.classesDirs
-    classpath = integrationTestSourceSet.runtimeClasspath
-    useJUnitPlatform()
-    dependsOn(tasks.buildPlugin)
-    systemProperty("path.to.build.plugin", tasks.buildPlugin.flatMap { it.archiveFile }.get().asFile.absolutePath)
-    systemProperty("integration.ide.version", integrationIdeVersion)
-    systemProperty("integration.fixtures.dir", layout.projectDirectory.dir("src/integrationTest/resources/fixtures").asFile.path)
+// Real IDE with the built zip installed (ADR 0034): the platform plugin's UI-test suite, src/testUi.
+// Slow and needs a large IDE download on a cold cache, so it is not part of `check`; run it with
+// `./gradlew :ui:testUi`. The suite sets path.to.build.plugin and ide.test.version.
+tasks.named<Test>("testUi") {
+    timeout.set(Duration.ofMinutes(20))
+    systemProperty("integration.fixtures.dir", layout.projectDirectory.dir("src/testUi/fixtures").asFile.path)
     outputs.upToDateWhen { false }
+}
+
+// Starter and Driver stay out of the classpaths of `test` and `adapterContractTest` (ADR 0034); checked by artifact
+// name before either runs, so a dependency added to the wrong configuration fails here and not in a scenario.
+val starterArtifacts = listOf("ide-starter", "driver-client", "driver-sdk", "driver-model")
+listOf(tasks.test, adapterContractTest).forEach { task ->
+    task.configure {
+        doFirst {
+            val offenders = classpath.files.filter { f -> starterArtifacts.any { f.name.contains(it) } }
+            check(offenders.isEmpty()) { "${path}: Starter/Driver artifacts on the classpath: $offenders" }
+        }
+    }
 }

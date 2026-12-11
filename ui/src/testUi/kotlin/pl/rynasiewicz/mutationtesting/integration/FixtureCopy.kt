@@ -9,20 +9,55 @@ import java.nio.file.StandardCopyOption
  * wizard, the adapter launch and the reports. Never shared between scenarios (ADR 0034).
  */
 object FixtureCopy {
+    /** Built or developer-run state that must never leak from the source tree into a scenario. */
+    private val SKIPPED = setOf("node_modules", "reports", ".stryker-tmp", "HISTORY.md", ".git")
+    private val SKIPPED_SUFFIX = ".local.json"
+
     /** An empty project directory. */
     fun empty(name: String): Path = Files.createTempDirectory("mutation it $name ")
 
-    /** A copy of `src/integrationTest/resources/fixtures/<fixture>`. */
-    fun of(fixture: String): Path {
-        val source = Path.of(requireNotNull(System.getProperty("integration.fixtures.dir")) { "integration.fixtures.dir not set" }, fixture)
+    /**
+     * A copy of `src/testUi/fixtures/<fixture>` that is a git repository with one commit, so a scenario can
+     * assert `git status --porcelain` is empty (cancel leaves no in-place mutation or temp directory behind).
+     */
+    fun of(fixture: String, fixturesDir: Path = defaultFixturesDir()): Path {
+        val source = fixturesDir.resolve(fixture)
         require(Files.isDirectory(source)) { "fixture not found: $source" }
         val target = empty(fixture)
         Files.walk(source).use { paths ->
-            paths.forEach { p ->
+            paths.filter { p -> !isSkipped(source.relativize(p)) }.forEach { p ->
                 val dest = target.resolve(source.relativize(p).toString())
                 if (Files.isDirectory(p)) Files.createDirectories(dest) else Files.copy(p, dest, StandardCopyOption.REPLACE_EXISTING)
             }
         }
+        Files.writeString(target.resolve(".gitignore"), "node_modules/\n.stryker-tmp/\n")
+        git(target, "init", "-q")
+        git(target, "add", "-A")
+        git(target, "-c", "user.name=fixture", "-c", "user.email=fixture@example.invalid", "commit", "-q", "-m", "fixture")
         return target
+    }
+
+    /** `git status --porcelain` of [dir]; empty means clean. */
+    fun gitStatus(dir: Path): String = git(dir, "status", "--porcelain")
+
+    fun delete(dir: Path) {
+        Files.walk(dir).use { paths -> paths.sorted(Comparator.reverseOrder()).forEach {
+                // Git marks object files read-only; Windows refuses to delete those.
+                it.toFile().setWritable(true)
+                Files.deleteIfExists(it)
+            } }
+    }
+
+    private fun isSkipped(relative: Path): Boolean =
+        relative.any { it.toString() in SKIPPED } || relative.fileName?.toString()?.endsWith(SKIPPED_SUFFIX) == true
+
+    private fun defaultFixturesDir(): Path =
+        Path.of(requireNotNull(System.getProperty("integration.fixtures.dir")) { "integration.fixtures.dir not set" })
+
+    private fun git(dir: Path, vararg args: String): String {
+        val process = ProcessBuilder(listOf("git") + args).directory(dir.toFile()).redirectErrorStream(true).start()
+        val output = process.inputStream.bufferedReader().readText()
+        check(process.waitFor() == 0) { "git ${args.joinToString(" ")} failed in $dir: $output" }
+        return output
     }
 }

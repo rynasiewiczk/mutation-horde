@@ -178,11 +178,11 @@ to pick one; on Windows set `VALIDATE_BASH` to Git Bash). It is not part of `che
 
 ## IDE integration tests
 
-`./gradlew :ui:integrationTest` starts a real IntelliJ IDEA (2025.3) with the zip from `buildPlugin` installed and drives it
-with Starter + Driver (ADR 0034). Scenarios live in `ui/src/integrationTest/`, each on a fresh fixture copy in a temp
+`./gradlew :ui:testUi` starts a real IntelliJ IDEA (2025.3) with the zip from `buildPlugin` installed and drives it
+with Starter + Driver (ADR 0034). Scenarios live in `ui/src/testUi/`, each on a fresh fixture copy in a temp
 directory whose path holds a space. It is not part of `check` or `test`. The first run downloads the IDE (several GB, cached
 in `out/` at the repository root, git-ignored). The IDE and Starter version is set once, in `ui/build.gradle.kts`
-(`integrationIdeVersion`).
+(`integrationIdeVersion`, shared with the compile target).
 
 ## CI
 
