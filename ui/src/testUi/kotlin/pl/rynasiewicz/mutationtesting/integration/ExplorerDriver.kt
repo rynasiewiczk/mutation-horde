@@ -7,6 +7,7 @@ import com.intellij.driver.sdk.getToolWindow
 import com.intellij.driver.sdk.ui.components.UiComponent
 import com.intellij.driver.sdk.ui.components.elements.JTreeUiComponent
 import com.intellij.driver.sdk.ui.ui
+import kotlin.time.Duration.Companion.seconds
 
 @Remote("javax.swing.JTree")
 interface JTreeRef {
@@ -73,5 +74,17 @@ class Explorer(private val driver: Driver) {
         val button = root.x(UiComponent::class.java) { byAccessibleName(name) }
         val ref = driver.cast(button.component, ActionButtonRef::class)
         driver.withContext(OnDispatcher.EDT) { ref.click() }
+    }
+
+    /** Runs the whole `src` target and waits until [reports] stored reports (each with its history entry) exist. */
+    fun runSrc(store: RunStore, reports: Int) {
+        select("src")
+        IdeScenario.eventually("Run enabled", describe = { state("Run") }) { isEnabled("Run") }
+        press("Run")
+        IdeScenario.eventually("$reports stored report(s)", 300.seconds, describe = { "files: ${store.files()}" }) { store.reports().size == reports && store.entries().size == reports }
+        press("Refresh")
+        IdeScenario.eventually("the Explorer shows the run", describe = { "rows: ${allRows()}" }) { allRows().any { it.contains("math.js") && it.contains("%") } }
+        // A refresh rebuilds the tree and drops its selection, which the Survivors actions need.
+        select("src")
     }
 }
