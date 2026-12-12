@@ -93,6 +93,7 @@ class AuditScenarioTest {
             explorer.refreshAndExpand()
             IdeScenario.eventually("the Explorer shows the changed tests", describe = { "rows: ${explorer.allRows()}" }) { explorer.allRows() != rowsBaseline }
             val rowsOutdated = explorer.allRows()
+            assertTrue(rowsOutdated.any { it.contains("Outdated") }, "the changed tests show as Outdated: $rowsOutdated")
             explorer.audit(store, 4)
             val audit2 = store.reportsInOrder()[3]
             assertEquals(

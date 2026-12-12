@@ -3,6 +3,7 @@ package pl.rynasiewicz.mutationtesting.integration
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
+import java.nio.file.Files
 import java.nio.file.Path
 import kotlin.time.Duration.Companion.seconds
 
@@ -41,12 +42,15 @@ class CancelScenarioTest {
 
             assertEquals(before, store.snapshot(), "stored reports and history are byte-identical")
             assertEquals("", FixtureCopy.gitStatus(project), "the fixture is clean (no in-place mutation left)")
+            // .stryker-tmp is git-ignored, so the status above cannot see a sandbox the cancelled run left behind.
+            val sandboxes = project.resolve(".stryker-tmp").let { dir -> if (Files.isDirectory(dir)) Files.list(dir).use { s -> s.map { it.fileName.toString() }.toList() } else emptyList() }
+            assertTrue(sandboxes.none { it.startsWith("sandbox") }, "no sandbox of the cancelled run is left: $sandboxes")
             IdeScenario.eventually("Run enabled after the cancel", describe = { explorer.state("Run") }) { explorer.isEnabled("Run") }
             IdeScenario.eventually("the src row explains the cancelled run", describe = { "rows: ${explorer.allRows()}" }) { explorer.allRows().any { it.contains("src") && it.contains("no score") && it.contains("cancelled") } }
 
             explorer.press("Run")
             IdeScenario.eventually("the next run stores a second report", 240.seconds, describe = { "files: ${store.files()}" }) { store.reports().size == 2 && store.entries().size == 2 }
-            IdeScenario.eventually("the cancelled-run note is gone", describe = { "rows: ${explorer.allRows()}" }) { explorer.allRows().none { it.contains("cancelled") } }
+            IdeScenario.eventually("the cancelled-run note is gone", describe = { "rows: ${explorer.allRows()}" }) { explorer.allRows().let { rows -> rows.none { it.contains("cancelled") } && rows.any { it.contains("src") && it.contains("%") } } }
         }
         FixtureCopy.delete(project)
     }

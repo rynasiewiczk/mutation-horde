@@ -52,6 +52,7 @@ class IgnoreScenarioTest {
             val marker = lines.indexOfFirst { it.contains("Stryker disable") }
             assertTrue(lines[marker + 1].contains("Number(s) + 0"), "the marker sits directly above the survivor's line: ${lines.subList(marker, marker + 2)}")
             assertTrue(lines[marker].contains("ArithmeticOperator"), "the marker names the mutator: ${lines[marker]}")
+            assertTrue(lines[marker].contains("next-line"), "the marker covers the next line only, not the file: ${lines[marker]}")
 
             explorer.runSrc(store, 2)
         }

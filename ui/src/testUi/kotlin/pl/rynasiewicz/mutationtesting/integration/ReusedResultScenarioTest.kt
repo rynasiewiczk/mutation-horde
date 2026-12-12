@@ -41,7 +41,7 @@ class ReusedResultScenarioTest {
             explorer.runTarget("math.js", project, store, 4)
             val mathAgain = store.entryOf(store.reportsInOrder()[3])
             assertFalse(math in reusedFiles(mathAgain), "math.js holds a Timeout and is re-tested: ${reusedFiles(mathAgain)}")
-            assertEquals("Timeout", StoredReport(store.reportsInOrder()[3]).mutants().first { it.first == math && it.second["status"].asText() == "Timeout" }.second["status"].asText())
+            assertTrue(StoredReport(store.reportsInOrder()[2]).mutants().any { it.first == math && it.second["status"].asText() == "Timeout" }, "the run it would reuse from holds a Timeout in math.js (the STATUS reason)")
 
             // A source edit makes that file Outdated and tests it again.
             val source = project.resolve(spaced)

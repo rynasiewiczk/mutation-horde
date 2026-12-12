@@ -18,7 +18,7 @@ object FixtureCopy {
 
     /**
      * A copy of `src/testUi/fixtures/<fixture>` that is a git repository with one commit, so a scenario can
-     * assert `git status --porcelain` is empty (cancel leaves no in-place mutation or temp directory behind).
+     * assert `git status --porcelain` is empty (cancel leaves no in-place mutation behind; git-ignored paths such as `.stryker-tmp/` and `reports/` are not seen, so check those separately).
      */
     fun of(fixture: String, fixturesDir: Path = defaultFixturesDir()): Path {
         val source = fixturesDir.resolve(fixture)
@@ -72,7 +72,7 @@ object FixtureCopy {
         return process.waitFor() to output
     }
 
-    /** Commits everything in [dir] (a run's reports included) so a later `git status` shows only what a scenario changes. */
+    /** Commits everything in [dir] (except git-ignored paths such as `reports/`) so a later `git status` shows only what a scenario changes. */
     fun commitAll(dir: Path, message: String = "baseline") {
         git(dir, "add", "-A")
         git(dir, "-c", "user.name=fixture", "-c", "user.email=fixture@example.invalid", "commit", "-q", "--allow-empty", "-m", message)

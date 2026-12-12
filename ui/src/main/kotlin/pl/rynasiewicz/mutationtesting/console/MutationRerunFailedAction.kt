@@ -18,7 +18,7 @@ import kotlin.io.path.exists
  * Rerun Failed for a mutation run: enabled from the run's own mutants through [RerunPlan], not from
  * the tree's failed leaves, so `statusMap` never decides what is re-mutated.
  */
-class MutationRerunFailedAction(container: ComponentContainer, private val properties: MutationConsoleProperties) :
+class MutationRerunFailedAction(container: ComponentContainer, val properties: MutationConsoleProperties) :
     AbstractRerunFailedTestsAction(container) {
     val configuration: MutationRunConfiguration get() = properties.configuration
 

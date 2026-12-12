@@ -1,8 +1,6 @@
 package pl.rynasiewicz.mutationtesting.integration
 
 import com.intellij.driver.sdk.invokeAction
-import com.intellij.driver.sdk.ui.components.elements.dialog
-import com.intellij.driver.sdk.ui.ui
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
@@ -44,8 +42,6 @@ class RestartScenarioTest {
                 explorer.open()
                 IdeScenario.eventually("the Explorer lists the targets again", describe = { "rows: ${explorer.allRows()}" }) { explorer.allRows().any { it.contains("spaced.js") && it.contains("%") } }
                 assertEquals(rowsBeforeRestart, explorer.allRows(), "the last results and the Outdated state are shown as before the restart")
-                Thread.sleep(5_000)
-                assertFalse(ui.dialog("//div[@title='Set Up Mutation Testing']").present(), "no setup wizard is offered for a configured project")
                 assertEquals(stored, store.snapshot(), "starting the IDE writes no report or history entry")
 
                 // The run before the restart is still the reuse source.

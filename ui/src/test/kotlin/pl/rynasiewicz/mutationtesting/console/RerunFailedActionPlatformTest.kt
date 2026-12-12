@@ -88,4 +88,13 @@ class RerunFailedActionPlatformTest : BasePlatformTestCase() {
         val profile = action.profile()
         assertNotNull(profile.getState(DefaultRunExecutor.getRunExecutorInstance(), environment) as? MutationRunState)
     }
+
+    fun `test the run result registers Rerun Failed as its restart action`() {
+        val action = action(setOf(Capability.FILE_TARGET), LastRun(run, invalid = false))
+        val properties = action.properties
+        val console = TextConsoleBuilderFactory.getInstance().createBuilder(project).console.also { Disposer.register(testRootDisposable, it) }
+        val handler = com.intellij.execution.process.NopProcessHandler()
+        val result = MutationRunState.result(console, handler, properties)
+        assertTrue(result.restartActions.single() is MutationRerunFailedAction)
+    }
 }

@@ -9,6 +9,8 @@ import com.intellij.execution.ExecutionResult
 import com.intellij.execution.Executor
 import com.intellij.execution.configurations.RunProfileState
 import com.intellij.execution.runners.ProgramRunner
+import com.intellij.execution.process.ProcessHandler
+import com.intellij.execution.ui.ConsoleView
 import com.intellij.execution.testframework.sm.SMTestRunnerConnectionUtil
 import com.intellij.execution.testframework.sm.runner.ui.SMTRunnerConsoleView
 import com.intellij.openapi.project.Project
@@ -84,12 +86,7 @@ class MutationRunState(
         val properties = MutationConsoleProperties(configuration, executor, MutantLocator(paths), settings, paths, capabilities)
         val handler = MutationProcessHandler { handler, cancel -> properties.lastRun = run(handler, cancel, request, reports, targetFiles) }
         val console = SMTestRunnerConnectionUtil.createAndAttachConsole(MutationConsoleProperties.FRAMEWORK, handler, properties)
-        val result = DefaultExecutionResult(console, handler)
-        // The Run window shows Rerun Failed Tests only for a restart action of the result, as JUnit registers its own.
-        val rerunFailed = properties.createRerunFailedTestsAction(console)
-        if (console is SMTRunnerConsoleView) rerunFailed.setModelProvider { console.resultsViewer }
-        result.setRestartActions(rerunFailed)
-        return result
+        return result(console, handler, properties)
     }
 
     /** Picks `${tests}` from discovery, run only when the run configuration sets no tests. */
@@ -179,6 +176,18 @@ class MutationRunState(
     }
 
     companion object {
+        /**
+         * The run's result with Rerun Failed Tests registered as its restart action: the Run window shows that button
+         * only for a restart action of the result, as JUnit registers its own.
+         */
+        fun result(console: ConsoleView, handler: ProcessHandler, properties: MutationConsoleProperties): DefaultExecutionResult {
+            val result = DefaultExecutionResult(console, handler)
+            val rerunFailed = properties.createRerunFailedTestsAction(console)
+            if (console is SMTRunnerConsoleView) rerunFailed.setModelProvider { console.resultsViewer }
+            result.setRestartActions(rerunFailed)
+            return result
+        }
+
         private const val EVENTS_FILE = "eventsFile"
         private const val REPORT_PATH = "reportPath"
         private const val REPORT_PREFIX = "mutation-report"
