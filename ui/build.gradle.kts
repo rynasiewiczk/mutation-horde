@@ -32,7 +32,7 @@ kotlin {
 }
 
 // The IDE the plugin compiles against and the one the testUi suite starts (ADR 0034). Starter's artifacts
-// follow its platform build; a bump is its own commit.
+// follow its platform build; a platform upgrade is its own commit.
 val integrationIdeVersion = "2025.3"
 
 repositories {
