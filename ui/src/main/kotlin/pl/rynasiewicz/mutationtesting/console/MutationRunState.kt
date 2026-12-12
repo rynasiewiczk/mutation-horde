@@ -10,6 +10,7 @@ import com.intellij.execution.Executor
 import com.intellij.execution.configurations.RunProfileState
 import com.intellij.execution.runners.ProgramRunner
 import com.intellij.execution.testframework.sm.SMTestRunnerConnectionUtil
+import com.intellij.execution.testframework.sm.runner.ui.SMTRunnerConsoleView
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.util.Disposer
 import pl.rynasiewicz.mutationtesting.config.ConfigLoader
@@ -83,7 +84,12 @@ class MutationRunState(
         val properties = MutationConsoleProperties(configuration, executor, MutantLocator(paths), settings, paths, capabilities)
         val handler = MutationProcessHandler { handler, cancel -> properties.lastRun = run(handler, cancel, request, reports, targetFiles) }
         val console = SMTestRunnerConnectionUtil.createAndAttachConsole(MutationConsoleProperties.FRAMEWORK, handler, properties)
-        return DefaultExecutionResult(console, handler)
+        val result = DefaultExecutionResult(console, handler)
+        // The Run window shows Rerun Failed Tests only for a restart action of the result, as JUnit registers its own.
+        val rerunFailed = properties.createRerunFailedTestsAction(console)
+        if (console is SMTRunnerConsoleView) rerunFailed.setModelProvider { console.resultsViewer }
+        result.setRestartActions(rerunFailed)
+        return result
     }
 
     /** Picks `${tests}` from discovery, run only when the run configuration sets no tests. */

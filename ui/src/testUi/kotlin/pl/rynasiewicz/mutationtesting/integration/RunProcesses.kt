@@ -5,7 +5,9 @@ import com.intellij.driver.model.OnDispatcher
 import com.intellij.driver.client.Remote
 import com.intellij.driver.client.service
 import com.intellij.driver.sdk.singleProject
+import com.intellij.driver.sdk.ui.components.UiComponent
 import com.intellij.driver.sdk.ui.ui
+import kotlin.time.Duration.Companion.seconds
 import java.nio.file.Files
 import java.nio.file.Path
 
@@ -57,6 +59,16 @@ class AdapterProcess(private val project: Path) {
     fun tree(): Set<Long> = candidates().flatMap { (pid, _) -> listOf(pid) + (ProcessHandle.of(pid).map { h -> h.descendants().map { it.pid() }.toList() }.orElse(emptyList())) }.toSet()
 }
 
+@Remote("com.intellij.openapi.actionSystem.impl.ActionButton")
+interface ActionButtonInfoRef {
+    fun getAction(): ActionInfoRef
+}
+
+@Remote("com.intellij.openapi.actionSystem.AnAction")
+interface ActionInfoRef {
+    fun getTemplateText(): String?
+}
+
 @Remote("com.intellij.execution.ExecutionManager")
 interface ExecutionManagerRef {
     fun getRunningProcesses(): Array<ProcessHandlerRef>
@@ -70,6 +82,18 @@ interface ProcessHandlerRef {
 /** The Run tool window's own controls. */
 object RunConsole {
     private val SUMMARY = Regex("""\d+ tests? (?:failed|passed)(?:, \d+ passed)?(?:, \d+ ignored)?""")
+
+    /** Template text of every toolbar button's action in the IDE window, to find a button whose accessible name is unset. */
+    fun buttons(driver: Driver): List<Pair<UiComponent, String>> =
+        driver.ui.xx("//div[@class='ActionButton']").list().map { it to runCatching { driver.cast(it.component, ActionButtonInfoRef::class).getAction().getTemplateText().orEmpty() }.getOrDefault("") }
+
+    /** Clicks the Run window's Rerun Failed Tests toolbar button. */
+    fun rerunFailed(driver: Driver) {
+        fun button() = buttons(driver).firstOrNull { it.second.contains("Rerun Failed") }?.first
+        IdeScenario.eventually("the Run window's Rerun Failed Tests button", describe = { "buttons: ${buttons(driver).map { it.second }}" }) { button() != null }
+        val target = button()!!
+        driver.withContext(OnDispatcher.EDT) { driver.cast(target.component, ActionButtonRef::class).click() }
+    }
 
     /** The result line the Run window shows for the last run (for example "1 test failed"), or null while there is none. */
     fun summary(driver: Driver): String? =

@@ -31,9 +31,29 @@ fun Driver.click(button: UiComponent) {
     withContext(OnDispatcher.EDT) { ref.doClick() }
 }
 
+enum class IndicatorWait { Strict, Lenient }
+
+/** One test context (config, system and plugin directories) that the IDE can be started on again and again. */
+class IdeSessions(private val context: com.intellij.ide.starter.ide.IDETestContext) {
+    /** Starts the IDE on the context, runs [block] against it and closes it; the next [start] finds the first one's state. */
+    fun start(settle: IndicatorWait = IndicatorWait.Strict, block: Driver.() -> Unit) {
+        context.runIdeWithDriver(runTimeout = 15.minutes).useDriverAndCloseIde {
+            when (settle) {
+                IndicatorWait.Strict -> waitForIndicators(5.minutes)
+                // The restarted IDE finishes its progress tasks within seconds (idea.log) but the driver's own indicator wait never returns on it.
+                IndicatorWait.Lenient -> runCatching { waitForIndicators(30.seconds) }
+            }
+            block()
+        }
+    }
+}
+
 /** Starts the IDE with the built zip on [project] and runs [block] against it; the IDE is closed afterwards. */
 object IdeScenario {
-    fun run(name: String, project: Path, block: Driver.() -> Unit) {
+    fun run(name: String, project: Path, block: Driver.() -> Unit) = sessions(name, project) { it.start(block = block) }
+
+    /** Installs the built zip once and hands out [IdeSessions] for a scenario that restarts the IDE on the same state. */
+    fun sessions(name: String, project: Path, body: (IdeSessions) -> Unit) {
         val zip = Path.of(requireNotNull(System.getProperty("path.to.build.plugin")) { "path.to.build.plugin not set" })
         check(Files.isRegularFile(zip)) { "built plugin zip missing: $zip" }
         val ideVersion = requireNotNull(System.getProperty("ide.test.version")) { "ide.test.version not set" }
@@ -43,10 +63,9 @@ object IdeScenario {
         )
         PluginConfigurator(context).installPluginFromPath(zip)
         context.addProjectToTrustedLocations(project)
-        context.runIdeWithDriver(runTimeout = 15.minutes).useDriverAndCloseIde {
-            waitForIndicators(5.minutes)
-            block()
-        }
+        // The second start of a context shows a modal AI promotion that blocks the driver; it is the IDE's, not the plugin's.
+        context.applyVMOptionsPatch { addSystemProperty("llm.show.ai.promotion.window.on.start", false) }
+        body(IdeSessions(context))
     }
 
     /** Polls [condition] until it holds; a failure names [what] and the last value seen by [describe]. */
