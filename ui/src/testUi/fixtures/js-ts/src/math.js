@@ -3,7 +3,7 @@ export function add(a, b) {
 }
 
 export function clamp(x, lo, hi) {
-  return Math.max(lo, Math.min(hi, x));
+  return Math.max(lo, Math.min(hi, x + 0));
 }
 
 export function isAdult(age) {

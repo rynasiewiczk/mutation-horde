@@ -17,14 +17,20 @@ import java.nio.file.Path
 
 /** Set Up Mutation Testing on the JS + TS fixture, in a real IDE (ADR 0034): state on disk and the result dialog. */
 class WizardScenarioTest {
+    private val mapper = com.fasterxml.jackson.databind.ObjectMapper()
     private val fixtures: Path = Path.of(requireNotNull(System.getProperty("integration.fixtures.dir")) { "integration.fixtures.dir not set" })
 
     @Test
     fun `the wizard proposes StrykerJS once, writes the config and every setup step is OK`() {
-        val project = FixtureCopy.of("js-ts", fixtures).also { FixtureCopy.npmCi(it) }
+        val project = FixtureCopy.of("js-ts", fixtures)
+        assertFalse(Files.exists(project.resolve("node_modules")), "the wizard's setup step installs the dependencies")
         runWizard(project)
-        assertTrue(Files.isRegularFile(project.resolve(".mutation-controller.json")), ".mutation-controller.json is written")
-        assertFalse(Files.readString(project.resolve(".mutation-controller.json")).isBlank())
+        assertTrue(Files.isDirectory(project.resolve("node_modules/@stryker-mutator/core")), "dependencies were installed by the setup step")
+        val config = mapper.readTree(project.resolve(".mutation-controller.json").toFile())
+        val workspaces = config["workspaces"]
+        assertEquals(1, workspaces.size(), "exactly one workspace, no overlapping roots (F8)")
+        assertTrue(workspaces[0]["adapter"]["describe"].any { it.asText().contains("adapters/strykerjs/") }, "the StrykerJS adapter is configured")
+        assertEquals(".", workspaces[0]["root"].asText())
         FixtureCopy.delete(project)
     }
 
@@ -45,9 +51,11 @@ class WizardScenarioTest {
             val texts = completeWizard()
             assertTrue(texts.any { it.startsWith("Mutation testing is ready") }, "setup is OK: $texts")
             // StrykerJS declares no build step, so the checklist has no "Adapter built" line.
-            for (step in listOf("Dependencies installed", "Adapter responds", "source files can be mutated", "have a matching test")) {
+            for (step in listOf("Dependencies installed", "Adapter responds", "7 source files can be mutated")) {
                 assertTrue(texts.any { it.contains(step) }, "step '$step' is OK: $texts")
             }
+            // F10 by naming only: src/strings.test.ts pairs beside its source; test/math.test.js does not (known limitation, spec).
+            assertTrue("1 of 2 have a matching test" in texts, "related tests step: $texts")
         }
     }
 }

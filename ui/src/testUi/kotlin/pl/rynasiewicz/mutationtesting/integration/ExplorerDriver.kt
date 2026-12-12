@@ -50,13 +50,11 @@ class Explorer(private val driver: Driver) {
         }
     }
 
-    /** What the Explorer shows now: the tree rows, the selection, and whether [name] is enabled. */
-    fun state(name: String): String {
-        val tree = tree()
-        val selected = runCatching { tree.collectSelectedPaths().map { it.path } }
-        val enabled = runCatching { root.x(UiComponent::class.java) { byAccessibleName(name) }.isEnabled() }
-        return "rows=${rows()} selected=$selected $name enabled=$enabled"
-    }
+    /** Whether the toolbar button named [name] is enabled. */
+    fun isEnabled(name: String): Boolean = root.x(UiComponent::class.java) { byAccessibleName(name) }.isEnabled()
+
+    /** What the Explorer shows now, for a failure message. */
+    fun state(name: String): String = "rows=${rows()} selected=${runCatching { tree().collectSelectedPaths().map { it.path } }} $name enabled=${runCatching { isEnabled(name) }}"
 
     /** Presses the toolbar button named [name] (the action's text). */
     fun press(name: String) {

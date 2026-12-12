@@ -1,7 +1,32 @@
 {
-  "comment": "Controller counts for a full run of target `src` on fixtures/js-ts (StrykerJS 10.1.1, vitest runner, mutation-ignore.json applied). Recorded 2026-12-12 from the controller CLI report, identical on 5 consecutive runs. Standalone Stryker counts differ: mutation-ignore.json is controller-only.",
-  "files": ["src/math.js", "src/strings.ts", "src/uncovered.js", "src/with space/spaced.js"],
+  "comment": "Controller counts for a full run of target `src` on fixtures/js-ts (StrykerJS 10.1.1, vitest runner, mutation-ignore.json applied). Recorded 2026-12-12 from the controller CLI report, identical on 3 consecutive runs after the last fixture change (5 before it). Standalone Stryker counts differ: mutation-ignore.json is controller-only. Score = (Killed + Timeout) / (Killed + Timeout + Survived + NoCoverage) = 19/29.",
+  "files": {
+    "src/math.js": { "Killed": 13, "Survived": 6, "Timeout": 2, "Ignored": 1 },
+    "src/strings.ts": { "Killed": 1, "Survived": 1, "CompileError": 2, "Ignored": 1 },
+    "src/uncovered.js": { "NoCoverage": 2 },
+    "src/with space/spaced.js": { "Killed": 3, "Survived": 1 }
+  },
   "absentFiles": ["src/ignored.js"],
-  "statuses": { "Killed": 17, "Survived": 8, "NoCoverage": 2, "Timeout": 2, "CompileError": 2, "RuntimeError": 0, "Ignored": 1 },
-  "exactTimeout": { "file": "src/math.js", "mutator": "UpdateOperator", "line": 16, "replacement": "n++" }
+  "statuses": { "Killed": 17, "Survived": 8, "NoCoverage": 2, "Timeout": 2, "CompileError": 2, "RuntimeError": 0, "Ignored": 2 },
+  "killedPlusTimeout": 19,
+  "timeouts": [
+    { "file": "src/math.js", "mutator": "BlockStatement", "line": 15, "replacement": "{}" },
+    { "file": "src/math.js", "mutator": "UpdateOperator", "line": 16, "replacement": "n++" }
+  ],
+  "ignored": [
+    { "file": "src/math.js", "mutator": "ArithmeticOperator", "line": 6, "replacement": "x - 0", "reasonContains": "mutation-ignore.json#1", "testedAs": "Survived" },
+    { "file": "src/strings.ts", "mutator": "ArithmeticOperator", "line": 11, "replacement": "1 - 2", "reasonContains": "src/strings.ts:10" }
+  ],
+  "equivalentSurvivors": [
+    "src/strings.ts line 6 `Number(s) - 0` (x + 0 equals x)"
+  ],
+  "testGapSurvivors": [
+    "src/math.js line 10 isAdult boundary (>= 18 asserted only for 30)",
+    "src/math.js line 22 LABEL ArrayDeclaration and StringLiteral mutants (static)",
+    "src/with space/spaced.js line 2 ConditionalExpression"
+  ],
+  "warnings": [
+    "strykerjs: 1 file(s) are excluded by path rules without mutators in mutation-ignore.json: they have no mutants and are not reported as Ignored: src/ignored.js",
+    "strykerjs: mutation-ignore.json#1 cannot be applied before testing: its 1 mutant(s) were tested, then relabelled Ignored"
+  ]
 }

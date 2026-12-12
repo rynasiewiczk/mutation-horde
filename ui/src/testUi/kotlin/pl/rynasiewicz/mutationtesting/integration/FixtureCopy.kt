@@ -47,12 +47,16 @@ object FixtureCopy {
     }
 
     /**
-     * Turns [dir] into a pnpm project: `pnpm import` converts package-lock.json to pnpm-lock.yaml (offline), the npm
+     * Turns [dir] into a pnpm project: `pnpm import` converts package-lock.json to pnpm-lock.yaml (it may read registry metadata), the npm
      * lockfile is removed, and the result is committed so the copy is clean again.
      */
     fun usePnpm(dir: Path) {
         val pnpm = if (System.getProperty("os.name").startsWith("Windows")) "pnpm.cmd" else "pnpm"
-        val process = ProcessBuilder(pnpm, "import").directory(dir.toFile()).redirectErrorStream(true).start()
+        val process = try {
+            ProcessBuilder(pnpm, "import").directory(dir.toFile()).redirectErrorStream(true).start()
+        } catch (e: java.io.IOException) {
+            throw IllegalStateException("pnpm is not installed or not on PATH; the pnpm scenario needs it (npm i -g pnpm): ${e.message}", e)
+        }
         val output = process.inputStream.bufferedReader().readText()
         check(process.waitFor() == 0) { "pnpm import failed in $dir: $output" }
         Files.delete(dir.resolve("package-lock.json"))

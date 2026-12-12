@@ -28,11 +28,15 @@ class JsTsFixtureTest {
     @Test
     fun `the expectation file is consistent and path-ignored files are absent`() {
         val expected = mapper.readTree(fixtures.resolve("js-ts.expected.json").toFile())
-        val s = expected["statuses"]
-        val names = listOf("Killed", "Survived", "NoCoverage", "Timeout", "CompileError", "RuntimeError", "Ignored")
-        assertEquals(names.toSet(), s.fieldNames().asSequence().toSet())
-        assertEquals(2, s["Timeout"].asInt())
-        assertFalse(expected["files"].any { it.asText() == "src/ignored.js" })
+        val statuses = expected["statuses"].properties().associate { it.key to it.value.asInt() }
+        assertEquals(setOf("Killed", "Survived", "NoCoverage", "Timeout", "CompileError", "RuntimeError", "Ignored"), statuses.keys)
+        val perFile = mutableMapOf<String, Int>()
+        for ((_, counts) in expected["files"].properties()) for ((status, n) in counts.properties()) perFile.merge(status, n.asInt(), Int::plus)
+        assertEquals(statuses.filterValues { it > 0 }, perFile, "per-file counts add up to the status totals")
+        assertEquals(expected["killedPlusTimeout"].asInt(), statuses.getValue("Killed") + statuses.getValue("Timeout"))
+        assertEquals(statuses.getValue("Timeout"), expected["timeouts"].size())
+        assertEquals(statuses.getValue("Ignored"), expected["ignored"].size())
+        assertFalse(expected["files"].has("src/ignored.js"))
         assertTrue(expected["absentFiles"].any { it.asText() == "src/ignored.js" })
         assertTrue(Files.isRegularFile(fixtures.resolve("js-ts/src/ignored.js")))
     }

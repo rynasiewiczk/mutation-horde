@@ -17,39 +17,59 @@ class FullRunScenarioTest {
 
     @Test
     fun `a full run stores one report and one history entry with the recorded counts`() {
-        val project = FixtureCopy.of("js-ts", fixtures).also { FixtureCopy.npmCi(it) }
+        val project = FixtureCopy.of("js-ts", fixtures)
         IdeScenario.run("fullrun", project) {
             completeWizard()
             val explorer = Explorer(this)
             explorer.open()
             explorer.select("src")
-            IdeScenario.eventually("Run enabled", describe = { explorer.state("Run") }) { explorer.state("Run").contains("enabled=Success(true)") }
+            IdeScenario.eventually("Run enabled", describe = { explorer.state("Run") }) { explorer.isEnabled("Run") }
             explorer.press("Run")
-            IdeScenario.eventually("one stored report and its history entry", 240.seconds, describe = { "files: ${runFiles(project)}" }) {
-                reports(project).size == 1 && entries(project).size == 1
+            IdeScenario.eventually("one stored report and its parsable history entry", 240.seconds, describe = { "files: ${runFiles(project)}" }) {
+                reports(project).size == 1 && entries(project).size == 1 && runCatching { mapper.readTree(entries(project).single().toFile()) }.isSuccess
             }
         }
         val report = mapper.readTree(reports(project).single().toFile())
         val entry = mapper.readTree(entries(project).single().toFile())
         val expected = mapper.readTree(fixtures.resolve("js-ts.expected.json").toFile())
-        val counts = statusCounts(report)
-        for ((status, count) in expected["statuses"].properties()) {
-            assertEquals(count.asInt(), counts[status.toString()] ?: 0, "status $status in $counts")
+
+        // Per file and in total, every status (absent ones count as zero), and the exact file set.
+        val perFile = report["files"].properties().associate { (path, f) -> path to f["mutants"].map { it["status"].asText() }.groupingBy { it }.eachCount() }
+        assertEquals(expected["files"].properties().map { it.key }.toSet(), perFile.keys, "the exact file set")
+        for ((path, counts) in expected["files"].properties()) {
+            assertEquals(counts.properties().associate { it.key to it.value.asInt() }, perFile.getValue(path), "statuses of $path")
         }
-        val killed = counts["Killed"] ?: 0
-        val timeout = counts["Timeout"] ?: 0
-        val denominator = killed + timeout + (counts["Survived"] ?: 0) + (counts["NoCoverage"] ?: 0)
-        val score = (killed + timeout) * 100.0 / denominator
-        val stored = entry["mutationScore"].asDouble()
-        assertTrue(Math.abs(stored - score) < 0.01 || Math.abs(stored * 100 - score) < 0.01, "history score $stored equals $score")
-        val files = report["files"].properties().map { it.key }.toSet()
-        for (path in expected["files"]) assertTrue(path.asText() in files, "${path.asText()} is in the report: $files")
-        for (path in expected["absentFiles"]) assertFalse(path.asText() in files, "${path.asText()} is path-ignored and absent: $files")
+        val totals = perFile.values.flatMap { it.entries }.groupBy({ it.key }, { it.value }).mapValues { it.value.sum() }
+        for ((status, count) in expected["statuses"].properties()) assertEquals(count.asInt(), totals[status] ?: 0, "status $status in $totals")
+        for (path in expected["absentFiles"]) assertFalse(path.asText() in perFile.keys, "${path.asText()} is path-ignored and absent")
+
+        // Killed and Timeout are one detected bucket; the infinite-loop mutants are Timeout (hit limit, not wall clock).
+        assertEquals(expected["killedPlusTimeout"].asInt(), (totals["Killed"] ?: 0) + (totals["Timeout"] ?: 0))
+        for (t in expected["timeouts"]) assertEquals("Timeout", mutantStatus(report, t), "timeout mutant $t")
+        for (i in expected["ignored"]) {
+            val m = mutant(report, i)
+            assertEquals("Ignored", m["status"].asText(), "ignored mutant $i")
+            assertTrue(m["statusReason"].asText().contains(i["reasonContains"].asText()), "reason of $i: ${m["statusReason"]}")
+            i["testedAs"]?.let { assertTrue(m["statusReason"].asText().contains("tested: ${it.asText()}"), "relabelled from a tested status: ${m["statusReason"]}") }
+        }
+
+        // The history entry: a full run, its score in percent, and the controller's warnings.
+        val killed = (totals["Killed"] ?: 0) + (totals["Timeout"] ?: 0)
+        val score = killed * 100.0 / (killed + (totals["Survived"] ?: 0) + (totals["NoCoverage"] ?: 0))
+        assertEquals(score, entry["mutationScore"].asDouble(), 0.01, "history score in percent")
+        assertFalse(entry["sampled"].asBoolean(), "a full run, not a sample")
+        val warnings = entry["warnings"].toString()
+        for (w in listOf("mutation-ignore.json#1 cannot be applied before testing", "src/ignored.js")) assertTrue(w in warnings, "warning '$w' in $warnings")
         FixtureCopy.delete(project)
     }
 
-    private fun statusCounts(report: JsonNode): Map<String, Int> =
-        report["files"].properties().flatMap { f -> f.value["mutants"].map { it["status"].asText() } }.groupingBy { it }.eachCount()
+    private fun mutant(report: JsonNode, key: JsonNode): JsonNode =
+        report["files"][key["file"].asText()]["mutants"].single { m ->
+            m["mutatorName"].asText() == key["mutator"].asText() && m["location"]["start"]["line"].asInt() == key["line"].asInt() &&
+                (m["replacement"]?.asText() ?: "") == key["replacement"].asText()
+        }
+
+    private fun mutantStatus(report: JsonNode, key: JsonNode) = mutant(report, key)["status"].asText()
 
     /** The controller's stored runs: `<run>.json` and its `<run>.json.entry.json` history entry. */
     private fun runFiles(project: Path): List<Path> {
