@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { greet, toNum, SUM } from '../src/strings';
+import { greet, toNum, SUM } from './strings';
 
 describe('strings', () => {
   it('greets', () => { expect(greet('x')).toBe('Hello, x'); });

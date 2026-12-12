@@ -46,6 +46,20 @@ object FixtureCopy {
         check(process.waitFor() == 0) { "npm ci failed in $dir: $output" }
     }
 
+    /**
+     * Turns [dir] into a pnpm project: `pnpm import` converts package-lock.json to pnpm-lock.yaml (offline), the npm
+     * lockfile is removed, and the result is committed so the copy is clean again.
+     */
+    fun usePnpm(dir: Path) {
+        val pnpm = if (System.getProperty("os.name").startsWith("Windows")) "pnpm.cmd" else "pnpm"
+        val process = ProcessBuilder(pnpm, "import").directory(dir.toFile()).redirectErrorStream(true).start()
+        val output = process.inputStream.bufferedReader().readText()
+        check(process.waitFor() == 0) { "pnpm import failed in $dir: $output" }
+        Files.delete(dir.resolve("package-lock.json"))
+        git(dir, "add", "-A")
+        git(dir, "-c", "user.name=fixture", "-c", "user.email=fixture@example.invalid", "commit", "-q", "-m", "pnpm")
+    }
+
     /** `npm test` in [dir]; the exit code and output. */
     fun npmTest(dir: Path): Pair<Int, String> {
         val npm = if (System.getProperty("os.name").startsWith("Windows")) "npm.cmd" else "npm"
