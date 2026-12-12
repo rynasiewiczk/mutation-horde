@@ -35,14 +35,26 @@ class Explorer(private val driver: Driver) {
     /** The Explorer's tree rows as text, expanded paths only. */
     fun rows(): List<String> = tree().collectExpandedPathsAsStrings()
 
-    /** Expands every row, then selects the first row whose text equals [text]. */
-    fun select(text: String) {
-        val tree = tree()
-        val ref = driver.cast(tree.component, JTreeRef::class)
+    /** Expands every row (a refresh rebuilds the tree collapsed). */
+    fun expandAll() {
+        val ref = driver.cast(tree().component, JTreeRef::class)
         driver.withContext(OnDispatcher.EDT) {
             var row = 0
             while (row < ref.getRowCount()) ref.expandRow(row++)
         }
+    }
+
+    /** The tree rows with every folder expanded. */
+    fun allRows(): List<String> {
+        expandAll()
+        return rows()
+    }
+
+    /** Expands every row, then selects the first row whose text equals [text]. */
+    fun select(text: String) {
+        val tree = tree()
+        val ref = driver.cast(tree.component, JTreeRef::class)
+        expandAll()
         IdeScenario.eventually("a tree row '$text'", describe = { "rows: ${rows()}" }) {
             val index = tree.collectExpandedPaths().firstOrNull { it.path.lastOrNull()?.let { l -> l == text || l.startsWith("$text ") } == true }?.row ?: return@eventually false
             driver.withContext(OnDispatcher.EDT) { ref.setSelectionRow(index) }

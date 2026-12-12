@@ -72,6 +72,12 @@ object FixtureCopy {
         return process.waitFor() to output
     }
 
+    /** Commits everything in [dir] (a run's reports included) so a later `git status` shows only what a scenario changes. */
+    fun commitAll(dir: Path, message: String = "baseline") {
+        git(dir, "add", "-A")
+        git(dir, "-c", "user.name=fixture", "-c", "user.email=fixture@example.invalid", "commit", "-q", "--allow-empty", "-m", message)
+    }
+
     /** `git status --porcelain` of [dir]; empty means clean. */
     fun gitStatus(dir: Path): String = git(dir, "status", "--porcelain")
 
