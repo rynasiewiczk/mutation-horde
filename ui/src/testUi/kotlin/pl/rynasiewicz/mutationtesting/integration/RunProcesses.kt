@@ -5,6 +5,7 @@ import com.intellij.driver.model.OnDispatcher
 import com.intellij.driver.client.Remote
 import com.intellij.driver.client.service
 import com.intellij.driver.sdk.singleProject
+import com.intellij.driver.sdk.ui.ui
 import java.nio.file.Files
 import java.nio.file.Path
 
@@ -68,6 +69,12 @@ interface ProcessHandlerRef {
 
 /** The Run tool window's own controls. */
 object RunConsole {
+    private val SUMMARY = Regex("""\d+ tests? (?:failed|passed)(?:, \d+ passed)?(?:, \d+ ignored)?""")
+
+    /** The result line the Run window shows for the last run (for example "1 test failed"), or null while there is none. */
+    fun summary(driver: Driver): String? =
+        driver.ui.xx("//div[@class='IdeFrameImpl']").list().flatMap { f -> f.getAllTexts().map { it.text } }.firstNotNullOfOrNull { SUMMARY.find(it)?.value }
+
     /**
      * Does what the Run window's Stop button does: destroys the running process handlers of the project. The button's
      * action is disabled without the Run content as its context, which a driver call cannot supply.
