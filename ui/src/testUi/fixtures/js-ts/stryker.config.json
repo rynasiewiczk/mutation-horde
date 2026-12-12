@@ -1,0 +1,9 @@
+{
+  "testRunner": "vitest",
+  "checkers": ["typescript"],
+  "tsconfigFile": "tsconfig.json",
+  "mutate": ["src/**/*.js", "src/**/*.ts"],
+  "reporters": ["json", "clear-text"],
+  "coverageAnalysis": "perTest",
+  "timeoutMS": 5000
+}

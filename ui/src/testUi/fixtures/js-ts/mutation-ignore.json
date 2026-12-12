@@ -1,0 +1,6 @@
+{
+  "rules": [
+    { "path": "src/ignored.js", "reason": "path rule without mutators" },
+    { "call": "Math.max", "mutators": ["ArithmeticOperator"], "reason": "call rule with mutators" }
+  ]
+}

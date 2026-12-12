@@ -1,0 +1,7 @@
+{
+  "comment": "Controller counts for a full run of target `src` on fixtures/js-ts (StrykerJS 10.1.1, vitest runner, mutation-ignore.json applied). Recorded 2026-12-12 from the controller CLI report, identical on 5 consecutive runs. Standalone Stryker counts differ: mutation-ignore.json is controller-only.",
+  "files": ["src/math.js", "src/strings.ts", "src/uncovered.js", "src/with space/spaced.js"],
+  "absentFiles": ["src/ignored.js"],
+  "statuses": { "Killed": 17, "Survived": 8, "NoCoverage": 2, "Timeout": 2, "CompileError": 2, "RuntimeError": 0, "Ignored": 1 },
+  "exactTimeout": { "file": "src/math.js", "mutator": "UpdateOperator", "line": 16, "replacement": "n++" }
+}

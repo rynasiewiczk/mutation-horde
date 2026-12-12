@@ -37,6 +37,23 @@ object FixtureCopy {
         return target
     }
 
+    /** `npm ci --ignore-scripts` in [dir]: exact lockfile versions, no lifecycle scripts of downloaded packages. */
+    fun npmCi(dir: Path) {
+        val npm = if (System.getProperty("os.name").startsWith("Windows")) "npm.cmd" else "npm"
+        val process = ProcessBuilder(npm, "ci", "--ignore-scripts", "--no-audit", "--no-fund")
+            .directory(dir.toFile()).redirectErrorStream(true).start()
+        val output = process.inputStream.bufferedReader().readText()
+        check(process.waitFor() == 0) { "npm ci failed in $dir: $output" }
+    }
+
+    /** `npm test` in [dir]; the exit code and output. */
+    fun npmTest(dir: Path): Pair<Int, String> {
+        val npm = if (System.getProperty("os.name").startsWith("Windows")) "npm.cmd" else "npm"
+        val process = ProcessBuilder(npm, "test").directory(dir.toFile()).redirectErrorStream(true).start()
+        val output = process.inputStream.bufferedReader().readText()
+        return process.waitFor() to output
+    }
+
     /** `git status --porcelain` of [dir]; empty means clean. */
     fun gitStatus(dir: Path): String = git(dir, "status", "--porcelain")
 
