@@ -134,6 +134,8 @@ val adapterContractTest by tasks.registering(Test::class) {
 // `./gradlew :ui:testUi`. The suite sets path.to.build.plugin and ide.test.version.
 tasks.named<Test>("testUi") {
     timeout.set(Duration.ofMinutes(20))
+    // A blocked IDE (a modal dialog) would otherwise hold a scenario for far longer than the task timeout.
+    systemProperty("junit.jupiter.execution.timeout.testable.method.default", "15m")
     systemProperty("integration.fixtures.dir", layout.projectDirectory.dir("src/testUi/fixtures").asFile.path)
     outputs.upToDateWhen { false }
 }
