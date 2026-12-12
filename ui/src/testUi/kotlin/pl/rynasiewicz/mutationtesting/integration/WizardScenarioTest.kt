@@ -42,44 +42,12 @@ class WizardScenarioTest {
     /** Opens the wizard, ticks nothing it has not proposed, finishes it and asserts the result dialog reports a ready setup. */
     private fun runWizard(project: Path) {
         IdeScenario.run("wizard", project) {
-            val rows = openWizardAndReadRows()
-            assertEquals(1, rows.size, "one workspace row for the JS and TS fixture (no overlapping rows): $rows")
-            assertTrue(rows.single().values.any { it.contains("StrykerJS") }, "StrykerJS is proposed: $rows")
-            finishWizard()
-            val result = ui.dialog("//div[@title='Mutation Testing Setup']")
-            IdeScenario.eventually("the setup result", 600.seconds) { result.present() }
-            val texts = result.getAllTexts().map { it.text }
+            val texts = completeWizard()
             assertTrue(texts.any { it.startsWith("Mutation testing is ready") }, "setup is OK: $texts")
             // StrykerJS declares no build step, so the checklist has no "Adapter built" line.
             for (step in listOf("Dependencies installed", "Adapter responds", "source files can be mutated", "have a matching test")) {
                 assertTrue(texts.any { it.contains(step) }, "step '$step' is OK: $texts")
             }
-            click(result.button("Close"))
         }
-    }
-
-    private fun Driver.openWizardAndReadRows(): List<Map<Int, String>> {
-        invokeAction("pl.rynasiewicz.mutationtesting.SetUpMutationTesting", now = false)
-        val wizard = ui.dialog("//div[@title='Set Up Mutation Testing']")
-        IdeScenario.eventually("the wizard dialog", 120.seconds) { wizard.present() }
-        val table = wizard.table()
-        IdeScenario.eventually("the workspace rows") { table.rowCount() > 0 }
-        return table.content().values.toList()
-    }
-
-    private fun Driver.finishWizard() {
-        val wizard: DialogUiComponent = ui.dialog("//div[@title='Set Up Mutation Testing']")
-        fun texts() = wizard.getAllTexts().map { it.text }
-        repeat(6) {
-            if (wizard.button("Finish").isEnabled()) {
-                click(wizard.button("Finish"))
-                return
-            }
-            val before = texts()
-            IdeScenario.eventually("Next enabled", describe = { "texts: ${texts()}" }) { wizard.button("Next").isEnabled() }
-            click(wizard.button("Next"))
-            IdeScenario.eventually("the next wizard step", 120.seconds, describe = { "still: ${texts()} checked=${runCatching { wizard.table().getValueAt(0, 0) }} next=${wizard.button("Next").isEnabled()}" }) { texts() != before }
-        }
-        throw AssertionError("Finish never became enabled; texts: ${texts()}")
     }
 }
