@@ -57,6 +57,7 @@ class Explorer(private val driver: Driver) {
         val ref = driver.cast(tree.component, JTreeRef::class)
         expandAll()
         IdeScenario.eventually("a tree row '$text'", describe = { "rows: ${rows()}" }) {
+            expandAll()
             val index = tree.collectExpandedPaths().firstOrNull { it.path.lastOrNull()?.let { l -> l == text || l.startsWith("$text ") } == true }?.row ?: return@eventually false
             driver.withContext(OnDispatcher.EDT) { ref.setSelectionRow(index) }
             true
@@ -101,5 +102,24 @@ class Explorer(private val driver: Driver) {
         IdeScenario.eventually("Audit Ignores enabled", describe = { state("Audit Ignores") }) { isEnabled("Audit Ignores") }
         press("Audit Ignores")
         IdeScenario.eventually("$reports stored report(s)", 300.seconds, describe = { "files: ${store.files()}" }) { store.reports().size == reports && store.entries().size == reports }
+    }
+
+    /**
+     * Runs [target] (a tree row) and waits until [reports] stored reports exist; true when an adapter process was seen
+     * while waiting (a run that reuses every file starts none).
+     */
+    fun runTarget(target: String, project: java.nio.file.Path, store: RunStore, reports: Int): Boolean {
+        val adapter = AdapterProcess(project)
+        select(target)
+        IdeScenario.eventually("Run enabled", describe = { state("Run") }) { isEnabled("Run") }
+        press("Run")
+        var started = false
+        IdeScenario.eventually("$reports stored report(s)", 300.seconds, describe = { "files: ${store.files()}" }) {
+            if (adapter.eventsFile() != null) started = true
+            store.reports().size == reports && store.entries().size == reports
+        }
+        press("Refresh")
+        IdeScenario.eventually("the tree after the run", describe = { "rows: ${allRows()}" }) { allRows().any { it.contains("math.js") } }
+        return started
     }
 }
