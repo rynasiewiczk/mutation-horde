@@ -1,5 +1,7 @@
 package pl.rynasiewicz.mutationtesting.integration
 
+import com.fasterxml.jackson.databind.JsonNode
+import com.fasterxml.jackson.databind.ObjectMapper
 import java.nio.file.Files
 import java.nio.file.Path
 import java.security.MessageDigest
@@ -11,6 +13,12 @@ class RunStore(private val project: Path) {
     fun files(): List<Path> = if (Files.isDirectory(dir)) Files.list(dir).use { it.toList() } else emptyList()
 
     fun reports(): List<Path> = files().filter { val n = it.fileName.toString(); n.endsWith(".json") && !n.endsWith(".entry.json") && !n.endsWith(".attempts.json") }
+
+    /** The history entry stored beside [report]. */
+    fun entryOf(report: Path): JsonNode = ObjectMapper().readTree(report.resolveSibling(report.fileName.toString() + ".entry.json").toFile())
+
+    /** The stored reports oldest first (their names are run timestamps). */
+    fun reportsInOrder(): List<Path> = reports().sortedBy { it.fileName.toString() }
 
     fun entries(): List<Path> = files().filter { it.fileName.toString().endsWith(".entry.json") }
 

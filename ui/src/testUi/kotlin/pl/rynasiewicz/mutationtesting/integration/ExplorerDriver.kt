@@ -87,4 +87,19 @@ class Explorer(private val driver: Driver) {
         // A refresh rebuilds the tree and drops its selection, which the Survivors actions need.
         select("src")
     }
+
+    /** Refreshes and waits until the tree is rebuilt, with every folder expanded. */
+    fun refreshAndExpand() {
+        press("Refresh")
+        IdeScenario.eventually("the tree after a refresh", describe = { "rows: ${allRows()}" }) { allRows().any { it.contains("math.js") } }
+        select("src")
+    }
+
+    /** Presses Audit Ignores on the selected target and waits until [reports] stored reports exist. */
+    fun audit(store: RunStore, reports: Int) {
+        select("src")
+        IdeScenario.eventually("Audit Ignores enabled", describe = { state("Audit Ignores") }) { isEnabled("Audit Ignores") }
+        press("Audit Ignores")
+        IdeScenario.eventually("$reports stored report(s)", 300.seconds, describe = { "files: ${store.files()}" }) { store.reports().size == reports && store.entries().size == reports }
+    }
 }
