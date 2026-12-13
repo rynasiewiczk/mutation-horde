@@ -131,6 +131,28 @@ class SessionTest(unittest.TestCase):
             with self.assertRaises(oracle.PlanError):
                 oracle.insert_marker(p, 9, "// m")
 
+    def test_append_comment_keeps_line_endings(self):
+        with tempfile.TemporaryDirectory() as d:
+            p = os.path.join(d, "A.cs")
+            with open(p, "wb") as f:
+                f.write(b"a\r\nb\r\n")
+            oracle.append_comment(p, 2, "// c")
+            with open(p, "rb") as f:
+                self.assertEqual(f.read(), b"a\r\nb // c\r\n")
+            with self.assertRaises(oracle.PlanError):
+                oracle.append_comment(p, 3, "// c")
+
+    def test_diff_run_mutants_must_sit_on_the_changed_line(self):
+        def at(*lines):
+            return {"files": {"a": {"mutants": [{"status": "Killed", "location": {"start": {"line": n}}} for n in lines]}}}
+        block = {"files": {"a": {"mutants": [{"status": "Killed", "location": {"start": {"line": 3}, "end": {"line": 8}}}]}}}
+        self.assertEqual(oracle.lines_problems(block, 5), [])  # a block removal covering the line
+        self.assertTrue(oracle.lines_problems(block, 9))
+        self.assertEqual(oracle.lines_problems(at(5, 5), 5), [])
+        self.assertTrue(oracle.lines_problems(at(5, 6), 5))
+        self.assertTrue(oracle.lines_problems(at(), 5))
+        self.assertEqual(oracle.lines_problems(at(), 5, expect_any=False), [])
+
     def test_exit_codes_per_case(self):
         ok = oracle.exit_ok
         for case in ("full", "reuse", "edit", "ignore"):
@@ -148,19 +170,42 @@ class SessionTest(unittest.TestCase):
         self.assertTrue(oracle.reuse_problems("nothing"))
         self.assertEqual(oracle.reuse_problems("Reused 1 of 2 files", expect_all=False), [])
 
-    def test_ignore_delta(self):
-        before = {"files": {"a.js": {"mutants": [{"status": "Survived"}, {"status": "Killed"}, {"status": "Timeout"}]}}}
+    def test_ignore_is_counted_by_the_mutants_naming_the_marker(self):
+        before = {"files": {"a.js": {"mutants": [{"status": "Survived"}, {"status": "Ignored"}, {"status": "Timeout"}]}}}
+        # the marker ignores one mutant and another changes status because of it: the Ignored total does not move
         after = {"files": {"a.js": {"mutants": [
             {"status": "Ignored", "statusReason": "(ignored by a.js:7)"}, {"status": "Killed"}, {"status": "Timeout"}]}}}
         self.assertEqual(oracle.ignore_problems(before, after, "a.js", 7), [])
         self.assertTrue(oracle.ignore_problems(before, after, "a.js", 8))  # reason names another line
         self.assertTrue(oracle.ignore_problems(before, after, "a.js", 7, expected_delta=2))
+        self.assertEqual(oracle.ignore_problems(before, after, "a.js", 7, expected_delta=1), [])
         self.assertTrue(oracle.ignore_problems(before, before, "a.js", 7))  # nothing ignored
         grown = {"files": {"a.js": {"mutants": after["files"]["a.js"]["mutants"] + [{"status": "Killed"}]}}}
         self.assertTrue(any("total" in x for x in oracle.ignore_problems(before, grown, "a.js", 7)))
-        moved = {"files": {"a.js": {"mutants": [
-            {"status": "Ignored", "statusReason": "(ignored by a.js:7)"}, {"status": "Survived"}, {"status": "Survived"}]}}}
-        self.assertTrue(oracle.ignore_problems(before, moved, "a.js", 7))  # a Timeout became Survived
+
+class SessionCliTest(unittest.TestCase):
+    def test_subcommand_exit_codes(self):
+        with tempfile.TemporaryDirectory() as d:
+            cfg = os.path.join(d, "c.json")
+            with open(cfg, "w") as f:
+                json.dump({"workspaces": [{"name": "w", **ws("pit")}]}, f)
+            self.assertEqual(oracle.main(["plan", "--config", cfg, "--workspace", "w", "--adapter", "pit"]), 0)
+            self.assertEqual(oracle.main(["plan", "--config", cfg, "--workspace", "w", "--adapter", "dart"]), 2)
+            self.assertEqual(oracle.main(["plan", "--config", cfg, "--workspace", "x", "--adapter", "pit"]), 2)
+            self.assertEqual(oracle.main(["exit-ok", "--case", "full", "--rc", "2"]), 0)
+            self.assertEqual(oracle.main(["exit-ok", "--case", "full", "--rc", "1"]), 1)
+            before, after = os.path.join(d, "b.json"), os.path.join(d, "a.json")
+            with open(before, "w") as f:
+                json.dump(report("Survived", "Killed"), f)
+            with open(after, "w") as f:
+                json.dump({"files": {"a.cs": {"mutants": [{"status": "Ignored", "statusReason": "x a.cs:3"}, {"status": "Killed"}]}}}, f)
+            self.assertEqual(oracle.main(["ignore-check", "--before", before, "--after", after, "--file", "a.cs", "--line", "3"]), 0)
+            self.assertEqual(oracle.main(["ignore-check", "--before", before, "--after", before, "--file", "a.cs", "--line", "3"]), 1)
+            self.assertEqual(oracle.main(["ignore-check", "--before", before, "--after", os.path.join(d, "none"), "--file", "a.cs", "--line", "3"]), 2)
+            log = os.path.join(d, "l.log")
+            with open(log, "w") as f:
+                f.write("Reused 2 of 2 files")
+            self.assertEqual(oracle.main(["reuse-check", "--log", log]), 0)
 
 
 HEAD = ("## Friction log\n\n| id | date | adapter | IDE/build | severity | description | status |\n"

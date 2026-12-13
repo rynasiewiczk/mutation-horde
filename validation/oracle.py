@@ -5,6 +5,9 @@
 Both reports are mutation-testing-elements JSON. Compares only the files the plugin report covers. Compares total mutants, the per-status counts (Killed and Timeout counted together) and the score
 (killed+timeout over killed+survived+noCoverage+timeout; Ignored, CompileError and RuntimeError are out of it).
 Exit codes: 0 equal, 1 a value differs, 2 unreadable or malformed report.
+
+Also the logic behind validation/cli_session.sh: subcommands plan, marker, insert-marker, counts, ignore-check, reuse-check,
+exit-ok (same exit codes: 0 ok, 1 a check failed, 2 unusable input or a workspace that does not fit the adapter).
 """
 import argparse
 import json
@@ -137,6 +140,34 @@ def insert_marker(path, line, comment):
         f.write(b"\n".join(lines))
 
 
+def append_comment(path, line, comment):
+    """Appends ` <comment>` to 1-based `line`, keeping the file's line endings."""
+    with open(path, "rb") as f:
+        lines = f.read().split(b"\n")
+    if not 1 <= line <= len(lines) - (1 if lines[-1] == b"" else 0):
+        raise PlanError(f"{path} has no line {line}")
+    t = lines[line - 1]
+    cr = t.endswith(b"\r")
+    lines[line - 1] = (t[:-1] if cr else t) + b" " + comment.encode("utf-8") + (b"\r" if cr else b"")
+    with open(path, "wb") as f:
+        f.write(b"\n".join(lines))
+
+
+def lines_problems(report, line, expect_any=True):
+    """Every mutant of a diff run covers the changed line (a block removal spans several); at least one exists unless `expect_any` is false."""
+    muts = [m for f in report["files"].values() for m in f.get("mutants", [])]
+
+    def span(m):
+        loc = m.get("location", {})
+        start = loc.get("start", {}).get("line")
+        return start, loc.get("end", {}).get("line", start)
+    out = [f"mutant at lines {span(m)} (changed line is {line})" for m in muts
+           if not (span(m)[0] is not None and span(m)[0] <= line <= span(m)[1])]
+    if expect_any and not muts:
+        out.append("the diff run reported no mutant")
+    return out
+
+
 def exit_ok(case, rc):
     return rc in EXIT_CODES[case]
 
@@ -152,23 +183,29 @@ def reuse_problems(log, expect_all=True):
 
 
 def ignore_problems(before, after, marker_file, marker_line, expected_delta=None):
-    """The ignore case: Ignored grows by the delta, nothing else changes except what moved into Ignored."""
+    """The ignore case: the marker ignores `expected_delta` mutants (at least one) and no mutant appears or vanishes.
+
+    Counted by the mutants whose reason names the marker, not by the change in the Ignored total: ignoring one mutant can
+    change another's status (Stryker.NET stops filtering a block removal once its inner mutant is ignored)."""
     b, a = summarise(before), summarise(after)
     out = []
     if b["mutants"] != a["mutants"]:
         out.append(f"total mutants changed: {b['mutants']} -> {a['mutants']}")
-    delta = a["statuses"].get("Ignored", 0) - b["statuses"].get("Ignored", 0)
-    if delta < 1 or (expected_delta is not None and delta != expected_delta):
-        out.append(f"Ignored delta {delta}, expected {'at least 1' if expected_delta is None else expected_delta}")
-    bb, ab = _bucketed(b["statuses"]), _bucketed(a["statuses"])
-    for s in sorted((set(bb) | set(ab)) - {"Ignored"}):
-        if ab.get(s, 0) > bb.get(s, 0):
-            out.append(f"{s} grew: {bb.get(s, 0)} -> {ab.get(s, 0)}")
     tag = f"{os.path.basename(marker_file)}:{marker_line}"
-    if not any(m.get("status") == "Ignored" and tag in str(m.get("statusReason", ""))
-               for f in after["files"].values() for m in f.get("mutants", [])):
-        out.append(f"no Ignored mutant has a reason naming {tag}")
+    named = sum(1 for f in after["files"].values() for m in f.get("mutants", [])
+                if m.get("status") == "Ignored" and tag in str(m.get("statusReason", "")))
+    if named < 1 or (expected_delta is not None and named != expected_delta):
+        out.append(f"{named} Ignored mutants name {tag}, expected {'at least 1' if expected_delta is None else expected_delta}")
     return out
+
+
+def _config_workspace(path, name):
+    try:
+        with open(path, encoding="utf-8") as f:
+            cfg = json.load(f)
+        return next(w for w in cfg["workspaces"] if w.get("name") == name)
+    except (OSError, ValueError, KeyError, StopIteration) as e:
+        raise PlanError(f"no workspace {name!r} in {path}: {e!r}")
 
 
 def main(argv):
@@ -177,18 +214,79 @@ def main(argv):
     c = sub.add_parser("compare")
     c.add_argument("--standalone", required=True)
     c.add_argument("--plugin", required=True)
+    c = sub.add_parser("plan", help="print dialect=, reuse=, since_warns= for a workspace; exit 2 when it does not fit the adapter")
+    c.add_argument("--config", required=True)
+    c.add_argument("--workspace", required=True)
+    c.add_argument("--adapter", required=True)
+    c = sub.add_parser("marker", help="print the marker comment for a dialect")
+    c.add_argument("--dialect", required=True)
+    c.add_argument("--filter", default=None)
+    c.add_argument("--reason", required=True)
+    c = sub.add_parser("insert-marker")
+    c.add_argument("--file", required=True)
+    c.add_argument("--line", type=int, required=True)
+    c.add_argument("--comment", required=True)
+    c = sub.add_parser("append-comment")
+    c.add_argument("--file", required=True)
+    c.add_argument("--line", type=int, required=True)
+    c.add_argument("--comment", required=True)
+    c = sub.add_parser("lines-check", help="every mutant of a report is on --line")
+    c.add_argument("--report", required=True)
+    c.add_argument("--line", type=int, required=True)
+    c.add_argument("--allow-empty", action="store_true")
+    c = sub.add_parser("counts", help="print total=, ignored=, unknown= of a report")
+    c.add_argument("--report", required=True)
+    c = sub.add_parser("ignore-check")
+    c.add_argument("--before", required=True)
+    c.add_argument("--after", required=True)
+    c.add_argument("--file", required=True)
+    c.add_argument("--line", type=int, required=True)
+    c.add_argument("--expected-delta", type=int, default=None)
+    c = sub.add_parser("reuse-check")
+    c.add_argument("--log", required=True)
+    c.add_argument("--not-all", action="store_true")
+    c = sub.add_parser("exit-ok")
+    c.add_argument("--case", required=True, choices=sorted(EXIT_CODES))
+    c.add_argument("--rc", type=int, required=True)
     args = p.parse_args(argv)
     try:
-        diffs = differences(load(args.standalone), load(args.plugin))
-    except ReportError as e:
+        if args.cmd == "plan":
+            plan = session_plan(_config_workspace(args.config, args.workspace), args.adapter)
+            print(f"dialect={plan['dialect']}\nreuse={int(plan['reuse'])}\nsince_warns={int(plan['since_warns'])}")
+            return 0
+        if args.cmd == "marker":
+            print(marker_comment(args.dialect, args.filter, args.reason))
+            return 0
+        if args.cmd == "insert-marker":
+            insert_marker(args.file, args.line, args.comment)
+            return 0
+        if args.cmd == "append-comment":
+            append_comment(args.file, args.line, args.comment)
+            return 0
+        if args.cmd == "counts":
+            s = summarise(load(args.report))
+            print(f"total={s['mutants']}\nignored={s['statuses'].get('Ignored', 0)}\nunknown={','.join(s['unknown'])}")
+            return 0
+        if args.cmd == "ignore-check":
+            problems = ignore_problems(load(args.before), load(args.after), args.file, args.line, args.expected_delta)
+        elif args.cmd == "lines-check":
+            problems = lines_problems(load(args.report), args.line, expect_any=not args.allow_empty)
+        elif args.cmd == "reuse-check":
+            with open(args.log, encoding="utf-8", errors="replace") as f:
+                problems = reuse_problems(f.read(), expect_all=not args.not_all)
+        elif args.cmd == "exit-ok":
+            return 0 if exit_ok(args.case, args.rc) else 1
+        else:
+            problems = differences(load(args.standalone), load(args.plugin))
+    except (ReportError, PlanError, OSError) as e:
         print(f"error: {e}", file=sys.stderr)
         return 2
-    if diffs:
-        print("FAIL oracle")
-        for d in diffs:
+    if problems:
+        print("FAIL " + args.cmd)
+        for d in problems:
             print(f"  {d}")
         return 1
-    print("PASS oracle")
+    print("PASS " + args.cmd)
     return 0
 
 
