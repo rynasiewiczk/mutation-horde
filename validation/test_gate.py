@@ -70,6 +70,99 @@ class OracleTest(unittest.TestCase):
             self.assertEqual(oracle.main(["compare", "--standalone", a, "--plugin", b]), 1)
 
 
+def ws(dialect=None, caps=("fileTarget", "changedLines"), imports=True):
+    a = {"capabilities": list(caps)}
+    if dialect:
+        a["ignoreMarkerDialect"] = dialect
+    if imports:
+        a["listImports"] = ["x"]
+    return {"adapter": a}
+
+
+class SessionTest(unittest.TestCase):
+    def test_status_outside_the_seven_is_flagged(self):
+        s = oracle.summarise(report("Killed", "Pending"))
+        self.assertEqual(s["unknown"], ["Pending"])
+        self.assertEqual(oracle.summarise(report("Killed"))["unknown"], [])
+
+    def test_plan_per_adapter(self):
+        self.assertEqual(oracle.session_plan(ws("pit"), "pit")["dialect"], "pit")
+        self.assertEqual(oracle.session_plan(ws("stryker", ("fileTarget",)), "dotnet")["dialect"], "stryker")
+        self.assertEqual(oracle.session_plan(ws(None), "dart")["dialect"], "mutation-ignore")
+        self.assertEqual(oracle.session_plan(ws("stryker-js"), "strykerjs")["dialect"], "stryker-js")
+
+    def test_plan_mismatch_and_unknown_adapter_are_errors(self):
+        with self.assertRaises(oracle.PlanError):
+            oracle.session_plan(ws("stryker-js"), "pit")
+        with self.assertRaises(oracle.PlanError):
+            oracle.session_plan(ws("pit"), "gradle")
+
+    def test_reuse_needs_filetarget_and_listimports(self):
+        self.assertTrue(oracle.session_plan(ws("pit"), "pit")["reuse"])
+        self.assertFalse(oracle.session_plan(ws("pit", ("changedLines",)), "pit")["reuse"])
+        self.assertFalse(oracle.session_plan(ws("pit", imports=False), "pit")["reuse"])
+
+    def test_since_expects_the_changed_lines_warning_without_the_capability(self):
+        self.assertFalse(oracle.session_plan(ws("pit"), "pit")["since_warns"])
+        self.assertTrue(oracle.session_plan(ws("pit", ("fileTarget",)), "pit")["since_warns"])
+
+    def test_marker_comment_per_dialect(self):
+        m = oracle.marker_comment
+        self.assertEqual(m("pit", "NEGATE_CONDITIONALS", "r"), "// mutation-ignore next-line NEGATE_CONDITIONALS : r")
+        self.assertEqual(m("stryker", "Equality", "r"), "// Stryker disable once Equality : r")
+        self.assertEqual(m("stryker", None, "r"), "// Stryker disable once all : r")
+        self.assertEqual(m("stryker-js", None, "r"), "// Stryker disable next-line all: r")
+        self.assertEqual(m("mutation-ignore", ">=\u2192>", "r"), "// mutation-ignore next-line >=\u2192> : r")
+        self.assertEqual(m("mutation-ignore", None, "r"), "// mutation-ignore next-line : r")
+
+    def test_insert_marker_keeps_indent_and_line_endings(self):
+        with tempfile.TemporaryDirectory() as d:
+            p = os.path.join(d, "A.java")
+            with open(p, "wb") as f:
+                f.write(b"a\r\n\tb\r\nc\r\n")
+            oracle.insert_marker(p, 2, "// m")
+            with open(p, "rb") as f:
+                self.assertEqual(f.read(), b"a\r\n\t// m\r\n\tb\r\nc\r\n")
+            with open(p, "wb") as f:
+                f.write(b"a\n  b\n")
+            oracle.insert_marker(p, 2, "// m")
+            with open(p, "rb") as f:
+                self.assertEqual(f.read(), b"a\n  // m\n  b\n")
+            with self.assertRaises(oracle.PlanError):
+                oracle.insert_marker(p, 9, "// m")
+
+    def test_exit_codes_per_case(self):
+        ok = oracle.exit_ok
+        for case in ("full", "reuse", "edit", "ignore"):
+            self.assertTrue(ok(case, 0) and ok(case, 2))
+            self.assertFalse(ok(case, 1) or ok(case, 3) or ok(case, 4) or ok(case, 64) or ok(case, 130))
+        self.assertTrue(ok("diff", 3) and ok("diff", 0))
+        self.assertFalse(ok("diff", 1) or ok("diff", 64))
+        self.assertTrue(ok("cancel", 130))
+        self.assertFalse(ok("cancel", 0) or ok("cancel", 1))
+
+    def test_reuse_check(self):
+        self.assertEqual(oracle.reuse_problems("x\nReused 2 of 2 files\n"), [])
+        self.assertTrue(oracle.reuse_problems("Reused 1 of 2 files"))
+        self.assertTrue(oracle.reuse_problems("Reused 0 of 0 files"))
+        self.assertTrue(oracle.reuse_problems("nothing"))
+        self.assertEqual(oracle.reuse_problems("Reused 1 of 2 files", expect_all=False), [])
+
+    def test_ignore_delta(self):
+        before = {"files": {"a.js": {"mutants": [{"status": "Survived"}, {"status": "Killed"}, {"status": "Timeout"}]}}}
+        after = {"files": {"a.js": {"mutants": [
+            {"status": "Ignored", "statusReason": "(ignored by a.js:7)"}, {"status": "Killed"}, {"status": "Timeout"}]}}}
+        self.assertEqual(oracle.ignore_problems(before, after, "a.js", 7), [])
+        self.assertTrue(oracle.ignore_problems(before, after, "a.js", 8))  # reason names another line
+        self.assertTrue(oracle.ignore_problems(before, after, "a.js", 7, expected_delta=2))
+        self.assertTrue(oracle.ignore_problems(before, before, "a.js", 7))  # nothing ignored
+        grown = {"files": {"a.js": {"mutants": after["files"]["a.js"]["mutants"] + [{"status": "Killed"}]}}}
+        self.assertTrue(any("total" in x for x in oracle.ignore_problems(before, grown, "a.js", 7)))
+        moved = {"files": {"a.js": {"mutants": [
+            {"status": "Ignored", "statusReason": "(ignored by a.js:7)"}, {"status": "Survived"}, {"status": "Survived"}]}}}
+        self.assertTrue(oracle.ignore_problems(before, moved, "a.js", 7))  # a Timeout became Survived
+
+
 HEAD = ("## Friction log\n\n| id | date | adapter | IDE/build | severity | description | status |\n"
         "|----|------|---------|-----------|----------|-------------|--------|\n")
 
