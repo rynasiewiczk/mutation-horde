@@ -135,7 +135,18 @@ def insert_marker(path, line, comment):
     target = lines[line - 1]
     eol = b"\r" if target.endswith(b"\r") else b""
     indent = target[:len(target) - len(target.lstrip(b" \t"))]
-    lines.insert(line - 1, indent + comment.encode("utf-8") + eol)
+    new = indent + comment.encode("utf-8") + eol
+    bom = b""
+    if line == 1:  # a BOM must stay the file's first bytes, a shebang its first line
+        if target.startswith(b"\xef\xbb\xbf"):
+            bom, lines[0] = b"\xef\xbb\xbf", target[3:]
+        if lines[0].startswith(b"#!"):
+            lines.insert(1, new)
+            with open(path, "wb") as f:
+                f.write(bom + b"\n".join(lines))
+            return
+        new = bom + new
+    lines.insert(line - 1, new)
     with open(path, "wb") as f:
         f.write(b"\n".join(lines))
 
@@ -182,20 +193,39 @@ def reuse_problems(log, expect_all=True):
     return []
 
 
-def ignore_problems(before, after, marker_file, marker_line, expected_delta=None):
-    """The ignore case: the marker ignores `expected_delta` mutants (at least one) and no mutant appears or vanishes.
+def _ignored_by(reason):
+    """(path, line) a reason names after its last ' (ignored by ', or None; the same text the adapters write."""
+    i = str(reason).rfind(" (ignored by ")
+    if i < 0 and not str(reason).startswith("(ignored by "):
+        return None
+    tail = str(reason)[i + len(" (ignored by "):] if i >= 0 else str(reason)[len("(ignored by "):]
+    m = re.match(r"([^)]*?):(\d+)\b", tail.split(")")[0])
+    return (m.group(1).replace("\\", "/"), int(m.group(2))) if m else None
 
-    Counted by the mutants whose reason names the marker, not by the change in the Ignored total: ignoring one mutant can
-    change another's status (Stryker.NET stops filtering a block removal once its inner mutant is ignored)."""
+
+def ignore_problems(before, after, marker_file, marker_line, expected_delta=None):
+    """The ignore case: the marker ignores exactly `expected_delta` mutants (default 1) and no mutant appears or vanishes.
+
+    Counted by the mutants whose reason names the marker (path and line compared exactly, not as a substring), not by the
+    change in the Ignored total: ignoring one mutant can change another's status (Stryker.NET stops filtering a block
+    removal once its inner mutant is ignored), so the other statuses are not compared; the full-run and reuse cases
+    already pin them."""
+    expected = 1 if expected_delta is None else expected_delta
     b, a = summarise(before), summarise(after)
     out = []
     if b["mutants"] != a["mutants"]:
         out.append(f"total mutants changed: {b['mutants']} -> {a['mutants']}")
+    want = marker_file.replace("\\", "/")
+    names = {want, os.path.basename(want)}
     tag = f"{os.path.basename(marker_file)}:{marker_line}"
-    named = sum(1 for f in after["files"].values() for m in f.get("mutants", [])
-                if m.get("status") == "Ignored" and tag in str(m.get("statusReason", "")))
-    if named < 1 or (expected_delta is not None and named != expected_delta):
-        out.append(f"{named} Ignored mutants name {tag}, expected {'at least 1' if expected_delta is None else expected_delta}")
+    named = 0
+    for f in after["files"].values():
+        for m in f.get("mutants", []):
+            by = _ignored_by(m.get("statusReason", "")) if m.get("status") == "Ignored" else None
+            if by and by[1] == marker_line and by[0] in names:
+                named += 1
+    if named != expected:
+        out.append(f"{named} Ignored mutants name {tag}, expected {expected}")
     return out
 
 

@@ -52,7 +52,7 @@ config="${config:-$repo/.mutation-controller.json}"
 [[ -f "$launcher" ]] || die "launcher not found: $launcher (gradlew :cli:installDist in tool/mutation)"
 [[ -f "$config" ]] || die "no $config (run the setup wizard first)"
 [[ -f "$repo/$target" ]] || die "no such target: $target"
-plan="$(oracle plan --config "$config" --workspace "$workspace" --adapter "$adapter")" || die "$plan"
+plan="$(oracle plan --config "$config" --workspace "$workspace" --adapter "$adapter" 2>&1)" || die "$plan"
 dialect="$(sed -n 's/^dialect=//p' <<<"$plan")"
 can_reuse="$(sed -n 's/^reuse=//p' <<<"$plan")"
 since_warns="$(sed -n 's/^since_warns=//p' <<<"$plan")"
@@ -105,7 +105,7 @@ else
     notall=(); [[ "$has_timeout" == "1" ]] && notall=(--not-all)
     if ! msg="$(oracle compare --standalone "$out/full.json" --plugin "$out/reuse.json")"; then bad "2 unchanged rerun" "$(tr '\n' ' ' <<<"$msg")"
     elif ! msg="$(oracle reuse-check --log "$out/reuse.log" "${notall[@]}")"; then bad "2 unchanged rerun" "$(tr '\n' ' ' <<<"$msg") see $out/reuse.log"
-    else ok "2 unchanged rerun (--reuse): same statuses; $(grep -m1 'Reused [0-9]* of' "$out/reuse.log")"; fi
+    else ok "2 unchanged rerun (--reuse): same statuses; $(grep -m1 'Reused [0-9]* of' "$out/reuse.log")${notall[*]:+ (a file holding a Timeout is re-tested by design, so not every file is required reused)}"; fi
   fi
 fi
 
@@ -139,41 +139,53 @@ import json,sys
 c=json.load(open(sys.argv[1],encoding='utf-8'))
 w=next(w for w in c['workspaces'] if w['name']==sys.argv[2])
 print(w.get('storage',{}).get('reports',''))" "$config" "$workspace")"
-    before_reports="$(find "$repo/$reports_dir" -type f 2>/dev/null | wc -l)"
+    stored() { [[ -n "$reports_dir" ]] && find "$repo/$reports_dir" -type f 2>/dev/null | wc -l; }
+    leftover_list() { find "$repo" \( -name node_modules -prune \) -o \( -name .stryker-tmp -o -name StrykerOutput \) -print 2>/dev/null | sort; }
+    before_reports="$(stored)"; before_left="$(leftover_list)"
+    # (pid, start time) of a process: the start time tells a reused pid from the original
+    pstart() { ps -o lstart= -p "$1" 2>/dev/null | tr -s ' '; }
+    # job control gives the background run its own process group and leaves SIGINT enabled: a bash script otherwise starts
+    # background commands with SIGINT ignored, the JVM inherits that and never runs its shutdown hook
+    set -m
     (cd "$repo" && exec "$launcher" run --workspace "$workspace" --target "$target" --report-out "$out/cancel.json") >"$out/cancel.log" 2>&1 &
     pid=$!
+    set +m
     seen="$out/cancel.pids"; : >"$seen"
-    snapshot() { # union of (pid starttime) for the JVM and all its descendants
-      local stack="$pid" p
+    snapshot() { # union of (pid, start time) for the JVM and all its descendants
+      local stack="$pid" p st
       while [[ -n "$stack" ]]; do
         set -- $stack; p="$1"; shift; stack="$*"
         stack="$stack $(pgrep -P "$p" 2>/dev/null | tr '\n' ' ')"
-        [[ -r "/proc/$p/stat" ]] && echo "$p $(awk '{print $22}' "/proc/$p/stat")" >>"$seen"
+        st="$(pstart "$p")"; [[ -n "$st" ]] && printf '%s\t%s\n' "$p" "$st" >>"$seen"
       done
     }
+    alive_seen() { local p st; while IFS=$'\t' read -r p st; do [[ -n "$st" && "$(pstart "$p")" == "$st" ]] && echo "$p"; done < <(sort -u "$seen"); }
     i=0; while (( i < delay )) && kill -0 "$pid" 2>/dev/null; do snapshot; sleep 1; i=$((i + 1)); done
     if ! kill -0 "$pid" 2>/dev/null; then bad "5 cancel" "the run had already finished after ${i}s; pass a smaller --cancel-after"
+    elif [[ -r "/proc/$pid/status" ]] && (( 0x$(sed -n 's/^SigIgn:[[:space:]]*//p' "/proc/$pid/status") & 2 )); then
+      snapshot; kill -KILL $(alive_seen) 2>/dev/null
+      bad "5 cancel" "the controller process ignores SIGINT (background start without job control); the case cannot run here"
     else
       snapshot; kill -INT "$pid"
       w=0; while kill -0 "$pid" 2>/dev/null && (( w < 25 )); do sleep 1; w=$((w + 1)); done
-      if kill -0 "$pid" 2>/dev/null; then kill -KILL "$pid" 2>/dev/null; bad "5 cancel" "the controller did not exit within 25s of SIGINT"
+      if kill -0 "$pid" 2>/dev/null; then
+        kill -KILL $(alive_seen) 2>/dev/null  # the whole tree seen, not the JVM alone: an orphaned tool would keep running
+        bad "5 cancel" "the controller did not exit within 25s of SIGINT; its process tree was killed"
       else
         wait "$pid"; crc=$?
-        alive=""
-        while read -r p st; do
-          [[ -r "/proc/$p/stat" && "$(awk '{print $22}' "/proc/$p/stat")" == "$st" ]] && alive="$alive $p"
-        done < <(sort -u "$seen")
+        alive="$(alive_seen | tr '\n' ' ')"
         dirty="$(git -C "$repo" status --porcelain -uall)"
-        leftovers="$(find "$repo" \( -name node_modules -prune \) -o \( -name .stryker-tmp -o -name StrykerOutput \) -print 2>/dev/null | head -3)"
-        after_reports="$(find "$repo/$reports_dir" -type f 2>/dev/null | wc -l)"
+        leftovers="$(comm -13 <(echo "$before_left") <(leftover_list) | head -3)"
         problems=""
         rc_ok cancel "$crc" || problems="$problems exit $crc (want 130);"
-        [[ -z "$alive" ]] || problems="$problems processes still alive:$alive;"
+        [[ -z "$alive" ]] || problems="$problems processes still alive: $alive;"
         [[ -z "$dirty" ]] || problems="$problems workspace not clean: $(head -c 120 <<<"$dirty" | tr '\n' ' ');"
-        [[ -z "$leftovers" ]] || problems="$problems leftovers: $(tr '\n' ' ' <<<"$leftovers");"
+        [[ -z "$leftovers" ]] || problems="$problems new leftovers: $(tr '\n' ' ' <<<"$leftovers");"
         [[ ! -f "$out/cancel.json" ]] || problems="$problems a report was written;"
-        [[ "$before_reports" == "$after_reports" ]] || problems="$problems stored files $before_reports -> $after_reports;"
-        if [[ -z "$problems" ]]; then ok "5 cancel after ${delay}s: exit 130, no process left, workspace clean, nothing stored"
+        stored_note="nothing stored"
+        if [[ -z "$reports_dir" ]]; then stored_note="stored files not checked: the workspace sets no storage.reports"
+        elif [[ "$before_reports" != "$(stored)" ]]; then problems="$problems stored files $before_reports -> $(stored);"; fi
+        if [[ -z "$problems" ]]; then ok "5 cancel after ${delay}s: exit 130, no process left, workspace clean, $stored_note"
         else bad "5 cancel" "$problems"; fi
       fi
     fi ;;
@@ -188,6 +200,8 @@ elif [[ "$rc" == "3" ]]; then bad "6 diff run" "no score: the changed line holds
 elif [[ ! -f "$out/diff.json" ]]; then bad "6 diff run" "no report, see $out/diff.log"
 elif ! msg="$(oracle lines-check --report "$out/diff.json" --line "$line")"; then bad "6 diff run" "$(tr '\n' ' ' <<<"$msg")"
 elif [[ "$since_warns" == "1" ]] && ! grep -q "does not declare changedLines" "$out/diff.log"; then bad "6 diff run" "no changedLines warning in $out/diff.log"
+elif [[ "$since_warns" == "1" ]] && ! oracle lines-check --report "$out/full.json" --line "$line" --allow-empty >/dev/null \
+     && ! grep -q "outside the changed lines were dropped" "$out/diff.log"; then bad "6 diff run" "no dropped-mutants line in $out/diff.log"
 else ok "6 diff run (--since HEAD): exit $rc, every mutant on line $line"; fi
 git -C "$repo" checkout -- "$target"
 

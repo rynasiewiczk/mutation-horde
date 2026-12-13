@@ -1,11 +1,15 @@
 """python -m unittest tool/mutation/validation/test_gate.py  (from mobile/app)"""
 import json
 import os
+import shutil
+import subprocess
 import sys
 import tempfile
 import unittest
 
-sys.path.insert(0, os.path.dirname(__file__))
+HERE = os.path.dirname(os.path.abspath(__file__))
+BASH = shutil.which("bash")
+sys.path.insert(0, HERE)
 import gate_status  # noqa: E402
 import oracle  # noqa: E402
 
@@ -131,6 +135,17 @@ class SessionTest(unittest.TestCase):
             with self.assertRaises(oracle.PlanError):
                 oracle.insert_marker(p, 9, "// m")
 
+    def test_insert_above_line_one_keeps_a_bom_first_and_a_shebang_first(self):
+        with tempfile.TemporaryDirectory() as d:
+            p = os.path.join(d, "A.java")
+            for before, after in [(b"\xef\xbb\xbfa\n", b"\xef\xbb\xbf// m\na\n"),
+                                  (b"#!/usr/bin/env node\na\n", b"#!/usr/bin/env node\n// m\na\n")]:
+                with open(p, "wb") as f:
+                    f.write(before)
+                oracle.insert_marker(p, 1, "// m")
+                with open(p, "rb") as f:
+                    self.assertEqual(f.read(), after)
+
     def test_append_comment_keeps_line_endings(self):
         with tempfile.TemporaryDirectory() as d:
             p = os.path.join(d, "A.cs")
@@ -170,6 +185,13 @@ class SessionTest(unittest.TestCase):
         self.assertTrue(oracle.reuse_problems("nothing"))
         self.assertEqual(oracle.reuse_problems("Reused 1 of 2 files", expect_all=False), [])
 
+    def test_ignore_defaults_to_exactly_one_mutant(self):
+        def ign(n):
+            return {"files": {"src/a.js": {"mutants": [{"status": "Ignored", "statusReason": "r (ignored by a.js:7)"}] * n}}}
+        before = {"files": {"src/a.js": {"mutants": [{"status": "Survived"}] * 2}}}
+        self.assertEqual(oracle.ignore_problems(before, ign(2), "src/a.js", 7, expected_delta=2), [])
+        self.assertTrue(oracle.ignore_problems(before, ign(2), "src/a.js", 7))  # an over-ignoring dialect bug
+
     def test_ignore_is_counted_by_the_mutants_naming_the_marker(self):
         before = {"files": {"a.js": {"mutants": [{"status": "Survived"}, {"status": "Ignored"}, {"status": "Timeout"}]}}}
         # the marker ignores one mutant and another changes status because of it: the Ignored total does not move
@@ -177,6 +199,8 @@ class SessionTest(unittest.TestCase):
             {"status": "Ignored", "statusReason": "(ignored by a.js:7)"}, {"status": "Killed"}, {"status": "Timeout"}]}}}
         self.assertEqual(oracle.ignore_problems(before, after, "a.js", 7), [])
         self.assertTrue(oracle.ignore_problems(before, after, "a.js", 8))  # reason names another line
+        self.assertTrue(oracle.ignore_problems(before, after, "a.js", 17))  # not a substring match
+        self.assertTrue(oracle.ignore_problems(before, after, "b.js", 7))  # another file
         self.assertTrue(oracle.ignore_problems(before, after, "a.js", 7, expected_delta=2))
         self.assertEqual(oracle.ignore_problems(before, after, "a.js", 7, expected_delta=1), [])
         self.assertTrue(oracle.ignore_problems(before, before, "a.js", 7))  # nothing ignored
@@ -198,7 +222,7 @@ class SessionCliTest(unittest.TestCase):
             with open(before, "w") as f:
                 json.dump(report("Survived", "Killed"), f)
             with open(after, "w") as f:
-                json.dump({"files": {"a.cs": {"mutants": [{"status": "Ignored", "statusReason": "x a.cs:3"}, {"status": "Killed"}]}}}, f)
+                json.dump({"files": {"a.cs": {"mutants": [{"status": "Ignored", "statusReason": "x (ignored by a.cs:3)"}, {"status": "Killed"}]}}}, f)
             self.assertEqual(oracle.main(["ignore-check", "--before", before, "--after", after, "--file", "a.cs", "--line", "3"]), 0)
             self.assertEqual(oracle.main(["ignore-check", "--before", before, "--after", before, "--file", "a.cs", "--line", "3"]), 1)
             self.assertEqual(oracle.main(["ignore-check", "--before", before, "--after", os.path.join(d, "none"), "--file", "a.cs", "--line", "3"]), 2)
@@ -214,6 +238,50 @@ HEAD = ("## Friction log\n\n| id | date | adapter | IDE/build | severity | descr
 
 def log(*rows):
     return HEAD + "".join(f"| {r} |\n" for r in rows) + "\n## Next\n"
+
+
+@unittest.skipUnless(shutil.which("bash") and shutil.which("git"), "needs bash and git")
+class CliSessionScriptTest(unittest.TestCase):
+    """The control flow of cli_session.sh, against a stub launcher that writes a canned one-mutant report."""
+
+    def setUp(self):
+        self.d = tempfile.TemporaryDirectory()
+        d = self.d.name
+        self.repo = os.path.join(d, "repo")
+        os.mkdir(self.repo)
+        with open(os.path.join(self.repo, "a.js"), "w", newline="\n") as f:
+            f.write("x\ny\n")
+        with open(os.path.join(self.repo, ".mutation-controller.json"), "w") as f:
+            json.dump({"workspaces": [{"name": "w", "adapter": {"ignoreMarkerDialect": "stryker-js", "capabilities": ["changedLines"]}}]}, f)
+        self.stub = os.path.join(d, "stub.sh")
+        with open(self.stub, "w", newline="\n") as f:
+            f.write('#!/usr/bin/env bash\nwhile [[ $# -gt 0 ]]; do [[ "$1" == --report-out ]] && out="$2"; shift; done\n'
+                    'echo \'{"files":{"a.js":{"mutants":[{"status":"Killed","location":{"start":{"line":1},"end":{"line":1}}}]}}}\' >"$out"\nexit 0\n')
+        for cmd in (["init", "-q"], ["add", "-A"], ["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "i"]):
+            subprocess.run(["git", "-C", self.repo, *cmd], check=True)
+
+    def tearDown(self):
+        self.d.cleanup()
+
+    def run_script(self, *extra, adapter="strykerjs"):
+        args = [BASH, os.path.join(HERE, "cli_session.sh"), "--repo", self.repo, "--workspace", "w", "--adapter", adapter,
+                "--target", "a.js", "--ignore-line", "1", "--launcher", self.stub, *extra]
+        return subprocess.run(args, capture_output=True, text=True).returncode
+
+    def test_usage_error_exits_2(self):
+        self.assertEqual(subprocess.run([BASH, os.path.join(HERE, "cli_session.sh")], capture_output=True).returncode, 2)
+
+    def test_adapter_mismatch_exits_2(self):
+        self.assertEqual(self.run_script(adapter="pit"), 2)
+
+    def test_dirty_workspace_exits_3_before_any_run(self):
+        with open(os.path.join(self.repo, "a.js"), "a") as f:
+            f.write("z\n")
+        self.assertEqual(self.run_script(), 3)
+
+    def test_a_failed_case_exits_1(self):
+        # the stub never ignores a mutant, so the ignore case fails
+        self.assertEqual(self.run_script(), 1)
 
 
 class GateTest(unittest.TestCase):
