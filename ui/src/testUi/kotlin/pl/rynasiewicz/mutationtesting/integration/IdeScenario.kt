@@ -4,6 +4,9 @@ import com.intellij.driver.client.Driver
 import com.intellij.driver.client.Remote
 import com.intellij.driver.model.OnDispatcher
 import com.intellij.driver.sdk.ui.components.UiComponent
+import com.intellij.driver.sdk.ui.components.elements.button
+import com.intellij.driver.sdk.ui.components.elements.dialog
+import com.intellij.driver.sdk.ui.ui
 import com.intellij.driver.sdk.waitForIndicators
 import com.intellij.ide.starter.driver.engine.runIdeWithDriver
 import com.intellij.ide.starter.ide.IdeProductProvider
@@ -13,6 +16,7 @@ import com.intellij.ide.starter.project.LocalProjectInfo
 import com.intellij.ide.starter.runner.Starter
 import java.nio.file.Files
 import java.nio.file.Path
+import kotlin.concurrent.thread
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
@@ -31,6 +35,25 @@ fun Driver.click(button: UiComponent) {
     withContext(OnDispatcher.EDT) { ref.doClick() }
 }
 
+/**
+ * The test IDE has a fresh profile, so it is a new trial and shows JetBrains' "Tell us about your experience" survey a
+ * minute or so into a session. That modal blocks every later driver call (a 600 s wizard wait timed out on it), and no
+ * system property switches it off, so a watcher dismisses it with "No, Thanks". Interrupt the returned thread to stop it.
+ */
+private fun Driver.dismissFeedbackSurvey(): Thread = thread(isDaemon = true, name = "feedback-survey-watcher") {
+    while (!Thread.currentThread().isInterrupted) {
+        runCatching {
+            val survey = ui.dialog("//div[@title='Feedback']")
+            if (survey.present()) click(survey.button("No, Thanks"))
+        }
+        try {
+            Thread.sleep(2000)
+        } catch (_: InterruptedException) {
+            return@thread
+        }
+    }
+}
+
 enum class IndicatorWait { Strict, Lenient }
 
 /** One test context (config, system and plugin directories) that the IDE can be started on again and again. */
@@ -38,12 +61,17 @@ class IdeSessions(private val context: com.intellij.ide.starter.ide.IDETestConte
     /** Starts the IDE on the context, runs [block] against it and closes it; the next [start] finds the first one's state. */
     fun start(settle: IndicatorWait = IndicatorWait.Strict, block: Driver.() -> Unit) {
         context.runIdeWithDriver(runTimeout = 15.minutes).useDriverAndCloseIde {
-            when (settle) {
-                IndicatorWait.Strict -> waitForIndicators(5.minutes)
-                // The restarted IDE finishes its progress tasks within seconds (idea.log) but the driver's own indicator wait never returns on it.
-                IndicatorWait.Lenient -> runCatching { waitForIndicators(30.seconds) }
+            val survey = dismissFeedbackSurvey()
+            try {
+                when (settle) {
+                    IndicatorWait.Strict -> waitForIndicators(5.minutes)
+                    // The restarted IDE finishes its progress tasks within seconds (idea.log) but the driver's own indicator wait never returns on it.
+                    IndicatorWait.Lenient -> runCatching { waitForIndicators(30.seconds) }
+                }
+                block()
+            } finally {
+                survey.interrupt()
             }
-            block()
         }
     }
 }

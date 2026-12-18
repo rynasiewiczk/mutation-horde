@@ -133,7 +133,7 @@ val adapterContractTest by tasks.registering(Test::class) {
 // Slow and needs a large IDE download on a cold cache, so it is not part of `check`; run it with
 // `./gradlew :ui:testUi`. The suite sets path.to.build.plugin and ide.test.version.
 tasks.named<Test>("testUi") {
-    timeout.set(Duration.ofMinutes(20))
+    timeout.set(Duration.ofMinutes(45))
     // A blocked IDE (a modal dialog) would otherwise hold a scenario for far longer than the task timeout.
     systemProperty("junit.jupiter.execution.timeout.testable.method.default", "15m")
     systemProperty("integration.fixtures.dir", layout.projectDirectory.dir("src/testUi/fixtures").asFile.path)
