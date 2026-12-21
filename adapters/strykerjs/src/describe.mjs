@@ -63,8 +63,12 @@ function configuredPackages(workspace) {
   let config;
   try { config = JSON.parse(readFileSync(file, 'utf8')); } catch { return []; }
   const names = [...(config.checkers ?? []).map((c) => `@stryker-mutator/${c}-checker`)];
-  if (typeof config.testRunner === 'string') names.push(`@stryker-mutator/${config.testRunner}-runner`);
-  for (const p of config.plugins ?? []) if (typeof p === 'string' && !p.startsWith('.') && !p.includes('*')) names.push(p);
+  const plugins = (config.plugins ?? []).filter((p) => typeof p === 'string');
+  // The `command` runner ships inside core, and a local plugin may provide the configured runner itself.
+  if (typeof config.testRunner === 'string' && config.testRunner !== 'command' && !plugins.some((p) => p.startsWith('.'))) {
+    names.push(`@stryker-mutator/${config.testRunner}-runner`);
+  }
+  for (const p of plugins) if (!p.startsWith('.') && !p.includes('*')) names.push(p);
   return names;
 }
 
@@ -75,12 +79,10 @@ function configuredPackages(workspace) {
 export function checkResolvable(workspace) {
   const fromWorkspace = createRequire(join(workspace, 'package.json'));
   let corePackageJson;
-  try {
-    corePackageJson = fromWorkspace.resolve(`${CORE_PACKAGE}/package.json`);
-  } catch {
-    const file = join(workspace, 'node_modules', ...CORE_PACKAGE.split('/'), 'package.json');
-    if (!existsSync(file)) return null; // not installed at all: installedCoreVersion reports that
-    corePackageJson = file;
+  for (let dir = workspace; ; dir = dirname(dir)) {
+    const file = join(dir, 'node_modules', ...CORE_PACKAGE.split('/'), 'package.json');
+    if (existsSync(file)) { corePackageJson = file; break; }
+    if (dirname(dir) === dir) return null; // not installed at all: installedCoreVersion reports that
   }
   const coreDir = dirname(realpathSync(corePackageJson));
   const fromCore = createRequire(join(coreDir, 'package.json'));
@@ -98,8 +100,13 @@ export function checkResolvable(workspace) {
 export function failureMessage(workspace, failure) {
   const raw = String(failure?.message ?? failure);
   const m = /Cannot find (?:package|module) '([^']+)'/.exec(raw);
-  if (!m) return `StrykerJS failed: ${raw}`;
+  if (!m || !isPackageName(m[1])) return `StrykerJS failed: ${raw}`;
   return `${brokenInstallMessage(brokenInstall(workspace, packageName(m[1])))}\nStrykerJS failed: ${raw}`;
+}
+
+/** A bare package specifier, not a relative or absolute path or a URL: those are not an incomplete install. */
+function isPackageName(specifier) {
+  return !/^([./\\]|[a-zA-Z]:|file:)/.test(specifier);
 }
 
 /** `semver/index.js` -> `semver`, `@a/b/x` -> `@a/b`. */

@@ -134,3 +134,27 @@ test('a Cannot find package failure maps to BROKEN_INSTALL, keeping the raw text
   assert.match(m, /StrykerJS failed: Cannot find package 'semver' imported from/);
   assert.equal(failureMessage(dir, new Error('boom')), 'StrykerJS failed: boom');
 });
+
+test('the built-in command runner and a local plugin runner are not missing packages', () => {
+  const dir = project('10.1.1');
+  writeFileSync(join(dir, 'stryker.config.json'), JSON.stringify({ testRunner: 'command' }));
+  assert.equal(checkResolvable(dir), null);
+  writeFileSync(join(dir, 'stryker.config.json'), JSON.stringify({ testRunner: 'custom', plugins: ['./my-runner.mjs'] }));
+  assert.equal(checkResolvable(dir), null);
+});
+
+test('a hoisted core above the workspace is checked too', () => {
+  const outer = hollow('pnpm-lock.yaml');
+  const inner = join(outer, 'packages', 'app');
+  mkdirSync(inner, { recursive: true });
+  writeFileSync(join(inner, 'package.json'), '{}');
+  assert.equal(checkResolvable(inner).missing, 'semver');
+});
+
+test('only a bare package specifier is a broken install', () => {
+  const dir = project(null);
+  for (const s of ["./foo", "../x/y.js", "/abs/p.js", "C:\\p\\q.js"]) {
+    assert.equal(failureMessage(dir, new Error(`Cannot find module '${s}'`)), `StrykerJS failed: Cannot find module '${s}'`);
+  }
+  assert.match(failureMessage(dir, new Error("Cannot find module '@scope/pkg/sub'")), /missing @scope\/pkg\)/);
+});

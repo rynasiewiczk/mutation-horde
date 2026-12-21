@@ -1,0 +1,15 @@
+C:\Users\alice\PyCharmMiscProject\mobile\app\tool\mutation\.mutation\adapters\stryker_net\src\StrykerNetAdapter\bin\Release\net8.0\stryker-net-adapter.exe
+C:\Users\alice\PyCharmMiscProject\mobile\app\tool\mutation\.mutation\adapters\stryker_net\src\StrykerNetAdapter\bin\Release\net8.0\stryker-net-adapter.deps.json
+C:\Users\alice\PyCharmMiscProject\mobile\app\tool\mutation\.mutation\adapters\stryker_net\src\StrykerNetAdapter\bin\Release\net8.0\stryker-net-adapter.runtimeconfig.json
+C:\Users\alice\PyCharmMiscProject\mobile\app\tool\mutation\.mutation\adapters\stryker_net\src\StrykerNetAdapter\bin\Release\net8.0\stryker-net-adapter.dll
+C:\Users\alice\PyCharmMiscProject\mobile\app\tool\mutation\.mutation\adapters\stryker_net\src\StrykerNetAdapter\bin\Release\net8.0\stryker-net-adapter.pdb
+C:\Users\alice\PyCharmMiscProject\mobile\app\tool\mutation\.mutation\adapters\stryker_net\src\StrykerNetAdapter\obj\Release\net8.0\StrykerNetAdapter.GeneratedMSBuildEditorConfig.editorconfig
+C:\Users\alice\PyCharmMiscProject\mobile\app\tool\mutation\.mutation\adapters\stryker_net\src\StrykerNetAdapter\obj\Release\net8.0\StrykerNetAdapter.AssemblyInfoInputs.cache
+C:\Users\alice\PyCharmMiscProject\mobile\app\tool\mutation\.mutation\adapters\stryker_net\src\StrykerNetAdapter\obj\Release\net8.0\StrykerNetAdapter.AssemblyInfo.cs
+C:\Users\alice\PyCharmMiscProject\mobile\app\tool\mutation\.mutation\adapters\stryker_net\src\StrykerNetAdapter\obj\Release\net8.0\StrykerNetAdapter.csproj.CoreCompileInputs.cache
+C:\Users\alice\PyCharmMiscProject\mobile\app\tool\mutation\.mutation\adapters\stryker_net\src\StrykerNetAdapter\obj\Release\net8.0\StrykerNetAdapter.sourcelink.json
+C:\Users\alice\PyCharmMiscProject\mobile\app\tool\mutation\.mutation\adapters\stryker_net\src\StrykerNetAdapter\obj\Release\net8.0\stryker-net-adapter.dll
+C:\Users\alice\PyCharmMiscProject\mobile\app\tool\mutation\.mutation\adapters\stryker_net\src\StrykerNetAdapter\obj\Release\net8.0\refint\stryker-net-adapter.dll
+C:\Users\alice\PyCharmMiscProject\mobile\app\tool\mutation\.mutation\adapters\stryker_net\src\StrykerNetAdapter\obj\Release\net8.0\stryker-net-adapter.pdb
+C:\Users\alice\PyCharmMiscProject\mobile\app\tool\mutation\.mutation\adapters\stryker_net\src\StrykerNetAdapter\obj\Release\net8.0\StrykerNetAdapter.genruntimeconfig.cache
+C:\Users\alice\PyCharmMiscProject\mobile\app\tool\mutation\.mutation\adapters\stryker_net\src\StrykerNetAdapter\obj\Release\net8.0\ref\stryker-net-adapter.dll

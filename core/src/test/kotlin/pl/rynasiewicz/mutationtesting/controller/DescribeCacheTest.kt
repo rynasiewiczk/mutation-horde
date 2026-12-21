@@ -308,4 +308,28 @@ class DescribeCacheSetupProblemTest {
         cache.clearSetupProblem(ws)
         assertTrue(cache.setupProblems().isEmpty())
     }
+
+    @Test
+    fun `reading the problems never waits for a running describe`(@TempDir root: Path) {
+        val cache = DescribeCache()
+        val started = java.util.concurrent.CountDownLatch(1)
+        val release = java.util.concurrent.CountDownLatch(1)
+        val worker = Thread { cache.get(ws, root) { started.countDown(); release.await(); null } }.also { it.start() }
+        started.await()
+        val reader = java.util.concurrent.Executors.newSingleThreadExecutor().submit<Map<String, SetupProblem>> { cache.setupProblems() }
+        assertTrue(reader.get(5, java.util.concurrent.TimeUnit.SECONDS).isEmpty())
+        release.countDown()
+        worker.join()
+    }
+
+    @Test
+    fun `a noted problem survives a later describe and clears on a passing re-check`(@TempDir root: Path) {
+        val cache = DescribeCache()
+        val problem = SetupProblem.parse(listOf("BROKEN_INSTALL: S is incomplete (missing semver). d. Fix: npm ci"))!!
+        cache.noteSetupProblem(ws, problem)
+        cache.get(ws, root) { CaptureOutcome.Failed(2, stderrTail = listOf("boom")) }
+        assertEquals(problem, cache.setupProblem(ws))
+        val ok = "{\"adapter\":{\"id\":\"a\",\"version\":\"1\"},\"inputs\":[]}"
+        assertNull(cache.recheck(ws, root) { CaptureOutcome.Printed(ok) })
+    }
 }

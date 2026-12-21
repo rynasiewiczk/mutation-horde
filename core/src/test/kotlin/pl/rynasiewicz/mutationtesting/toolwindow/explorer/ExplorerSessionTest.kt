@@ -127,9 +127,9 @@ class ExplorerSessionTest {
 
     private fun targetNode() = ExplorerTarget("lib/a.dart", pl.rynasiewicz.mutationtesting.controller.Staleness(pl.rynasiewicz.mutationtesting.controller.StaleReason.SOURCE_CHANGED), ScoreLabel("-", null), listOf(test), null)
 
-    private fun rerunQuery(running: Boolean = false) = ExplorerQuery(
+    private fun rerunQuery(running: Boolean = false, problem: pl.rynasiewicz.mutationtesting.controller.SetupProblem? = null) = ExplorerQuery(
         ExplorerPick.Target("app", targetNode()), emptySet(), SurvivorList(null, null, null, emptyList()), null,
-        ExplorerActionState(survivorTests = mapOf("m1" to listOf(CoveringTest("test/a_test.dart", "t", 1, true)))),
+        ExplorerActionState(survivorTests = mapOf("m1" to listOf(CoveringTest("test/a_test.dart", "t", 1, true)))), problem,
     ) { running }
 
     private fun survivor(noCoverage: Boolean = false) = SurvivorRow("lib/a.dart", "lib/a.dart", "m1", 1, 1, "Mut", "a", "b", noCoverage, null)
@@ -166,6 +166,12 @@ class ExplorerSessionTest {
         val s = rerunSession()
         assertEquals("Fix the setup first", s.runReason(blocked))
         assertEquals(Availability(true, false, "Fix the setup first"), s.availability(ExplorerAction.RUN, blocked))
+        assertEquals(Availability(true, false, "Fix the setup first"), s.availability(ExplorerAction.RUN_OUTDATED, blocked))
+        assertNull(s.staleSettings(blocked))
+        assertNull(s.auditPlan(blocked).settings)
+        assertNull(s.survivorRunPlan(blocked) { true }.settings)
+        assertEquals(ExplorerRerunLaunch.Refused("Cannot re-run this mutant: Fix the setup first"), s.rerun(rerunQuery(problem = problem), survivor(), false) { true })
+        assertFalse(s.availability(ExplorerAction.RERUN_MUTANT, rerunQuery(problem = problem)).enabled)
     }
 
     @Test

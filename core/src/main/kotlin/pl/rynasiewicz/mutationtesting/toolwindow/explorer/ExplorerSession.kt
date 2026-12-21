@@ -103,11 +103,11 @@ class ExplorerSession(
         (q.pick as? ExplorerPick.Target)?.let { adapterOf(it.workspace)?.markerDescription() } ?: IgnoreMarker.DEFAULT
 
     /** The "Audit Ignores" button's plan for the selection. */
-    fun auditPlan(q: ExplorerQuery): AuditRun.Plan = selection(q)?.audit() ?: AuditRun.plan(null, runReason(q), emptySet())
+    fun auditPlan(q: ExplorerQuery): AuditRun.Plan = if (q.setupProblem != null) AuditRun.plan(null, SetupProblem.FIX_FIRST, emptySet()) else selection(q)?.audit() ?: AuditRun.plan(null, runReason(q), emptySet())
 
     /** One plan behind both "Run Survivors" entries; [exists] says whether a survivor's workspace file is on disk. */
     fun survivorRunPlan(q: ExplorerQuery, exists: (String) -> Boolean): SurvivorRun.Plan =
-        selection(q)?.survivorRun(q.survivors, exists)
+        if (q.setupProblem != null) SurvivorRun.plan(q.survivors, SetupProblem.FIX_FIRST, false, RerunCapabilities.of(null), null) else selection(q)?.survivorRun(q.survivors, exists)
             ?: SurvivorRun.plan(q.survivors, runReason(q), false, RerunCapabilities.of(null), null)
 
     /**
@@ -116,6 +116,7 @@ class ExplorerSession(
      */
     fun rerun(q: ExplorerQuery, row: SurvivorRow, unsaved: Boolean, exists: (String) -> Boolean): ExplorerRerunLaunch {
         val pick = q.pick as? ExplorerPick.Target ?: return ExplorerRerunLaunch.NotSelected
+        if (q.setupProblem != null) return ExplorerRerunLaunch.Refused("Cannot re-run this mutant: ${SetupProblem.FIX_FIRST}")
         val selection = selection(q) ?: return ExplorerRerunLaunch.NotSelected
         val plan = selection.rerun(row, q.survivors, q.actionState.survivorTests(row), unsaved, exists)
         val settings = plan.settings(RunSettings(workspace = pick.workspace))
@@ -176,7 +177,7 @@ class ExplorerSession(
     }
 
     /** One run of every file that needs one, below the selected file, folder or workspace; null when nothing does. */
-    fun staleSettings(q: ExplorerQuery): RunSettings? = when (val pick = q.pick) {
+    fun staleSettings(q: ExplorerQuery): RunSettings? = if (q.setupProblem != null) null else when (val pick = q.pick) {
         is ExplorerPick.Root -> ExplorerRunSettings.staleSettings(pick.workspace, pick.nodes)
         is ExplorerPick.Target -> ExplorerRunSettings.staleSettings(pick.workspace, listOf(pick.node))
         ExplorerPick.None -> null
@@ -189,7 +190,7 @@ class ExplorerSession(
         fun enabled(on: Boolean) = Availability(true, on, null)
         return when (action) {
             ExplorerAction.RUN, ExplorerAction.RUN_SINCE -> runReason(q).let { Availability(true, it == null && runSettings(q) != null, it) }
-            ExplorerAction.RUN_OUTDATED -> enabled(staleSettings(q) != null)
+            ExplorerAction.RUN_OUTDATED -> Availability(true, staleSettings(q) != null, q.setupProblem?.let { SetupProblem.FIX_FIRST })
             ExplorerAction.AUDIT_IGNORES -> auditPlan(q).let { Availability(AuditRun.offered(capabilities(q)), it.settings != null, it.disabledReason ?: AuditRun.DESCRIPTION) }
             ExplorerAction.RUN_SURVIVORS -> survivorRunPlan(q, q.actionState::fileExists).let { Availability(true, it.settings != null, it.description) }
             ExplorerAction.IGNORE -> {
@@ -197,7 +198,7 @@ class ExplorerSession(
                 val reason = if (visible && row != null) IgnoreMarker.unavailableReason(row, marker(q)) else null
                 Availability(visible, visible && reason == null, reason)
             }
-            ExplorerAction.RERUN_MUTANT -> SurvivorActions.rerunOffered(row).let { Availability(it, it, null) }
+            ExplorerAction.RERUN_MUTANT -> SurvivorActions.rerunOffered(row).let { Availability(it, it && q.setupProblem == null, q.setupProblem?.let { SetupProblem.FIX_FIRST }) }
             ExplorerAction.OPEN_SOURCE, ExplorerAction.COPY_PROMPT -> enabled(true)
             ExplorerAction.COPY_PROMPT_TREE -> enabled(node != null)
             ExplorerAction.OPEN_TEST -> enabled(node != null && (node.tests.isNotEmpty() || node.staleness.reason != StaleReason.NO_RUN))

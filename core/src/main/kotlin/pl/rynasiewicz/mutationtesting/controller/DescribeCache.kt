@@ -95,7 +95,9 @@ class DescribeCache {
     private data class Stat(val modifiedMillis: Long, val size: Long)
 
     private val entries = mutableMapOf<String, Entry>()
-    private val setups = mutableMapOf<String, SetupProblem>()
+    /** Problems a failed `describe` reported, and those a run's adapter reported (kept until a re-check or a finished run). Read without the lock: `describe` runs under it. */
+    private val described = java.util.concurrent.ConcurrentHashMap<String, SetupProblem>()
+    private val noted = java.util.concurrent.ConcurrentHashMap<String, SetupProblem>()
 
     @Synchronized
     fun get(workspace: Workspace, root: Path, describe: (Workspace) -> CaptureOutcome?): DescribeResult {
@@ -103,7 +105,7 @@ class DescribeCache {
         val key = key(workspace, root)
         valid(name, key, root)?.let { return it }
         entries.remove(name)
-        setups.remove(name)
+        described.remove(name)
         val outcome = describe(workspace) ?: return DescribeResult(AdapterDescription.untrackedKeys(), null)
         val description = when (outcome) {
             is CaptureOutcome.Printed -> try {
@@ -113,7 +115,7 @@ class DescribeCache {
             }
             is CaptureOutcome.Failed -> {
                 val setup = SetupProblem.parse(outcome.stderrTail)
-                if (setup != null) setups[name] = setup
+                if (setup != null) described[name] = setup
                 return failed("describe exited with code ${outcome.exitCode}" + outcome.stderrTail.joinToString("") { "\n$it" }, setup)
             }
             is CaptureOutcome.TimedOut -> return failed("describe timed out")
@@ -139,30 +141,28 @@ class DescribeCache {
 
     private fun failed(problem: String, setup: SetupProblem? = null) = DescribeResult(AdapterDescription.untrackedKeys(), problem, setup)
 
-    /** The setup problem the last `describe` of [workspace] reported; null once a later `describe` succeeds. */
-    @Synchronized
-    fun setupProblem(workspace: Workspace): SetupProblem? = setups[workspace.name.orEmpty()]
+    /** The standing setup problem of [workspace]: what its last `describe` reported, else what a run noted. */
+    fun setupProblem(workspace: Workspace): SetupProblem? = workspace.name.orEmpty().let { described[it] ?: noted[it] }
 
-    /** Every standing setup problem by workspace name: from a failed `describe` or noted from a run that hit one. */
-    @Synchronized
-    fun setupProblems(): Map<String, SetupProblem> = setups.toMap()
+    /** Every standing setup problem by workspace name. Never waits for a running `describe`, so the EDT may call it. */
+    fun setupProblems(): Map<String, SetupProblem> = noted + described
 
-    /** Records a setup problem a run's adapter reported; it blocks Run until a re-check or a later run clears it. */
-    @Synchronized
+    /** Records a setup problem a run's adapter reported; it blocks Run until a re-check or a finished run clears it. */
     fun noteSetupProblem(workspace: Workspace, problem: SetupProblem) {
-        setups[workspace.name.orEmpty()] = problem
+        noted[workspace.name.orEmpty()] = problem
     }
 
-    /** Forgets the problem of [workspace], after a run that finished or a passing re-check. */
-    @Synchronized
+    /** Forgets the problems of [workspace], after a run that finished. */
     fun clearSetupProblem(workspace: Workspace) {
-        setups.remove(workspace.name.orEmpty())
+        noted.remove(workspace.name.orEmpty())
+        described.remove(workspace.name.orEmpty())
     }
 
     /** Asks the adapter again ("Re-check"): forgets what is cached for [workspace] and runs `describe`. */
     @Synchronized
     fun recheck(workspace: Workspace, root: Path, describe: (Workspace) -> CaptureOutcome?): SetupProblem? {
         entries.remove(workspace.name.orEmpty())
+        noted.remove(workspace.name.orEmpty())
         get(workspace, root, describe)
         return setupProblem(workspace)
     }

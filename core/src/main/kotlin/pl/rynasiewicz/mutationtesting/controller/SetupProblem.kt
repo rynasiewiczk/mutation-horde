@@ -1,6 +1,6 @@
 package pl.rynasiewicz.mutationtesting.controller
 
-/** One way to fix a [SetupProblem]: a shell [command] the user can copy or run in a terminal. */
+/** One way to fix a [SetupProblem]: a shell [command] the user can copy. */
 data class FixAction(val label: String, val command: String)
 
 /**

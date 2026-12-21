@@ -623,7 +623,7 @@ class ExplorerPanel(private val project: Project) : SimpleToolWindowPanel(true, 
             if (setupDetailsExpanded) listOfNotNull(problem.detail) + problem.raw.lines() else emptyList()
         banner.setMessage(lines.joinToString("<br>", "<html>", "</html>") { esc(it) })
         problem.fix.forEach { fix ->
-            banner.addAction("Copy '${fix.command}'") {
+            banner.addAction("Copy command") {
                 com.intellij.openapi.ide.CopyPasteManager.getInstance().setContents(java.awt.datatransfer.StringSelection(fix.command))
             }
         }

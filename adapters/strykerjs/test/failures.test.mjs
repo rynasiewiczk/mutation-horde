@@ -100,3 +100,10 @@ test('the other core initial-run failure is a runFinished with error', async () 
   const r = await go(async () => { throw new Error('Something went wrong in the initial test run'); });
   assert.deepEqual(types(r), ['runFinished']);
 });
+
+test('a missing package in core becomes a BROKEN_INSTALL warning and no runFinished', async () => {
+  const r = await go(async () => { throw new Error("Cannot find package 'semver' imported from /x/stryker-cli.js"); });
+  assert.equal(r.code, 1);
+  assert.deepEqual(types(r), ['warning']);
+  assert.match(r.events[0].message, /^BROKEN_INSTALL: StrykerJS is installed but incomplete \(missing semver\)/);
+});
