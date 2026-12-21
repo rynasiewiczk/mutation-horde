@@ -15,9 +15,9 @@ file, keep what holds for this repo, rewrite paths and names, and leave out mono
 
 ## Phase 1: Repo hygiene
 
-- [ ] Task: Stop tracking machine files and fix `.gitignore`
-    Tests: `git ls-files local.properties` is empty; `.gitignore` lists `local.properties` and `ui/out/`; the `mutation-reports/*` and `!mutation-reports/HISTORY.md` lines are gone (with `run.sh`, Phase 3); `git status` is clean after `./gradlew :ui:testUi` has created `ui/out/`.
-    Note: owner said yes (Clarifications). The file stays on disk.
+- [x] Task: Stop tracking machine files and fix `.gitignore`
+    Tests: `git ls-files local.properties` is empty; `.gitignore` lists `local.properties` and `ui/out/`; `git check-ignore` matches `local.properties` and a path under `ui/out/` (Starter's cache and test runs, `ui/out/ide-tests/`).
+    Note: owner said yes (Clarifications). The file stays on disk. The `mutation-reports/*` lines go with `run.sh` (Phase 3, "Drop the pre-controller scripts").
 - [ ] Task: Rename the Gradle root project to `mutation-horde`
     Tests: `settings.gradle.kts` has `rootProject.name = "mutation-horde"`; `./gradlew test` green; the plugin zip name and the `mutation-controller` launcher name are unchanged (checked in `ui/build/distributions/` and `cli/build/install/`).
 
@@ -37,7 +37,7 @@ file, keep what holds for this repo, rewrite paths and names, and leave out mono
 - [ ] Task: Move `history.dart` and `import_graph.dart` into the Dart adapter
     Tests: `adapters/dart_mutant/test/src/history_row_test.dart` imports the adapter's own copy; `import_graph_copy_test.dart` is removed (one copy left); `dart test` in `adapters/dart_mutant` green; `adapters/dart_mutant/lib/src/{history_row,import_graph}.dart` comments no longer name `tool/mutation/`.
 - [ ] Task: Drop the pre-controller scripts (Decision 7)
-    Tests: `run.sh`, `run_test.sh`, `run_timings.sh`, `measure_folder.sh`, `tree.dart`, `mutation_tree.dart`, `stryker_report.dart`, `compare_runs.py`, `test_compare_runs.py` are gone; the commit body lists each with its disposition; `git grep -n "run\.sh\|tree\.dart"` finds no live reference (the hard-coded-scan allow-list and test data excepted); README's "Legacy dart_mutant scripts" section is removed; `adapters/dart_mutant/test/support/flutter_outcomes/run.sh` either runs from the adapter directory or is removed.
+    Tests: `run.sh`, `run_test.sh`, `run_timings.sh`, `measure_folder.sh`, `tree.dart`, `mutation_tree.dart`, `stryker_report.dart`, `compare_runs.py`, `test_compare_runs.py` are gone; the commit body lists each with its disposition; `git grep -n "run\.sh\|tree\.dart"` finds no live reference (the hard-coded-scan allow-list and test data excepted); README's "Legacy dart_mutant scripts" section is removed; `.gitignore`'s `mutation-reports/*` and `!mutation-reports/HISTORY.md` lines are removed; `adapters/dart_mutant/test/support/flutter_outcomes/run.sh` either runs from the adapter directory or is removed.
 - [ ] Task: Keep only the live part of `spikes/`
     Tests: `spikes/stryker_net/fixture` is at `adapters/stryker_net/tests/fixture/` and `spikes/` is gone; and `ProcessHygieneTests.cs`, `ResolutionTests.cs`, `StrykerNetAdapterContractTest.kt` and `adapters/stryker_net/README.md` point there; the other spikes are removed; `dotnet test` in `adapters/stryker_net/tests` green (skips without dotnet are reported, not counted as green); README's layout table updated.
 

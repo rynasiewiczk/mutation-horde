@@ -10,12 +10,15 @@ __pycache__/
 *.pyc
 bin/
 ui/allure-results/
+# Starter's IDE downloads and test runs (:ui:testUi)
+ui/out/
 
 # IDE and secrets
 .idea/
 .env
 
 # Machine-specific config and run history
+local.properties
 .mutation-controller.local.json
 .mutation-controller*.tmp
 .mutation/history/
