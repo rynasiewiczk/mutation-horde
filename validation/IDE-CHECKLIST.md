@@ -1,7 +1,7 @@
 # IDE checklist for the validation fixtures
 
 Features `validate.sh` cannot drive because they live in the IntelliJ plugin. Walk it once before the track's final
-checkpoint, in a sandbox IDE (`./gradlew :ui:runIde` in `tool/mutation`), opening each fixture root as its own
+checkpoint, in a sandbox IDE (`./gradlew :ui:runIde` from the repository root), opening each fixture root as its own
 project: `validation/dart`, `validation/jvm`, `validation/dotnet`. Words are those of `../CONTEXT.md`.
 Mark each line `[x]` with the date and IDE build, or write what you saw instead. Undo any file you change with
 `git checkout -- <file>` and delete files you add; a stray `.mutation-controller.local.json` in a fixture root is ignored by git but

@@ -3,7 +3,7 @@
 The controller that runs mutation tools through adapters and records their results. Two front-ends
 share it (ADR 0029): the IDE plugin (`ui/`), which shows the results in the Mutation Explorer, and
 the headless CLI (`cli/`), which gates a build. The controller itself lives in `core/`, which has no
-IntelliJ dependency. A separate context from Photomatch (repo-root `CONTEXT.md`).
+IntelliJ dependency.
 
 ## Language
 
@@ -19,7 +19,7 @@ The Settings | Tools page of the plugin. Never the tool window.
 The tool window. Never the Settings page.
 
 **Related tests**:
-The Mutation Explorer section listing the selected target's tests, each tickable; the ticked ones are what a run uses. A global preference (Mutation Settings | Explorer, "Show related tests") can hide it, effective after the project is reopened; hidden, all related tests stay selected, so a run uses all of them.
+The Mutation Explorer section listing the selected target's tests, each tickable; the ticked ones are what a run uses. A global preference (Mutation Settings | Explorer, "Show related tests", off by default) shows it, effective after the project is reopened; hidden, all related tests stay selected, so a run uses all of them.
 
 ### Setup
 

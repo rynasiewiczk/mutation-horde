@@ -1,12 +1,13 @@
 # Validation fixtures
 
 Real-tool validation of the mutation controller on a small "Shop" project (Dart, Java, C#).
-Spec and plan: `docs/conductor_tracks/mutation-controller/mobile_mutationvalidation_20261122/`.
+The spec and plan (`docs/conductor_tracks/mutation-controller/mobile_mutationvalidation_20261122/`) stayed in the
+monorepo this project was extracted from. Commands below run from the repository root.
 
 - `catalogue.json`: the single, language-neutral list of scenarios. A new scenario is added here first.
 - `scenarios.schema.json`: shape of each fixture's `scenarios.json` manifest.
 - `check.py` (stdlib only; tests in `test_check.py`): `compare`, `record`, `parity`.
-  Run the tests from `mobile/app` with `python -m unittest tool/mutation/validation/test_check.py`.
+  Run the tests with `python -m unittest validation/test_check.py`.
 
 ## Unit name mapping (`check.py parity`)
 
@@ -23,14 +24,14 @@ Source files are the fixture's git-tracked files, so stage new files before runn
 
 ## Driver: `validate.sh`
 
-    bash tool/mutation/validation/validate.sh [--adapter <id>] [--scenario <id>] [--keep]
+    bash validation/validate.sh [--adapter <id>] [--scenario <id>] [--keep]
 
-Needs the launcher (`./gradlew :cli:installDist` in `tool/mutation`, or `$MUTATION_CONTROLLER`).
-The Gradle wrapper for it is `./gradlew validationTest [-PvalidationArgs="--adapter dart_mutant"]` in `tool/mutation`: outside
+Needs the launcher (`./gradlew :cli:installDist`, or `$MUTATION_CONTROLLER`).
+The Gradle wrapper for it is `./gradlew validationTest [-PvalidationArgs="--adapter dart_mutant"]`: outside
 `check`, `test` and `adapterContractTest`, it fails the build on exit 1 or 2. Arguments split on single spaces, and on Windows
 `VALIDATE_BASH` must name Git Bash (plain `bash` there is WSL).
 Prints `PASS|FAIL|SKIP <id> <reason>`; exit 0 all passed, 1 a scenario failed or parity failed, 2 setup or driver error.
-`check.py parity` runs first and a failure stops the run. Tests: `python -m unittest tool/mutation/validation/test_validate.py`
+`check.py parity` runs first and a failure stops the run. Tests: `python -m unittest validation/test_validate.py`
 (a fake launcher stands in for `mutation-controller`; on Windows set `VALIDATE_BASH` if Git Bash is not found).
 
 Per scenario the driver copies the fixture (tracked and untracked-not-ignored files) into a scratch dir, applies the
@@ -113,7 +114,7 @@ Known gaps: the CLI prints no "newly killed" line, so the oracle has `newlySurvi
 - `gate_status.py <spec.md>`: reads the friction log; fails on a Blocker not fixed or a Major neither fixed nor
   deferred with a workaround, lists other open entries, prints the sign-off template when the gate holds.
   Session and scenario coverage stay a hand check.
-- Tests: `python -m unittest tool/mutation/validation/test_gate.py` (from `mobile/app`).
+- Tests: `python -m unittest validation/test_gate.py`.
 - `oracle_dotnet.sh --repo <dir> --workspace <name> --target <file>`: runs standalone `dotnet stryker` and the plugin CLI on one file of a pinned, clean checkout, then calls `oracle.py`. Needs the CLI launcher and dotnet-stryker 5.0.0; not yet exercised on a real project.
 - `oracle_strykerjs.sh --repo <dir> --workspace <name> --target <file>`: same check for StrykerJS (`npx stryker run` against the plugin CLI, on a checkout with `npm install` done). Not yet exercised.
 - `cli_session.sh --repo <dir> --workspace <name> --adapter pit|dotnet|dart|strykerjs --target <file> --ignore-line <N> [--ignore-filter <F>] [--ignore-delta <n>] [--cancel-after <s>]`: the dogfooding session cases through the CLI on one pinned, clean checkout with the wizard already run. Cases: full run, unchanged `--reuse` rerun (every file reused unless the target holds a Timeout, which is re-tested by design), rerun after an edit, ignore marker, graceful cancel, `--since HEAD` diff run on a mutant-bearing line. Exit 0 all passed or skipped, 1 a case failed, 2 setup error (including an `--adapter` that does not match the workspace's `ignoreMarkerDialect`), 3 uncommitted changes. The logic (dialect and filter per adapter, what a workspace's `fileTarget` + `listImports` and `changedLines` imply, exact exit codes per case, the ignore and diff checks) lives in `oracle.py` and is covered by `test_gate.py`.

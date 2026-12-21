@@ -3,17 +3,17 @@
 This guide is the adapter contract: what the mutation controller runs, what it passes in, and what it reads
 back. It is written for a person adding an adapter and for the `new-mutation-adapter` skill, which reads it
 at run time instead of keeping its own copy. Terms follow
-[`tool/mutation/CONTEXT.md`](../CONTEXT.md) (Workspace, Adapter, Adapter descriptor, Install
-hint, ...). The design is [ADR 0027](../../../../../docs/adr/0027-mutation-testing-controller.md); file-level
-reuse is [ADR 0030](../../../../../docs/adr/0030-mutation-file-level-reuse.md).
+[`CONTEXT.md`](../CONTEXT.md) (Workspace, Adapter, Adapter descriptor, Install
+hint, ...). The design is ADR 0027; file-level reuse is ADR 0030. Both were recorded in the monorepo this project
+was extracted from and are not part of this repository.
 
-**This guide is checked by a test.** `AdapterAuthoringGuideTest` (in `tool/mutation/core`, run by
+**This guide is checked by a test.** `AdapterAuthoringGuideTest` (in `core`, run by
 `./gradlew test`) fails when this file does not name, as a backticked token, a capability, an event type, a
 property of the descriptor schema, a `MUTATION_*` variable the controller sets, an argv variable, or an
 adapter command. Each set is read from the code or schema when the test runs. If your controller change broke
 the build there, explain the new name here.
 
-Paths below are relative to `mobile/app/tool/mutation/` (this guide sits in its `docs/`). Kotlin
+Paths below are relative to the repository root (this guide sits in its `docs/`). Kotlin
 files are under `core/src/main/kotlin/pl/rynasiewicz/mutationtesting/` (core) or
 `ui/src/main/kotlin/pl/rynasiewicz/mutationtesting/` (ui).
 
@@ -404,11 +404,11 @@ wizard writes:
 
 ### Definition of done for an adapter track
 
-- `./gradlew adapterContractTest` (from `ui/`) green on the adapter's fixture against the real tool.
+- `./gradlew :ui:adapterContractTest` green on the adapter's fixture against the real tool.
 - `WizardFixtureVerificationTest` green on the new descriptor's fixtures (run it by hand until the findings-log
   entry about it is fixed, and say how it was run).
 - Native adapter unit tests at 80% coverage or more.
-- `./gradlew test` (from `tool/mutation/`) green, `AdapterAuthoringGuideTest`, `HardCodedScanTest` and
+- `./gradlew test` (from the repository root) green, `AdapterAuthoringGuideTest`, `HardCodedScanTest` and
   `HeadlessBoundaryTest` included.
 - A clean `mutation-plugin-reviewer` pass on the whole track's diff.
 
@@ -422,6 +422,6 @@ same track; `mutation-plugin-reviewer` checks for it.
 
 ## 9. Known quirks
 
-Gaps in the controller that an adapter author can trip over are logged, with evidence, in
-[`mobile/app/docs/conductor_tracks/mutation-controller-findings.md`](../../../docs/conductor_tracks/mutation-controller-findings.md).
-Read it before starting an adapter.
+Gaps in the controller that an adapter author can trip over were logged, with evidence, in the original
+monorepo's findings log (`docs/conductor_tracks/mutation-controller-findings.md`), which is not part of this
+repository. The adapter READMEs under `adapters/` record the quirks that matter per tool.

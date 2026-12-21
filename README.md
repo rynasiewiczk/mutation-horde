@@ -1,35 +1,60 @@
-# Mutation testing (dart_mutant)
+# Mutation Horde
 
-[dart_mutant](https://dartmutant.dev/docs/) v0.5.1 can't test this app as shipped:
-it ignores `--test-command` and always spawns `dart test`
-([issue #8](https://github.com/Nimblesite/dart_mutant/issues/8)). On Windows it also
-can't launch Flutter's `dart.bat`. The adapter in
-[`adapters/dart_mutant/`](adapters/dart_mutant/README.md) works around both with a
-compiled `dart` stand-in, and turns each run into live protocol events, a reconciled
-report and a HISTORY.md row.
+A mutation testing controller for JetBrains IDEs and CI. It drives existing mutation tools through
+**adapters** that speak one protocol, records every run in a per-workspace history, and shows the results
+in the IDE's **Mutation Explorer** tool window or gates a build from the command line.
 
-Run everything from `mobile/app` through `tool/mutation/run.sh`, which calls that
-adapter. Anything after `--` goes to dart_mutant, e.g. `-- --sample 20` for a quick
-check or `-- --dry-run` to count mutants.
+- IDE plugin: **Mutation Horde**, any JetBrains IDE on platform
+  253 (2025.3) or newer, Android Studio included. Version `1.0.0` (`ui/gradle.properties`); not yet on the
+  Marketplace, installed from disk.
+- CLI: `mutation-controller`, a headless front-end for CI.
+- License: Apache-2.0.
 
-To drive this from Android Studio instead, build and install the plugin in
-[`ui/`](ui/README.md).
+Vocabulary (Workspace, Adapter, Outdated, Diff run, Ratchet, ...) is defined in [`CONTEXT.md`](CONTEXT.md).
+Writing a new adapter: [`docs/adapter-authoring.md`](docs/adapter-authoring.md).
 
-The Gradle build has three projects (ADR 0029): `core/` (the headless controller, no IntelliJ
-dependency), `cli/` (the `mutation-controller` launcher, depends on `core` only) and `ui/` (the
-IntelliJ plugin, depends on `core`). Run `./gradlew test` from `tool/mutation/` for all three, or
-`./gradlew :ui:buildPlugin` for the plugin zip. The Dart reuse tests need `dart pub get` in `adapters/dart_mutant` first
-(they skip with a message otherwise).
+## Repository layout
 
-Module map of the logic both front-ends share, all in `core/`: `controller/RunPreparation` (one run
-preparation), `console/RerunSelection` and `RerunCapabilities` (rerun planning), `controller/MutantRerun` (judges
-a one-mutant rerun), `config/ConfigLayers` (committed/local split), `config/RunDefaultsForm` (the settings page's
-Run defaults fields) and `wizard/DescriptorTemplate`, `PrerequisiteReport`, `StepOutcome` (the setup wizard).
+| Path | What |
+|---|---|
+| `core/` | The headless controller: config, protocol, run preparation, history, reuse, staleness, wizard logic. No IntelliJ dependency. |
+| `cli/` | `mutation-controller` launcher (`run`, `export-html`). Depends on `core` only. |
+| `ui/` | The IntelliJ plugin: Mutation Explorer, Mutation Settings, Configuration wizard, run configurations. Depends on `core`. |
+| `adapters/` | Reference adapters bundled into the plugin (`dart_mutant`, `pit`, `stryker_net`, `strykerjs`) and the shared contract cases (`contract/`). |
+| `buildSrc/` | `AdapterBundle`: packs the adapters into the plugin's resources. |
+| `validation/` | One fixture per adapter (Dart, Maven PIT, .NET) and a driver that checks controller behaviour against recorded oracles. |
+| `docs/` | `adapter-authoring.md`, kept in step with the code by `AdapterAuthoringGuideTest`. |
+| `spikes/` | Throwaway feasibility probes per tool. Not built. |
+| `*.dart`, `run*.sh`, `measure_folder.sh`, `compare_runs.py` | Legacy dart_mutant scripts from the monorepo this project came from (see [Legacy scripts](#legacy-dart_mutant-scripts)). |
 
-dart_mutant ignores `--glob` and runs tests from `--path`, so the finest scope is a
-folder. Each mutant runs only the tests `tool/related_tests.dart` selects for the
-scoped files (every test that imports them, directly or transitively), not the whole
-suite.
+The design decisions cited as "ADR 00xx" in code and docs (0027 controller, 0029 core/cli/ui split,
+0030 file-level reuse, 0033 marker dialects, 0034 IDE tests) were recorded in the original monorepo and are
+not part of this repository.
+
+## Build and test
+
+Requires a JDK 21 (Gradle auto-detects it; no machine path is configured).
+
+```bash
+./gradlew test               # unit tests of core, cli and ui
+./gradlew :ui:buildPlugin    # plugin zip in ui/build/distributions/
+./gradlew :cli:installDist   # CLI launcher in cli/build/install/mutation-controller/bin/
+```
+
+- The Dart adapter's reuse tests need `dart pub get` in `adapters/dart_mutant` first; they skip with a
+  message otherwise.
+- Local builds get the version `<pluginVersion>-dev.<shortsha>`; a release passes `-PreleaseVersion`.
+
+## Install the plugin
+
+1. `./gradlew :ui:buildPlugin`
+2. *Settings > Plugins >* gear icon *> Install Plugin from Disk...*, pick the zip from `ui/build/distributions/`.
+3. Restart the IDE. The **Mutation Explorer** tool window appears on the right.
+
+Run **Set Up Mutation Testing...** (Explorer first-run link) to start the Configuration wizard. It detects
+workspaces, checks prerequisites, extracts the chosen adapter into `.mutation/adapters/<adapter>/` and writes
+`.mutation-controller.json` (committed) and `.mutation-controller.local.json` (gitignored, machine paths and
+`jobs`). Settings live under *Settings > Tools > Mutation Settings*.
 
 ## Adapters
 
@@ -39,62 +64,19 @@ into `.mutation/adapters/<adapter>/`.
 | Adapter | Language | Wizard descriptor(s) | Results |
 |---|---|---|---|
 | [`dart_mutant`](adapters/dart_mutant/README.md) | Dart / Flutter | `dart_mutant` | live, per mutant |
-| `pit` | Java (Gradle, Maven) | `pit-gradle`, `pit-maven` | live, per mutant |
+| [`pit`](adapters/pit/README.md) | Java, Kotlin (Gradle, Maven) | `pit-gradle`, `pit-maven` | live, per mutant |
 | [`stryker_net`](adapters/stryker_net/README.md) | C# (Stryker.NET 5.0.0+) | `stryker-net` | at end of run; a cancelled run gives no partial results |
-| `strykerjs` | JavaScript / TypeScript (StrykerJS 10.1.1) | `strykerjs-js`, `strykerjs-ts` | live, per mutant (a reporter plugin; no per-mutant start event) |
+| [`strykerjs`](adapters/strykerjs/README.md) | JavaScript / TypeScript (StrykerJS 10.1.1) | `strykerjs-js`, `strykerjs-ts` | live, per mutant (a reporter plugin; no per-mutant start event) |
 
-Stryker.NET has no usable live event source, so the C# adapter reads the final report and only
-then emits each mutant. The wizard adds `StrykerOutput/` to `.gitignore` for hand-run
-`dotnet stryker`.
+Stryker.NET has no usable live event source by default, so the C# adapter reads the final report and only
+then emits each mutant (live events are opt-in, see `CONTEXT.md`). The wizard adds `StrykerOutput/` to
+`.gitignore` for hand-run `dotnet stryker`.
 
-## A folder
-
-```bash
-tool/mutation/run.sh path lib/comparison                 # the folder and its nested folders
-tool/mutation/run.sh path lib --no-recursive             # the folder's own files only
-tool/mutation/run.sh path lib/authoring -- --sample 50
-```
-
-Nested folders are included by default; `--no-recursive` excludes them. The folder
-must be `lib/` or under it.
-
-## Changed files
-
-```bash
-tool/mutation/run.sh changed            # lib/ files changed vs HEAD, plus untracked
-tool/mutation/run.sh changed --staged   # staged files only
-```
-
-One run mutates exactly the changed files: they are passed as a comma-separated
-`--target`, and tests are import-traced from those same files. Deleted and renamed-away
-files are not passed. Only `lib/**/*.dart` files count (generated `.g`, `.freezed`,
-`.mocks` excluded); a changed test file is not a target, and its tests are picked up
-only when they import a changed lib file. With no changed lib files the script prints
-"nothing to mutate" and exits 0.
-
-Dry-run shape (two changed files):
-
-```bash
-dart run tool/mutation/adapters/dart_mutant/bin/adapter.dart ...   --target lib/a/x.dart,lib/b/y.dart --tests 'test/a/x_test.dart;test/b/y_test.dart' ...
-```
-
-## Options
-
-These go before `--` and work in both modes. Leaving them out keeps the defaults.
-
-| Flag | Default | Effect |
-|---|---|---|
-| `--tests 'a_test.dart;b_test.dart'` | import tracing | Run these test files per mutant instead of the ones `related_tests.dart` picks. The log line shows `(--tests)`. |
-| `--history FILE` | `tool/mutation/HISTORY.md` | Where the run's row is appended. |
-| `--reports-dir DIR` | `mutation-reports/runs` | Where each run's JSON report is kept. |
-| `--timeout SECS` | `120` | Per-mutant test timeout passed to dart_mutant. |
-
-```bash
-tool/mutation/run.sh path lib/navigation --tests 'test/navigation/compass_math_test.dart' -- --sample 5
-```
-
-`tool/mutation/run_test.sh` checks these flags (one real `--sample 1` run, about half a
-minute).
+dart_mutant (v0.5.1) ignores `--test-command` and always spawns `dart test`
+([issue #8](https://github.com/Nimblesite/dart_mutant/issues/8)); on Windows it also can't launch Flutter's
+`dart.bat`. The Dart adapter works around both with a compiled `dart` stand-in. It mutates files in place, so
+use one job per tree; its tree-sitter grammar lags newer Dart syntax, so mutant discovery in files it warns
+about may be incomplete.
 
 ## Ignoring mutants
 
@@ -103,7 +85,7 @@ Ignore them, with a reason, instead of letting them drag the score. An ignored m
 tested. It reports as `Ignored`, with the reason and the rule or marker that matched, and it
 counts in `Mutants` but never in the score.
 
-**Rules file:** `mutation-ignore.json` in the workspace root (here `mobile/app/`). Each rule has
+**Rules file:** `mutation-ignore.json` in the workspace root. Each rule has
 `path` (a glob) **or** `call` (a method pattern), optional `mutators`, and a required `reason`:
 
 ```json
@@ -145,31 +127,6 @@ tested. A mutant that is killed even though an ignore covers it gets the reason
 An audit run never becomes the shown score. It does not count for staleness or run-to-run
 changes, and its HISTORY.md row says `yes` in the Audit column (rows written before the column carry `[audit]` in Extra args). The controller asks for audit
 mode with `MUTATION_AUDIT=1`, and only for adapters with the `audit` capability.
-
-## History
-
-Every run except `--dry-run` appends a row to [`HISTORY.md`](HISTORY.md) (created on
-first run, committed): when, which folder, nested or not, the commit (`+dirty` if the
-folder had uncommitted changes), test-file count, mutant counts, score, extra args,
-and whether dart_mutant failed. A `--sample` run is marked by its extra args, so
-partial runs aren't mistaken for full coverage.
-
-Each such run also keeps dart_mutant's Stryker-format JSON report as
-`<reports-dir>/<utc-timestamp>_<folder>.json` (e.g. `20261026T140512Z_lib_navigation.json`).
-Every run is kept; the directory is gitignored.
-
-## Manual runs
-
-Put the shim first on PATH for that one command only. Leaving it on PATH redirects
-your own `dart test` calls too.
-
-```bash
-PATH="$PWD/tool/mutation/bin:$PATH" DART_MUTANT_TESTS="test/a_test.dart;test/b_test.dart" \
-  dart_mutant --path lib/some_dir -j 1
-```
-
-With `DART_MUTANT_TESTS` unset, the whole suite runs per mutant. That's far too slow
-for the full 6.5k mutants.
 
 ## Validation against the real tools
 
@@ -291,7 +248,7 @@ Every full CLI run stores each file's import closure; only `--reuse` acts on it.
 "Reused N of M files" and tests the rest. Reuse needs the adapter to declare `fileTarget`, `describe` and
 `listImports`; without any of them every file is tested again. When reuse is wanted but cannot work the run says so once: "Reuse is off: the adapter has no List imports command, so every file is tested again" without `listImports`, "Reuse is off: List imports ran but printed no import graph, ..." when it prints no usable graph, and "Reuse is off: List imports failed, ..." when it fails. A run that did not ask for reuse is told nothing. Only source files (`sources.include`) are planned, plus any other file with earlier mutants; a source file with no mutants is tested every run and named in the summary (the first five, then "and N more"). Diff, sampled, narrowed and audit runs never reuse.
 
-Tests are judged by one rule: every test the run uses is a seed of every target file's closure (see [ADR 0030](../../../docs/adr/0030-mutation-file-level-reuse.md), amendment 2026-11-29). On a restricted run of an adapter that declares `testSelection` those are the selected tests; otherwise every discovered test (`tests.include` minus excludes). Killed, Survived, NoCoverage, CompileError and Ignored results are reused when the closure is unchanged; Timeout, RuntimeError and Pending are never reused. The limits: on a run of several files an edit to any test the run uses, or to anything such a test imports, tests every file again; on an unrestricted run, or any run of an adapter without `testSelection`, any test edit does, and so does an edit to a source those tests import, including another target file. Staleness and reuse can disagree in both directions. Reuse is also off, with a note, when the run's tests are unknown ("Reuse is off: the tests the run uses are unknown, ..."), a test the run uses is not in the import graph ("... is not in the import graph, ..."), a file the run uses or its tests import cannot be read ("... cannot be read, ..."), or the adapter has no per-file target ("... the adapter has no per-file target, ...").
+Tests are judged by one rule: every test the run uses is a seed of every target file's closure (see ADR 0030, amendment 2026-11-29). On a restricted run of an adapter that declares `testSelection` those are the selected tests; otherwise every discovered test (`tests.include` minus excludes). Killed, Survived, NoCoverage, CompileError and Ignored results are reused when the closure is unchanged; Timeout, RuntimeError and Pending are never reused. The limits: on a run of several files an edit to any test the run uses, or to anything such a test imports, tests every file again; on an unrestricted run, or any run of an adapter without `testSelection`, any test edit does, and so does an edit to a source those tests import, including another target file. Staleness and reuse can disagree in both directions. Reuse is also off, with a note, when the run's tests are unknown ("Reuse is off: the tests the run uses are unknown, ..."), a test the run uses is not in the import graph ("... is not in the import graph, ..."), a file the run uses or its tests import cannot be read ("... cannot be read, ..."), or the adapter has no per-file target ("... the adapter has no per-file target, ...").
 
 - Generate code (build_runner and the like) before the run. Generated files are inputs like any other, and a
   closure that names a file missing from the tree is never equal to a stored one, so the file is tested again.
@@ -326,9 +283,21 @@ On PIT and Stryker.NET, expect reuse for an unchanged rerun (a retry after a fai
 
 `staleness.transitiveDepth` counts hops of the graph the adapter prints. On PIT and Stryker.NET each package or project is printed as a ring (one chain through its files, plus the edges to the rings it imports), so a depth below the package or project size can miss dependants of an edited file, which then lack the Outdated badge. Reuse is not affected: it follows closures to the end, whatever the depth.
 
-## Caveats
 
-- dart_mutant mutates files in place, so use `-j 1`. Parallel jobs on one tree can
-  collide.
-- The tree-sitter "syntax errors" warnings come from dart_mutant's Dart grammar,
-  which lags newer syntax. Mutant discovery in those files may be incomplete.
+## Legacy dart_mutant scripts
+
+`run.sh` and the root `*.dart` helpers (`tree.dart`, `history.dart`, `import_graph.dart`, `mutation_tree.dart`,
+`stryker_report.dart`) predate the controller. They expect the original monorepo layout: this repository at
+`mobile/app/tool/mutation/` of a Flutter app, run from `mobile/app` (`run.sh` exits 64 otherwise). They are kept
+for that app and are not used by the plugin or the CLI.
+
+```bash
+tool/mutation/run.sh path lib/comparison [--no-recursive] [-- --sample 20]   # a folder (or one file) under lib/
+tool/mutation/run.sh changed [--staged]                                    # lib/ files changed vs HEAD, plus untracked
+```
+
+Options before `--`: `--tests 'a_test.dart;b_test.dart'` (instead of import tracing by `tool/related_tests.dart`),
+`--history FILE` (default `mutation-reports/HISTORY.md`), `--reports-dir DIR` (default `mutation-reports/runs`),
+`--timeout SECS` (default 120). Anything after `--` goes to dart_mutant. Each run except `--dry-run` appends a
+row to the history file and keeps the reconciled Stryker-format JSON report as
+`<reports-dir>/<utc-timestamp>_<folder>.json`. `run_test.sh` checks these flags with one real `--sample 1` run.
