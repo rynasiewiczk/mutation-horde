@@ -15,7 +15,7 @@ data class CustomSkeleton(val workspace: ObjectNode, val guide: String)
  * safe assumption for an unknown tool: the controller snapshots and restores the target files.
  */
 object CustomAdapterSkeleton {
-    const val AUTHORING_GUIDE = "https://github.com/rynasiewiecz/mutation-test-runner/blob/main/docs/adapter-authoring.md"
+    const val AUTHORING_GUIDE = "https://github.com/rynasiewiczk/mutation-horde/blob/main/docs/adapter-authoring.md"
 
     fun create(name: String, root: String): CustomSkeleton {
         val workspace = ConfigJson.mapper.createObjectNode().put("name", name).put("root", root)

@@ -94,7 +94,6 @@ class HardCodedScanTest {
         ("wizard/ui/SetupResultDialog.kt" to "320") to "result dialog preferred height; Swing layout, no effect on results",
         ("wizard/ui/WizardDialog.kt" to "760") to "wizard dialog preferred width; Swing layout, no effect on results",
         ("wizard/ui/WizardDialog.kt" to "480") to "wizard dialog preferred height; Swing layout, no effect on results",
-        ("wizard/ui/WizardDialog.kt" to "10") to "timeout spinner step in seconds; Swing input step",
         ("wizard/ui/WizardDialog.kt" to "0.3f") to "preview splitter proportion; Swing layout",
         ("wizard/ui/WizardDialog.kt" to "12") to "scan-failure details text rows; layout only, no effect on results",
         ("wizard/ui/WizardDialog.kt" to "520") to "scan-failure dialog preferred width; Swing layout, no effect on results",
@@ -109,7 +108,7 @@ class HardCodedScanTest {
         ("wizard/ConfigGenerator.kt" to "\"\"\"=([A-Za-z]:[\\\\/]|[\\\\/]|~[\\\\/])\"\"\"") to "the same, also after `=` in an argv option; syntax, not configuration",
         ("config/ConfigLayers.kt" to "\"\"\"^/[A-Za-z?]+$\"\"\"") to "a shell switch such as cmd /c, not a path; syntax, not configuration",
         ("wizard/ConfigGenerator.kt" to "4") to "the jobs prefill divisor, a wizard suggestion the user edits",
-        ("wizard/CustomAdapterSkeleton.kt" to "\"https://github.com/rynasiewiecz/mutation-test-runner/blob/main/docs/adapter-authoring.md\"") to "the authoring-guide link, one constant by the 2026-11-07 clarification",
+        ("wizard/CustomAdapterSkeleton.kt" to "\"https://github.com/rynasiewiczk/mutation-horde/blob/main/docs/adapter-authoring.md\"") to "the authoring-guide link, one constant by the 2026-11-07 clarification",
         ("wizard/PrerequisiteCheck.kt" to "5") to "seconds the version probe waits for its output readers after exit; a leftover child can hold the pipe",
         ("wizard/PrerequisiteCheck.kt" to "4096") to "stream read buffer size; plumbing, no effect on results",
         ("wizard/PrerequisiteCheck.kt" to "15") to "version-command timeout; a prerequisite probe, not an adapter command",
@@ -130,6 +129,8 @@ class HardCodedScanTest {
         ("config/ConfigLabels.kt" to "\"Naming rule test\"") to "settings-page label; \"test\" is prose, not a path",
         ("config/ConfigLabels.kt" to "\"The test-side pattern of one naming rule.\"") to "settings-page help text; \"test\" is prose, not a path",
         ("config/ConfigLabels.kt" to "\"How a report status shows in the test tree. The score does not change.\"") to "settings-page help text; \"test\" is prose, not a path",
+        ("toolwindow/explorer/DefaultPrompt.kt" to "\"\"\"\n        Based on the logs from mutation tests session propose an improvement to the logic or the tests for {target} in order to handle the surviving mutants.\n        Make a decision on whether the survivor is an actual bug or rather a gap in the tests. Explain your reasoning and suggestion you're making.\n        Do not change anything yet, present your findings and wait for a verdict.\n\n        Related tests:\n        {tests}\n\n        Last run: {lastRun}\n\n        Surviving mutants:\n        {survivors}\n    \"\"\"") to "the default Copy as Prompt text; a user-editable template whose placeholders are the feature, not a hard-coded value",
+        ("toolwindow/explorer/ExplorerModel.kt" to "\"Scanning folders and test files — the first load can take a few seconds\"") to "loading hint shown in the tool window; prose, not a path",
         ("report/Score.kt" to "100.0") to "a score is a percentage; Stryker's definition, which the spec fixes",
         ("controller/Reuse.kt" to "5") to "the MAX_REUSE_HOPS (ADR 0030) and ReuseSummary.NAMED named const declarations; each value is declared once, by name",
         ("controller/ChangedLines.kt" to "\"\"\"^@@ -\\S+ \\+(\\d+)(?:,(\\d+))? @@\"\"\"") to "reads git's own hunk header; output syntax of git, not configuration",
@@ -149,7 +150,6 @@ class HardCodedScanTest {
      */
     private val anchors = mapOf(
         ("toolwindow/explorer/ExplorerPanel.kt" to "11") to "SIZE = 11",
-        ("wizard/ui/WizardDialog.kt" to "10") to "SpinnerNumberModel(t, 1, 86_400, 10)",
         ("wizard/ui/WizardDialog.kt" to "2") to "2 -> r.root",
         ("controller/Reuse.kt" to "5") to " = 5",
         ("toolwindow/explorer/ExplorerBadges.kt" to "10") to "MAX_LISTED = 10",
@@ -211,9 +211,9 @@ class HardCodedScanTest {
 
     @Test
     fun `an anchored literal on another line of the same file is not allowed`() {
-        val stray = Violation("wizard/ui/WizardDialog.kt", 1, Kind.NUMBER, "10")
+        val stray = Violation("toolwindow/explorer/ExplorerBadges.kt", 1, Kind.NUMBER, "10")
         assertTrue(!allowed(stray, "val retries = 10"))
-        assertTrue(allowed(stray, "JSpinner(SpinnerNumberModel(t, 1, 86_400, 10))"))
+        assertTrue(allowed(stray, "const val MAX_LISTED = 10"))
     }
 
     private fun kinds(source: String) = HardCodedScan.scan("Planted.kt", source).map { it.kind }.toSet()
@@ -262,7 +262,7 @@ class HardCodedScanTest {
         "Parsing" to listOf("\\u001B", "\\u250C"),
         "Results" to listOf("killed+timeout"),
         "Heuristics" to listOf("testWidgets"),
-        "Text" to listOf("lib/ behaviour", "relative to mobile/app", "Surviving mutants"),
+        "Text" to listOf("lib/ behaviour", "relative to mobile/app"),
     )
 
     @Test

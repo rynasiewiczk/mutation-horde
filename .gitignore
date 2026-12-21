@@ -1,1 +1,23 @@
-/build/
+# Build output and tool caches
+build/
+.gradle/
+.kotlin/
+.intellijPlatform/
+*.class
+!adapters/pit/listener/src/test/resources/kotlin-fixtures/**/*.class
+node_modules/
+__pycache__/
+*.pyc
+bin/
+ui/allure-results/
+
+# IDE and secrets
+.idea/
+.env
+
+# Machine-specific config and run history
+.mutation-controller.local.json
+.mutation-controller*.tmp
+.mutation/history/
+mutation-reports/*
+!mutation-reports/HISTORY.md
