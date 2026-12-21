@@ -18,6 +18,9 @@ The Settings | Tools page of the plugin. Never the tool window.
 **Mutation Explorer**:
 The tool window. Never the Settings page.
 
+**Related tests**:
+The Mutation Explorer section listing the selected target's tests, each tickable; the ticked ones are what a run uses. A global preference (Mutation Settings | Explorer, "Show related tests") can hide it, effective after the project is reopened; hidden, all related tests stay selected, so a run uses all of them.
+
 ### Setup
 
 **Workspace**:

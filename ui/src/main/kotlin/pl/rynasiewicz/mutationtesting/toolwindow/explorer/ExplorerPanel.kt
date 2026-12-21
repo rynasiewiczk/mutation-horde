@@ -62,6 +62,7 @@ import java.nio.file.Files
 import java.nio.file.Path
 import com.intellij.openapi.ui.popup.JBPopupFactory
 import pl.rynasiewicz.mutationtesting.console.RelatedTests
+import javax.swing.JComponent
 import javax.swing.JPanel
 import javax.swing.JTree
 import javax.swing.tree.DefaultMutableTreeNode
@@ -167,7 +168,13 @@ class ExplorerPanel(private val project: Project) : SimpleToolWindowPanel(true, 
             add(JBScrollPane(survivors).apply { border = com.intellij.util.ui.JBUI.Borders.empty() }, BorderLayout.CENTER)
             add(auditHost, BorderLayout.SOUTH)
         }
-        val right = com.intellij.ui.OnePixelSplitter(true, SURVIVORS_SHARE).apply { firstComponent = testsPane; secondComponent = survivorsPane }
+        // Related tests pane disabled by the global ExplorerPreferences: it stays built (its list still holds the
+        // selection, all ticked), it is just not shown.
+        val right: JComponent = if (ExplorerPreferences.showRelatedTests) {
+            com.intellij.ui.OnePixelSplitter(true, SURVIVORS_SHARE).apply { firstComponent = testsPane; secondComponent = survivorsPane }
+        } else {
+            survivorsPane
+        }
         search.addDocumentListener(object : DocumentAdapter() {
             override fun textChanged(e: DocumentEvent) = show(all)
         })

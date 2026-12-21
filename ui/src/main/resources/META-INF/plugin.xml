@@ -20,6 +20,10 @@
                              instance="pl.rynasiewicz.mutationtesting.config.ConfigOverviewConfigurable"
                              id="pl.rynasiewicz.mutationtestrunner.config"
                              displayName="Mutation Settings"/>
+        <applicationConfigurable parentId="pl.rynasiewicz.mutationtestrunner.config"
+                                 instance="pl.rynasiewicz.mutationtesting.toolwindow.explorer.ExplorerPreferencesConfigurable"
+                                 id="pl.rynasiewicz.mutationtestrunner.explorer"
+                                 displayName="Explorer"/>
     </extensions>
 
     <actions>
