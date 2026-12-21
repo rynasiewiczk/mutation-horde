@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { dirname, isAbsolute, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { FALLBACK_MUTATE, buildRun } from './config.mjs';
-import { CORE_PACKAGE, installedCoreVersion } from './describe.mjs';
+import { CORE_PACKAGE, failureMessage, installedCoreVersion } from './describe.mjs';
 import { AUDIT_ENV, EVENTS_ENV, EXCLUDED_ENV, NARROWED_ENV, WORKSPACE_ENV, appendEvent } from './events-reporter.mjs';
 import { IGNORE_FILE, applyIgnores, negatedPatterns, readIgnoreRules } from './ignores.mjs';
 import { toWorkspacePath } from './paths.mjs';
@@ -149,7 +149,7 @@ export async function run({ workspace, params, env = process.env, importCore = (
       }
     }
     if (failure && raw === undefined) {
-      const message = `StrykerJS failed: ${failure.message ?? failure}`;
+      const message = failureMessage(workspace, failure);
       if (DRY_RUN_FAILURES.has(String(failure.message))) {
         emit({ type: 'runFinished', partial: true, partialReason: message, error: message });
       } else warn(message);
@@ -175,7 +175,7 @@ export async function run({ workspace, params, env = process.env, importCore = (
     if (ignores.malformed) reasons.push(`${IGNORE_FILE} is not usable: no ignore rule was applied`);
     if (pending > 0) reasons.push(`${pending} mutant(s) never finished and became RuntimeError`);
     if (failure) {
-      const message = `StrykerJS failed: ${failure.message ?? failure}`;
+      const message = failureMessage(workspace, failure);
       warn(message);
       reasons.push(message);
     }

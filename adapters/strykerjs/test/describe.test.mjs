@@ -77,3 +77,60 @@ test('package.json has no dependencies and a core peer dependency', () => {
   assert.equal(pkg.dependencies, undefined);
   assert.ok(pkg.peerDependencies['@stryker-mutator/core']);
 });
+
+import { checkResolvable, failureMessage, reinstallCommand } from '../src/describe.mjs';
+
+/** A core whose package.json lists `semver` but whose own node_modules holds nothing: the hollow pnpm install. */
+function hollow(lock) {
+  const dir = project(null, ['package.json', ...(lock ? [lock] : [])]);
+  const pkg = join(dir, 'node_modules', '@stryker-mutator', 'core');
+  mkdirSync(join(pkg, 'node_modules', '.bin'), { recursive: true });
+  writeFileSync(join(pkg, 'package.json'), JSON.stringify({ version: '10.1.1', dependencies: { semver: '^7.0.0' } }));
+  return dir;
+}
+
+test('a hollow core is a BROKEN_INSTALL problem with the pnpm fix', () => {
+  const p = checkResolvable(hollow('pnpm-lock.yaml'));
+  assert.equal(p.code, 'BROKEN_INSTALL');
+  assert.equal(p.severity, 'error');
+  assert.match(p.detail, /Cannot resolve 'semver'/);
+  assert.deepEqual(p.fix, [{ label: 'Reinstall dependencies', command: 'pnpm install' }]);
+});
+
+test('describe on a hollow core exits 1 with the BROKEN_INSTALL prefix', () => {
+  const r = run('describe', '--workspace', hollow('yarn.lock'));
+  assert.equal(r.status, 1);
+  assert.match(r.stderr, /^BROKEN_INSTALL: StrykerJS is installed but incomplete \(missing semver\)/);
+  assert.match(r.stderr, /Fix: yarn install/);
+});
+
+test('the fix command follows the lockfile', () => {
+  assert.equal(reinstallCommand(project(null, ['package.json', 'yarn.lock'])), 'yarn install');
+  assert.equal(reinstallCommand(project(null)), 'npm ci');
+});
+
+test('a missing configured runner is reported', () => {
+  const dir = project('10.1.1');
+  writeFileSync(join(dir, 'stryker.config.json'), JSON.stringify({ testRunner: 'vitest' }));
+  assert.equal(checkResolvable(dir).missing, '@stryker-mutator/vitest-runner');
+});
+
+test('a healthy install and a missing core are not setup problems', () => {
+  const dir = project('10.1.1');
+  const pkg = join(dir, 'node_modules', '@stryker-mutator', 'core');
+  writeFileSync(join(pkg, 'package.json'), JSON.stringify({ version: '10.1.1', dependencies: { semver: '^7' } }));
+  mkdirSync(join(dir, 'node_modules', 'semver'), { recursive: true });
+  writeFileSync(join(dir, 'node_modules', 'semver', 'package.json'), '{"version":"7.0.0"}');
+  assert.equal(checkResolvable(dir), null);
+  assert.equal(describe(dir).tool.version, '10.1.1');
+  assert.equal(checkResolvable(project(null)), null);
+});
+
+test('a Cannot find package failure maps to BROKEN_INSTALL, keeping the raw text', () => {
+  const dir = project(null, ['package.json', 'pnpm-lock.yaml']);
+  const m = failureMessage(dir, new Error("Cannot find package 'semver' imported from /x/stryker-cli.js"));
+  assert.match(m, /^BROKEN_INSTALL: .*\(missing semver\)/);
+  assert.match(m, /Fix: pnpm install/);
+  assert.match(m, /StrykerJS failed: Cannot find package 'semver' imported from/);
+  assert.equal(failureMessage(dir, new Error('boom')), 'StrykerJS failed: boom');
+});
