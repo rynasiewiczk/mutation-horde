@@ -125,7 +125,8 @@ class MutationRunController(private val runner: CommandRunner, private val clock
         val startedAt = clock()
         // Hashed before the run starts, so the tool's own in-place edits never count as a change.
         val watched = Watch.fingerprint(context.workspaceRoot, workspace.watch.orEmpty())
-        val tests = UsedTests.hash(context.workspaceRoot, spec.usedTests)
+        // A run that used no test records an empty set, not null: null is the legacy "not recorded" that reads as a settings change.
+        val tests = UsedTests.hash(context.workspaceRoot, spec.usedTests) ?: emptyMap()
         val manifests = Watch.fingerprint(context.workspaceRoot, workspace.tests?.manifests.orEmpty())
         // Only the target's own files, known up front: a save during the run must not be recorded as
         // what was mutated, and the target list never means a walk of the whole workspace.

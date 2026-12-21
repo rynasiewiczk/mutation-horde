@@ -484,6 +484,15 @@ class MutationRunControllerTest {
         assertEquals(mapOf("pubspec.lock" to Watch.hash("lock".toByteArray())), stored.manifests)
     }
 
+    @Test
+    fun `a run that used no test records an empty set, not an unrecorded one`() {
+        Files.createDirectories(root.resolve("lib"))
+        root.resolve("lib/a.dart").writeText("a")
+        val scripts = mapOf("prepare" to Script(), "run" to runScript(), "cleanup" to Script())
+        val stored = (controller(scripts).run(RunSpec(workspace(), "lib", context, usedTests = null), RecordingObserver(), history).record as RecordResult.Stored).entry
+        assertEquals(emptyMap<String, UsedTest>(), stored.tests)
+    }
+
     private fun historyWorkspace() = workspace().let { it.copy(adapter = it.adapter!!.copy(env = mapOf("HIST" to "\${historyDir}"))) }
 
     @Test

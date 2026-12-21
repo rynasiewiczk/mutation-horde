@@ -96,7 +96,8 @@ fun reusePlan(
 private fun globalReason(prior: HistoryEntry, current: CurrentInputs): RetestReason? {
     val recorded = prior.fingerprint?.keys ?: return RetestReason.SETTINGS
     val manifests = prior.manifests ?: return RetestReason.SETTINGS
-    if (prior.tests == null) return RetestReason.SETTINGS
+    // An empty set is a run whose tests were not known, so no closure was seeded from them.
+    if (prior.tests.isNullOrEmpty()) return RetestReason.SETTINGS
     // A key missing now was never checked, so a mismatch rather than a pass.
     if (recorded.keys.any { it !in current.fingerprint }) return RetestReason.SETTINGS
     if (configStaleness(recorded, current.fingerprint) != null) return RetestReason.SETTINGS

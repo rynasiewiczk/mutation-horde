@@ -95,4 +95,16 @@ class HashCacheTest {
         assertEquals(Watch.fingerprint(root, listOf("lib/**", "test/**")), Watch.fingerprint(root, listOf("lib/**", "test/**"), cache))
         assertEquals(Watch.hashFiles(root, setOf("lib/a.dart")), Watch.hashFiles(root, setOf("lib/a.dart"), cache))
     }
+
+    @Test
+    fun `installed dependencies are not fingerprinted unless a glob names them`() {
+        write("package.json", "root")
+        write("app/package.json", "app")
+        write("node_modules/dep/package.json", "dep")
+        write("app/node_modules/dep/package.json", "dep")
+        val keys = setOf("package.json", "app/package.json")
+        assertEquals(keys, Watch.fingerprint(root, listOf("{package.json,**/package.json}")).keys)
+        assertEquals(keys, Watch.fingerprint(root, listOf("{package.json,**/package.json}"), cache).keys)
+        assertEquals(setOf("node_modules/dep/package.json"), Watch.fingerprint(root, listOf("node_modules/**/package.json")).keys)
+    }
 }

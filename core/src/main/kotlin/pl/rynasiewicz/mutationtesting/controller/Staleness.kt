@@ -44,13 +44,19 @@ data class CurrentInputs(
 
 /** The files a workspace's `watch` globs match, by `/`-separated workspace-relative path, with a content hash each. */
 object Watch {
+    private val DEPENDENCY_DIRS = setOf("node_modules")
+
+
     /** With a [cache], the tree is walked only after [HashCache.structureChanged] and only changed files are reread. */
     fun fingerprint(root: Path, globs: List<String>, cache: HashCache? = null): Map<String, String> {
         if (globs.isEmpty() || !Files.isDirectory(root)) return emptyMap()
         val matchers = globs.map { FileSystems.getDefault().getPathMatcher("glob:$it") }
+        // Installed dependencies are not inputs a glob such as `**/package.json` means to name, unless a glob says so.
+        val skipped = DEPENDENCY_DIRS.filter { dir -> globs.none { dir in it } }
         val files = cache?.list(root) ?: HashCache.walkFiles(root)
         return files.mapNotNull { file ->
             val relative = root.relativize(file)
+            if (relative.any { it.toString() in skipped }) return@mapNotNull null
             if (matchers.none { it.matches(relative) }) return@mapNotNull null
             val hash = if (cache != null) cache.hash(file) else runCatching { hash(Files.readAllBytes(file)) }.getOrNull()
             hash?.let { relative.joinToString("/") to it }
