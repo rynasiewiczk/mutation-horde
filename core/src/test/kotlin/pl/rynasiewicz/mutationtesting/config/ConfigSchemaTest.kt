@@ -323,4 +323,14 @@ class ConfigSchemaTest {
         val errors = ConfigSchema.validate(tree).filter { it.message.contains("is used twice") }
         assertEquals(listOf("/workspaces/1"), errors.map { it.pointer })
     }
+
+    @Test
+    fun `a workspace name that is a path or hidden is an error at its name`() {
+        listOf(".", ".-dart_mutant", "a/b", "a\\b").forEach { bad ->
+            val tree = example().apply { (get("workspaces")[0] as ObjectNode).put("name", bad) }
+            val errors = ConfigSchema.validate(tree).filter { "must not start with a dot" in it.message }
+            assertEquals(listOf("/workspaces/0/name"), errors.map { it.pointer }, bad)
+        }
+        assertEquals(emptyList<ConfigError>(), ConfigSchema.validate(example().apply { (get("workspaces")[0] as ObjectNode).put("name", "app-2") }))
+    }
 }

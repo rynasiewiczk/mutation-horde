@@ -2,6 +2,7 @@ package pl.rynasiewicz.mutationtesting.config
 
 import com.fasterxml.jackson.databind.JsonNode
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.fail
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
@@ -153,7 +154,12 @@ class RepoConfigTest {
 
     private fun dart(os: Os) = if (os == Os.WINDOWS) "dart.bat" else "dart"
 
-    private fun loadedWorkspace() = ConfigLoader.load(copyOf(committed), emptyList()).config!!.workspaces!!.single { it.name == "app" }
+    private fun loadedWorkspace(): Workspace {
+        val result = ConfigLoader.load(copyOf(committed), emptyList())
+        val found = result.config?.workspaces.orEmpty()
+        return found.singleOrNull { it.name == "app" }
+            ?: fail("Workspace 'app' not found in $committed. Found: ${found.map { it.name }}; config errors: ${result.errors.map { it.message }}. A wizard re-run may have renamed or dropped it.")
+    }
 
     @Test
     fun `the merged run and describe argv are unchanged on Windows and Unix`() {

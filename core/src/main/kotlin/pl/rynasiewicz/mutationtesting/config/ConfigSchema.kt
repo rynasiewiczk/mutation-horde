@@ -32,7 +32,7 @@ object ConfigSchema {
     fun validate(tree: JsonNode): List<ConfigError> = errors(full, tree) + crossFieldErrors(tree)
 
     /** Validates one layer file, which may leave required keys to other layers. */
-    fun validateLayer(tree: JsonNode): List<ConfigError> = errors(layer, tree) + duplicateNameErrors(tree.path("workspaces"))
+    fun validateLayer(tree: JsonNode): List<ConfigError> = errors(layer, tree) + duplicateNameErrors(tree.path("workspaces")) + nameShapeErrors(tree.path("workspaces"))
 
     /** Problems that do not block a run: `thresholds.break` above `thresholds.low` gates on a score already shown as poor. */
     fun warnings(tree: JsonNode): List<ConfigError> = tree.path("workspaces").flatMapIndexed { i, workspace ->
@@ -62,7 +62,18 @@ object ConfigSchema {
     /** Rules JSON Schema cannot express. */
     private fun crossFieldErrors(tree: JsonNode): List<ConfigError> =
         tree.path("workspaces").flatMapIndexed { i, workspace -> thresholdErrors(i, workspace) + namingErrors(i, workspace) + markerErrors("/workspaces/$i", workspace, tree.path("configVersion").asInt(0)) } +
-            duplicateNameErrors(tree.path("workspaces"))
+            duplicateNameErrors(tree.path("workspaces")) + nameShapeErrors(tree.path("workspaces"))
+
+    /**
+     * A workspace name keys its history directory and its local overrides, so it must read as a name: not a path
+     * (`.` or `a/b`) and not hidden (leading dot). A wizard once produced `.-dart_mutant` from the root `.`.
+     */
+    private fun nameShapeErrors(workspaces: JsonNode): List<ConfigError> = workspaces.mapIndexedNotNull { i, workspace ->
+        val name = workspace.path("name").takeIf { it.isTextual }?.asText()
+        if (name != null && name.isNotEmpty() && (name.startsWith(".") || '/' in name || '\\' in name)) {
+            ConfigError("/workspaces/$i/name", "Workspace name \"$name\" must not start with a dot or contain a slash; name it after its folder")
+        } else null
+    }
 
     private fun markerErrors(pointer: String, workspace: JsonNode, configVersion: Int): List<ConfigError> {
         val adapter = workspace.path("adapter")
