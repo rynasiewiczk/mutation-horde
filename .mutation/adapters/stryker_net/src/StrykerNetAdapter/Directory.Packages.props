@@ -1,2 +1,0 @@
-<!-- Stops MSBuild from inheriting the host repository's Directory.Packages.props: this adapter is extracted inside the user's repo and must build with its own settings. -->
-<Project />
