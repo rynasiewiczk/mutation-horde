@@ -472,10 +472,12 @@ class ExplorerPanel(private val project: Project) : SimpleToolWindowPanel(true, 
     /** Re-expands the remembered nodes (parents first) and re-selects [selectedKey] in the rebuilt tree. */
     private fun restoreFolds(top: DefaultMutableTreeNode, selectedKey: String?) {
         val folds = folding
+        val searching = search.text.isNotBlank()
         val nodes = top.preorderEnumeration().toList().filterIsInstance<DefaultMutableTreeNode>().drop(1)
         nodes.forEach { node ->
             val key = foldKey(node) ?: return@forEach
-            val expand = if (folds.initialized) folds.isExpanded(key) else node.userObject is ExplorerRoot
+            // While searching, unfold everything so matches are visible (not persisted: restoringFolds guards the listener).
+            val expand = searching || if (folds.initialized) folds.isExpanded(key) else node.userObject is ExplorerRoot
             if (expand && !node.isLeaf) tree.expandPath(javax.swing.tree.TreePath(node.path))
         }
         if (selectedKey != null) nodes.firstOrNull { foldKey(it) == selectedKey }?.let { tree.selectionPath = javax.swing.tree.TreePath(it.path) }
@@ -858,7 +860,8 @@ class ExplorerPanel(private val project: Project) : SimpleToolWindowPanel(true, 
         val wsRoot = RunRequest.workspaceRoot(root, workspace)
         val ticked = selected.target.tests.map { it.path } - unticked()
         try {
-            CopyPasteManager.getInstance().setContents(StringSelection(ExplorerPrompt.text(workspace, selected.target.path, ticked, history(workspace), wsRoot)))
+            val text = withDefaultPrompt(root, workspace) { ExplorerPrompt.text(it, selected.target.path, ticked, history(it), wsRoot) }
+            CopyPasteManager.getInstance().setContents(StringSelection(text))
             ExplorerLaunch.notifyPromptCopied(project)
         } catch (e: Exception) {
             showPromptFailure(project, root, ExplorerPrompt.failure(e, LOG::warn), COPY_TITLE)
@@ -1055,6 +1058,18 @@ private object PassedBadge : javax.swing.Icon {
         }
     }
 }
+
+/**
+ * Builds a prompt with [build]. When the workspace has no template, the default is added to the
+ * committed config and used for this build; a config that cannot be written fails with the reason.
+ */
+internal fun withDefaultPrompt(projectRoot: java.nio.file.Path, workspace: pl.rynasiewicz.mutationtesting.config.Workspace, build: (pl.rynasiewicz.mutationtesting.config.Workspace) -> String): String =
+    try {
+        build(workspace)
+    } catch (_: PromptTemplateMissing) {
+        DefaultPrompt.write(projectRoot, workspace.name)?.let { throw pl.rynasiewicz.mutationtesting.controller.PromptException(it) }
+        build(workspace.copy(prompts = mapOf(DefaultPrompt.NAME to DefaultPrompt.TEMPLATE)))
+    }
 
 /** Shows [failure]; when it offers "Open Config", that button opens the committed mutation config. */
 internal fun showPromptFailure(project: Project, projectRoot: java.nio.file.Path, failure: PromptFailure, title: String) {

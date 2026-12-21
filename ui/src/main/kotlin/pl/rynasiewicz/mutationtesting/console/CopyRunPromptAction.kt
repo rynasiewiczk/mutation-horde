@@ -19,6 +19,7 @@ import pl.rynasiewicz.mutationtesting.runconfig.RunRequest
 import pl.rynasiewicz.mutationtesting.runconfig.WorkspaceDiscovery
 import pl.rynasiewicz.mutationtesting.toolwindow.explorer.ExplorerPrompt
 import pl.rynasiewicz.mutationtesting.toolwindow.explorer.showPromptFailure
+import pl.rynasiewicz.mutationtesting.toolwindow.explorer.withDefaultPrompt
 import java.awt.datatransfer.StringSelection
 import java.nio.file.Path
 
@@ -52,7 +53,9 @@ class CopyRunPromptAction : DumbAwareAction("Copy as Prompt", "Copies the worksp
         e.presentation.isEnabled = properties != null && target(properties, e.getData(AbstractTestProxy.DATA_KEY)) != null
     }
 
-    override fun actionPerformed(e: AnActionEvent) {
+    override fun actionPerformed(e: AnActionEvent) = perform(e)
+
+    private fun perform(e: AnActionEvent) {
         val project = e.project ?: return
         val properties = e.getData(TestTreeView.MODEL_DATA_KEY)?.properties as? MutationConsoleProperties ?: return
         val target = target(properties, e.getData(AbstractTestProxy.DATA_KEY)) ?: return
@@ -69,10 +72,13 @@ class CopyRunPromptAction : DumbAwareAction("Copy as Prompt", "Copies the worksp
                 val wsRoot = RunRequest.workspaceRoot(projectRoot, workspace)
                 val tests = WorkspaceDiscovery.of(project.service<MutationRuns>().slots, workspace, wsRoot).select(target).tests
                 val history = workspace.history(projectRoot)
-                ExplorerPrompt.text(workspace, target, tests, history, wsRoot)
+                withDefaultPrompt(projectRoot, workspace) { ExplorerPrompt.text(it, target, tests, history, wsRoot) }
             }, TITLE, true, project)
         }
-        result.onSuccess { CopyPasteManager.getInstance().setContents(StringSelection(it)) }
+        result.onSuccess {
+            CopyPasteManager.getInstance().setContents(StringSelection(it))
+            pl.rynasiewicz.mutationtesting.toolwindow.explorer.ExplorerLaunch.notifyPromptCopied(project)
+        }
             .onFailure { showPromptFailure(project, projectRoot, ExplorerPrompt.failure(it, LOG::warn), TITLE) }
     }
 

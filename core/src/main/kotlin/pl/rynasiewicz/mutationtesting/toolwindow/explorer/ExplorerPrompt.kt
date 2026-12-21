@@ -12,7 +12,7 @@ import java.nio.file.Path
 class PromptTemplateMissing(val workspace: String?) : IllegalArgumentException("No prompt template under \"prompts\" for workspace $workspace")
 
 /** What the user is told when a prompt cannot be built, and whether an "Open Config" link is offered. */
-data class PromptFailure(val message: String, val offerOpenConfig: Boolean)
+data class PromptFailure(val message: String, val offerOpenConfig: Boolean, val addDefaultFor: String? = null)
 
 /**
  * "Copy as prompt": the workspace's first `prompts` template, filled for one target and its ticked tests.
@@ -38,6 +38,7 @@ object ExplorerPrompt {
             is PromptTemplateMissing -> PromptFailure(
                 "Workspace \"${error.workspace}\" has no prompt template. Add one under \"prompts\" in the mutation config.",
                 offerOpenConfig = true,
+                addDefaultFor = error.workspace,
             )
             is PromptException -> PromptFailure(error.message?.takeIf { it.isNotBlank() } ?: GENERIC, offerOpenConfig = false)
             else -> PromptFailure(GENERIC, offerOpenConfig = false)

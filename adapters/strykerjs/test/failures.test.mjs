@@ -13,6 +13,7 @@ function setup() {
   mkdirSync(join(dir, 'node_modules', '@stryker-mutator', 'core'), { recursive: true });
   writeFileSync(join(dir, 'node_modules', '@stryker-mutator', 'core', 'package.json'), JSON.stringify({ name: '@stryker-mutator/core', version: '10.1.1', main: 'index.js' }));
   writeFileSync(join(dir, 'package.json'), '{}');
+  writeFileSync(join(dir, 'stryker.config.json'), '{"testRunner":"command"}');
   return dir;
 }
 
