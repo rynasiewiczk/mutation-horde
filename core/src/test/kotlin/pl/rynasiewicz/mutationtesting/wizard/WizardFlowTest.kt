@@ -357,26 +357,48 @@ class WizardFlowTest {
     }
 
     @Test
-    fun `a rename warning from the diff reaches the preview`() {
+    fun `a re-run keeps the name of the configured workspace at the same root`() {
         dartPackage()
         Files.writeString(project.resolve(ConfigFiles.COMMITTED), """{"configVersion": 1, "workspaces": [{"name": "old", "root": "."}]}""")
 
-        val p = shown(toPreview(flow()))
+        val flow = toPreview(flow())
 
-        assertTrue(p.warnings.any { "'old'" in it && "renamed" in it }, p.warnings.toString())
+        assertEquals(listOf("old"), flow.rows.map { it.name })
+        assertTrue(shown(flow).warnings.isEmpty(), shown(flow).warnings.toString())
     }
 
     @Test
-    fun `a re-run that does not detect a configured workspace warns that it is removed`() {
+    fun `a re-run keeps a configured workspace that was not detected`() {
+        dartPackage(project.resolve("app"))
+        Files.writeString(
+            project.resolve(ConfigFiles.COMMITTED),
+            """{"configVersion": 1, "workspaces": [{"name": "kept", "root": "vanished", "adapter": {"marker": "mine"}}]}""",
+        )
+
+        val flow = toPreview(flow())
+        assertEquals(emptyList<String>(), flow.errors(), "step ${flow.step}")
+        val done = flow.finish()
+
+        assertTrue(flow.rows.any { it.name == "kept" && it.checked }, flow.rows.map { it.name }.toString())
+        assertTrue(shown(flow).warnings.isEmpty(), shown(flow).warnings.toString())
+        val written = ConfigJson.read(Files.readString(project.resolve(ConfigFiles.COMMITTED)))["workspaces"]
+        val kept = written.single { it["name"].asText() == "kept" }
+        assertEquals("mine", kept["adapter"]["marker"].asText())
+        assertFalse(done.custom, "a preserved workspace is not a custom adapter")
+    }
+
+    @Test
+    fun `unchecking a configured workspace is the way to remove it and warns`() {
         dartPackage()
         Files.writeString(
             project.resolve(ConfigFiles.COMMITTED),
             """{"configVersion": 1, "workspaces": [{"name": "gone", "root": "vanished"}]}""",
         )
+        val flow = flow()
+        flow.setChecked(flow.rows.single { it.name == "gone" }, false)
 
-        val flow = toPreview(flow())
+        toPreview(flow)
 
-        assertFalse(flow.rows.any { it.name == "gone" }, flow.rows.map { it.name }.toString())
         assertTrue(shown(flow).warnings.any { "'gone'" in it && "removed" in it }, shown(flow).warnings.toString())
     }
 

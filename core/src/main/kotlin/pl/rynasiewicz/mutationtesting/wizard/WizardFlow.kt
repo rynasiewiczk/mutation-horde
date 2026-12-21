@@ -35,8 +35,17 @@ class WizardFlow(
 ) {
     enum class Step { WORKSPACES, PREREQUISITES, SETTINGS, PREVIEW }
 
-    /** One workspace row; a null [descriptor] is a custom adapter finished by hand. */
-    class Row internal constructor(val name: String, val root: String, val descriptor: AdapterDescriptor?, checked: Boolean) {
+    /**
+     * One workspace row; a null [descriptor] is a custom adapter finished by hand. A [preserved] row is a workspace
+     * already in the committed config that detection did not propose: it is written back as it is, unless unchecked.
+     */
+    class Row internal constructor(
+        val name: String,
+        val root: String,
+        val descriptor: AdapterDescriptor?,
+        checked: Boolean,
+        internal val preserved: JsonNode? = null,
+    ) {
         var checked: Boolean = checked
             internal set
     }
@@ -63,7 +72,7 @@ class WizardFlow(
     private val asked = mutableMapOf<Row, List<Question>>()
     private val timeouts = mutableMapOf<Row, Int>()
 
-    val rows: MutableList<Row> = detected.proposals.map { Row(it.name, it.root, it.descriptor, it.checked) }.toMutableList()
+    val rows: MutableList<Row> = rowsFor(detected, existingWorkspaces()).toMutableList()
     val skipped: List<SkippedRoot> get() = detected.skipped
     val fallbacks: List<WorkspaceDetection.Fallback> get() = detected.fallbacks
     val available: List<AdapterDescriptor> get() = descriptors
@@ -271,7 +280,8 @@ class WizardFlow(
     private fun model(): ObjectNode {
         val workspaces = ConfigJson.mapper.createArrayNode()
         for (row in checked()) {
-            val raw = row.descriptor?.let { DescriptorWorkspace.generate(it, row.name, row.root, answers[row].orEmpty()) }
+            val raw = row.preserved?.deepCopy()
+                ?: row.descriptor?.let { DescriptorWorkspace.generate(it, row.name, row.root, answers[row].orEmpty()) }
                 ?: CustomAdapterSkeleton.create(row.name, row.root).workspace
             val wrapper = ConfigJson.mapper.createObjectNode().also { it.putArray("workspaces").add(raw) }
             val workspace = ConfigMerge.merge(BuiltInDefaults.tree, listOf(wrapper))["workspaces"][0] as ObjectNode
@@ -283,6 +293,16 @@ class WizardFlow(
             .put("configVersion", ConfigVersionGuard.CURRENT)
             .put("protocolVersion", 1)
             .also { it.set<ObjectNode>("workspaces", workspaces) }
+    }
+
+    /** The workspaces of the committed config on disk, which a re-run keeps; empty when absent or unreadable. */
+    private fun existingWorkspaces(): List<JsonNode> = try {
+        projectRoot.resolve(ConfigFiles.COMMITTED).takeIf(Files::isRegularFile)
+            ?.let { ConfigJson.read(Files.readString(it)).path("workspaces").toList() }.orEmpty()
+    } catch (e: JsonProcessingException) {
+        emptyList()
+    } catch (e: java.io.IOException) {
+        emptyList()
     }
 
     /** The local overrides on disk, which a re-run keeps; null when absent or unreadable (the preview then refuses an unreadable file). */
@@ -308,7 +328,7 @@ class WizardFlow(
         val config = generated
         check(canFinish() && config != null) { "finish is only valid on the preview step" }
         val chosen = checked()
-        val custom = chosen.any { it.descriptor == null }
+        val custom = chosen.any { it.descriptor == null && it.preserved == null }
         val workspaces = chosen.map { FinishedWorkspace(it.name, it.descriptor) }
         val replanned = RegenerateDiff.plan(projectRoot, config, adapterTargets())
         if (replanned != preview) {
@@ -362,6 +382,22 @@ class WizardFlow(
     }
 
     companion object {
+        /**
+         * The rows of a re-run: a proposal at the root of an existing workspace keeps that workspace's name (history and
+         * local overrides are keyed by it), and an existing workspace nothing was proposed for stays as a preserved row.
+         * Removing one is then a choice, never a side effect.
+         */
+        internal fun rowsFor(detected: WorkspaceDetection.Detected, existing: List<JsonNode>): List<Row> {
+            val unmatched = existing.filter { it.path("name").isTextual && it.path("root").isTextual }.toMutableList()
+            val rows = detected.proposals.map { proposal ->
+                val match = unmatched.firstOrNull { it.path("root").asText() == proposal.root }?.also { unmatched.remove(it) }
+                Row(match?.path("name")?.asText() ?: proposal.name, proposal.root, proposal.descriptor, proposal.checked)
+            }
+            val taken = rows.map { it.name }.toSet()
+            return rows + unmatched.filter { it.path("name").asText() !in taken }
+                .map { Row(it.path("name").asText(), it.path("root").asText(), null, true, preserved = it) }
+        }
+
         const val SCAN_FAILED = "The project could not be scanned for workspaces, so the wizard was not opened. Check that the project folder is readable and try again."
 
         /** Runs [detect], turning a cancellation into [Scan.Cancelled] and any other failure into [Scan.Failed]. */

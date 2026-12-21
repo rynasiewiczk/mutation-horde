@@ -15,7 +15,7 @@ class WizardRerunTest {
     lateinit var project: Path
 
     @Test
-    fun `a re-run that does not detect a configured workspace warns that it is removed`() {
+    fun `unchecking a configured workspace that was not detected warns that it is removed`() {
         Files.createDirectories(project.resolve("lib"))
         Files.writeString(project.resolve("pubspec.yaml"), "name: demo\n")
         Files.writeString(
@@ -24,11 +24,12 @@ class WizardRerunTest {
         )
         val flow = WizardFlow(project, AdapterDescriptors.bundled(), mainRoot = project, cores = 8)
 
+        assertTrue(flow.rows.any { it.name == "gone" && it.checked }, "kept by default: ${flow.rows.map { it.name }}")
+        flow.setChecked(flow.rows.single { it.name == "gone" }, false)
         flow.next()
         flow.next()
         flow.next()
 
-        assertFalse(flow.rows.any { it.name == "gone" }, flow.rows.map { it.name }.toString())
         val preview = assertInstanceOf(RegenerateDiff.Result.Preview::class.java, flow.preview)
         assertTrue(preview.warnings.any { "'gone'" in it && "removed" in it }, preview.warnings.toString())
     }
