@@ -30,6 +30,9 @@ class WizardEquivalenceTest {
         checkNotNull(System.getProperty(APP_DIR_PROPERTY)) { "system property $APP_DIR_PROPERTY not set by the test task" },
     ).toAbsolutePath().normalize()
 
+    @org.junit.jupiter.api.BeforeEach
+    fun onlyInTheMonorepo() = org.junit.jupiter.api.Assumptions.assumeTrue(Files.exists(app.resolve("pubspec.yaml")), "mobile/app is not part of this repository")
+
     /** The hand-written `defaults.jobs`; the wizard prefills it from the core count, so the answer is given. */
     private val cores = 8
 
