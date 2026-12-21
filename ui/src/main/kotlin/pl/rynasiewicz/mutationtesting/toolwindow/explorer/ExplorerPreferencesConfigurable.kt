@@ -5,7 +5,7 @@ import com.intellij.ui.components.JBCheckBox
 import com.intellij.util.ui.FormBuilder
 import javax.swing.JComponent
 
-/** Settings | Tools | Mutation Settings | Explorer: the global preferences of the Mutation Explorer tool window. */
+/** The Explorer group of the Tools settings: the global preferences of the Mutation Explorer tool window. */
 class ExplorerPreferencesConfigurable : SearchableConfigurable {
     internal var box: JBCheckBox? = null
         private set
