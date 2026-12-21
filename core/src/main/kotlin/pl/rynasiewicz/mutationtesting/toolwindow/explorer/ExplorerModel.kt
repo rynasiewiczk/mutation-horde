@@ -1,5 +1,6 @@
 package pl.rynasiewicz.mutationtesting.toolwindow.explorer
 
+import pl.rynasiewicz.mutationtesting.controller.SetupProblem
 import pl.rynasiewicz.mutationtesting.config.Thresholds
 import pl.rynasiewicz.mutationtesting.controller.CurrentInputs
 import pl.rynasiewicz.mutationtesting.controller.DepsCheck
@@ -211,7 +212,12 @@ object ExplorerModel {
     const val SETUP_PROBLEM_TEXT = "Targets could not be listed. The adapter may be missing or out of date: re-run the setup wizard to install it."
 
     /** Whether any root's targets failed to list, so the Explorer offers the wizard. */
-    fun needsWizard(roots: List<ExplorerRoot>): Boolean = roots.any { r -> r.problems.any { it.startsWith("listTargets") } }
+    fun needsWizard(roots: List<ExplorerRoot>, setupProblems: Map<String, SetupProblem> = emptyMap()): Boolean =
+        roots.any { r -> r.workspace !in setupProblems && r.problems.any { it.startsWith("listTargets") } }
+
+    /** The setup problems to show, one per broken workspace, in the tree's root order. */
+    fun setupBanners(roots: List<ExplorerRoot>, setupProblems: Map<String, SetupProblem>): List<Pair<String, SetupProblem>> =
+        roots.mapNotNull { r -> setupProblems[r.workspace]?.let { r.workspace to it } }
 
     const val LOADING_TEXT = "Building target tree…"
 

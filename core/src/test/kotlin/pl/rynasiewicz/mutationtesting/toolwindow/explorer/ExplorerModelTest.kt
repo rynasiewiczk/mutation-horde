@@ -712,4 +712,16 @@ class ExplorerModelTest {
         assertTrue(ExplorerModel.needsWizard(listOf(ExplorerRoot("cors", emptyList(), listOf("listTargets failed (exit 1); the adapter may be missing or not built")))))
         assertFalse(ExplorerModel.needsWizard(listOf(ExplorerRoot("cors", emptyList()))))
     }
+
+    @Test
+    fun `a setup problem hides the wizard only for its own workspace and banners follow root order`() {
+        val failed = listOf("listTargets failed (exit 1); the adapter may be missing or not built")
+        val a = ExplorerRoot("a", emptyList(), failed)
+        val b = ExplorerRoot("b", emptyList(), failed)
+        val problem = pl.rynasiewicz.mutationtesting.controller.SetupProblem.parse(listOf("BROKEN_INSTALL: S is incomplete (missing semver). d. Fix: npm ci"))!!
+        assertFalse(ExplorerModel.needsWizard(listOf(a), mapOf("a" to problem)))
+        assertTrue(ExplorerModel.needsWizard(listOf(a, b), mapOf("a" to problem)))
+        assertEquals(listOf("a", "b"), ExplorerModel.setupBanners(listOf(a, b), mapOf("b" to problem, "a" to problem)).map { it.first })
+        assertTrue(ExplorerModel.setupBanners(listOf(a), emptyMap()).isEmpty())
+    }
 }

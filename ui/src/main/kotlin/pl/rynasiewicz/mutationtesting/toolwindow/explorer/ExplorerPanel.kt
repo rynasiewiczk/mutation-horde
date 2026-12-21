@@ -103,7 +103,9 @@ class ExplorerPanel(private val project: Project) : SimpleToolWindowPanel(true, 
 
     /** The red setup banner, over the whole window; the yellow warnings stay in [bannerHost]. */
     private val setupBannerHost = JPanel(BorderLayout()).apply { isVisible = false }
-    private var setupDetailsExpanded = false
+    /** Workspaces whose Re-check is running, and those whose last Re-check found the problem still standing. */
+    private val rechecking = mutableSetOf<String>()
+    private val stillBroken = mutableSetOf<String>()
     private var setupChecked: List<String>? = null
     private var needsAttention = false
     private val sortByStatus = ExplorerSort.Preference(
@@ -460,7 +462,7 @@ class ExplorerPanel(private val project: Project) : SimpleToolWindowPanel(true, 
     private fun show(roots: List<ExplorerRoot>) {
         all = roots
         val names = roots.map { it.workspace }
-        if (names != setupChecked) { setupChecked = names; checkSetup() }
+        if (names != setupChecked) { setupChecked = names; preflight() }
         showBanner()
         if (loading) { loading = false; treeLoading.stopLoading() }
         val query = search.text
@@ -578,17 +580,19 @@ class ExplorerPanel(private val project: Project) : SimpleToolWindowPanel(true, 
     private fun showBanner() {
         bannerHost.removeAll()
         val model = session.banner(survivorList, warningsExpanded, flakyExpanded)
-        val needsWizard = ExplorerModel.needsWizard(all)
-        val setup = setupProblems.values.firstOrNull()
-        bannerHost.isVisible = model != null || (needsWizard && setup == null)
-        // Setup errors (red, blocking) sit over the whole window, apart from the yellow warnings below.
+        val problems = setupProblems
+        val needsWizard = ExplorerModel.needsWizard(all, problems)
+        val banners = ExplorerModel.setupBanners(all, problems)
+        bannerHost.isVisible = model != null || needsWizard
+        // Setup errors (red, blocking) sit over the whole window, one per broken workspace, apart from the yellow warnings below.
         setupBannerHost.removeAll()
-        setupBannerHost.isVisible = setup != null
-        if (setup != null) setupBannerHost.add(setupBanner(setup), BorderLayout.CENTER)
+        setupBannerHost.isVisible = banners.isNotEmpty()
+        setupBannerHost.layout = javax.swing.BoxLayout(setupBannerHost, javax.swing.BoxLayout.Y_AXIS)
+        banners.forEach { (name, problem) -> setupBannerHost.add(setupBanner(name, problem, named = all.size > 1)) }
         setupBannerHost.revalidate()
         setupBannerHost.repaint()
         val stack = JPanel().apply { layout = javax.swing.BoxLayout(this, javax.swing.BoxLayout.Y_AXIS) }
-        if (model == null && needsWizard && setup == null) {
+        if (model == null && needsWizard) {
             val banner = com.intellij.ui.InlineBanner(com.intellij.ui.EditorNotificationPanel.Status.Error)
             banner.showCloseButton(false)
             banner.setMessage(ExplorerModel.SETUP_PROBLEM_TEXT)
@@ -614,42 +618,59 @@ class ExplorerPanel(private val project: Project) : SimpleToolWindowPanel(true, 
         bannerHost.repaint()
     }
 
-    /** The red, blocking banner for an adapter setup problem: the message, a copyable fix, Re-check and Show details. */
-    private fun setupBanner(problem: pl.rynasiewicz.mutationtesting.controller.SetupProblem): com.intellij.ui.InlineBanner {
+    /** The red, blocking banner of one workspace's setup problem: the message, a copyable fix, Re-check and Show Details... */
+    private fun setupBanner(workspaceName: String, problem: pl.rynasiewicz.mutationtesting.controller.SetupProblem, named: Boolean): com.intellij.ui.InlineBanner {
         val esc = com.intellij.openapi.util.text.StringUtil::escapeXmlEntities
         val banner = com.intellij.ui.InlineBanner(com.intellij.ui.EditorNotificationPanel.Status.Error)
         banner.showCloseButton(false)
-        val lines = listOf(problem.message) + problem.fix.map { "${it.label}: ${it.command}" } +
-            if (setupDetailsExpanded) listOfNotNull(problem.detail) + problem.raw.lines() else emptyList()
-        banner.setMessage(lines.joinToString("<br>", "<html>", "</html>") { esc(it) })
+        val checking = workspaceName in rechecking
+        val status = when {
+            checking -> pl.rynasiewicz.mutationtesting.controller.SetupProblem.CHECKING
+            workspaceName in stillBroken -> pl.rynasiewicz.mutationtesting.controller.SetupProblem.stillBroken(problem.missing)
+            else -> null
+        }
+        val dir = if (named) session.workspace(workspaceName)?.root?.takeIf { it != "." }?.let { "$it/" } else null
+        banner.setMessage(problem.bannerLines(workspaceName.takeIf { named }, dir, status).joinToString("<br>", "<html>", "</html>") { esc(it) })
         problem.fix.forEach { fix ->
             banner.addAction("Copy command") {
                 com.intellij.openapi.ide.CopyPasteManager.getInstance().setContents(java.awt.datatransfer.StringSelection(fix.command))
             }
         }
-        banner.addAction("Re-check") { checkSetup(force = true) }
-        banner.addAction(if (setupDetailsExpanded) "Hide details" else "Show details") { setupDetailsExpanded = !setupDetailsExpanded; showBanner() }
+        if (!checking) banner.addAction("Re-check") { preflight(force = true, only = workspaceName) }
+        banner.addAction("Show Details...") { SetupProblemDetailsDialog(project, workspaceName, problem).show() }
         return banner
     }
 
     /**
-     * Asks each workspace's adapter to `describe` itself on a pooled thread and publishes the setup problems it reports;
-     * [force] ("Re-check") forgets the cached description first. Nothing runs in an untrusted project.
+     * Asks the adapters to `describe` themselves on a pooled thread and publishes the setup problems they report.
+     * [force] ("Re-check") forgets the cached description first, [only] limits it to one workspace. One check per workspace
+     * at a time; nothing runs in an untrusted project.
      */
-    fun checkSetup(force: Boolean = false) {
+    fun preflight(force: Boolean = false, only: String? = null) {
         if (!project.isTrustedForMutationRuns()) return
-        val workspaces = all.mapNotNull { session.workspace(it.workspace) }
+        val workspaces = all.filter { only == null || it.workspace == only }.mapNotNull { session.workspace(it.workspace) }
+            .filter { it.adapter?.describe != null && rechecking.add(it.name!!) }
+        if (workspaces.isEmpty()) return
+        if (force) workspaces.forEach { stillBroken.remove(it.name!!) }
+        showBanner()
         ApplicationManager.getApplication().executeOnPooledThread {
             val cache = project.service<ProjectDescribeCache>().cache
             val runner = CommandRunner(JavaProcessLauncher(), project.service<MutationRuns>().slots, NoLock)
-            workspaces.filter { it.adapter?.describe != null }.forEach { ws ->
-                val wsRoot = RunRequest.workspaceRoot(root, ws)
-                val describe = { w: pl.rynasiewicz.mutationtesting.config.Workspace -> runner.describe(w, RunContext(wsRoot, emptyMap(), System::getenv), pl.rynasiewicz.mutationtesting.runconfig.Silent) }
-                if (force) cache.recheck(ws, wsRoot, describe) else cache.get(ws, wsRoot, describe)
-            }
-            ApplicationManager.getApplication().invokeLater {
-                showBanner()
-                refreshActionState(selected())
+            val still = mutableSetOf<String>()
+            try {
+                workspaces.forEach { ws ->
+                    val wsRoot = RunRequest.workspaceRoot(root, ws)
+                    val describe = { w: pl.rynasiewicz.mutationtesting.config.Workspace -> runner.describe(w, RunContext(wsRoot, emptyMap(), System::getenv), pl.rynasiewicz.mutationtesting.runconfig.Silent) }
+                    val problem = if (force) cache.recheck(ws, wsRoot, describe) else cache.get(ws, wsRoot, describe).setup
+                    if (force && problem != null) still += ws.name!!
+                }
+            } finally {
+                ApplicationManager.getApplication().invokeLater({
+                    workspaces.forEach { rechecking.remove(it.name!!) }
+                    stillBroken += still
+                    showBanner()
+                    refreshActionState(selected())
+                }, project.disposed)
             }
         }
     }
@@ -970,13 +991,13 @@ class ExplorerPanel(private val project: Project) : SimpleToolWindowPanel(true, 
             is FirstRunView.Target.OpenConfig -> target.location.navigatable(project)?.navigate(true)
             FirstRunView.Target.CheckUpdates -> com.intellij.openapi.options.ShowSettingsUtil.getInstance().showSettingsDialog(project, "Plugins")
             FirstRunView.Target.ShowRunOutput -> com.intellij.openapi.wm.ToolWindowManager.getInstance(project).getToolWindow("Run")?.activate(null)
-            FirstRunView.Target.CheckSetup -> checkSetup()
+            FirstRunView.Target.CheckSetup -> openCheckSetup()
             FirstRunView.Target.Run -> run()
         }
     }
 
     /** Runs the setup check off the EDT and shows its result. */
-    private fun checkSetup() {
+    private fun openCheckSetup() {
         val trusted = project.isTrustedForMutationRuns()
         ApplicationManager.getApplication().executeOnPooledThread {
             val descriptors = AdapterDescriptors.bundled()
@@ -1001,7 +1022,7 @@ class ExplorerPanel(private val project: Project) : SimpleToolWindowPanel(true, 
                 com.intellij.openapi.options.ShowSettingsUtil.getInstance().showSettingsDialog(project, pl.rynasiewicz.mutationtesting.config.ConfigOverviewConfigurable::class.java)
             },
             MutationTerms.RERUN_WIZARD to { rerunWizard(forUpdate = false) },
-            ExplorerActions.CHECK_SETUP to { checkSetup() },
+            ExplorerActions.CHECK_SETUP to { openCheckSetup() },
             ExplorerActions.RESTORE_DISMISSED to { dismissedStore.clear(); redisplayDismissed() },
         )
         val group = DefaultActionGroup(

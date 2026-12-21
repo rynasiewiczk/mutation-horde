@@ -28,4 +28,22 @@ class SetupProblemTest {
         assertNull(SetupProblem.parse(listOf("StrykerJS failed: boom", "describe exited")))
         assertNull(SetupProblem.parse(emptyList()))
     }
+
+    @Test
+    fun `banner lines name the workspace and folder only when asked`() {
+        val p = SetupProblem.parse(listOf(line))!!
+        assertEquals(
+            listOf(
+                "Mutation testing can't start: StrykerJS is installed but incomplete (missing semver)",
+                "Cannot resolve 'semver' from node_modules/@stryker-mutator/core",
+                "Reinstall dependencies: pnpm install",
+            ),
+            p.bannerLines(),
+        )
+        val named = p.bannerLines("web", "web/", SetupProblem.CHECKING)
+        assertEquals("Mutation testing can't start in \"web\": StrykerJS is installed but incomplete (missing semver)", named.first())
+        assertEquals("Reinstall dependencies in web/: pnpm install", named[2])
+        assertEquals("Checking…", named.last())
+        assertEquals("Checked again: still missing semver", SetupProblem.stillBroken("semver"))
+    }
 }

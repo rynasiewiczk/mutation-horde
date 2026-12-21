@@ -48,6 +48,13 @@ project-local, idempotent command may be `runBy: wizard`; installing tools or SD
 user.
 _Avoid_: Installer, install script, fix
 
+**Setup problem**:
+An adapter's `BROKEN_INSTALL:` report that its tool is installed but cannot work (for StrykerJS, core's
+dependencies do not resolve). It shows as a red Explorer banner per workspace, blocks every run action, and is cleared by
+a passing Re-check or a finished run. "Fix command" is its term for the copyable command; the Install hint is the
+wizard's separate concept. Not the wizard banner of `ExplorerModel.SETUP_PROBLEM_TEXT` ("Targets could not be listed").
+_Avoid_: broken install (in UI text), setup error, test failure
+
 **Prerequisite guide**:
 The Configuration wizard step that lists every prerequisite of every checked workspace with its
 status and offers Open docs, Copy command, Run (only for `runBy: wizard`, in a trusted project,

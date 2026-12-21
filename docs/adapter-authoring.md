@@ -66,6 +66,16 @@ list of test files. `${mutants}` is a comma-separated list of mutant ids.
 **Exit codes** are not interpreted for `run`: whether the run finished is decided by the `runFinished` event,
 not the exit code. Each reference adapter uses its own conventions; document yours in the adapter README.
 
+### Setup problems
+
+An adapter says "the tool is installed but cannot work" with one message of the form
+`BROKEN_INSTALL: <summary> (missing <pkg>). <detail>. Fix: <command>` (`(missing ...)`, the detail and `Fix:` are optional;
+extra lines after it are kept as raw output). Two channels carry it: the stderr of a `describe` that exits non-zero, and a
+`warning` event of a run that ends without `runFinished`. The Explorer then shows a red banner (message, detail, the fix
+command to copy, Re-check, raw output under Show Details...) and disables every run action until a Re-check passes or a
+run finishes. Use it only for setup, never for a failure the user's tests caused. StrykerJS is the reference: `describe`
+resolves core's dependencies and the configured runner and checkers, and `run` maps `Cannot find package` failures.
+
 ### `describe`
 
 Required field `adapter: {id, version}`. Optional: `tool` and `sdk` (`{name, version}`), `mutators` (the
@@ -92,7 +102,7 @@ invalid event is logged and the run goes on; anything after `runFinished` is ign
 | `mutantStarted` | no | `{id}`: one mutant's test run started. Only for tools that test one mutant at a time. Never fabricate it. |
 | `mutantTested` | no | `{file, mutant}`: one result as a full report-schema MutantResult, never `Pending`. Its `location`, `mutatorName`, `replacement` and `status` must match the final report. |
 | `flakyTests` | no | `{names: [...]}`: the tests found flaky in the Unmutated test runs, each a `killedBy` id or that test's `testFiles` `name`. Several events are unioned; it changes no status and never makes the run partial. Older adapters send `warning` events reading `flaky test: <name>`, which are still parsed. |
-| `warning` | no | `{message, source?}`: a problem that does not fail the run (an unknown mutator name, a stale ignore). |
+| `warning` | no | `{message, source?}`: a problem that does not fail the run (an unknown mutator name, a stale ignore). A message starting `BROKEN_INSTALL:` is a **setup problem** (see below): when the run then ends without `runFinished`, the Explorer shows it instead of "no score". |
 | `runFinished` | **yes** | `{report}`: the path of the final report, relative to the workspace root or absolute. Optional: `error`, `warnings`, `partial` and `partialReason`, and `unaudited` (a count of Stryker comment ignores an Audit run could not test). |
 
 A run that ends without `runFinished` is **partial**: the results built from events are kept, marked partial,

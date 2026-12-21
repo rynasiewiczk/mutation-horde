@@ -19,7 +19,22 @@ data class SetupProblem(
     /** The one-line message of the banner and the run console: `Mutation testing can't start: <summary> (missing X)`. */
     val message: String get() = "Mutation testing can't start: $summary" + missing?.let { " (missing $it)" }.orEmpty()
 
+    /**
+     * The banner's lines: the message (naming [workspace] when the project has several), the detail, the fix line
+     * (naming the folder [dir] to run it in), and [status] ("Checking…", "Checked again: still missing X") when set.
+     */
+    fun bannerLines(workspace: String? = null, dir: String? = null, status: String? = null): List<String> {
+        val head = if (workspace == null) message else message.replaceFirst("can't start", "can't start in \"$workspace\"")
+        val fixes = fix.map { f -> f.label + dir?.let { " in $it" }.orEmpty() + ": " + f.command }
+        return listOf(head) + listOfNotNull(detail) + fixes + listOfNotNull(status)
+    }
+
     companion object {
+        const val CHECKING = "Checking…"
+
+        /** The line after a Re-check that found the problem still standing. */
+        fun stillBroken(missing: String?): String = "Checked again: still " + (missing?.let { "missing $it" } ?: "broken")
+
         const val BROKEN_INSTALL = "BROKEN_INSTALL"
         /** The run-button tooltip while a problem stands. */
         const val FIX_FIRST = "Fix the setup first"
