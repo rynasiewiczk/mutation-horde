@@ -17,6 +17,9 @@ import java.nio.file.Path
 
 /** This repo's own `.mutation-controller.json`, the config dogfooding the dart_mutant adapter. */
 class RepoConfigTest {
+    @org.junit.jupiter.api.BeforeEach
+    fun onlyInTheMonorepo() = org.junit.jupiter.api.Assumptions.assumeTrue(Files.exists(committed), "mobile/app's own config is not part of this repository")
+
     /** Gradle runs tests from `mobile/app/tool/mutation/ui`; the IDE project, and so the config, is `mobile/app`. */
     private val repoRoot: Path = Path.of("../../../../..").toAbsolutePath().normalize()
     private val appRoot: Path = repoRoot.resolve("mobile/app")

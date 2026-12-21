@@ -51,10 +51,9 @@ class PluginDescriptorTest {
         assertEquals(listOf("Mutation Horde"), texts("name"))
         val vendor = descriptor.getElementsByTagName("vendor").item(0) as org.w3c.dom.Element
         assertEquals("rynasiewicz", vendor.textContent.trim())
-        assertTrue(vendor.getAttribute("url").startsWith("https://"), "vendor url")
+        assertEquals("https://github.com/rynasiewiczk/mutation-horde", vendor.getAttribute("url"))
         val email = vendor.getAttribute("email")
-        assertTrue(email.contains("@"), "vendor email")
-        assertFalse(email.endsWith("work.example"), "vendor email must not be a work domain")
+        assertEquals("rynasiewiczk@gmail.com", email)
     }
 }
 

@@ -130,6 +130,7 @@ class ReuseEndToEndTest {
     fun `a second unchanged run reuses the files from the real import graph`() {
         val probe = runCatching { real.start(listOf(if (System.getProperty("os.name").startsWith("Windows")) "dart.bat" else "dart", "--version"), emptyMap(), root).waitFor(Duration.ofSeconds(60)) }
         assumeTrue(probe.getOrDefault(false), "the Dart SDK is not available")
+        assumeTrue(Path.of("../adapters/dart_mutant/.dart_tool/package_config.json").toFile().exists(), "run `dart pub get` in adapters/dart_mutant first")
         fixture()
         reports += report()
         val first = (run(reuse = false).record as RecordResult.Stored).entry
@@ -145,6 +146,7 @@ class ReuseEndToEndTest {
     fun `an edit in a path dependency file the importer reaches makes the importer not reused`() {
         val probe = runCatching { real.start(listOf(if (System.getProperty("os.name").startsWith("Windows")) "dart.bat" else "dart", "--version"), emptyMap(), root).waitFor(Duration.ofSeconds(60)) }
         assumeTrue(probe.getOrDefault(false), "the Dart SDK is not available")
+        assumeTrue(Path.of("../adapters/dart_mutant/.dart_tool/package_config.json").toFile().exists(), "run `dart pub get` in adapters/dart_mutant first")
         fixture()
         write("pubspec.yaml", "name: fx\ndependencies:\n  dep:\n    path: ../dep\n")
         write("lib/a.dart", "import 'package:dep/x.dart';\n")

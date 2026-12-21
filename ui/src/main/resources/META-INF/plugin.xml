@@ -1,7 +1,7 @@
 <idea-plugin>
     <id>pl.rynasiewicz.mutationtestrunner</id>
     <name>Mutation Horde</name>
-    <vendor url="https://github.com/rynasiewicz/mutation-horde" email="mutation-horde@example.invalid">rynasiewicz</vendor>
+    <vendor url="https://github.com/rynasiewiczk/mutation-horde" email="rynasiewiczk@gmail.com">rynasiewicz</vendor>
     <description>Runs dart_mutant mutation testing per lib/ folder and shows the results.</description>
 
     <depends>com.intellij.modules.platform</depends>

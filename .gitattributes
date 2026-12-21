@@ -1,0 +1,4 @@
+core/src/main/resources/vendor/** -text
+*.sh text eol=lf
+gradlew text eol=lf
+*.bat text eol=crlf

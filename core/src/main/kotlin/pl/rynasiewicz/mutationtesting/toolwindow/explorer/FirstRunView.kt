@@ -73,7 +73,7 @@ object FirstRunView {
     /** [rootsEmpty] and [searching] say whether the tree has rows and whether a search filter is typed. */
     class Inputs(val projectRoot: Path, val loaded: Loaded, val rootsEmpty: Boolean, val searching: Boolean)
 
-    const val LEARN_MORE_URL = "https://github.com/rynasiewicz/mutation-horde#readme"
+    const val LEARN_MORE_URL = "https://github.com/rynasiewiczk/mutation-horde#readme"
 
     /** Whether targets are listed at all: never without a config, never before trust. */
     fun listsTargets(trusted: Boolean, hasConfig: Boolean): Boolean = hasConfig && trusted

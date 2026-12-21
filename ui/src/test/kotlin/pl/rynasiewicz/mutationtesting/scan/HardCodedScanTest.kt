@@ -37,7 +37,7 @@ class HardCodedScanTest {
         ("controller/CommandRunner.kt" to "10") to "how many trailing stderr lines a failed capture keeps; plumbing, no effect on results",
         ("run/ExecutionPolicy.kt" to "\"Mutation runs and test discovery stay off until you trust this project\"") to "user-facing Explorer headline, not configuration",
         ("run/ExecutionPolicy.kt" to "\"\"\"\\\$\\{(workspaceRoot|adapterDir|projectRoot|configDir)}|^\\.{1,2}[/\\\\]\"\"\"") to "recognises a probe program found through the checked-out repo; command syntax, not configuration",
-        ("toolwindow/explorer/FirstRunView.kt" to "\"https://github.com/rynasiewicz/mutation-horde#readme\"") to "Learn more link target; a documentation URL, not a workspace path",
+        ("toolwindow/explorer/FirstRunView.kt" to "\"https://github.com/rynasiewiczk/mutation-horde#readme\"") to "Learn more link target; a documentation URL, not a workspace path",
         ("controller/CommandRunner.kt" to "50") to "poll interval of the run loop in ms; plumbing, no effect on results",
         ("controller/CommandRunner.kt" to "8192") to "stream read buffer size; plumbing, no effect on results",
         ("controller/ProcessTree.kt" to "3") to "seconds a killed process tree gets before a forced kill; plumbing, no effect on results",

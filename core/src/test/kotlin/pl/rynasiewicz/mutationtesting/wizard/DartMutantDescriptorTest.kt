@@ -124,6 +124,7 @@ class DartMutantDescriptorTest {
 
     @Test
     fun `the generated tests pair files the same way as mobile_app's hand-written config`() {
+        org.junit.jupiter.api.Assumptions.assumeTrue(Path.of("../../../.mutation-controller.json").toFile().exists(), "mobile/app's own config is not part of this repository")
         val handWritten = pl.rynasiewicz.mutationtesting.config.ConfigJson.read(Path.of("../../../.mutation-controller.json").toFile().readText())
         val generated = DescriptorWorkspace.generate(descriptor, "main", ".", mapOf("package" to "photomatch_fieldtest"))
         fun tests(node: com.fasterxml.jackson.databind.JsonNode) =

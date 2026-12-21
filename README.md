@@ -18,7 +18,8 @@ To drive this from Android Studio instead, build and install the plugin in
 The Gradle build has three projects (ADR 0029): `core/` (the headless controller, no IntelliJ
 dependency), `cli/` (the `mutation-controller` launcher, depends on `core` only) and `ui/` (the
 IntelliJ plugin, depends on `core`). Run `./gradlew test` from `tool/mutation/` for all three, or
-`./gradlew :ui:buildPlugin` for the plugin zip.
+`./gradlew :ui:buildPlugin` for the plugin zip. The Dart reuse tests need `dart pub get` in `adapters/dart_mutant` first
+(they skip with a message otherwise).
 
 Module map of the logic both front-ends share, all in `core/`: `controller/RunPreparation` (one run
 preparation), `console/RerunSelection` and `RerunCapabilities` (rerun planning), `controller/MutantRerun` (judges
