@@ -79,7 +79,7 @@ class DescribeRejected(val errors: List<String>) :
     IllegalArgumentException("describe output was rejected: " + errors.joinToString("; "))
 
 /** The description's fingerprint keys, and why they are untracked when `describe` failed. */
-data class DescribeResult(val keys: Map<String, String>, val problem: String?)
+data class DescribeResult(val keys: Map<String, String>, val problem: String?, val setup: SetupProblem? = null)
 
 /**
  * Runs `describe` only when its answer may have changed. Per workspace, a description is reused while
@@ -95,6 +95,7 @@ class DescribeCache {
     private data class Stat(val modifiedMillis: Long, val size: Long)
 
     private val entries = mutableMapOf<String, Entry>()
+    private val setups = mutableMapOf<String, SetupProblem>()
 
     @Synchronized
     fun get(workspace: Workspace, root: Path, describe: (Workspace) -> CaptureOutcome?): DescribeResult {
@@ -102,6 +103,7 @@ class DescribeCache {
         val key = key(workspace, root)
         valid(name, key, root)?.let { return it }
         entries.remove(name)
+        setups.remove(name)
         val outcome = describe(workspace) ?: return DescribeResult(AdapterDescription.untrackedKeys(), null)
         val description = when (outcome) {
             is CaptureOutcome.Printed -> try {
@@ -109,7 +111,11 @@ class DescribeCache {
             } catch (e: DescribeRejected) {
                 return failed(e.message!!)
             }
-            is CaptureOutcome.Failed -> return failed("describe exited with code ${outcome.exitCode}" + outcome.stderrTail.joinToString("") { "\n$it" })
+            is CaptureOutcome.Failed -> {
+                val setup = SetupProblem.parse(outcome.stderrTail)
+                if (setup != null) setups[name] = setup
+                return failed("describe exited with code ${outcome.exitCode}" + outcome.stderrTail.joinToString("") { "\n$it" }, setup)
+            }
             is CaptureOutcome.TimedOut -> return failed("describe timed out")
             is CaptureOutcome.ConfigProblem -> return failed("describe: ${outcome.message}")
         }
@@ -131,7 +137,19 @@ class DescribeCache {
     @Synchronized
     fun invalidate() = entries.clear()
 
-    private fun failed(problem: String) = DescribeResult(AdapterDescription.untrackedKeys(), problem)
+    private fun failed(problem: String, setup: SetupProblem? = null) = DescribeResult(AdapterDescription.untrackedKeys(), problem, setup)
+
+    /** The setup problem the last `describe` of [workspace] reported; null once a later `describe` succeeds. */
+    @Synchronized
+    fun setupProblem(workspace: Workspace): SetupProblem? = setups[workspace.name.orEmpty()]
+
+    /** Asks the adapter again ("Re-check"): forgets what is cached for [workspace] and runs `describe`. */
+    @Synchronized
+    fun recheck(workspace: Workspace, root: Path, describe: (Workspace) -> CaptureOutcome?): SetupProblem? {
+        entries.remove(workspace.name.orEmpty())
+        get(workspace, root, describe)
+        return setupProblem(workspace)
+    }
 
     private fun stat(path: Path): Stat? =
         if (Files.exists(path)) Stat(Files.getLastModifiedTime(path).toMillis(), Files.size(path)) else null

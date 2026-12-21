@@ -160,6 +160,15 @@ class ExplorerSessionTest {
     }
 
     @Test
+    fun `a standing setup problem disables Run with the fix-first tooltip`() {
+        val problem = pl.rynasiewicz.mutationtesting.controller.SetupProblem.parse(listOf("BROKEN_INSTALL: S is incomplete (missing semver). d. Fix: npm ci"))!!
+        val blocked = ExplorerQuery(ExplorerPick.None, emptySet(), SurvivorList(null, null, null, emptyList()), null, ExplorerActionState.EMPTY, problem) { false }
+        val s = rerunSession()
+        assertEquals("Fix the setup first", s.runReason(blocked))
+        assertEquals(Availability(true, false, "Fix the setup first"), s.availability(ExplorerAction.RUN, blocked))
+    }
+
+    @Test
     fun `a rerun with nothing selected is not launched`() {
         val none = ExplorerQuery(ExplorerPick.None, emptySet(), SurvivorList(null, null, null, emptyList()), null, ExplorerActionState.EMPTY) { false }
         assertEquals(ExplorerRerunLaunch.NotSelected, rerunSession().rerun(none, survivor(), false) { true })

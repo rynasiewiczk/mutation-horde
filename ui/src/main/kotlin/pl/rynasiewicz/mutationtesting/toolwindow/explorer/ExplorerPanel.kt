@@ -45,6 +45,10 @@ import pl.rynasiewicz.mutationtesting.history.AttemptStore
 import pl.rynasiewicz.mutationtesting.history.HistoryStore
 import pl.rynasiewicz.mutationtesting.history.history
 import pl.rynasiewicz.mutationtesting.runconfig.MutationRuns
+import pl.rynasiewicz.mutationtesting.controller.CommandRunner
+import pl.rynasiewicz.mutationtesting.controller.JavaProcessLauncher
+import pl.rynasiewicz.mutationtesting.runconfig.NoLock
+import pl.rynasiewicz.mutationtesting.controller.RunContext
 import pl.rynasiewicz.mutationtesting.runconfig.RunRequest
 import pl.rynasiewicz.mutationtesting.runconfig.WorkspaceDiscovery
 import pl.rynasiewicz.mutationtesting.wizard.AdapterDescriptors
@@ -92,6 +96,11 @@ class ExplorerPanel(private val project: Project) : SimpleToolWindowPanel(true, 
     private val targetsHeader = header("Targets", AllIcons.Nodes.Folder)
     private val search = SearchTextField(false)
     private var all: List<ExplorerRoot> = emptyList()
+
+    /** Setup problems the adapters reported to `describe`, by workspace name; they block every run in that workspace. */
+    private var setupProblems: Map<String, pl.rynasiewicz.mutationtesting.controller.SetupProblem> = emptyMap()
+    private var setupDetailsExpanded = false
+    private var setupChecked: List<String>? = null
     private var needsAttention = false
     private val sortByStatus = ExplorerSort.Preference(
         { key, default -> com.intellij.ide.util.PropertiesComponent.getInstance(project).getBoolean(key, default) },
@@ -439,6 +448,8 @@ class ExplorerPanel(private val project: Project) : SimpleToolWindowPanel(true, 
 
     private fun show(roots: List<ExplorerRoot>) {
         all = roots
+        val names = roots.map { it.workspace }
+        if (names != setupChecked) { setupChecked = names; checkSetup() }
         showBanner()
         if (loading) { loading = false; treeLoading.stopLoading() }
         val query = search.text
@@ -557,13 +568,17 @@ class ExplorerPanel(private val project: Project) : SimpleToolWindowPanel(true, 
         bannerHost.removeAll()
         val model = session.banner(survivorList, warningsExpanded, flakyExpanded)
         val needsWizard = ExplorerModel.needsWizard(all)
-        bannerHost.isVisible = model != null || needsWizard
-        if (model == null && needsWizard) {
+        val setup = setupProblems.values.firstOrNull()
+        bannerHost.isVisible = model != null || needsWizard || setup != null
+        // Setup errors (red, blocking) come first and stay apart from the yellow warnings below.
+        val stack = JPanel().apply { layout = javax.swing.BoxLayout(this, javax.swing.BoxLayout.Y_AXIS) }
+        if (setup != null) stack.add(setupBanner(setup))
+        if (model == null && needsWizard && setup == null) {
             val banner = com.intellij.ui.InlineBanner(com.intellij.ui.EditorNotificationPanel.Status.Error)
             banner.showCloseButton(false)
             banner.setMessage(ExplorerModel.SETUP_PROBLEM_TEXT)
             banner.addAction(MutationTerms.RERUN_WIZARD) { rerunWizard(forUpdate = false) }
-            bannerHost.add(banner, BorderLayout.CENTER)
+            stack.add(banner)
         }
         if (model != null) {
             val esc = com.intellij.openapi.util.text.StringUtil::escapeXmlEntities
@@ -577,10 +592,53 @@ class ExplorerPanel(private val project: Project) : SimpleToolWindowPanel(true, 
             model.toggle?.let { verb ->
                 banner.addAction(verb) { warningsExpanded = !warningsExpanded; showBanner() }
             }
-            bannerHost.add(banner, BorderLayout.CENTER)
+            stack.add(banner)
         }
+        bannerHost.add(stack, BorderLayout.CENTER)
         bannerHost.revalidate()
         bannerHost.repaint()
+    }
+
+    /** The red, blocking banner for an adapter setup problem: the message, a copyable fix, Re-check and Show details. */
+    private fun setupBanner(problem: pl.rynasiewicz.mutationtesting.controller.SetupProblem): com.intellij.ui.InlineBanner {
+        val esc = com.intellij.openapi.util.text.StringUtil::escapeXmlEntities
+        val banner = com.intellij.ui.InlineBanner(com.intellij.ui.EditorNotificationPanel.Status.Error)
+        banner.showCloseButton(false)
+        val lines = listOf(problem.message) + problem.fix.map { "${it.label}: ${it.command}" } +
+            if (setupDetailsExpanded) listOfNotNull(problem.detail) + problem.raw.lines() else emptyList()
+        banner.setMessage(lines.joinToString("<br>", "<html>", "</html>") { esc(it) })
+        problem.fix.forEach { fix ->
+            banner.addAction("Copy '${fix.command}'") {
+                com.intellij.openapi.ide.CopyPasteManager.getInstance().setContents(java.awt.datatransfer.StringSelection(fix.command))
+            }
+        }
+        banner.addAction("Re-check") { checkSetup(force = true) }
+        banner.addAction(if (setupDetailsExpanded) "Hide details" else "Show details") { setupDetailsExpanded = !setupDetailsExpanded; showBanner() }
+        return banner
+    }
+
+    /**
+     * Asks each workspace's adapter to `describe` itself on a pooled thread and publishes the setup problems it reports;
+     * [force] ("Re-check") forgets the cached description first. Nothing runs in an untrusted project.
+     */
+    fun checkSetup(force: Boolean = false) {
+        if (!project.isTrustedForMutationRuns()) return
+        val workspaces = all.mapNotNull { session.workspace(it.workspace) }
+        ApplicationManager.getApplication().executeOnPooledThread {
+            val cache = project.service<ProjectDescribeCache>().cache
+            val runner = CommandRunner(JavaProcessLauncher(), project.service<MutationRuns>().slots, NoLock)
+            val found = workspaces.filter { it.adapter?.describe != null }.mapNotNull { ws ->
+                val wsRoot = RunRequest.workspaceRoot(root, ws)
+                val describe = { w: pl.rynasiewicz.mutationtesting.config.Workspace -> runner.describe(w, RunContext(wsRoot, emptyMap(), System::getenv), pl.rynasiewicz.mutationtesting.runconfig.Silent) }
+                val problem = if (force) cache.recheck(ws, wsRoot, describe) else cache.get(ws, wsRoot, describe).setup
+                problem?.let { ws.name!! to it }
+            }.toMap()
+            ApplicationManager.getApplication().invokeLater {
+                setupProblems = found
+                showBanner()
+                refreshActionState(selected())
+            }
+        }
     }
 
     /**
@@ -749,7 +807,7 @@ class ExplorerPanel(private val project: Project) : SimpleToolWindowPanel(true, 
     private fun adapterOf(workspace: String) = session.adapterOf(workspace)
 
     /** The selection the session's queries are asked about; the panel owns it, the session does not hold it. */
-    private fun query() = ExplorerQuery(pick(), unticked(), survivorList, survivors.selectedValue, actionState.state) { project.service<MutationRuns>().slots.isRunning(it) }
+    private fun query() = ExplorerQuery(pick(), unticked(), survivorList, survivors.selectedValue, actionState.state, (pick() as? ExplorerPick.Root)?.let { setupProblems[it.workspace] } ?: (pick() as? ExplorerPick.Target)?.let { setupProblems[it.workspace] }) { project.service<MutationRuns>().slots.isRunning(it) }
 
     private fun pick(): ExplorerPick = when (val item = (tree.lastSelectedPathComponent as? DefaultMutableTreeNode)?.userObject) {
         is ExplorerRoot -> ExplorerPick.Root(item.workspace, item.nodes)

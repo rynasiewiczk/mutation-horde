@@ -1,5 +1,7 @@
 package pl.rynasiewicz.mutationtesting.toolwindow.explorer
 
+import pl.rynasiewicz.mutationtesting.controller.SetupProblem
+
 /** Every Explorer action whose enabled state or reason is decided by the session. */
 enum class ExplorerAction {
     RUN, RUN_SINCE, RUN_OUTDATED, AUDIT_IGNORES, RUN_SURVIVORS, RERUN_MUTANT, IGNORE,
@@ -33,6 +35,8 @@ class ExplorerQuery(
     /** The selected row of the survivors list. */
     val survivorRow: SurvivorRow?,
     val actionState: ExplorerActionState,
+    /** The setup problem of the selected workspace's adapter, which blocks every run. */
+    val setupProblem: SetupProblem? = null,
     val isRunning: (String) -> Boolean,
 )
 

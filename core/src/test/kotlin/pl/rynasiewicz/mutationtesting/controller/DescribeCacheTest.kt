@@ -275,3 +275,25 @@ class DescribeCacheTest {
         assertEquals(listOf("describe.targetFramework: net8.0 -> net10.0"), configStaleness(keys("net8.0"), keys("net10.0"))!!.changedPaths)
     }
 }
+
+class DescribeCacheSetupProblemTest {
+    private val ws = Workspace(name = "app", adapter = Adapter(run = listOf("run"), describe = listOf("describe")))
+    private val broken = CaptureOutcome.Failed(1, stderrTail = listOf("BROKEN_INSTALL: StrykerJS is installed but incomplete (missing semver). d. Fix: npm ci"))
+
+    @Test
+    fun `a failed describe keeps its setup problem until a re-check succeeds`(@TempDir root: Path) {
+        val cache = DescribeCache()
+        assertEquals("semver", cache.get(ws, root) { broken }.setup?.missing)
+        assertEquals("semver", cache.setupProblem(ws)?.missing)
+        val ok = """{"adapter":{"id":"a","version":"1"},"inputs":[]}"""
+        assertNull(cache.recheck(ws, root) { CaptureOutcome.Printed(ok) })
+        assertNull(cache.setupProblem(ws))
+    }
+
+    @Test
+    fun `another failure is no setup problem`(@TempDir root: Path) {
+        val cache = DescribeCache()
+        assertNull(cache.get(ws, root) { CaptureOutcome.Failed(2, stderrTail = listOf("boom")) }.setup)
+        assertNull(cache.setupProblem(ws))
+    }
+}

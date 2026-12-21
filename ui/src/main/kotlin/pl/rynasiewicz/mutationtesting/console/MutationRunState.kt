@@ -1,5 +1,7 @@
 package pl.rynasiewicz.mutationtesting.console
 
+import pl.rynasiewicz.mutationtesting.controller.AdapterEvent
+import pl.rynasiewicz.mutationtesting.controller.SetupProblem
 import pl.rynasiewicz.mutationtesting.controller.DescribeCache
 import com.intellij.openapi.components.Service
 import com.intellij.openapi.components.service
@@ -216,12 +218,18 @@ class MutationRunState(
                 val label = if (it in ChangedLines.NO_SCORE_REASONS) TESTS_CHANGED_NO_SCORE else NOTHING_TO_MUTATE
                 return RunEnd.Skipped(ChangedLines.skipSentence(it, target, base.orEmpty(), result.outside), label)
             }
+            setupProblem(result)?.let { return RunEnd.Stopped(it.message) }
             return when (result.run.outcome) {
                 is RunOutcome.Finished -> RunEnd.Rejected("the schema errors are listed above")
                 is RunOutcome.ConfigProblem, is RunOutcome.PrepareFailed, RunOutcome.Busy -> RunEnd.NotStarted
                 else -> partialLine(result.run.outcome)?.let(RunEnd::Stopped) ?: RunEnd.Incomplete
             }
         }
+
+        /** The setup problem a stopped run's adapter reported in a `warning` event, which replaces "no score" as the reason. */
+        fun setupProblem(result: ControllerRun): SetupProblem? =
+            if (result.run.outcome !is RunOutcome.Partial) null
+            else result.run.events.filterIsInstance<AdapterEvent.Warning>().firstNotNullOfOrNull { SetupProblem.parse(listOf(it.message)) }
 
         /** Why a run produced no tree, for the output pane. */
         fun problem(result: ControllerRun): String? = if (result.skipped != null) null else when (val outcome = result.run.outcome) {

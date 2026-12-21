@@ -57,6 +57,15 @@ class MutationRunStateTest {
     }
 
     @Test
+    fun `a crashed run whose adapter reported a broken install says so instead of no score`() {
+        val warning = AdapterEvent.Warning("BROKEN_INSTALL: StrykerJS is installed but incomplete (missing semver). d. Fix: pnpm install\nStrykerJS failed: raw", null)
+        val result = ControllerRun(RunResult(RunOutcome.Partial(PartialReason.CRASHED, 1), listOf(warning), invalid = false), null, null)
+        assertEquals(RunEnd.Stopped("Mutation testing can't start: StrykerJS is installed but incomplete (missing semver)"), MutationRunState.end(result, null))
+        val plain = ControllerRun(RunResult(RunOutcome.Partial(PartialReason.CRASHED, 1), listOf(AdapterEvent.Warning("StrykerJS failed: boom", null)), invalid = false), null, null)
+        assertEquals(RunEnd.Stopped("The adapter ended without finishing the run (exit 1): no score"), MutationRunState.end(plain, null))
+    }
+
+    @Test
     fun `a diff run that cannot tell which source its changed tests cover is labelled as having no score`() {
         for (reason in ChangedLines.NO_SCORE_REASONS) {
             val result = ControllerRun(RunResult(RunOutcome.ConfigProblem(reason), emptyList(), invalid = false), null, null, skipped = reason)

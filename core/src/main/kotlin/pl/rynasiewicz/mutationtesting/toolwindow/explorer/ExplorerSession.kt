@@ -1,5 +1,6 @@
 package pl.rynasiewicz.mutationtesting.toolwindow.explorer
 
+import pl.rynasiewicz.mutationtesting.controller.SetupProblem
 import pl.rynasiewicz.mutationtesting.config.Adapter
 import pl.rynasiewicz.mutationtesting.config.Capability
 import pl.rynasiewicz.mutationtesting.config.MarkerDescription
@@ -86,6 +87,7 @@ class ExplorerSession(
 
     /** Why Run (and every action built on it) is disabled; null when it is available. */
     fun runReason(q: ExplorerQuery): String? {
+        if (q.setupProblem != null) return SetupProblem.FIX_FIRST
         val selection = selection(q) ?: return ExplorerSelection.disabledReason(ExplorerSelection.RunState(selected = false, relatedTests = 0, keptTests = 0))
         return selection.runDisabledReason
     }
