@@ -166,6 +166,8 @@ object WorkspaceDetection {
     private fun names(base: Path, roots: List<String>): List<String> {
         val short = roots.map { if (it == ".") base.fileName?.toString() ?: "project" else it.substringAfterLast('/') }
         val clashing = short.groupingBy { it }.eachCount().filterValues { it > 1 }.keys
-        return roots.mapIndexed { i, root -> if (short[i] in clashing) root.replace('/', '-') else short[i] }
+        // The project root's path is "." which is no name: it keeps its folder name, and the nested roots take their paths.
+        val named = roots.mapIndexed { i, root -> if (short[i] in clashing && root != ".") root.replace('/', '-') else short[i] }
+        return roots.indices.map { i -> if (roots[i] == "." && named.count { it == named[i] } > 1) "${named[i]}-root" else named[i] }
     }
 }

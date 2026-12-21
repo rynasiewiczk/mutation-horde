@@ -91,6 +91,18 @@ class WorkspaceDetectionTest {
     }
 
     @Test
+    fun `the project root keeps its folder name when a nested root shares that name`() {
+        val folder = project.fileName.toString()
+        file("pubspec.yaml")
+        file("$folder/pubspec.yaml")
+        val names = detect().proposals.associate { it.root to it.name }
+
+        assertTrue(names.getValue(".").startsWith(folder), "$names")
+        assertEquals(2, names.values.toSet().size, "$names")
+        assertTrue(names.values.none { it.startsWith(".") }, "$names")
+    }
+
+    @Test
     fun `nested overlapping roots are rejected naming both`() {
         file("pubspec.yaml")
         file("packages/core/pubspec.yaml")
