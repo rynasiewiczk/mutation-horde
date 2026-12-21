@@ -97,8 +97,12 @@ class ExplorerPanel(private val project: Project) : SimpleToolWindowPanel(true, 
     private val search = SearchTextField(false)
     private var all: List<ExplorerRoot> = emptyList()
 
-    /** Setup problems the adapters reported to `describe`, by workspace name; they block every run in that workspace. */
-    private var setupProblems: Map<String, pl.rynasiewicz.mutationtesting.controller.SetupProblem> = emptyMap()
+    /** The standing setup problems by workspace name, from `describe` or a run that hit one; they block every run in that workspace. */
+    private val setupProblems: Map<String, pl.rynasiewicz.mutationtesting.controller.SetupProblem>
+        get() = project.service<ProjectDescribeCache>().cache.setupProblems()
+
+    /** The red setup banner, over the whole window; the yellow warnings stay in [bannerHost]. */
+    private val setupBannerHost = JPanel(BorderLayout()).apply { isVisible = false }
     private var setupDetailsExpanded = false
     private var setupChecked: List<String>? = null
     private var needsAttention = false
@@ -204,7 +208,10 @@ class ExplorerPanel(private val project: Project) : SimpleToolWindowPanel(true, 
             treeLoading.add(JBScrollPane(tree).apply { border = com.intellij.util.ui.JBUI.Borders.empty() }, BorderLayout.CENTER)
             add(treeLoading, BorderLayout.CENTER)
         }
-        setContent(com.intellij.ui.OnePixelSplitter(true, TREE_SHARE).apply { firstComponent = left; secondComponent = right })
+        setContent(JPanel(BorderLayout()).apply {
+            add(setupBannerHost, BorderLayout.NORTH)
+            add(com.intellij.ui.OnePixelSplitter(true, TREE_SHARE).apply { firstComponent = left; secondComponent = right }, BorderLayout.CENTER)
+        })
         val group = DefaultActionGroup(
             object : DumbAwareAction("Run", ExplorerLaunch.description("Run"), AllIcons.Actions.Execute) {
                 override fun actionPerformed(e: AnActionEvent) = run()
@@ -330,6 +337,10 @@ class ExplorerPanel(private val project: Project) : SimpleToolWindowPanel(true, 
                 ApplicationManager.getApplication().invokeLater {
                     publishSurvivors(selected(), SurvivorActions.afterRerun(survivorList, id, status), null)
                 }
+            })
+        project.messageBus.connect(this)
+            .subscribe(pl.rynasiewicz.mutationtesting.console.SetupProblemListener.TOPIC, pl.rynasiewicz.mutationtesting.console.SetupProblemListener {
+                ApplicationManager.getApplication().invokeLater { showBanner(); refreshActionState(selected()) }
             })
         project.messageBus.connect(this)
             .subscribe(pl.rynasiewicz.mutationtesting.console.SetupVerifiedListener.TOPIC, pl.rynasiewicz.mutationtesting.console.SetupVerifiedListener { reload() })
@@ -569,10 +580,14 @@ class ExplorerPanel(private val project: Project) : SimpleToolWindowPanel(true, 
         val model = session.banner(survivorList, warningsExpanded, flakyExpanded)
         val needsWizard = ExplorerModel.needsWizard(all)
         val setup = setupProblems.values.firstOrNull()
-        bannerHost.isVisible = model != null || needsWizard || setup != null
-        // Setup errors (red, blocking) come first and stay apart from the yellow warnings below.
+        bannerHost.isVisible = model != null || (needsWizard && setup == null)
+        // Setup errors (red, blocking) sit over the whole window, apart from the yellow warnings below.
+        setupBannerHost.removeAll()
+        setupBannerHost.isVisible = setup != null
+        if (setup != null) setupBannerHost.add(setupBanner(setup), BorderLayout.CENTER)
+        setupBannerHost.revalidate()
+        setupBannerHost.repaint()
         val stack = JPanel().apply { layout = javax.swing.BoxLayout(this, javax.swing.BoxLayout.Y_AXIS) }
-        if (setup != null) stack.add(setupBanner(setup))
         if (model == null && needsWizard && setup == null) {
             val banner = com.intellij.ui.InlineBanner(com.intellij.ui.EditorNotificationPanel.Status.Error)
             banner.showCloseButton(false)
@@ -627,14 +642,12 @@ class ExplorerPanel(private val project: Project) : SimpleToolWindowPanel(true, 
         ApplicationManager.getApplication().executeOnPooledThread {
             val cache = project.service<ProjectDescribeCache>().cache
             val runner = CommandRunner(JavaProcessLauncher(), project.service<MutationRuns>().slots, NoLock)
-            val found = workspaces.filter { it.adapter?.describe != null }.mapNotNull { ws ->
+            workspaces.filter { it.adapter?.describe != null }.forEach { ws ->
                 val wsRoot = RunRequest.workspaceRoot(root, ws)
                 val describe = { w: pl.rynasiewicz.mutationtesting.config.Workspace -> runner.describe(w, RunContext(wsRoot, emptyMap(), System::getenv), pl.rynasiewicz.mutationtesting.runconfig.Silent) }
-                val problem = if (force) cache.recheck(ws, wsRoot, describe) else cache.get(ws, wsRoot, describe).setup
-                problem?.let { ws.name!! to it }
-            }.toMap()
+                if (force) cache.recheck(ws, wsRoot, describe) else cache.get(ws, wsRoot, describe)
+            }
             ApplicationManager.getApplication().invokeLater {
-                setupProblems = found
                 showBanner()
                 refreshActionState(selected())
             }

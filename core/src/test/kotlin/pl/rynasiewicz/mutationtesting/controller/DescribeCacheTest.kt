@@ -296,4 +296,16 @@ class DescribeCacheSetupProblemTest {
         assertNull(cache.get(ws, root) { CaptureOutcome.Failed(2, stderrTail = listOf("boom")) }.setup)
         assertNull(cache.setupProblem(ws))
     }
+
+    @Test
+    fun `a run's setup problem stands until it is cleared`() {
+        val cache = DescribeCache()
+        val problem = SetupProblem.parse(listOf("BROKEN_INSTALL: S is incomplete (missing semver). d. Fix: npm ci"))!!
+        cache.noteSetupProblem(ws, problem)
+        assertEquals(mapOf("app" to problem), cache.setupProblems())
+        cache.invalidate()
+        assertEquals(1, cache.setupProblems().size)
+        cache.clearSetupProblem(ws)
+        assertTrue(cache.setupProblems().isEmpty())
+    }
 }

@@ -143,6 +143,22 @@ class DescribeCache {
     @Synchronized
     fun setupProblem(workspace: Workspace): SetupProblem? = setups[workspace.name.orEmpty()]
 
+    /** Every standing setup problem by workspace name: from a failed `describe` or noted from a run that hit one. */
+    @Synchronized
+    fun setupProblems(): Map<String, SetupProblem> = setups.toMap()
+
+    /** Records a setup problem a run's adapter reported; it blocks Run until a re-check or a later run clears it. */
+    @Synchronized
+    fun noteSetupProblem(workspace: Workspace, problem: SetupProblem) {
+        setups[workspace.name.orEmpty()] = problem
+    }
+
+    /** Forgets the problem of [workspace], after a run that finished or a passing re-check. */
+    @Synchronized
+    fun clearSetupProblem(workspace: Workspace) {
+        setups.remove(workspace.name.orEmpty())
+    }
+
     /** Asks the adapter again ("Re-check"): forgets what is cached for [workspace] and runs `describe`. */
     @Synchronized
     fun recheck(workspace: Workspace, root: Path, describe: (Workspace) -> CaptureOutcome?): SetupProblem? {

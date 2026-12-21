@@ -147,6 +147,10 @@ class MutationRunState(
             }
             val result = MutationRunController(commands).run(spec, converter, history, cancel)
             describeCache.invalidate()
+            val setup = setupProblem(result)
+            if (setup != null) describeCache.noteSetupProblem(workspace, setup)
+            else if (result.run.outcome is RunOutcome.Finished) describeCache.clearSetupProblem(workspace)
+            project.messageBus.syncPublisher(SetupProblemListener.TOPIC).setupProblemsChanged()
             AttemptStore.summary(result)?.let {
                 AttemptStore(reports, workspace.name!!).record(request.target.orEmpty(), it)
                 project.messageBus.syncPublisher(RunStoredListener.TOPIC).runStored(workspace.name!!)
