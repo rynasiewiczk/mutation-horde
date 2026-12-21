@@ -8,7 +8,7 @@ import com.intellij.ide.util.PropertiesComponent
  */
 object ExplorerPreferences {
     const val SHOW_RELATED_TESTS_KEY = "mutation.explorer.showRelatedTests"
-    const val SHOW_RELATED_TESTS_DEFAULT = true
+    const val SHOW_RELATED_TESTS_DEFAULT = false
 
     var showRelatedTests: Boolean
         get() = PropertiesComponent.getInstance().getBoolean(SHOW_RELATED_TESTS_KEY, SHOW_RELATED_TESTS_DEFAULT)

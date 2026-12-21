@@ -16,9 +16,9 @@ class ExplorerPreferencesPlatformTest : BasePlatformTestCase() {
         }
     }
 
-    fun `test the Related tests section is shown by default`() {
+    fun `test the Related tests section is hidden by default`() {
         PropertiesComponent.getInstance().unsetValue(ExplorerPreferences.SHOW_RELATED_TESTS_KEY)
-        assertTrue(ExplorerPreferences.showRelatedTests)
+        assertFalse(ExplorerPreferences.showRelatedTests)
     }
 
     fun `test the preference round-trips`() {
@@ -43,7 +43,7 @@ class ExplorerPreferencesPlatformTest : BasePlatformTestCase() {
         try {
             page.createComponent()
             assertFalse(page.isModified)
-            ExplorerPreferences.showRelatedTests = false
+            page.box!!.isSelected = true
             assertTrue(page.isModified)
             page.reset()
             assertFalse(page.isModified)
