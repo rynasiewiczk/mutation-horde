@@ -21,3 +21,4 @@ ui/allure-results/
 .mutation/history/
 mutation-reports/*
 !mutation-reports/HISTORY.md
+.dart_tool/
