@@ -612,6 +612,7 @@ class ExplorerModelTest {
 
     @Test
     fun `before the first load the tree says it is building, whatever the query`() {
+        assertTrue(ExplorerModel.LOADING_HINT.isNotBlank() && ExplorerModel.LOADING_HINT != ExplorerModel.LOADING_TEXT)
         assertEquals(ExplorerModel.LOADING_TEXT, ExplorerModel.emptyText("", loading = true))
         assertEquals(ExplorerModel.LOADING_TEXT, ExplorerModel.emptyText("zzz", loading = true))
     }
@@ -704,5 +705,11 @@ class ExplorerModelTest {
         assertTrue(rows(pl.rynasiewicz.mutationtesting.history.SkippedRow(pl.rynasiewicz.mutationtesting.history.SkippedRow.Kind.UNMIGRATABLE, 5, "x", target = "lib/other.dart")).staleness.reason != StaleReason.RUN_DISCARDED)
         assertTrue(rows(pl.rynasiewicz.mutationtesting.history.SkippedRow(pl.rynasiewicz.mutationtesting.history.SkippedRow.Kind.UNMIGRATABLE, 0, "x", target = "lib/a.dart")).staleness.reason != StaleReason.RUN_DISCARDED)
         assertTrue(rows(pl.rynasiewicz.mutationtesting.history.SkippedRow(pl.rynasiewicz.mutationtesting.history.SkippedRow.Kind.CORRUPT, 5, "x")).staleness.reason != StaleReason.RUN_DISCARDED)
+    }
+
+    @Test
+    fun `offers the wizard only when listing targets failed`() {
+        assertTrue(ExplorerModel.needsWizard(listOf(ExplorerRoot("cors", emptyList(), listOf("listTargets failed (exit 1); the adapter may be missing or not built")))))
+        assertFalse(ExplorerModel.needsWizard(listOf(ExplorerRoot("cors", emptyList()))))
     }
 }

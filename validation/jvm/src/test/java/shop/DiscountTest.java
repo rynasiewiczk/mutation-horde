@@ -10,4 +10,10 @@ class DiscountTest {
     assertEquals(10, Discount.rate(500));
     assertEquals(0, Discount.rate(10));
   }
+
+  @Test
+  void rateAtExactly100Is10() {
+    assertEquals(10, Discount.rate(100));
+    assertEquals(0, Discount.rate(99));
+  }
 }

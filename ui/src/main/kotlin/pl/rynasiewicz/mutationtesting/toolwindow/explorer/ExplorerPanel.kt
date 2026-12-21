@@ -97,6 +97,8 @@ class ExplorerPanel(private val project: Project) : SimpleToolWindowPanel(true, 
         { key, value -> com.intellij.ide.util.PropertiesComponent.getInstance(project).setValue(key, value, false) },
     )
     private var loading = true
+    /** Centred spinner over the tree while a load runs; it appears after a short delay so fast loads never flash it. */
+    private val treeLoading = com.intellij.ui.components.JBLoadingPanel(BorderLayout(), this)
     private var hoveredRow = -1
     private val survivors = object : com.intellij.ui.components.JBList<SurvivorRow>() {
         override fun getToolTipText(event: MouseEvent): String? =
@@ -127,7 +129,9 @@ class ExplorerPanel(private val project: Project) : SimpleToolWindowPanel(true, 
     init {
         tree.isRootVisible = false
         tree.emptyText.text = ExplorerModel.LOADING_TEXT
-        tree.setPaintBusy(true)
+        tree.emptyText.appendSecondaryText(ExplorerModel.LOADING_HINT, com.intellij.ui.SimpleTextAttributes.GRAYED_ATTRIBUTES, null)
+        treeLoading.setLoadingText(ExplorerModel.LOADING_TEXT)
+        treeLoading.startLoading()
         tree.addComponentListener(object : java.awt.event.ComponentAdapter() {
             override fun componentResized(e: java.awt.event.ComponentEvent) { if (!loading && tree.rowCount == 0) show(all) }
         })
@@ -181,7 +185,8 @@ class ExplorerPanel(private val project: Project) : SimpleToolWindowPanel(true, 
                 },
                 BorderLayout.NORTH,
             )
-            add(JBScrollPane(tree).apply { border = com.intellij.util.ui.JBUI.Borders.empty() }, BorderLayout.CENTER)
+            treeLoading.add(JBScrollPane(tree).apply { border = com.intellij.util.ui.JBUI.Borders.empty() }, BorderLayout.CENTER)
+            add(treeLoading, BorderLayout.CENTER)
         }
         setContent(com.intellij.ui.OnePixelSplitter(true, TREE_SHARE).apply { firstComponent = left; secondComponent = right })
         val group = DefaultActionGroup(
@@ -321,7 +326,7 @@ class ExplorerPanel(private val project: Project) : SimpleToolWindowPanel(true, 
 
     /** Refreshes in the background, showing the tree's busy indicator until [show] receives the result. */
     fun reload() {
-        ApplicationManager.getApplication().invokeLater { loading = true; tree.setPaintBusy(true) }
+        ApplicationManager.getApplication().invokeLater { loading = true; treeLoading.startLoading() }
         ApplicationManager.getApplication().executeOnPooledThread { state.refresh() }
     }
 
@@ -428,7 +433,7 @@ class ExplorerPanel(private val project: Project) : SimpleToolWindowPanel(true, 
     private fun show(roots: List<ExplorerRoot>) {
         all = roots
         showBanner()
-        if (loading) { loading = false; tree.setPaintBusy(false) }
+        if (loading) { loading = false; treeLoading.stopLoading() }
         val query = search.text
         val filtered = ExplorerModel.filter(if (needsAttention) ExplorerBadges.needsAttention(roots) else roots, query)
         val shown = if (sortByStatus.enabled) filtered.map { it.copy(nodes = ExplorerSort.byStatus(it.nodes)) } else filtered
@@ -544,7 +549,15 @@ class ExplorerPanel(private val project: Project) : SimpleToolWindowPanel(true, 
     private fun showBanner() {
         bannerHost.removeAll()
         val model = session.banner(survivorList, warningsExpanded, flakyExpanded)
-        bannerHost.isVisible = model != null
+        val needsWizard = ExplorerModel.needsWizard(all)
+        bannerHost.isVisible = model != null || needsWizard
+        if (model == null && needsWizard) {
+            val banner = com.intellij.ui.InlineBanner(com.intellij.ui.EditorNotificationPanel.Status.Error)
+            banner.showCloseButton(false)
+            banner.setMessage(ExplorerModel.SETUP_PROBLEM_TEXT)
+            banner.addAction(MutationTerms.RERUN_WIZARD) { rerunWizard(forUpdate = false) }
+            bannerHost.add(banner, BorderLayout.CENTER)
+        }
         if (model != null) {
             val esc = com.intellij.openapi.util.text.StringUtil::escapeXmlEntities
             val banner = com.intellij.ui.InlineBanner(com.intellij.ui.EditorNotificationPanel.Status.Warning)

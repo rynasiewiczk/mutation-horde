@@ -36,7 +36,7 @@ object WorkspaceDiscovery {
 
     /** Why `listTargets` gave no targets, so an empty workspace in the Explorer says so instead of showing nothing. */
     internal fun failure(outcome: CaptureOutcome): String = when (outcome) {
-        is CaptureOutcome.Failed -> "listTargets failed (exit ${outcome.exitCode}); refresh after the adapter is built"
+        is CaptureOutcome.Failed -> "listTargets failed (exit ${outcome.exitCode}); the adapter may be missing or not built"
         is CaptureOutcome.TimedOut -> "listTargets timed out"
         is CaptureOutcome.ConfigProblem -> "listTargets: ${outcome.message}"
         is CaptureOutcome.Printed -> "listTargets printed nothing usable"

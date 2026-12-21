@@ -84,7 +84,7 @@ class WizardFlow(
         get() = prerequisiteError ?: if (checked().none { it.descriptor != null }) NO_BUNDLED_DESCRIPTOR else null
     private var prerequisiteError: String? = null
 
-    /** Computed on entering [Step.PREVIEW]; null before. */
+    /** Computed on entering the last step before [Step.PREVIEW], and again entering it; null before. */
     var preview: RegenerateDiff.Result? = null
         private set
     private var generated: GeneratedConfig? = null
@@ -127,6 +127,46 @@ class WizardFlow(
 
     fun setAnswer(row: Row, id: String, value: String) {
         answers.getOrPut(row) { mutableMapOf() }[id] = value
+        if (step == Step.SETTINGS) replan()
+    }
+
+    /** Whether any checked workspace has a question only the user can answer; otherwise [Step.SETTINGS] is skipped. */
+    fun hasSettings(): Boolean = checked().any { questions(it).isNotEmpty() }
+
+    /** The step just before the preview: the one Finish is offered on when the preview is skipped. */
+    private fun lastBeforePreview(): Step = if (hasSettings()) Step.SETTINGS else Step.PREREQUISITES
+
+    /** The changes worth showing: a real edit or removal, never a new file or one whose lines are unchanged. */
+    val displayedChanges: List<FileChange>
+        get() = (preview as? RegenerateDiff.Result.Preview)?.changes.orEmpty().filter(::isRealChange)
+
+    private fun isRealChange(c: FileChange): Boolean {
+        val before = c.before ?: return false
+        return c.binary || c.after == null || before.lines() != c.after.lines()
+    }
+
+    /** True on the last step before the preview when the plan has nothing to show, so the preview step is left out. */
+    private fun skipsPreview(): Boolean {
+        val p = preview as? RegenerateDiff.Result.Preview ?: return false
+        return step == lastBeforePreview() && generated != null && generationError == null &&
+            displayedChanges.isEmpty() && p.warnings.isEmpty() && p.manualMerges.isEmpty()
+    }
+
+    /** Generates the config and plans the writes; on a refusal sets [generationError] and clears the plan. */
+    private fun replan() {
+        generationError = null
+        generated = null
+        preview = null
+        if (settingsErrors().isNotEmpty()) return
+        val config = when (val generation = ConfigGenerator.generate(model(), existingLocal())) {
+            is GeneratedConfig -> generation
+            is Generation.Refused -> {
+                generationError = generation.message
+                return
+            }
+        }
+        generated = config
+        preview = RegenerateDiff.plan(projectRoot, config, adapterTargets())
     }
 
     /** Whether any checked workspace's adapter declares parallel jobs, so the jobs question is shown. */
@@ -137,12 +177,13 @@ class WizardFlow(
 
     fun setTimeout(row: Row, seconds: Int) {
         timeouts[row] = seconds
+        if (step == lastBeforePreview()) replan()
     }
 
     /** Why the current step cannot go on; empty when it can. */
     fun errors(): List<String> = when (step) {
         Step.WORKSPACES -> workspaceErrors()
-        Step.PREREQUISITES -> emptyList()
+        Step.PREREQUISITES -> if (hasSettings()) emptyList() else listOfNotNull(generationError)
         Step.SETTINGS -> settingsErrors() + listOfNotNull(generationError)
         Step.PREVIEW -> when (val p = preview) {
             is RegenerateDiff.Result.Refused -> listOf(p.message)
@@ -172,9 +213,11 @@ class WizardFlow(
         return errors
     }
 
-    fun canNext(): Boolean = step != Step.PREVIEW && errors().isEmpty()
+    fun canNext(): Boolean = step != Step.PREVIEW && errors().isEmpty() && !skipsPreview()
 
-    fun canFinish(): Boolean = step == Step.PREVIEW && preview is RegenerateDiff.Result.Preview
+    fun canFinish(): Boolean =
+        (step == Step.PREVIEW && preview is RegenerateDiff.Result.Preview) ||
+            (errors().isEmpty() && skipsPreview())
 
     fun next() {
         if (!canNext()) return
@@ -191,20 +234,17 @@ class WizardFlow(
                     null
                 }
                 step = Step.PREREQUISITES
+                if (!hasSettings()) replan()
             }
-            Step.PREREQUISITES -> step = Step.SETTINGS
+            Step.PREREQUISITES -> {
+                replan()
+                if (generationError != null) return
+                if (hasSettings()) step = Step.SETTINGS else step = Step.PREVIEW
+                if (step == Step.SETTINGS) replan()
+            }
             Step.SETTINGS -> {
-                generationError = null
-                val config = when (val generation = ConfigGenerator.generate(model(), existingLocal())) {
-                    is GeneratedConfig -> generation
-                    is Generation.Refused -> {
-                        generationError = generation.message
-                        return
-                    }
-                }
-                generated = config
-                preview = RegenerateDiff.plan(projectRoot, config, adapterTargets())
-                step = Step.PREVIEW
+                replan()
+                if (generationError == null) step = Step.PREVIEW
             }
             Step.PREVIEW -> Unit
         }
@@ -214,9 +254,10 @@ class WizardFlow(
         step = when (step) {
             Step.WORKSPACES, Step.PREREQUISITES -> Step.WORKSPACES
             Step.SETTINGS -> Step.PREREQUISITES
-            Step.PREVIEW -> Step.SETTINGS
+            Step.PREVIEW -> lastBeforePreview()
         }
         generationError = null
+        if (step == lastBeforePreview()) replan()
     }
 
     /**

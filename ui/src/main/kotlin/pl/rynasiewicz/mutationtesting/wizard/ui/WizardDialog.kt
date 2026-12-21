@@ -1,7 +1,6 @@
 package pl.rynasiewicz.mutationtesting.wizard.ui
 
 import com.intellij.openapi.util.text.StringUtil
-import pl.rynasiewicz.mutationtesting.MutationTerms
 import com.intellij.openapi.fileEditor.FileEditorManager
 import com.intellij.openapi.progress.ProgressIndicator
 import com.intellij.openapi.progress.ProgressManager
@@ -47,8 +46,6 @@ import javax.swing.AbstractAction
 import javax.swing.Action
 import javax.swing.JComponent
 import javax.swing.JPanel
-import javax.swing.JSpinner
-import javax.swing.SpinnerNumberModel
 import javax.swing.event.DocumentEvent
 import javax.swing.event.DocumentListener
 import javax.swing.table.AbstractTableModel
@@ -280,12 +277,6 @@ class WizardDialog(private val project: Project, private val flow: WizardFlow) :
 
     private fun settingsCard(): JComponent {
         val form = FormBuilder.createFormBuilder()
-        if (flow.asksJobs()) {
-            val jobs = JSpinner(SpinnerNumberModel(flow.jobs, 1, Int.MAX_VALUE, 1)).apply {
-                addChangeListener { flow.jobs = value as Int; updateButtons() }
-            }
-            form.addLabeledComponent("${MutationTerms.PARALLEL_JOBS} (this machine only):", jobs)
-        }
         for (row in flow.checked()) {
             form.addSeparator().addComponent(JBLabel("${row.name} (${row.root})"))
             val descriptor = row.descriptor
@@ -298,11 +289,6 @@ class WizardDialog(private val project: Project, private val flow: WizardFlow) :
                 field.document.addDocumentListener(onChange { flow.setAnswer(row, q.id, field.text) })
                 form.addLabeledComponent("${q.label}:", field)
             }
-            flow.timeout(row)?.let { t ->
-                val spinner = JSpinner(SpinnerNumberModel(t, 1, 86_400, 10))
-                spinner.addChangeListener { flow.setTimeout(row, spinner.value as Int); updateButtons() }
-                form.addLabeledComponent(MutationTerms.label(MutationTerms.PER_MUTANT_TIMEOUT), spinner)
-            }
         }
         return JBScrollPane(form.panel)
     }
@@ -310,7 +296,6 @@ class WizardDialog(private val project: Project, private val flow: WizardFlow) :
     private fun previewCard(): JComponent {
         changes.cellRenderer = com.intellij.ui.dsl.listCellRenderer.textListCellRenderer { c ->
             val kind = when {
-                c.before == null -> "new"
                 c.after == null -> "removed"
                 else -> "changed"
             }
@@ -365,8 +350,8 @@ class WizardDialog(private val project: Project, private val flow: WizardFlow) :
                 "<br><br>Fix the file, then click Back and Next to check again; or Cancel.</body></html>"
         }.orEmpty()
         previewCards.show(previewBody, if (refused != null) REFUSED_CARD else DIFF_CARD)
-        changes.setListData(preview?.changes.orEmpty().toTypedArray())
-        if (preview != null && preview.changes.isNotEmpty()) changes.selectedIndex = 0
+        changes.setListData(flow.displayedChanges.toTypedArray())
+        if (flow.displayedChanges.isNotEmpty()) changes.selectedIndex = 0
         showNotes(preview)
         notes.isVisible = refused == null
     }

@@ -1,115 +1,38 @@
 {
-  "configVersion": 1,
-  "protocolVersion": 1,
-  "workspaces": [
-    {
-      "name": "shop",
-      "root": ".",
-      "sources": {
-        "include": [
-          "src/main/java/**/*.java"
-        ]
-      },
-      "tests": {
-        "include": [
-          "src/test/java/**/*Test.java"
-        ],
-        "preset": "java",
-        "manifests": [
-          "{pom.xml,**/pom.xml}",
-          ".mvn/wrapper/maven-wrapper.properties"
-        ]
-      },
-      "adapter": {
-        "minAdapterVersion": "1.1.2",
-        "ignoreMarkerDialect": "pit",
-        "describe": [
-          "${workspaceRoot}/mvnw",
-          "-Dmaven.repo.local.tail=${workspaceRoot}/.mutation/adapters/pit/m2",
-          "-q",
-          "exec:java@describe"
-        ],
-        "listImports": [
-          "java",
-          "-cp",
-          "${workspaceRoot}/.mutation/adapters/pit/lib/pit-listener-1.1.4.jar",
-          "pl.rynasiewicz.mutationtesting.pit.ListImports",
-          "--workspace",
-          "${workspaceRoot}"
-        ],
-        "run": [
-          "java",
-          "-cp",
-          "${workspaceRoot}/.mutation/adapters/pit/lib/pit-listener-1.1.4.jar",
-          "pl.rynasiewicz.mutationtesting.pit.Launcher",
-          "--build=maven",
-          "--wrapper=${workspaceRoot}/mvnw",
-          "--workspace=${workspaceRoot}",
-          "--events=${eventsFile}",
-          "--report=${reportPath}",
-          "--tests=${tests}",
-          "--",
-          "${workspaceRoot}/mvnw",
-          "-Dmaven.repo.local.tail=${workspaceRoot}/.mutation/adapters/pit/m2",
-          "-q",
-          "test-compile",
-          "org.pitest:pitest-maven:mutationCoverage",
-          "-DeventsFile=${eventsFile}",
-          "-DreportPath=${reportPath}",
-          "-DworkspaceRoot=${workspaceRoot}",
-          "-Dtarget=${target}",
-          "-Dtests=${tests}"
-        ],
-        "events": "file",
-        "mutatesInPlace": false,
-        "mutantRunMutatesInPlace": false,
-        "exclusiveRun": true,
-        "capabilities": [
-          "testSelection",
-          "liveEvents",
-          "fileTarget",
-          "changedLines",
-          "mutatorSelection",
-          "ignores",
-          "audit",
-          "mutantTarget",
-          "baselineRuns"
-        ],
-        "windows": {
-          "describe": [
-            "${workspaceRoot}/mvnw.cmd",
-            "-Dmaven.repo.local.tail=${workspaceRoot}/.mutation/adapters/pit/m2",
-            "-q",
-            "exec:java@describe"
-          ],
-          "run": [
-            "java",
-            "-cp",
-            "${workspaceRoot}/.mutation/adapters/pit/lib/pit-listener-1.1.4.jar",
-            "pl.rynasiewicz.mutationtesting.pit.Launcher",
-            "--build=maven",
-            "--wrapper=${workspaceRoot}/mvnw.cmd",
-            "--workspace=${workspaceRoot}",
-            "--events=${eventsFile}",
-            "--report=${reportPath}",
-            "--tests=${tests}",
-            "--",
-            "${workspaceRoot}/mvnw.cmd",
-            "-Dmaven.repo.local.tail=${workspaceRoot}/.mutation/adapters/pit/m2",
-            "-q",
-            "test-compile",
-            "org.pitest:pitest-maven:mutationCoverage",
-            "-DeventsFile=${eventsFile}",
-            "-DreportPath=${reportPath}",
-            "-DworkspaceRoot=${workspaceRoot}",
-            "-Dtarget=${target}",
-            "-Dtests=${tests}"
-          ]
-        }
-      },
-      "storage": {
-        "reports": "target/mutation-reports"
+  "configVersion" : 1,
+  "protocolVersion" : 1,
+  "workspaces" : [ {
+    "name" : "shop",
+    "root" : ".",
+    "sources" : {
+      "include" : [ "src/main/java/**/*.java" ]
+    },
+    "tests" : {
+      "include" : [ "src/test/java/**/*Test.java" ],
+      "preset" : "java",
+      "manifests" : [ "{pom.xml,**/pom.xml}", ".mvn/wrapper/maven-wrapper.properties" ]
+    },
+    "adapter" : {
+      "minAdapterVersion" : "1.1.2",
+      "ignoreMarkerDialect" : "pit",
+      "describe" : [ "${workspaceRoot}/mvnw", "-Dmaven.repo.local.tail=${workspaceRoot}/.mutation/adapters/pit/m2", "-q", "exec:java@describe" ],
+      "listImports" : [ "java", "-cp", "${workspaceRoot}/.mutation/adapters/pit/lib/pit-listener-1.1.4.jar", "pl.rynasiewicz.mutationtesting.pit.ListImports", "--workspace", "${workspaceRoot}" ],
+      "run" : [ "java", "-cp", "${workspaceRoot}/.mutation/adapters/pit/lib/pit-listener-1.1.4.jar", "pl.rynasiewicz.mutationtesting.pit.Launcher", "--build=maven", "--wrapper=${workspaceRoot}/mvnw", "--workspace=${workspaceRoot}", "--events=${eventsFile}", "--report=${reportPath}", "--tests=${tests}", "--", "${workspaceRoot}/mvnw", "-Dmaven.repo.local.tail=${workspaceRoot}/.mutation/adapters/pit/m2", "-q", "test-compile", "org.pitest:pitest-maven:mutationCoverage", "-DeventsFile=${eventsFile}", "-DreportPath=${reportPath}", "-DworkspaceRoot=${workspaceRoot}", "-Dtarget=${target}", "-Dtests=${tests}" ],
+      "events" : "file",
+      "mutatesInPlace" : false,
+      "mutantRunMutatesInPlace" : false,
+      "exclusiveRun" : true,
+      "capabilities" : [ "testSelection", "liveEvents", "fileTarget", "changedLines", "mutatorSelection", "ignores", "audit", "mutantTarget", "baselineRuns" ],
+      "windows" : {
+        "describe" : [ "${workspaceRoot}/mvnw.cmd", "-Dmaven.repo.local.tail=${workspaceRoot}/.mutation/adapters/pit/m2", "-q", "exec:java@describe" ],
+        "run" : [ "java", "-cp", "${workspaceRoot}/.mutation/adapters/pit/lib/pit-listener-1.1.4.jar", "pl.rynasiewicz.mutationtesting.pit.Launcher", "--build=maven", "--wrapper=${workspaceRoot}/mvnw.cmd", "--workspace=${workspaceRoot}", "--events=${eventsFile}", "--report=${reportPath}", "--tests=${tests}", "--", "${workspaceRoot}/mvnw.cmd", "-Dmaven.repo.local.tail=${workspaceRoot}/.mutation/adapters/pit/m2", "-q", "test-compile", "org.pitest:pitest-maven:mutationCoverage", "-DeventsFile=${eventsFile}", "-DreportPath=${reportPath}", "-DworkspaceRoot=${workspaceRoot}", "-Dtarget=${target}", "-Dtests=${tests}" ]
       }
+    },
+    "storage" : {
+      "reports" : "target/mutation-reports"
+    },
+    "prompts" : {
+      "default" : "Based on the logs from mutation tests session propose an improvement to the logic or the tests for {target} in order to handle the surviving mutants.\nMake a decision on whether the survivor is an actual bug or rather a gap in the tests. Explain your reasoning and suggestion you're making.\nDo not change anything yet, present your findings and wait for a verdict.\n\nRelated tests:\n{tests}\n\nLast run: {lastRun}\n\nSurviving mutants:\n{survivors}"
     }
-  ]
+  } ]
 }

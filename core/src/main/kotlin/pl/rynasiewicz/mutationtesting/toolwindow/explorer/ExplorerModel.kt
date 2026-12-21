@@ -207,7 +207,16 @@ object ExplorerModel {
         }
     }
 
+    /** Shown in the banner when a workspace's targets could not be listed: says what to do, with a button that opens the wizard. */
+    const val SETUP_PROBLEM_TEXT = "Targets could not be listed. The adapter may be missing or out of date: re-run the setup wizard to install it."
+
+    /** Whether any root's targets failed to list, so the Explorer offers the wizard. */
+    fun needsWizard(roots: List<ExplorerRoot>): Boolean = roots.any { r -> r.problems.any { it.startsWith("listTargets") } }
+
     const val LOADING_TEXT = "Building target tree…"
+
+    /** The dimmed second line under [LOADING_TEXT]: says what is happening and that waiting is normal. */
+    const val LOADING_HINT = "Scanning folders and test files — the first load can take a few seconds"
 
     /** Shown beside a workspace that has no targets and no reported problem. */
     const val NO_TARGETS_TEXT = "no targets found"

@@ -73,10 +73,9 @@ class WizardFlowTest {
         assertTrue(flow.canNext())
         flow.next()
         flow.next()
-        assertFalse(flow.canFinish(), "settings step is not the last")
-        flow.next()
-        assertEquals(WizardFlow.Step.PREVIEW, flow.step)
-        assertTrue(flow.canFinish())
+        assertEquals(WizardFlow.Step.SETTINGS, flow.step)
+        assertTrue(flow.canFinish(), "only new files: the preview is skipped, Finish is offered here")
+        assertFalse(flow.canNext())
     }
 
     @Test
@@ -445,10 +444,10 @@ class WizardFlowTest {
         flow.next()
         val before = calls
 
-        flow.next()
         flow.prerequisiteNotes()
 
-        assertEquals(WizardFlow.Step.PREVIEW, flow.step)
+        assertEquals(WizardFlow.Step.SETTINGS, flow.step)
+        assertTrue(flow.canFinish())
         assertEquals(before, calls)
     }
 
@@ -550,13 +549,45 @@ class WizardFlowTest {
         dartPackage()
         val flow = flow()
         val forward = mutableListOf(flow.step)
-        repeat(3) { flow.next(); forward += flow.step }
+        repeat(2) { flow.next(); forward += flow.step }
         val backward = mutableListOf(flow.step)
-        repeat(3) { flow.back(); backward += flow.step }
+        repeat(2) { flow.back(); backward += flow.step }
 
-        val order = listOf(WizardFlow.Step.WORKSPACES, WizardFlow.Step.PREREQUISITES, WizardFlow.Step.SETTINGS, WizardFlow.Step.PREVIEW)
+        val order = listOf(WizardFlow.Step.WORKSPACES, WizardFlow.Step.PREREQUISITES, WizardFlow.Step.SETTINGS)
         assertEquals(order, forward)
         assertEquals(order.reversed(), backward)
+    }
+
+    @Test
+    fun `a project with only new files skips the preview and finishes from the last step`() {
+        dartPackage()
+        val flow = flow()
+        flow.next()
+        flow.next()
+
+        assertEquals(WizardFlow.Step.SETTINGS, flow.step)
+        assertTrue(flow.displayedChanges.isEmpty())
+        assertTrue(flow.canFinish())
+        assertFalse(flow.canNext())
+        flow.finish()
+        assertTrue(Files.exists(project.resolve(ConfigFiles.COMMITTED)))
+    }
+
+    @Test
+    fun `the preview lists only files whose lines really change`() {
+        dartPackage()
+        Files.writeString(project.resolve(ConfigFiles.COMMITTED), """{"configVersion": 1, "workspaces": []}""")
+        val flow = flow()
+        flow.next()
+        flow.next()
+        assertEquals(WizardFlow.Step.SETTINGS, flow.step)
+        assertTrue(flow.canNext())
+        flow.next()
+
+        assertEquals(WizardFlow.Step.PREVIEW, flow.step)
+        val shown = flow.displayedChanges
+        assertTrue(shown.isNotEmpty())
+        assertTrue(shown.all { it.before != null && (it.after == null || it.before!!.lines() != it.after!!.lines()) }, shown.toString())
     }
 
     @Test
@@ -583,11 +614,8 @@ class WizardFlowTest {
         assertEquals(WizardFlow.Step.PREREQUISITES, flow.step)
         assertTrue(flow.prerequisites!!.rows.isEmpty())
         assertEquals(WizardFlow.NO_BUNDLED_DESCRIPTOR, flow.prerequisiteNote)
-        assertTrue(flow.canNext())
-        flow.next()
-        assertEquals(WizardFlow.Step.SETTINGS, flow.step)
-        flow.next()
-        assertEquals(WizardFlow.Step.PREVIEW, flow.step)
+        assertFalse(flow.canNext(), "no settings and nothing to preview: this is the last step")
+        assertTrue(flow.canFinish())
     }
 
     @Test
