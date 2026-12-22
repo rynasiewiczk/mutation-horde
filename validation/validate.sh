@@ -8,7 +8,7 @@
 # Prints one line per scenario: PASS <id>, FAIL <id> <reason> or SKIP <id> <reason>.
 # Exit 0: every enabled scenario passed. 1: a scenario failed (or parity failed). 2: setup or driver error.
 # The launcher is $MUTATION_CONTROLLER, else cli/build/install/mutation-controller/bin/mutation-controller
-# (build it with `./gradlew :cli:installDist` in tool/mutation).
+# (build it with `./gradlew :cli:installDist` at the repository root).
 set -u
 
 here="$(cd "$(dirname "$0")" && { pwd -W 2>/dev/null || pwd; })"

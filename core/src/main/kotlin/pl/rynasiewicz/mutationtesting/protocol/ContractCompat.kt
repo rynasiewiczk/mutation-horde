@@ -1,6 +1,6 @@
 package pl.rynasiewicz.mutationtesting.protocol
 
-/** ADR 0032: the plugin supports the current contract version N and N-1; anything newer is refused, never read best-effort. */
+/** ADR 0005: the plugin supports the current contract version N and N-1; anything newer is refused, never read best-effort. */
 object ContractCompat {
     sealed interface Verdict {
         data object Current : Verdict

@@ -1,0 +1,155 @@
+name: ci
+
+# Pull-request and main-branch checks. `test` is the fast tier (core, cli, ui unit tests); `testui` starts a real
+# IntelliJ IDEA with the built zip (ADR 0007). Never selects -PintegrationIde (local-only WebStorm/Rider profile).
+# No secrets are used.
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  test:
+    name: gradle test (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+      - uses: gradle/actions/setup-gradle@v4
+      - run: ./gradlew test --stacktrace
+      - name: Upload test reports
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-reports-${{ runner.os }}
+          retention-days: 7
+          if-no-files-found: warn
+          path: |
+            */build/reports/tests/test
+            */build/test-results/test
+
+  dart-adapter:
+    name: dart_mutant adapter (dart test)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: adapters/dart_mutant
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dart-lang/setup-dart@v1
+        with:
+          sdk: stable
+      - run: dart pub get
+      - run: dart test
+
+  strykerjs-adapter:
+    name: StrykerJS adapter (node --test)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: adapters/strykerjs
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - run: node --test test/*.test.mjs
+
+  validation-python:
+    name: validation (python unittest)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 --version
+      - run: python3 -m unittest validation/test_check.py validation/test_gate.py validation/test_validate.py
+
+  testui:
+    name: testUi (${{ matrix.os }}, IntelliJ IDEA 2025.3)
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+      - uses: gradle/actions/setup-gradle@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      # The pnpm scenario of the wizard test needs pnpm on PATH.
+      - run: npm install --global pnpm
+      # Starter downloads the IDE (1-3 GB) into out/ide-tests/cache under the repository root (logs and
+      # screenshots go to out/ide-tests/tests/<build>/<scenario>/log); keyed by OS, the pinned IDE version
+      # (integrationIdeVersion in ui/build.gradle.kts) and that build file.
+      - name: Cache Starter IDE downloads
+        uses: actions/cache@v4
+        with:
+          path: out/ide-tests/cache
+          key: starter-ide-${{ runner.os }}-2025.3-${{ hashFiles('ui/build.gradle.kts') }}
+          restore-keys: starter-ide-${{ runner.os }}-2025.3-
+      - name: Run testUi (Linux, virtual display)
+        # Below the job's 45 minutes, so a hung suite still fails this step and the logs are uploaded.
+        timeout-minutes: 40
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update && sudo apt-get install -y xvfb
+          xvfb-run --auto-servernum --server-args="-screen 0 1920x1080x24" ./gradlew :ui:testUi --no-daemon --stacktrace
+      # Same screen as the Linux virtual display: at the runner's default 1024x768 the Explorer's survivor and
+      # audit sections leave the Targets tree no height, and scenarios cannot find it.
+      - name: Screen 1920x1080 (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          Set-DisplayResolution -Width 1920 -Height 1080 -Force
+          Get-CimInstance Win32_VideoController | Select-Object CurrentHorizontalResolution, CurrentVerticalResolution
+      - name: Run testUi (Windows)
+        timeout-minutes: 40
+        if: runner.os == 'Windows'
+        run: ./gradlew :ui:testUi --no-daemon --stacktrace
+      # A step timeout leaves the IDE running and its system/.port locked, which fails the upload (EACCES).
+      - name: Stop a leftover IDE (Windows)
+        if: (failure() || cancelled()) && runner.os == 'Windows'
+        run: taskkill //F //T //IM idea64.exe || true
+      # Logs (screenshots included), heap dumps and reports only; never the IDE cache or the IDE's system dirs.
+      - name: Upload IDE logs and reports
+        if: failure() || cancelled()
+        uses: actions/upload-artifact@v4
+        with:
+          name: testui-logs-${{ runner.os }}
+          retention-days: 7
+          if-no-files-found: warn
+          path: |
+            ui/build/reports/tests/testUi
+            ui/build/test-results/testUi
+            out/ide-tests/tests/*/*/log
+            out/ide-tests/tests/*/*/*.hprof.zip
+            !out/ide-tests/cache

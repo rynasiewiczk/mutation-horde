@@ -4,7 +4,7 @@ plugins {
     id("org.jetbrains.intellij.platform") version "2.20.1" apply false
 }
 
-// Manual validation run against the real tools (ADR 0027). Deliberately not a dependency of check or test:
+// Manual validation run against the real tools (ADR 0001). Deliberately not a dependency of check or test:
 // it takes minutes and needs dart, flutter, mvn and dotnet. Pass options with -PvalidationArgs="--adapter dart_mutant"
 // (split on single spaces, so a value with a space cannot be passed; run validate.sh directly for that).
 // VALIDATE_BASH names the bash to use. On Windows it is required: `bash` there resolves to System32ash.exe (WSL),

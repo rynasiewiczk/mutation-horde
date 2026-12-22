@@ -8,7 +8,7 @@ open-source PIT 1.30.1 has no history implementation (it needs the commercial ar
 the parameters would be silently ignored. See https://pitest.org/quickstart/incremental_analysis/.
 
 Incremental runs rely on the controller's file-level reuse only (rules in
-[ADR 0030](../../../../../../docs/adr/0030-mutation-file-level-reuse.md)): files it reuses are not re-tested,
+[ADR 0003](../../docs/adr/0003-mutation-file-level-reuse.md)): files it reuses are not re-tested,
 and the rest are passed to PIT as `${target}`.
 
 The descriptors (`core/src/main/resources/adapters/pit-gradle.json`, `pit-maven.json`) are strict
@@ -94,7 +94,7 @@ report line is outside those ranges, before any mutant is tested.
   changed kept exactly the 10 mutants the full run reports on line 35 — 6 at PIT line 35 and 4 inlined from
   the stdlib `any` (PIT lines 127/128, past the end of the 117-line file, mapped through the SMAP) — and
   dropped the other 61, including mutants inlined into unchanged lines. The preset compiles `core/`'s sources
-  and tests alongside `ui/`'s; run `:core:bundleAdapters` from `tool/mutation` first. Some `ui/`/`core/`
+  and tests alongside `ui/`'s; run `./gradlew :core:bundleAdapters` from the repository root first. Some `ui/`/`core/`
   tests (wizard, config overview) do not pass inside PIT minions, so a full-suite `pitest` run fails its
   green-suite check; narrow `targetTests` for a manual run.
 

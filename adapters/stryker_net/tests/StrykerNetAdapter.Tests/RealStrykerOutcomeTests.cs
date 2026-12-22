@@ -4,7 +4,7 @@ using Xunit;
 namespace StrykerNetAdapter.Tests;
 
 /// <summary>
-/// Outcomes only the real Stryker.NET produces, on a copy of the spike fixture: a Timeout, the `--mutate`
+/// Outcomes only the real Stryker.NET produces, on a copy of the test fixture: a Timeout, the `--mutate`
 /// scope of a single-file target, and a target with no mutable code.
 /// </summary>
 [Trait("Category", "adapter")]
@@ -16,8 +16,8 @@ public sealed class RealStrykerOutcomeTests : IDisposable
 
     public RealStrykerOutcomeTests()
     {
-        File.Copy(Path.Combine(ProcessHygieneTests.Spike, "dotnet-tools.json"), Path.Combine(_dir, "dotnet-tools.json"));
-        ProcessHygieneTests.Copy(Path.Combine(ProcessHygieneTests.Spike, "fixture"), Fixture);
+        File.Copy(Path.Combine(ProcessHygieneTests.TestsDir, "dotnet-tools.json"), Path.Combine(_dir, "dotnet-tools.json"));
+        ProcessHygieneTests.Copy(Path.Combine(ProcessHygieneTests.TestsDir, "fixture"), Fixture);
         ProcessHygieneTests.Must("dotnet", "tool restore", _dir);
     }
 

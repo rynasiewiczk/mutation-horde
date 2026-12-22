@@ -1,7 +1,7 @@
 package pl.rynasiewicz.mutationtesting.run
 
 /**
- * What may run, and the one sentence to show when it may not (ADR 0027, ADR 0029). A checked-out repo can
+ * What may run, and the one sentence to show when it may not (ADR 0001, ADR 0002). A checked-out repo can
  * supply commands, so before the project is trusted only a program the repo did not supply runs, and only
  * a bundled probe. Pure: it loads no config and knows no IDE type; callers pass what they know.
  *

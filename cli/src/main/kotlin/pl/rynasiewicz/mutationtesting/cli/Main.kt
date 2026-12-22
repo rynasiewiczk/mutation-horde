@@ -6,7 +6,7 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import kotlin.system.exitProcess
 
-/** The CLI exit code for a usage error (ADR 0029). */
+/** The CLI exit code for a usage error (ADR 0002). */
 const val EXIT_USAGE = 64
 
 internal const val USAGE = "usage: mutation-controller run --workspace <name> --target <target> [--break <0-100>] [--covered-score[=true|false]] [--report-out <file>] [--since <base-ref> [--max-survivors <n>]] [--reuse] [--ratchet <baseline-run-id|latest-full> [--max-drop <points>] [--min-overlap <0-1>] [--max-new-survivors <n>]]" +

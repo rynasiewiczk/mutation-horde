@@ -10,7 +10,7 @@ import java.nio.file.Files
 import java.nio.file.Path
 import kotlin.time.Duration.Companion.seconds
 
-/** Audit Ignores tests the ignored mutants; its run is no result of the target and no reuse source (ADR 0027, ADR 0030). */
+/** Audit Ignores tests the ignored mutants; its run is no result of the target and no reuse source (ADR 0001, ADR 0003). */
 class AuditScenarioTest {
     private val fixtures: Path = Path.of(requireNotNull(System.getProperty("integration.fixtures.dir")) { "integration.fixtures.dir not set" })
 

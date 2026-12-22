@@ -169,9 +169,9 @@ enum class Capability {
     @JsonProperty("mutantTarget") MUTANT_TARGET,
     @JsonProperty("mutantTimeout") MUTANT_TIMEOUT,
     @JsonProperty("stableIds") STABLE_IDS,
-    /** Honours `MUTATION_AUDIT=1`: tests ignored mutants and reports which ignores are no longer needed (ADR 0027). */
+    /** Honours `MUTATION_AUDIT=1`: tests ignored mutants and reports which ignores are no longer needed (ADR 0001). */
     @JsonProperty("audit") AUDIT,
-    /** Reads `mutation-ignore.json` rules and inline markers (ADR 0027): the Ignore... action, ignore warnings and Audit run need it. */
+    /** Reads `mutation-ignore.json` rules and inline markers (ADR 0001): the Ignore... action, ignore warnings and Audit run need it. */
     @JsonProperty("ignores") IGNORES,
     /** Honours `MUTATION_BASELINE_RUNS`: runs its tests unmutated that many times first, to flag flaky ones. */
     @JsonProperty("baselineRuns") BASELINE_RUNS,

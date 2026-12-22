@@ -59,6 +59,9 @@ class ShardLock {
     }
     handle
       ..truncateSync(0)
+      // Opened in append mode, so the position is still the old end: without
+      // this, POSIX pads the gap with NUL bytes before the pid.
+      ..setPositionSync(0)
       ..writeStringSync('$me')
       ..flushSync();
     _heldHere.add(key);

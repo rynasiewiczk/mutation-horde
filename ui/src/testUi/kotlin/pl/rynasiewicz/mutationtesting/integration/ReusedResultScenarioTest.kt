@@ -9,7 +9,7 @@ import org.junit.jupiter.api.Test
 import java.nio.file.Files
 import java.nio.file.Path
 
-/** Results are carried over for an unchanged file and recomputed for a file with a Timeout, a changed source or changed tests (ADR 0030). */
+/** Results are carried over for an unchanged file and recomputed for a file with a Timeout, a changed source or changed tests (ADR 0003). */
 class ReusedResultScenarioTest {
     private val fixtures: Path = Path.of(requireNotNull(System.getProperty("integration.fixtures.dir")) { "integration.fixtures.dir not set" })
     private val spaced = "src/with space/spaced.js"

@@ -1,9 +1,9 @@
 # Mutation testing controller
 
 The controller that runs mutation tools through adapters and records their results. Two front-ends
-share it (ADR 0029): the IDE plugin (`ui/`), which shows the results in the Mutation Explorer, and
+share it (ADR 0002): the IDE plugin (`ui/`), which shows the results in the Mutation Explorer, and
 the headless CLI (`cli/`), which gates a build. The controller itself lives in `core/`, which has no
-IntelliJ dependency. A separate context from Photomatch (repo-root `CONTEXT.md`).
+IntelliJ dependency.
 
 ## Language
 
@@ -19,7 +19,7 @@ The Settings | Tools page of the plugin. Never the tool window.
 The tool window. Never the Settings page.
 
 **Related tests**:
-The Mutation Explorer section listing the selected target's tests, each tickable; the ticked ones are what a run uses. A global preference (Mutation Settings | Explorer, "Show related tests") can hide it, effective after the project is reopened; hidden, all related tests stay selected, so a run uses all of them.
+The Mutation Explorer section listing the selected target's tests, each tickable; the ticked ones are what a run uses. A global preference (Mutation Settings | Explorer, "Show related tests", off by default) shows it, effective after the project is reopened; hidden, all related tests stay selected, so a run uses all of them.
 
 ### Setup
 
@@ -74,7 +74,7 @@ What the Explorer shows before there is a tree to list: one of untrusted, untrus
 _Avoid_: Explorer onboarding (onboarding is an _Avoid_ word under Configuration wizard), empty state
 
 **Explorer session**:
-Everything one Explorer load found, as one immutable value (`ExplorerSession`), plus the pure questions the Explorer panel asks of it: the tree roots, the first-run view, whether each action is shown and enabled and why not, the plan an action would launch (Run, Run Outdated, Audit Ignores, Run Survivors, Re-run this mutant, Ignore...), and what the Survivors pane, audit pane and banner say. The panel builds a new session off the EDT on every load and publishes it once; it passes the selection (tree selection, survivor row, ticked tests) into each query, and the session holds none of it. The session does no I/O: file checks and the pooled report reads take injected functions, and it carries no IntelliJ type. The panel only renders its answers, forwards events and performs the side effects (launch, open editor, write a document, show a dialog). Layering follows ADR 0029.
+Everything one Explorer load found, as one immutable value (`ExplorerSession`), plus the pure questions the Explorer panel asks of it: the tree roots, the first-run view, whether each action is shown and enabled and why not, the plan an action would launch (Run, Run Outdated, Audit Ignores, Run Survivors, Re-run this mutant, Ignore...), and what the Survivors pane, audit pane and banner say. The panel builds a new session off the EDT on every load and publishes it once; it passes the selection (tree selection, survivor row, ticked tests) into each query, and the session holds none of it. The session does no I/O: file checks and the pooled report reads take injected functions, and it carries no IntelliJ type. The panel only renders its answers, forwards events and performs the side effects (launch, open editor, write a document, show a dialog). Layering follows ADR 0002.
 _Avoid_: Explorer state, panel state
 
 **Execution policy**:
@@ -134,7 +134,7 @@ shape the adapter's *marker dialect* describes: `// mutation-ignore next-line [<
 **Marker dialect**:
 The description of an adapter's inline marker: comment prefix, reason separator, where the filter comes from
 (the mutant's diff, the mutator id, or the adapter), which characters a filter may not hold, and whether a
-missing filter blocks the marker. Descriptor and config key `ignoreMarker` (`configVersion` 2, ADR 0033); the
+missing filter blocks the marker. Descriptor and config key `ignoreMarker` (`configVersion` 2, ADR 0006); the
 short-hand `ignoreMarkerDialect` (`mutation-ignore`, `pit`, `stryker`, `stryker-js`) names a built-in one.
 _Avoid_: Comment style, syntax flag
 
@@ -163,7 +163,7 @@ _Avoid_: Uncovered (in UI text), unknown
 
 **Audit run**:
 A run with every ignored mutant tested, to find the ignores that are no longer needed (the mutant
-is now killed). A Timeout is detected for the score but only Inconclusive for the audit (ADR 0027). It never
+is now killed). A Timeout is detected for the score but only Inconclusive for the audit (ADR 0001). It never
 becomes the shown score, a staleness baseline or a run-to-run change. A run whose tests the user narrowed by hand
 cannot prove an ignore still needed (narrowed tests). An ignore the adapter cannot test, such as a Stryker.NET comment ignore, is counted as
 not audited (`runFinished.unaudited`) and never reported as still needed.
@@ -228,7 +228,7 @@ It is stored as a subset: never the shown score, never clears Outdated, never a 
 A Diff run with no changed lines ends with the root label "nothing to mutate" (with the shared "nothing changed" sentence, plus "(N files changed outside this workspace)" when git reports changes elsewhere), not a score.
 Changed tests are mapped to the source files they are related to, and those run in full. When nothing maps, the run ends with no score for one of two reasons: "only tests changed, no source file found" or "only tests changed, cannot map tests to sources" (the CLI exits 3 on both).
 Gated by the Diff gate.
-_Avoid_: PR run, incremental run, changed-files run (that one is the `run.sh changed` script)
+_Avoid_: PR run, incremental run, changed-files run
 
 **Diff gate**:
 The CI gate of a Diff run: `--max-survivors <n>` fails the run (exit 2) when more than `n` mutants are
@@ -249,7 +249,7 @@ The paths a file's import closure starts from: the file itself and every test th
 _Avoid_: Related tests (for the seeds), own tests (`FileInputs.ownTests` keeps that name on purpose: it scopes staleness only)
 
 **Run basis**:
-Everything a run is judged against, gathered once before it starts and identically by the IDE and the CLI: the run fingerprint, the tests the run uses, the Reuse request (inputs and closures of every target file) and the closure digests stored with the run. A Diff run, a sampled run, an Audit run and a narrowed run have a fingerprint and used tests but no Reuse request and no closures (such a run is never a reuse source). A full run that did not ask for reuse still stores closures, so a later run can reuse it. Not the adapter's `prepare` command (ADR 0027).
+Everything a run is judged against, gathered once before it starts and identically by the IDE and the CLI: the run fingerprint, the tests the run uses, the Reuse request (inputs and closures of every target file) and the closure digests stored with the run. A Diff run, a sampled run, an Audit run and a narrowed run have a fingerprint and used tests but no Reuse request and no closures (such a run is never a reuse source). A full run that did not ask for reuse still stores closures, so a later run can reuse it. Not the adapter's `prepare` command (ADR 0001).
 _Avoid_: Run preparation, reuse wiring
 
 **Ring**: the linear encoding of one package (PIT) or project (Stryker.NET) in `listImports` output: a cycle through its files plus one edge per importing file to each imported ring. Every closure equals the all-to-all closure and the output stays linear; `staleness.transitiveDepth` counts its hops.
@@ -307,7 +307,7 @@ A CI check, `--ratchet <baseline>` on `run`, that fails a run when a mutant newl
 run, or when the score drops by more than `--max-drop` points. Both are taken over the mutants the two runs
 share, joined by the Mutant key. A newly survived mutant fails whatever `--max-drop` allows, so the point limit
 bites only when a mutant leaves the score without surviving (for example, killed to compile error). Exit 5 is a
-regression and exit 6 is no baseline (ADR 0029). A narrowed current run, a narrowed or Partial run baseline, and `--max-drop` over a sampled or subset run on either side are not comparable (exit 6), and `--max-drop` with `--since` is a usage error (exit 64).
+regression and exit 6 is no baseline (ADR 0002). A narrowed current run, a narrowed or Partial run baseline, and `--max-drop` over a sampled or subset run on either side are not comparable (exit 6), and `--max-drop` with `--since` is a usage error (exit 64).
 _Avoid_: Regression gate, delta check
 
 **Live events**:

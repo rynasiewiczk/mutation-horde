@@ -15,7 +15,7 @@ import kotlin.time.Duration.Companion.seconds
 import java.nio.file.Files
 import java.nio.file.Path
 
-/** Set Up Mutation Testing on the JS + TS fixture, in a real IDE (ADR 0034): state on disk and the result dialog. */
+/** Set Up Mutation Testing on the JS + TS fixture, in a real IDE (ADR 0007): state on disk and the result dialog. */
 class WizardScenarioTest {
     private val mapper = com.fasterxml.jackson.databind.ObjectMapper()
     private val fixtures: Path = Path.of(requireNotNull(System.getProperty("integration.fixtures.dir")) { "integration.fixtures.dir not set" })

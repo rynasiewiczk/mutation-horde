@@ -7,7 +7,7 @@ using Xunit;
 namespace StrykerNetAdapter.Tests;
 
 /// <summary>
-/// Live events against the real Stryker.NET on a copy of the spike fixture: the adapter's endpoint gets the reporter's
+/// Live events against the real Stryker.NET on a copy of the test fixture: the adapter's endpoint gets the reporter's
 /// calls while a recording proxy named by the parent's `HTTP_PROXY` gets none, and a test calling a `localhost` server
 /// passes under the forced proxy.
 /// </summary>
@@ -20,8 +20,8 @@ public sealed class RealLiveEventsTests : IDisposable
 
     public RealLiveEventsTests()
     {
-        File.Copy(Path.Combine(ProcessHygieneTests.Spike, "dotnet-tools.json"), Path.Combine(_dir, "dotnet-tools.json"));
-        ProcessHygieneTests.Copy(Path.Combine(ProcessHygieneTests.Spike, "fixture"), Fixture);
+        File.Copy(Path.Combine(ProcessHygieneTests.TestsDir, "dotnet-tools.json"), Path.Combine(_dir, "dotnet-tools.json"));
+        ProcessHygieneTests.Copy(Path.Combine(ProcessHygieneTests.TestsDir, "fixture"), Fixture);
         ProcessHygieneTests.Must("dotnet", "tool restore", _dir);
     }
 
@@ -119,7 +119,7 @@ public sealed class RealLiveEventsTests : IDisposable
     public void ARelabelledAndANoCoverageMutantOfTheShopFixtureAreSentOnceEachAndTheCountMatchesTheReport()
     {
         var shop = Path.Combine(_dir, "shop");
-        ProcessHygieneTests.Copy(Path.GetFullPath(Path.Combine(ProcessHygieneTests.Spike, "../../validation/dotnet")), shop);
+        ProcessHygieneTests.Copy(Path.GetFullPath(Path.Combine(ProcessHygieneTests.TestsDir, "../../../validation/dotnet")), shop);
         File.Copy(Path.Combine(shop, "ignore-variants", "equivalent-abs.json"), Path.Combine(shop, "mutation-ignore.json"));
         var run = Path.Combine(_dir, "shoprun");
         var events = Path.Combine(run, "events.jsonl");

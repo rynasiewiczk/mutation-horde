@@ -1,7 +1,7 @@
 #!/usr/bin/env python
 """Measures what `--reuse` gains on PIT and Stryker.NET (reuse parity track, Phase 3).
 
-    python tool/mutation/validation/measurement/measure.py [--adapter pit-maven|stryker-net] [--repeats 3]
+    python validation/measurement/measure.py [--adapter pit-maven|stryker-net] [--repeats 3]
                                                            [--out DIR] [--keep] [--only-generate DIR]
 
 Generates a pinned synthetic workspace per adapter (deterministic, no randomness), then for each of four scenarios
@@ -10,7 +10,7 @@ the cost of a run without --reuse), apply the edit (one appended comment line), 
 and "Reused N of M files". Writes results.json and RESULTS.md into --out.
 
 Exit codes: 0 every scenario ran and the leaf-edit gain is at least 20%; 1 a leaf-edit gain below 20% (results are
-written, the follow-up goes to IDEAS.md); 2 setup failure, a failed run, a missing scenario or a workspace below 200
+written; open a GitHub issue for the follow-up); 2 setup failure, a failed run, a missing scenario or a workspace below 200
 mutants. The three are distinct so a crash never reads as a below-20% result.
 """
 import argparse
@@ -291,7 +291,7 @@ def main(argv):
             shutil.rmtree(workdir, ignore_errors=True)
     below = [r["adapter"] for r in results if r["scenarios"]["leaf"]["gain"] < MIN_GAIN]
     for ad in below:
-        print(f"leaf-edit gain below {MIN_GAIN:.0%} on {ad}: open a follow-up in IDEAS.md", file=sys.stderr)
+        print(f"leaf-edit gain below {MIN_GAIN:.0%} on {ad}: open a GitHub issue for the follow-up", file=sys.stderr)
     return EXIT_BELOW if below else EXIT_OK
 
 

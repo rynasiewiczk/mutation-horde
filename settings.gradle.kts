@@ -1,4 +1,4 @@
-rootProject.name = "dart-mutation-testing"
+rootProject.name = "mutation-horde"
 
 pluginManagement {
     repositories {
@@ -8,5 +8,5 @@ pluginManagement {
 }
 
 // core: the headless controller, no IntelliJ Platform. cli: the command-line front-end, depends on core
-// only. ui: the IntelliJ plugin, depends on core (ADR 0029).
+// only. ui: the IntelliJ plugin, depends on core (ADR 0002).
 include("core", "cli", "ui")

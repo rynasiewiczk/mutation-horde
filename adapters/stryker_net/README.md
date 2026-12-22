@@ -108,7 +108,7 @@ the mutation controller. Commands: `describe`, `listTargets`, `run`, `cleanup` (
     dirty tree is indistinguishable from a clean one. Neither is reachable in practice, since nothing is carried.
 
   The adapter's `FullRunReason` guards are therefore moot. Reuse for Stryker.NET stays the controller's file-level
-  reuse (ADR 0030). To reproduce or re-check, see the next section.
+  reuse (ADR 0003). To reproduce or re-check, see the next section.
 
 ## Reusing results (`listImports`)
 
@@ -165,7 +165,7 @@ dotnet tool update -g dotnet-stryker --version X && PYTHON=python ./spike/run_sp
   - Expect `no-go` until Stryker can force a re-test of named files
     ([stryker-net#4034](https://github.com/stryker-mutator/stryker-net/issues/4034)).
 - **A `go` switches nothing on.** It reopens Phase 1 of the closed track `mobile_strykerbaseline_20261119` as a new
-  track. Whether per-mutant reuse is acceptable stays the user's decision (ADR 0030).
+  track. Whether per-mutant reuse is acceptable stays the user's decision (ADR 0003).
   - A carried result has no `killedBy` (Stryker does not carry it). A reopened track must take `killedBy` from the
     controller's own history, or show it as unknown, never empty.
 - **Last checked:** 5.0.0, `no-go` (2026-11-20), frozen in `spike/evidence/5.0.0/`.
@@ -186,7 +186,8 @@ Observed in the spike and not overridden:
 ## Tests
 
 - `dotnet test tests/StrykerNetAdapter.Tests`: unit tests plus the `adapter`-category tests. Those run
-  the real Stryker.NET on a copy of `../../spikes/stryker_net/fixture` and are skipped without `dotnet`.
+  the real Stryker.NET on a copy of `tests/fixture` (Stryker.NET pinned by `tests/dotnet-tools.json`) and are
+  skipped without `dotnet`.
 - `./gradlew adapterContractTest` (from `../../ui`): the protocol contract suite over the same fixture.
 
 ## Unmutated test runs (flaky tests)
@@ -197,7 +198,7 @@ With the `baselineRuns` capability the controller sets `MUTATION_BASELINE_RUNS=N
 
 - A test is flaky when its outcome differs between runs or it ran in only one; the names (`Namespace.Class.Method`, the `testFiles` name form) go out in one `flakyTests` event before Stryker starts. Statuses never change because of flakiness.
 - A test that fails in every run, or every run crashing (non-zero exit with no TRX, or a TRX that is `Aborted`), ends the run as a Partial run before any mutant is tested.
-- The adapter passes `--break-on-initial-test-failure`, so a red suite at N = 1 is also a Partial run (it reads the "initial test run failed" log line; "no test has been detected" stays an adapter error) instead of mutating against a suite Stryker would otherwise partly ignore. When the Unmutated test runs found flaky tests the flag is left off (with a warning), so a flaky test that fails Stryker's own initial run does not make the run Partial (ADR 0027).
+- The adapter passes `--break-on-initial-test-failure`, so a red suite at N = 1 is also a Partial run (it reads the "initial test run failed" log line; "no test has been detected" stays an adapter error) instead of mutating against a suite Stryker would otherwise partly ignore. When the Unmutated test runs found flaky tests the flag is left off (with a warning), so a flaky test that fails Stryker's own initial run does not make the run Partial (ADR 0001).
 - Every Unmutated test run has `MUTATION_UNMUTATED_RUN=1` in its environment and Stryker's own runs do not, so a fixture test can flip only in the Unmutated runs. A test project whose filter matches no test writes an empty TRX and is skipped; a run in which no project ran a test is a setup error. A non-zero run whose TRX is missing or unreadable counts as crashed.
 
 ## Mutator selection
@@ -254,4 +255,4 @@ generated `-f` file. No other reporter that sends data over the network is enabl
 
 ## Limits
 
-- **Folder targets.** A target that is a folder becomes one `--mutate` glob equal to the folder, which matches no file: the run exits 0 and every mutant reads "Removed by mutate filter" (Ignored, so there is no score). A target equal to a project's own folder is refused ("is not in a C# source project"). Name the files instead. Tracked in IDEAS.md.
+- **Folder targets.** A target that is a folder becomes one `--mutate` glob equal to the folder, which matches no file: the run exits 0 and every mutant reads "Removed by mutate filter" (Ignored, so there is no score). A target equal to a project's own folder is refused ("is not in a C# source project"). Name the files instead. To be opened as a GitHub issue with the release track's backlog items.

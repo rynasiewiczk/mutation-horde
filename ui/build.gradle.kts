@@ -31,7 +31,7 @@ kotlin {
     compilerOptions { freeCompilerArgs.add("-jvm-default=no-compatibility") }
 }
 
-// The IDE the plugin compiles against and the one the testUi suite starts (ADR 0034). Starter's artifacts
+// The IDE the plugin compiles against and the one the testUi suite starts (ADR 0007). Starter's artifacts
 // follow its platform build; a platform upgrade is its own commit.
 val integrationIdeVersion = "2025.3"
 
@@ -69,7 +69,7 @@ dependencies {
     testRuntimeOnly("org.junit.vintage:junit-vintage-engine:5.13.4")
 
     // Starter, Driver and JUnit Jupiter come with the platform plugin's testUi suite, on its own
-    // configurations only (ADR 0034). The platform artifacts exclude coroutines and the Starter graph
+    // configurations only (ADR 0007). The platform artifacts exclude coroutines and the Starter graph
     // pulls JUnit Vintage.
     "testUiImplementation"(kotlin("stdlib"))
     "testUiImplementation"("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.10.2")
@@ -94,11 +94,6 @@ intellijPlatform {
 // fails whichever test is running at that moment. The plugin under test needs no Vue support.
 tasks.prepareTestSandbox {
     disabledPlugins.add("org.jetbrains.plugins.vue")
-}
-
-// The wizard equivalence test reads this repo's `mobile/app` (pubspec.yaml and hand-written config).
-tasks.withType<Test>().configureEach {
-    systemProperty("mutation.appDir", layout.projectDirectory.dir("../../..").asFile.canonicalPath)
 }
 
 tasks.test {
@@ -129,7 +124,7 @@ val adapterContractTest by tasks.registering(Test::class) {
     outputs.upToDateWhen { false }
 }
 
-// Real IDE with the built zip installed (ADR 0034): the platform plugin's UI-test suite, src/testUi.
+// Real IDE with the built zip installed (ADR 0007): the platform plugin's UI-test suite, src/testUi.
 // Slow and needs a large IDE download on a cold cache, so it is not part of `check`; run it with
 // `./gradlew :ui:testUi`. The suite sets path.to.build.plugin and ide.test.version.
 tasks.named<Test>("testUi") {
@@ -138,9 +133,13 @@ tasks.named<Test>("testUi") {
     systemProperty("junit.jupiter.execution.timeout.testable.method.default", "15m")
     systemProperty("integration.fixtures.dir", layout.projectDirectory.dir("src/testUi/fixtures").asFile.path)
     outputs.upToDateWhen { false }
+    // Each scenario's start and result in the console, so a CI log shows where a slow or hung suite spent its time.
+    testLogging {
+        events("started", "passed", "skipped", "failed")
+    }
 }
 
-// Starter and Driver stay out of the classpaths of `test` and `adapterContractTest` (ADR 0034); checked by artifact
+// Starter and Driver stay out of the classpaths of `test` and `adapterContractTest` (ADR 0007); checked by artifact
 // name before either runs, so a dependency added to the wrong configuration fails here and not in a scenario.
 val starterArtifacts = listOf("ide-starter", "driver-client", "driver-sdk", "driver-model")
 listOf(tasks.test, adapterContractTest).forEach { task ->

@@ -1,4 +1,4 @@
-"""python -m unittest tool/mutation/validation/test_gate.py  (from mobile/app)"""
+"""python -m unittest validation/test_gate.py  (from the repository root)"""
 import json
 import os
 import shutil

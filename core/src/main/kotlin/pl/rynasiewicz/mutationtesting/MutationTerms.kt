@@ -1,6 +1,6 @@
 package pl.rynasiewicz.mutationtesting
 
-/** User-visible names for concepts with one term each, as recorded in tool/mutation/CONTEXT.md. */
+/** User-visible names for concepts with one term each, as recorded in CONTEXT.md at the repository root. */
 object MutationTerms {
     const val FEATURE_NAME = "Mutation Explorer"
 

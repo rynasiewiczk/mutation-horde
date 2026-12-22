@@ -20,7 +20,7 @@ data class MutantResult(
     val location: Location,
     val raw: JsonNode,
 ) {
-    /** The adapter's `auditVerdict` text, absent from an older adapter (ADR 0027). */
+    /** The adapter's `auditVerdict` text, absent from an older adapter (ADR 0001). */
     private val auditVerdictText: String? get() = raw["auditVerdict"]?.takeIf { it.isTextual }?.asText()
 
     /** The `auditIgnore` id of the ignore covering this mutant in an Audit run, absent from an older adapter. */

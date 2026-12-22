@@ -70,7 +70,7 @@ final class Mutants {
   /**
    * The statusReason of a mutant an ignore covers that was tested in an audit run: whether the
    * ignore is still needed, for the statuses that say so; null for the others, which keep their
-   * own reason. A Timeout is detected for the score but too weak to delete an ignore on (ADR 0027).
+   * own reason. A Timeout is detected for the score but too weak to delete an ignore on (ADR 0001).
    */
   static String auditReason(String reportStatus, String ignoreSource, boolean narrowed) {
     switch (reportStatus) {
@@ -84,7 +84,7 @@ final class Mutants {
     }
   }
 
-  /** The `auditVerdict` of a tested mutant an ignore covers (ADR 0027 "Verdict per status"). */
+  /** The `auditVerdict` of a tested mutant an ignore covers (ADR 0001 "Verdict per status"). */
   static String auditVerdict(String reportStatus, boolean narrowed) {
     switch (reportStatus) {
       case "Killed": return "noLongerNeeded";

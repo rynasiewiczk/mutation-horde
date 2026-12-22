@@ -23,7 +23,7 @@ internal sealed class TempSolution : IDisposable
         return File(relative, $"<Project Sdk=\"Microsoft.NET.Sdk\"><PropertyGroup>{tfmElement}{properties}</PropertyGroup><ItemGroup>{refs}{pkgs}{items}</ItemGroup></Project>");
     }
 
-    /// <summary>The spike fixture's layout: Core with two VSTest test projects and an MTP one, a multi-target project, an F# library.</summary>
+    /// <summary>The test fixture's layout (`tests/fixture`): Core with two VSTest test projects and an MTP one, a multi-target project, an F# library.</summary>
     public static TempSolution Fixture() => new TempSolution()
         .File("Fixture.sln")
         .File("Directory.Build.props", "<Project />")

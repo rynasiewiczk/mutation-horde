@@ -1,7 +1,7 @@
 package pl.rynasiewicz.mutationtesting.controller
 
 /**
- * What an Audit run says about the ignore covering a mutant (ADR 0027): the adapter's `auditVerdict`.
+ * What an Audit run says about the ignore covering a mutant (ADR 0001): the adapter's `auditVerdict`.
  * Enum names are the protocol values.
  */
 @Suppress("EnumEntryName")

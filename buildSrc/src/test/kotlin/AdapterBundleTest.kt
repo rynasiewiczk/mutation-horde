@@ -24,6 +24,8 @@ class AdapterBundleTest {
         write("build/out.txt")
         write(".dart_tool/package_config.json")
         write("test/a_test.dart")
+        write("tests/fixture/A.cs")
+        write("lib/tests/b.dart")
         write("listener/build.gradle.kts")
         write("listener/src/main/java/A.java")
         write("listener/src/test/java/ATest.java")
@@ -36,7 +38,7 @@ class AdapterBundleTest {
     fun `build output, tool caches and test folders are left out`() {
         tree()
         assertEquals(
-            listOf("bin/adapter.dart", "lib/src/a.dart", "listener/build.gradle.kts", "listener/src/main/java/A.java", "pubspec.yaml"),
+            listOf("bin/adapter.dart", "lib/src/a.dart", "lib/tests/b.dart", "listener/build.gradle.kts", "listener/src/main/java/A.java", "pubspec.yaml"),
             AdapterBundle.files(dir.toFile(), OUTPUT),
         )
     }
@@ -48,7 +50,7 @@ class AdapterBundleTest {
         write("presets/gradle/gradlew")
         assertEquals(
             listOf(
-                "README.md", "bin/adapter.dart", "lib/src/a.dart", "listener/build.gradle.kts", "listener/src/main/java/A.java",
+                "README.md", "bin/adapter.dart", "lib/src/a.dart", "lib/tests/b.dart", "listener/build.gradle.kts", "listener/src/main/java/A.java",
                 "presets/gradle/gradlew", "pubspec.yaml",
             ),
             AdapterBundle.files(dir.toFile(), OUTPUT),
@@ -90,7 +92,7 @@ class AdapterBundleTest {
         git("init", "-q")
         git("add", "-f", ".")
         assertEquals(
-            listOf("bin/adapter.dart", "lib/src/a.dart", "listener/build.gradle.kts", "listener/src/main/java/A.java", "pubspec.yaml"),
+            listOf("bin/adapter.dart", "lib/src/a.dart", "lib/tests/b.dart", "listener/build.gradle.kts", "listener/src/main/java/A.java", "pubspec.yaml"),
             AdapterBundle.files(dir.toFile(), OUTPUT),
         )
     }
@@ -116,8 +118,8 @@ class AdapterBundleTest {
     }
 
     @Test
-    fun `the task inputs exclude the declared build output and the root test folder only`() {
-        assertEquals(OUTPUT + "test/**", AdapterBundle.inputExcludes(OUTPUT))
+    fun `the task inputs exclude the declared build output and the root test folders only`() {
+        assertEquals(OUTPUT + "test/**" + "tests/**", AdapterBundle.inputExcludes(OUTPUT))
         assertTrue(AdapterBundle.inputExcludes(OUTPUT).none { "src/test" in it })
     }
 

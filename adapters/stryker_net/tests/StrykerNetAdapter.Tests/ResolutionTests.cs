@@ -138,11 +138,11 @@ public class ResolutionTests
         Assert.Contains("net8.0", message);
     }
 
-    /// <summary>The spike fixture's project-mode run reported `testFiles` from exactly these two projects.</summary>
+    /// <summary>The test fixture's project-mode run reported `testFiles` from exactly these two projects.</summary>
     [Fact]
-    public void On_the_spike_fixture_the_test_projects_equal_those_stryker_reported()
+    public void On_the_test_fixture_the_test_projects_equal_those_stryker_reported()
     {
-        var fixture = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "../../../../../../../spikes/stryker_net/fixture"));
+        var fixture = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "../../../../fixture"));
         var t = Resolution.Resolve(SolutionModel.Load(fixture), "src/Core/Calculator.cs", null, []);
         Assert.Equal(["tests/Core.Tests/Core.Tests.csproj", "tests/Integration.Tests/Integration.Tests.csproj"], t.TestProjects.Select(p => p.Path));
         Assert.Equal(["tests/Core.V3Tests/Core.V3Tests.csproj"], t.SkippedMtp.Select(p => p.Path));

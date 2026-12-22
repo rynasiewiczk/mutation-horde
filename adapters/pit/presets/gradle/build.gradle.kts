@@ -11,7 +11,7 @@ plugins {
 }
 
 val ui = layout.projectDirectory.dir("../../../../ui")
-// ui/ depends on core (ADR 0029): its sources and test fixtures are compiled here too.
+// ui/ depends on core (ADR 0002): its sources and test fixtures are compiled here too.
 val core = layout.projectDirectory.dir("../../../../core")
 
 kotlin {
@@ -104,8 +104,8 @@ pitest {
         val sandbox = layout.buildDirectory.dir("pit-sandbox").get().asFile
         tasks.test.get().allJvmArgs.filter { it.startsWith("--add-opens") || it.startsWith("--add-exports") } +
             listOf("system", "config", "log").map { "-Didea.$it.path=${sandbox.resolve(it)}" } +
-            // Set by ui/'s test tasks too: the wizard equivalence test reads this repo's mobile/app.
-            "-Dmutation.appDir=${ui.dir("../../..").asFile.canonicalPath}"
+            // Set by core/'s test task too: WizardEquivalenceTest reads the validation/dart fixture.
+            "-Dmutation.dartFixtureDir=${ui.dir("../validation/dart").asFile.canonicalPath}"
     })
     pluginConfiguration.putAll(provider {
         mapOf(
@@ -113,7 +113,7 @@ pitest {
             "reportPath" to required("reportPath"),
             "workspaceRoot" to required("workspaceRoot"),
             "target" to (providers.gradleProperty("target").orNull ?: ""),
-            // Kotlin's null checks on parameters: equivalent mutants (spec.md, PIT spike).
+            // Kotlin's null checks on parameters: equivalent mutants (found in the PIT spike).
             "excludeDescriptions" to "removed call to kotlin/jvm/internal/Intrinsics::.*",
         )
     })

@@ -18,7 +18,7 @@ data class SkippedRow(val kind: Kind, val atMillis: Long, val notice: String, va
     }
 }
 
-/** ADR 0032 History rules, as pure functions of two entries. */
+/** ADR 0005 History rules, as pure functions of two entries. */
 object BaselineRules {
     /** The newest [HistoryEntry] format this plugin reads; a row with a higher `entryVersion` is skipped, never rewritten. */
     const val ENTRY_VERSION = 1

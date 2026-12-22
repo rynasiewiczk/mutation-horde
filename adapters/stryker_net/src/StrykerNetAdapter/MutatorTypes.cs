@@ -39,7 +39,7 @@ public static partial class MutatorTypes
 
     /// <summary>
     /// Every type token <see cref="Of"/> can return, sorted: the mutators `describe` reports, so a run's fingerprint
-    /// is tracked and its results can be reused (ADR 0030). It is a constant table stamp, not the effective set: the tool
+    /// is tracked and its results can be reused (ADR 0003). It is a constant table stamp, not the effective set: the tool
     /// version, `strykerConfig` (`mutation-level`, ignores) and the ignore file carry what really changes the mutants.
     /// </summary>
     public static IReadOnlyList<string> All { get; } = Known.Values

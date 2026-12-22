@@ -3,17 +3,17 @@
 This guide is the adapter contract: what the mutation controller runs, what it passes in, and what it reads
 back. It is written for a person adding an adapter and for the `new-mutation-adapter` skill, which reads it
 at run time instead of keeping its own copy. Terms follow
-[`tool/mutation/CONTEXT.md`](../CONTEXT.md) (Workspace, Adapter, Adapter descriptor, Install
-hint, ...). The design is [ADR 0027](../../../../../docs/adr/0027-mutation-testing-controller.md); file-level
-reuse is [ADR 0030](../../../../../docs/adr/0030-mutation-file-level-reuse.md).
+[`CONTEXT.md`](../CONTEXT.md) (Workspace, Adapter, Adapter descriptor, Install
+hint, ...). The design is [ADR 0001](adr/0001-mutation-testing-controller.md); file-level reuse is
+[ADR 0003](adr/0003-mutation-file-level-reuse.md).
 
-**This guide is checked by a test.** `AdapterAuthoringGuideTest` (in `tool/mutation/core`, run by
+**This guide is checked by a test.** `AdapterAuthoringGuideTest` (in `core`, run by
 `./gradlew test`) fails when this file does not name, as a backticked token, a capability, an event type, a
 property of the descriptor schema, a `MUTATION_*` variable the controller sets, an argv variable, or an
 adapter command. Each set is read from the code or schema when the test runs. If your controller change broke
 the build there, explain the new name here.
 
-Paths below are relative to `mobile/app/tool/mutation/` (this guide sits in its `docs/`). Kotlin
+Paths below are relative to the repository root (this guide sits in its `docs/`). Kotlin
 files are under `core/src/main/kotlin/pl/rynasiewicz/mutationtesting/` (core) or
 `ui/src/main/kotlin/pl/rynasiewicz/mutationtesting/` (ui).
 
@@ -38,7 +38,7 @@ variables (section 4). Each argv element expands to exactly one argument.
 | `prepare` | no | Runs once before `run` (for example, building the adapter). A non-zero exit ends the run as "prepare failed". |
 | `describe` | no, but needed for reuse | Prints one JSON document (protocol schema `$defs/describe`) on stdout: what a run depends on. See below. |
 | `listTargets` | no | Prints `[{"target": ..., "tests": [...]}]` (protocol schema `$defs/targets`): targets and their related tests, workspace-relative `/` paths. Without it the controller discovers tests from `tests.include` and the naming preset. |
-| `listImports` | no, but needed for reuse | Prints a JSON object `{"<file>": ["<imported file>", ...]}` of workspace-relative `/` paths. The controller hashes each file's import closure from it (ADR 0030). Every test the run uses must be a key of the graph, else reuse is off for every file (note "... is not in the import graph"), so list test files too. Edges may over-approximate (package or project level): a wider edge only makes the controller test more. A fallback "edges to every file" must point both ways, because closures follow edges forward only. A path that does not exist (Stryker.NET uses `.mutation/unresolved/<project>`) is a closure member that can never be read, which forces a re-test. |
+| `listImports` | no, but needed for reuse | Prints a JSON object `{"<file>": ["<imported file>", ...]}` of workspace-relative `/` paths. The controller hashes each file's import closure from it (ADR 0003). Every test the run uses must be a key of the graph, else reuse is off for every file (note "... is not in the import graph"), so list test files too. Edges may over-approximate (package or project level): a wider edge only makes the controller test more. A fallback "edges to every file" must point both ways, because closures follow edges forward only. A path that does not exist (Stryker.NET uses `.mutation/unresolved/<project>`) is a closure member that can never be read, which forces a re-test. |
 | `run` | **yes** | Runs the tool and emits events (section 2). The only required command. |
 | `cleanup` | no | Runs **exactly once on every path**: after a normal end, a cancel, a crash or a timeout. It must never discard work it did not create (it may restore build output the tool overwrote; it must not `git checkout` the user's tree). |
 
@@ -318,7 +318,7 @@ Optional keys besides `run`, `mutatesInPlace` and `capabilities`:
 | `mutantRunMutatesInPlace` | Boolean. Whether a single-mutant run edits source in place, so it is journalled, locks the editor and is restored. Absent = the value of `mutatesInPlace`. dart_mutant sets `true` with `mutatesInPlace: false`. |
 | `exclusiveRun` | Boolean. Only one run of the workspace at a time (PIT's shared build output). Any in-place or single-mutant run is exclusive anyway; a second run is refused as Busy. |
 | `ignoreMarkerDialect` | `mutation-ignore` (default), `pit`, `stryker` or `stryker-js`: the comment Ignore... writes. `pit` uses the PIT mutator id; `stryker` writes `// Stryker disable once <Type>`; `stryker-js` writes `// Stryker disable next-line <mutatorName>: <reason>`, the form StrykerJS reads (`disable once` is Stryker.NET's). Shared cases: `adapters/ignore_marker_dialect_cases.json`. |
-| `ignoreMarker` | Object (needs `configVersion` 2; wins over `ignoreMarkerDialect`). The marker described in full: `commentPrefix` (the comment up to the filter), `reasonSeparator` (between filter and reason), `filterSource` (`diff`, `mutatorId` or `adapter`), `filterRequired` (default false), `forbiddenChars` (a filter may not contain them; must cover the separator's characters and line breaks) and `whitespace` (`none`, default, or `inner`). Short-hand names map to built-ins: `mutation-ignore` = `// mutation-ignore next-line`, ` : `, `diff`; `pit` = same prefix, `mutatorId`; `stryker` = `// Stryker disable once`, ` : `, `adapter`, required; `stryker-js` = `// Stryker disable next-line`, `: `, `mutatorId`, required. With `filterRequired`, a mutant whose filter is missing or holds a forbidden character is shown in the Explorer but Ignore... is disabled, with the reason. `ignoreMarkerFilter` on a mutant is optional and additive: older plugins ignore it (ADR 0032). |
+| `ignoreMarker` | Object (needs `configVersion` 2; wins over `ignoreMarkerDialect`). The marker described in full: `commentPrefix` (the comment up to the filter), `reasonSeparator` (between filter and reason), `filterSource` (`diff`, `mutatorId` or `adapter`), `filterRequired` (default false), `forbiddenChars` (a filter may not contain them; must cover the separator's characters and line breaks) and `whitespace` (`none`, default, or `inner`). Short-hand names map to built-ins: `mutation-ignore` = `// mutation-ignore next-line`, ` : `, `diff`; `pit` = same prefix, `mutatorId`; `stryker` = `// Stryker disable once`, ` : `, `adapter`, required; `stryker-js` = `// Stryker disable next-line`, `: `, `mutatorId`, required. With `filterRequired`, a mutant whose filter is missing or holds a forbidden character is shown in the Explorer but Ignore... is disabled, with the reason. `ignoreMarkerFilter` on a mutant is optional and additive: older plugins ignore it (ADR 0005). |
 | `minAdapterVersion` | Dotted numeric string. The run is refused (config problem, CLI exit 1) when `describe`'s `adapterVersion` is older or unreported; compared per segment as numbers, `-SNAPSHOT` ignored. |
 
 ### Prerequisites
@@ -404,24 +404,24 @@ wizard writes:
 
 ### Definition of done for an adapter track
 
-- `./gradlew adapterContractTest` (from `ui/`) green on the adapter's fixture against the real tool.
+- `./gradlew :ui:adapterContractTest` green on the adapter's fixture against the real tool.
 - `WizardFixtureVerificationTest` green on the new descriptor's fixtures (run it by hand until the findings-log
   entry about it is fixed, and say how it was run).
 - Native adapter unit tests at 80% coverage or more.
-- `./gradlew test` (from `tool/mutation/`) green, `AdapterAuthoringGuideTest`, `HardCodedScanTest` and
+- `./gradlew test` (from the repository root) green, `AdapterAuthoringGuideTest`, `HardCodedScanTest` and
   `HeadlessBoundaryTest` included.
 - A clean `mutation-plugin-reviewer` pass on the whole track's diff.
 
 ## 8. Controller changes
 
 An adapter track may change the controller or a schema only as a **generic, adapter-neutral extension**,
-recorded as an ADR 0027 amendment. A gap that is not such an extension goes into the findings log rather than
+recorded by updating ADR 0001. A gap that is not such an extension goes into
+[`known-issues.md`](known-issues.md) rather than
 being fixed in the adapter's track. When you change a schema, the capability enum, the `MUTATION_*` variables,
 the argv variables, the event decoder, the rerun argv or the descriptor validation, update this guide in the
 same track; `mutation-plugin-reviewer` checks for it.
 
 ## 9. Known quirks
 
-Gaps in the controller that an adapter author can trip over are logged, with evidence, in
-[`mobile/app/docs/conductor_tracks/mutation-controller-findings.md`](../../../docs/conductor_tracks/mutation-controller-findings.md).
-Read it before starting an adapter.
+Gaps in the controller that an adapter author can trip over are listed, with evidence, in
+[`known-issues.md`](known-issues.md). The adapter READMEs under `adapters/` record the quirks that matter per tool.

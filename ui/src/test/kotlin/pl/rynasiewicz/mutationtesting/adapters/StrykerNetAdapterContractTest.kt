@@ -20,7 +20,7 @@ import kotlin.io.path.isRegularFile
 import kotlin.io.path.relativeTo
 
 /**
- * Runs real Stryker.NET through the adapter on a copy of the spike's fixture solution; slow, so it runs as
+ * Runs real Stryker.NET through the adapter on a copy of its test fixture solution (`adapters/stryker_net/tests/fixture`); slow, so it runs as
  * `./gradlew adapterContractTest`. Skipped when `dotnet` is not on the PATH.
  */
 @Tag("adapter")
@@ -28,7 +28,7 @@ class StrykerNetAdapterContractTest {
     @TempDir
     lateinit var scratch: Path
 
-    private val spike: Path = Path.of("../spikes/stryker_net").toAbsolutePath().normalize()
+    private val testsDir: Path = Path.of("../adapters/stryker_net/tests").toAbsolutePath().normalize()
     private val adapterProject: Path = Path.of("../adapters/stryker_net/src/StrykerNetAdapter/StrykerNetAdapter.csproj").toAbsolutePath().normalize()
     private lateinit var workspace: Path
     private val target = "src/Core/Calculator.cs"
@@ -37,10 +37,10 @@ class StrykerNetAdapterContractTest {
     fun setUp() {
         assumeTrue(dotnetAvailable(), "dotnet is not installed")
         workspace = scratch.resolve("ws dir")
-        copyTree(spike.resolve("fixture"), workspace)
+        copyTree(testsDir.resolve("fixture"), workspace)
         copyTree(adapterProject.parent, scratch.resolve("adapter-src"))
         // The adapter reads the Stryker.NET version from the local tool manifest at or above the Workspace.
-        Files.copy(spike.resolve("dotnet-tools.json"), workspace.resolve("dotnet-tools.json"))
+        Files.copy(testsDir.resolve("dotnet-tools.json"), workspace.resolve("dotnet-tools.json"))
         check(exec(listOf("dotnet", "tool", "restore"), workspace) == 0) { "dotnet tool restore failed" }
         writeConfig()
     }

@@ -1,8 +1,8 @@
 # dart_mutant adapter
 
 Mutation Test Runner adapter for [dart_mutant](https://dartmutant.dev/docs/) 0.5.1.
-`mobile/app/.mutation-controller.json` runs it for the controller; `tool/mutation/run.sh`
-runs it from the terminal. Run from the package root; `bin/adapter.dart` lists its flags.
+The controller runs it from a workspace's `.mutation-controller.json` (the wizard writes one). Run from the
+package root; `bin/adapter.dart` lists its flags.
 The layout (`--lib`, `--test-dir`, `--package`, `--exclude`) always comes from the caller.
 
 `bin/describe.dart` is the protocol's `describe` command: it prints the adapter version (a

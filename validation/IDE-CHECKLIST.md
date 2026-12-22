@@ -1,7 +1,7 @@
 # IDE checklist for the validation fixtures
 
 Features `validate.sh` cannot drive because they live in the IntelliJ plugin. Walk it once before the track's final
-checkpoint, in a sandbox IDE (`./gradlew :ui:runIde` in `tool/mutation`), opening each fixture root as its own
+checkpoint, in a sandbox IDE (`./gradlew :ui:runIde` from the repository root), opening each fixture root as its own
 project: `validation/dart`, `validation/jvm`, `validation/dotnet`. Words are those of `../CONTEXT.md`.
 Mark each line `[x]` with the date and IDE build, or write what you saw instead. Undo any file you change with
 `git checkout -- <file>` and delete files you add; a stray `.mutation-controller.local.json` in a fixture root is ignored by git but
@@ -34,9 +34,9 @@ Scenario ids are from `catalogue.json`; "ad hoc" means no scenario covers the it
 - [ ] **Per-test view, Dart** (`per-test-view`, units `Pricing`, `Discount`). Run the `lib` folder, open the Per-test view. Expect one
   row per test file ("<test>: kills N") with different counts for `pricing_test.dart` and `discount_test.dart`, and a "Killed no
   mutants (n)" group with the note "(coverage not reported by this tool)": dart_mutant never emits `coveredBy`, so covered-but-not-killed
-  is not shown (`IDEAS.md`).
-- [ ] **Per-test view, PIT** (`per-test-view`). On `validation/jvm` the view has no rows: the PIT listener writes no `testFiles`
-  (`IDEAS.md`). A populated view would mean the gap was closed and this line should change.
+  is not shown (a limit of the tool's report, not of the controller).
+- [ ] **Per-test view, PIT** (`per-test-view`). On `validation/jvm` the view has no rows: the PIT listener writes no `testFiles`.
+  A populated view would mean the gap was closed and this line should change.
 - [ ] **Re-run this mutant** (`known-survivor`). On a Survived mutant of `Discount` choose Re-run this mutant: the mutant gets its new
   status and the shown score does not change until the next full run. With an unsaved edit in `lib/discount.dart` the action is refused
   with "… has unsaved changes; save it first". It is not offered on a Not reached row.
@@ -57,7 +57,7 @@ Scenario ids are from `catalogue.json`; "ad hoc" means no scenario covers the it
   and run `lib/constants.dart`. A rule that matches no mutant is a run warning ("Stale ignore"), not an Audit result: look for it in
   the run's warnings. Restore the file.
 - [ ] **No Audit on Stryker.NET** (`stryker-disable-comment`). On `validation/dotnet` the Audit Ignores action is not offered: the
-  descriptor declares neither `audit` nor `ignores` (`stryker-net.json`). There is no headless Audit flag either (`../IDEAS.md`).
+  descriptor declares neither `audit` nor `ignores` (`stryker-net.json`). There is no headless Audit flag either: the CLI cannot start an Audit run.
 
 ## Cancelled and timed-out runs
 

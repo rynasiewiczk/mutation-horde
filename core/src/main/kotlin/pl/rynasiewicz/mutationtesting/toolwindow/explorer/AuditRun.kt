@@ -9,7 +9,7 @@ import pl.rynasiewicz.mutationtesting.history.HistoryEntry
 import pl.rynasiewicz.mutationtesting.runconfig.RunSettings
 
 /**
- * The Explorer's "Audit Ignores" button: a run of the selection with ignores tested (ADR 0027), and
+ * The Explorer's "Audit Ignores" button: a run of the selection with ignores tested (ADR 0001), and
  * the mutants its newest audit run found killed despite an ignore. An audit run never feeds the shown
  * score, staleness or run-to-run changes ([HistoryEntry.scored]).
  */
@@ -88,7 +88,7 @@ object AuditRun {
         val verdictLines = lines.size
         val notReached = shown.count { it.verdict == AuditVerdict.uncovered }
         // Without (an older adapter or history, read until protocolVersion 2): the reason text, grouped per ignore over
-        // the whole report, so one surviving sibling keeps an ignore needed. A timed-out mutant is not proof (ADR 0027),
+        // the whole report, so one surviving sibling keeps an ignore needed. A timed-out mutant is not proof (ADR 0001),
         // so it counts as not audited.
         data class Legacy(val path: String, val m: MutantResult, val reason: String)
         val groups = report.files.flatMap { (key, file) ->

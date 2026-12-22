@@ -6,7 +6,7 @@ import org.junit.jupiter.api.Test
 import java.io.File
 
 /**
- * ADR 0034: Starter and Driver belong to the `testUi` source set only. The build also checks both the `test` and
+ * ADR 0007: Starter and Driver belong to the `testUi` source set only. The build also checks both the `test` and
  * the `adapterContractTest` classpath before they run (`ui/build.gradle.kts`); this is the runtime view of `test`.
  */
 class StarterIsolationTest {

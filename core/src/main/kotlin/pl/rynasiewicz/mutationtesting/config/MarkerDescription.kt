@@ -26,9 +26,9 @@ enum class MarkerWhitespace {
 
 /**
  * How an inline ignore marker is written and which filters it can name: the one description an adapter's
- * marker needs, so no tool's comment syntax is a branch in core (ADR 0027). The four
+ * marker needs, so no tool's comment syntax is a branch in core (ADR 0001). The four
  * [IgnoreMarkerDialect] names stand for built-in descriptions ([of]); a descriptor or config may give a
- * description in full instead (`configVersion` 2, ADR 0033). Every parameter has a default so Jackson can
+ * description in full instead (`configVersion` 2, ADR 0006). Every parameter has a default so Jackson can
  * build it without a Kotlin module; the schema, not the defaults, says which fields are required.
  */
 data class MarkerDescription(

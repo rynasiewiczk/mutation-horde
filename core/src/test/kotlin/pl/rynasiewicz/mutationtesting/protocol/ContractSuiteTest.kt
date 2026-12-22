@@ -249,19 +249,6 @@ class ContractSuiteTest {
         assertTrue(result.findings.any { it.rule == ContractRule.UNKNOWN_EVENT_TYPE && it.severity == Severity.WARNING })
     }
 
-    @Test
-    fun `no test drives the contract suite with this repo's config before the dart_mutant adapter exists`() {
-        // The committed config's run argv passes run.sh flags (--events, --timeout) that run.sh does not have yet.
-        val testRoot = Path.of("src/test/kotlin")
-        val offenders = Files.walk(testRoot).use { paths ->
-            paths.filter { it.toString().endsWith(".kt") }.filter {
-                val text = it.readText()
-                "ContractSuite()" in text && ".mutation-controller" + ".json" in text
-            }.toList()
-        }
-        assertEquals(emptyList<Path>(), offenders)
-    }
-
     private companion object {
         const val REPORT = "\$REPORT"
     }

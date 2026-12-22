@@ -1,6 +1,6 @@
 """Dogfooding gate status from the spec's friction log (standard library only).
 
-    python tool/mutation/validation/gate_status.py <spec.md>
+    python validation/gate_status.py <spec.md>
 
 Reads the table under "## Friction log". Reports open Blockers, open Majors and every other open entry, and prints
 the sign-off line template when the gate holds. Session counts are not in the log, so they stay a hand check.

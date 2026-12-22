@@ -1,6 +1,0 @@
-build/
-.gradle/
-.intellijPlatform/
-.kotlin/
-node_modules/
-out/

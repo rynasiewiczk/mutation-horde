@@ -7,7 +7,7 @@ import pl.rynasiewicz.mutationtesting.report.MutationReport
 
 /**
  * How reuse judges a file's tests: every closure is seeded with the file and every test the run uses, so the tests are
- * judged by closure equality alone (ADR 0030). Closures are built by [ReuseInputs.closure] over a real import graph, so a
+ * judged by closure equality alone (ADR 0003). Closures are built by [ReuseInputs.closure] over a real import graph, so a
  * test that is a member changes the digest the way it does in a run.
  */
 class ReuseTestRulesTest {

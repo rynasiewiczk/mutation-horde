@@ -14,7 +14,7 @@ import java.nio.file.Path
 import java.time.Duration
 import java.time.Instant
 
-/** ADR 0032 History: rows that cannot be used are skipped or discarded with a notice, and later rows still load. */
+/** ADR 0005 History: rows that cannot be used are skipped or discarded with a notice, and later rows still load. */
 class HistoryLoadSkipTest {
     @TempDir
     lateinit var root: Path

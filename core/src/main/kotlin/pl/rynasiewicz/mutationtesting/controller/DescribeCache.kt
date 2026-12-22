@@ -13,7 +13,7 @@ import java.security.MessageDigest
 /**
  * An adapter's `describe` output: what a run depends on that the config alone cannot tell, such as
  * the tool and SDK versions and the effective mutator set. [inputs] are the files whose change makes
- * it stale, as does any file matching [inputGlobs] appearing, disappearing or changing; [fingerprint] holds other inputs the adapter resolved itself (ADR 0027).
+ * it stale, as does any file matching [inputGlobs] appearing, disappearing or changing; [fingerprint] holds other inputs the adapter resolved itself (ADR 0001).
  */
 data class AdapterDescription(
     val adapterId: String,

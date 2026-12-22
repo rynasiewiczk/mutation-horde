@@ -80,7 +80,7 @@ object ConfigSchema {
         val marker = adapter.get("ignoreMarker") ?: return emptyList()
         val at = "$pointer/adapter/ignoreMarker"
         val own = buildList {
-            if (configVersion < 2) add("ignoreMarker needs configVersion 2 or newer (ADR 0033)")
+            if (configVersion < 2) add("ignoreMarker needs configVersion 2 or newer (ADR 0006)")
             if (adapter.has("ignoreMarkerDialect")) add("set either ignoreMarker or ignoreMarkerDialect, not both")
         }
         return (own + MarkerDescription.problemsOf(marker)).map { ConfigError(at, it) }

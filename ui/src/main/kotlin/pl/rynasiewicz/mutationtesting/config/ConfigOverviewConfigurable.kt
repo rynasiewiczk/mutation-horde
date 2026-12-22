@@ -28,7 +28,7 @@ import javax.swing.JPanel
 /**
  * The Settings | Tools page: the merged config grouped per workspace, with each value's
  * source. Only a workspace's timeout, jobs and sample are editable; they are written to the local
- * overrides file and never to the committed one (ADR 0027).
+ * overrides file and never to the committed one (ADR 0001).
  */
 class ConfigOverviewConfigurable(
     private val load: () -> LoadResult,

@@ -15,7 +15,7 @@ import kotlin.io.path.isRegularFile
 /**
  * What a front-end knows about one run before it is prepared. [context] carries everything but `targetFiles`, which
  * [RunPreparation.prepare] fills in. [reuse] is the entry point's policy for *using* stored results (the IDE by
- * default, the CLI with `--reuse`); whether a run *stores* closures follows from the run itself (ADR 0030).
+ * default, the CLI with `--reuse`); whether a run *stores* closures follows from the run itself (ADR 0003).
  */
 class RunIntent(
     val workspace: Workspace,

@@ -53,7 +53,7 @@ data class HeadlessOptions(
     val since: String? = null,
     /** The Diff gate: most undetected mutants a diff run may leave on its changed lines. */
     val maxSurvivors: Int? = null,
-    /** Reuse earlier results for files whose inputs are unchanged (ADR 0030); off unless asked for. */
+    /** Reuse earlier results for files whose inputs are unchanged (ADR 0003); off unless asked for. */
     val reuse: Boolean = false,
     /** The baseline the run is ratcheted against: a run id or `latest-full`. */
     val ratchet: String? = null,
@@ -146,7 +146,7 @@ data class HeadlessOptions(
 
 /**
  * The IDE's run without the IDE: the same [MutationRunController] and [HistoryStore], so a stored run is the one
- * the plugin would have stored. Returns the process exit code (ADR 0029); never calls `exitProcess`.
+ * the plugin would have stored. Returns the process exit code (ADR 0002); never calls `exitProcess`.
  */
 class HeadlessRun(
     private val projectRoot: Path,
@@ -286,7 +286,7 @@ class HeadlessRun(
         ratchet.warnings.forEach { err.println("warning: $it") }
         ratchet.newlySurvived.forEach { err.println("newly survived: $it") }
         (if (ratchet.decision.exitCode == GateDecision.PASS) out else err).println(ratchet.decision.reason)
-        // ADR 0029 precedence: the lower-ranked code of 2, 5, 6 wins, which is the first listed.
+        // ADR 0002 precedence: the lower-ranked code of 2, 5, 6 wins, which is the first listed.
         return if (gate.exitCode != GateDecision.PASS) gate.exitCode else ratchet.decision.exitCode
     }
 
@@ -295,7 +295,7 @@ class HeadlessRun(
      * Only a mutant that survives again stays a regression. A re-run that cannot answer (no result, the adapter
      * failing or timing out, NoCoverage, RuntimeError, CompileError, Ignored, or a kill by flaky tests alone), an adapter
      * without the capability, no test to run, and an unreadable report all leave the first-run result standing, with a
-     * warning. Only a kill by a stable test, or the mutant's own Timeout, clears it (ADR 0031).
+     * warning. Only a kill by a stable test, or the mutant's own Timeout, clears it (ADR 0004).
      */
     private fun confirmSurvivors(
         workspace: Workspace, history: HistoryStore, entry: HistoryEntry, baseline: HistoryEntry?, keys: List<String>,

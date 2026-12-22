@@ -1,23 +1,26 @@
 # Mutation Horde plugin
 
-An Android Studio plugin (id `pl.rynasiewicz.mutationtestrunner`) that drives
-[`../run.sh`](../README.md) from a tool window: browse `lib/` folders and their related
-tests, start a mutation run or a plain `flutter test`, and open surviving mutants at
-their line. It is distributed only as a zip for *Install Plugin from Disk*.
+The IntelliJ front-end of the mutation testing controller (id `pl.rynasiewicz.mutationtestrunner`). It runs
+the controller in `../core` through the bundled adapters and shows the results in the **Mutation Explorer** tool
+window. Distributed as a zip for *Install Plugin from Disk*. Terms are those of [`../CONTEXT.md`](../CONTEXT.md).
 
 ## Requirements
 
-- Windows with Git Bash (`run.sh` and every command run through it).
-- Any JetBrains IDE on platform 253 (2025.3) or newer, Android Studio included. The build
-  compiles against IntelliJ IDEA 2025.3, downloaded by Gradle, with a Java 21 toolchain.
-- `dart_mutant` and `flutter` on Git Bash's PATH, as for `run.sh` itself.
+- Any JetBrains IDE on platform 253 (2025.3) or newer, Android Studio included. The build compiles against
+  IntelliJ IDEA 2025.3 (`integrationIdeVersion` in `build.gradle.kts`), downloaded by Gradle, with a Java 21 toolchain.
+- The mutation tool of each workspace (dart_mutant, PIT via Gradle or Maven, Stryker.NET, StrykerJS). The
+  Configuration wizard's Prerequisite guide and **Check Setup** say what is missing and how to install it.
 
 ## Build
 
+From the repository root:
+
 ```bash
-cd tool/mutation
-./gradlew test               # unit tests of core, cli and ui
+./gradlew :ui:test           # unit and platform tests of the plugin
 ./gradlew :ui:buildPlugin    # zip in ui/build/distributions/
+./gradlew :ui:runIde         # sandbox IDE with the plugin installed
+./gradlew :ui:testUi         # real IDE driven by Starter + Driver (src/testUi); not part of test or check
+./gradlew :ui:adapterContractTest   # protocol contract suite against the real tools
 ```
 
 Gradle finds an installed JDK 21 itself; no machine path is configured.
@@ -26,73 +29,47 @@ Gradle finds an installed JDK 21 itself; no machine path is configured.
 
 1. *Settings > Plugins >* gear icon *> Install Plugin from Disk...*
 2. Pick `ui/build/distributions/<name>-<version>.zip`.
-3. Restart Android Studio.
+3. Restart the IDE.
 
-The **Mutation Testing** tool window appears on the right. To update, run `./gradlew :ui:buildPlugin`
-and press **Update Plugin** on the tool window's toolbar: it installs the *Plugin zip* (by default
-the newest zip in `ui/build/distributions`) and asks whether to restart. Installing the new zip
-from disk also works.
+## Set up a project
 
-**Build and Update Plugin**, next to it, runs `./gradlew :ui:buildPlugin` in the console first and,
-if the build succeeds, installs the newest zip it produced the same way.
+*Tools > Set Up Mutation Testing...* (or the Explorer's first-run link) opens the Configuration wizard. It detects
+workspaces and their adapter, lists every prerequisite (Prerequisite guide), and writes:
 
-## Settings
+- `.mutation-controller.json`: the Committed config, only values that differ from the defaults, no machine paths.
+- `.mutation-controller.local.json`: the Local overrides, gitignored (`jobs`, machine paths, timeout and sample).
+- `.mutation/adapters/<adapter>/`: the extracted adapter.
 
-*Settings > Tools > Mutation Settings*, or the gear button on the tool window's toolbar. Relative paths resolve against the app
-root; absolute paths are accepted. *Reset to Defaults* restores every field.
-
-| Field | Scope | Default |
-|---|---|---|
-| Git Bash | IDE | `C:\Program Files\Git\bin\bash.exe` |
-| dart_mutant | IDE | `dart_mutant` (looked up on PATH) |
-| Plugin zip | IDE | empty (newest zip in `<app root>/tool/mutation/ui/build/distributions`) |
-| App root | project | `<project>/mobile/app` |
-| Run script | project | `tool/mutation/run.sh` |
-| Reports folder | project | `mutation-reports/runs` |
-| History file | project | `tool/mutation/HISTORY.md` |
-| Recursive by default | project | on |
-| Default sample | project | 30 (empty = all mutants) |
-| Timeout (s) | project | `120` |
-
-Project settings live in `.idea/workspace.xml`, so they are never committed.
+A re-run of the wizard is non-destructive: it keeps every override it does not set itself. Nothing the config
+supplies runs before the project is trusted (Execution policy).
 
 ## Use
 
-- The tree loads when the tool window opens, after every run, and on *Refresh*. It
-  runs `dart run tool/mutation/tree.dart`, so the first load after a `pub get` can be
-  slow.
-- Each folder shows its last run (date, score, killed / survived, sampled). Expand it
-  for its related tests; untick any you want left out. A folder's own checkbox ticks or
-  unticks every test under it.
-- Right-click a folder or test for the run actions (also on the toolbar). Double-click
-  a test to run just that file. Each row also has inline `Mutate` / `Test` buttons.
-- *Run Mutation Testing* on a folder asks for nested folders on/off and a sample size,
-  then passes the ticked tests as `--tests`.
-- *Run Tests* runs `flutter test` on the selected test, or on a folder's ticked tests.
-  Each test then shows its result icon (running, passed, failed), as in the IDE's test
-  runner; a folder shows the worst of its tests. Results last until the IDE closes.
-- After a mutation run, its folder and the tests it used get a dot: green when the run
-  finished with no survivors, red when it failed or left survivors, blue once the folder's
-  `lib/` Dart files or those tests change on disk after it. A folder with no run of its own
-  shows the worst dot beneath it (red, then blue, then green). Dots last until the IDE closes.
-- *Copy for Claude* (toolbar or right-click) copies the selected folder's last run, ticked
-  tests and survivors as a prompt to paste into Claude Code. Claude can also read the tree
-  itself through the `mutation-status` skill (`mobile/app/.claude/skills/`).
-- Only one run at a time. *Cancel Run* kills bash, dart_mutant and flutter test.
-- The *Survivors* tab lists the selected folder's latest surviving mutants by file;
-  selecting a mutant (or file) shows its full text in the right-hand pane, as in Rider's
-  test runner; double-click or Enter opens it at its line.
+- **Mutation Explorer** (right side): the workspaces' targets with their last score, Outdated (`~`) and
+  Needs attention markers, a Survivors pane and, when shown, the Related tests section.
+- Run actions: **Run Mutation Testing**, **Run Outdated**, **Run Survivors**, **Run on Changes Since…** (Diff run),
+  **Audit Ignores**, **Re-run this mutant**. Each run also exists as a run configuration ("Mutate <target>").
+- On a survivor: **Jump to Source**, **Show Diff**, **Ignore…** (inserts the adapter's inline marker), **Copy as Prompt**.
+- **Dismiss 'Outdated: tests changed'** hides a tests-changed badge; **Restore Dismissed Badges** (gear menu) undoes it.
+- **Check Setup** runs the adapter's prerequisite probes. An adapter Setup problem shows a red banner per workspace
+  and blocks runs until **Re-check** passes or a run finishes.
+- The project view shows each file's or folder's last score.
+- *Tools > Open Mutation Report...* shows a report file as a run in the Run window; in its test tree,
+  **Open Test** opens the test that killed or covered a mutant.
+
+## Settings
+
+- *Settings > Tools > Mutation Settings*: the merged config per workspace with each value's source. Only a
+  workspace's timeout, jobs and sample are editable, and they go to the Local overrides, never the Committed config.
+- *Mutation Settings > Explorer*: **Show related tests** (global, off by default, applies after the project is reopened).
 
 ## Troubleshooting
 
 | Symptom | Fix |
 |---|---|
-| `App root not found` / `Run script not found` with an *Open settings* link | Set the path; the default assumes the project is opened at the repo root. |
-| `Reports folder's parent not found` / `History file's folder not found` | Only the parent must exist; `run.sh` creates the rest. |
-| `Could not start Git Bash` | Fix the Git Bash path in settings. |
-| `tree.dart exited with N: ...` | Run `dart run tool/mutation/tree.dart` from `mobile/app` and fix what it prints (usually a missing `flutter pub get`). |
-| `tree.dart timed out` | Run `flutter pub get` once from a terminal, then *Refresh*. |
-| `A run is already in progress.` | Wait, or *Cancel Run*. |
-| `No ticked tests cover <folder>'s own files.` | Tick at least one test, or run with nested folders on. |
+| Explorer asks to trust the project | Nothing from the config runs in an untrusted project; use **Trust Project**. |
+| "Targets could not be listed" | **Show Output** for the adapter's error, then **Check Setup**. |
+| A red setup banner on a workspace | Open the details, run the fix command it names, then **Re-check**. |
+| "needs a newer plugin version" | The config or adapter protocol is newer than this plugin; update it. |
 | Build fails resolving a Java 21 toolchain | Install a JDK 21 (e.g. Eclipse Temurin) where Gradle auto-detects it. |
-| A run leaves `lib/` files modified | dart_mutant mutates in place; a killed IDE can strand a mutant. `git diff lib/` and restore it. |
+| A dart_mutant run leaves files modified | dart_mutant mutates in place; a killed IDE can strand a mutant. `git diff` and restore it. |

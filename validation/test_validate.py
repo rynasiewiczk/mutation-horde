@@ -1,4 +1,4 @@
-"""python -m unittest tool/mutation/validation/test_validate.py  (from mobile/app)
+"""python -m unittest validation/test_validate.py  (from the repository root)
 
 Drives validate.sh on a stub fixture with a fake launcher standing in for mutation-controller.
 """

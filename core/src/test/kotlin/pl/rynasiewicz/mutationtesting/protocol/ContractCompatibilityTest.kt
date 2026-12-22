@@ -11,7 +11,7 @@ import java.nio.file.Files
 import java.nio.file.Path
 import com.fasterxml.jackson.databind.node.ObjectNode
 
-/** ADR 0032 compatibility: the same assertions the release CI fast tier runs. The N-1 adapter output is frozen under compat/n-minus-1. */
+/** ADR 0005 compatibility: the same assertions the release CI fast tier runs. The N-1 adapter output is frozen under compat/n-minus-1. */
 class ContractCompatibilityTest {
     @TempDir
     lateinit var root: Path

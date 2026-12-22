@@ -14,7 +14,7 @@ repositories {
 }
 
 // No IntelliJ Platform plugin and no platform dependency: a com.intellij import in this module does not
-// compile (ADR 0029).
+// compile (ADR 0002).
 dependencies {
     api("com.fasterxml.jackson.core:jackson-databind:2.18.2")
     api("com.networknt:json-schema-validator:1.5.9")
@@ -26,8 +26,12 @@ tasks.test {
     useJUnitPlatform {
         excludeTags("adapter")
     }
-    // The wizard equivalence tests read this repo's `mobile/app`.
-    systemProperty("mutation.appDir", layout.projectDirectory.dir("../../..").asFile.canonicalPath)
+    // WizardEquivalenceTest and DartFixtureConfigTest read the validation/dart fixture's config.
+    val dartFixture = layout.projectDirectory.dir("../validation/dart")
+    systemProperty("mutation.dartFixtureDir", dartFixture.asFile.canonicalPath)
+    // An edit to the fixture's config must rerun the test, not leave it up to date.
+    inputs.files(dartFixture.file(".mutation-controller.json"), dartFixture.file("wizard-local.json"), dartFixture.file("pubspec.yaml"), dartFixture.file(".gitignore"))
+        .withPathSensitivity(PathSensitivity.RELATIVE).withPropertyName("dartFixture")
 }
 
 // Tests tagged "adapter" in this module run real tools (the wizard fixtures, Stryker.NET's prepare); `test`
@@ -40,7 +44,6 @@ val adapterContractTest by tasks.registering(Test::class) {
     useJUnitPlatform {
         includeTags("adapter")
     }
-    systemProperty("mutation.appDir", layout.projectDirectory.dir("../../..").asFile.canonicalPath)
     outputs.upToDateWhen { false }
 }
 
