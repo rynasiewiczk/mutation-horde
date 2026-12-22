@@ -28,7 +28,7 @@ public static class Run
 {
     public const string FilteredNoCoverageReason = "not covered by the selected tests";
     public const string AuditEnvName = "MUTATION_AUDIT";
-    /// <summary>`1` on an audit run over hand-narrowed tests: a survivor then proves nothing (ADR 0027).</summary>
+    /// <summary>`1` on an audit run over hand-narrowed tests: a survivor then proves nothing (ADR 0001).</summary>
     public const string TestsNarrowedEnvName = "MUTATION_TESTS_NARROWED";
     public const string BaselineRunsEnvName = "MUTATION_BASELINE_RUNS";
     public const string RerunEnvName = "MUTATION_RERUN";
@@ -104,7 +104,7 @@ public static class Run
                 if (verdict.Flaky.Count > 0)
                 {
                     events.Flaky(verdict.Flaky);
-                    // A flaky test may fail Stryker's own initial run; ADR 0027: a flaky test never makes the run partial.
+                    // A flaky test may fail Stryker's own initial run; ADR 0001: a flaky test never makes the run partial.
                     args.Remove("--break-on-initial-test-failure");
                     warnings.Add("stryker-net: flaky tests were found, so --break-on-initial-test-failure is off for this run; Stryker.NET ignores a test that fails its initial run");
                 }

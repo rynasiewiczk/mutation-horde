@@ -16,7 +16,7 @@ import java.nio.file.Path
  * The wizard, run with default answers on a copy of the `validation/dart` fixture, writes the fixture's
  * hand-written config: `.mutation-controller.json` as committed and `wizard-local.json` as the local file.
  * The only reconciliation is `configVersion`: the checked-in file may be older and migrates in memory with
- * identical content (ADR 0033).
+ * identical content (ADR 0006).
  */
 class WizardEquivalenceTest {
     @TempDir

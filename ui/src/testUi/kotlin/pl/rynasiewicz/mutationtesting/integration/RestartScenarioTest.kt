@@ -25,7 +25,7 @@ class RestartScenarioTest {
                 explorer.open()
                 explorer.runTarget("strings.ts", project, store, 1)
                 // Edited before run 2, so run 2 is the baseline that already holds the edit: a file changed after the
-                // prior run and outside the target's import closure is a re-test (ADR 0030), which would hide reuse.
+                // prior run and outside the target's import closure is a re-test (ADR 0003), which would hide reuse.
                 val edited = project.resolve("src/strings.ts")
                 Files.writeString(edited, Files.readString(edited) + "// edited by the scenario\n")
                 invokeAction("Synchronize", now = false)

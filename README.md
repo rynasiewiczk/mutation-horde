@@ -23,11 +23,16 @@ Writing a new adapter: [`docs/adapter-authoring.md`](docs/adapter-authoring.md).
 | `adapters/` | Reference adapters bundled into the plugin (`dart_mutant`, `pit`, `stryker_net`, `strykerjs`) and the shared contract cases (`contract/`). |
 | `buildSrc/` | `AdapterBundle`: packs the adapters into the plugin's resources. |
 | `validation/` | One fixture per adapter (Dart, Maven PIT, .NET) and a driver that checks controller behaviour against recorded oracles. |
-| `docs/` | `adapter-authoring.md`, kept in step with the code by `AdapterAuthoringGuideTest`. |
+| `docs/` | `adapter-authoring.md`, kept in step with the code by `AdapterAuthoringGuideTest`; the design record in `adr/`. |
 
-The design decisions cited as "ADR 00xx" in code and docs (0027 controller, 0029 core/cli/ui split,
-0030 file-level reuse, 0033 marker dialects, 0034 IDE tests) were recorded in the original monorepo and are
-not part of this repository.
+The design decisions cited as "ADR 00xx" in code and docs are in [`docs/adr/`](docs/adr/):
+[0001 controller](docs/adr/0001-mutation-testing-controller.md),
+[0002 core/cli/ui split](docs/adr/0002-mutation-controller-headless-cli.md),
+[0003 file-level reuse](docs/adr/0003-mutation-file-level-reuse.md),
+[0004 partial runs and ratchet comparability](docs/adr/0004-mutation-partial-runs-and-ratchet-comparability.md),
+[0005 contract compatibility](docs/adr/0005-mutation-contract-compatibility.md),
+[0006 configVersion 2 marker description](docs/adr/0006-mutation-config-version-2-inline-marker-description.md),
+[0007 IDE tests](docs/adr/0007-ide-integration-tests-starter-driver.md).
 
 ## Build and test
 
@@ -135,14 +140,14 @@ to pick one; on Windows set `VALIDATE_BASH` to Git Bash). It is not part of `che
 ## IDE integration tests
 
 `./gradlew :ui:testUi` starts a real IntelliJ IDEA (2025.3) with the zip from `buildPlugin` installed and drives it
-with Starter + Driver (ADR 0034). Scenarios live in `ui/src/testUi/`, each on a fresh fixture copy in a temp
+with Starter + Driver (ADR 0007). Scenarios live in `ui/src/testUi/`, each on a fresh fixture copy in a temp
 directory whose path holds a space. It is not part of `check` or `test`. The first run downloads the IDE (several GB, cached
 in `out/` at the repository root, git-ignored). The IDE and Starter version is set once, in `ui/build.gradle.kts`
 (`integrationIdeVersion`, shared with the compile target).
 
 ## CI
 
-`mutation-controller run` is the headless front-end (ADR 0029). Run it from the project root.
+`mutation-controller run` is the headless front-end (ADR 0002). Run it from the project root.
 It stores the run in the workspace history, like an IDE run:
 
 ```bash
@@ -163,7 +168,7 @@ mutation-controller run --workspace <name> --target lib/comparison --break 70
 - `--max-survivors <n>` (with `--since`) is the diff gate: more than `n` undetected mutants on the changed
   lines exits 2. `n` is a whole number, 0 or more.
 - `--reuse` carries over results for files whose inputs are unchanged since the last full run of the same
-  target, instead of testing them again (ADR 0030). Off by default in the CLI; the IDE reuses by default. See below.
+  target, instead of testing them again (ADR 0003). Off by default in the CLI; the IDE reuses by default. See below.
 - `--ratchet <run-id|latest-full>` also fails a run that regresses against a stored baseline run: any mutant
   that the baseline detected and this run does not, or (with `--max-drop <points>`) a score drop over the limit,
   both over the mutants the two runs share. `latest-full` is the newest full run of the target. A baseline with
@@ -246,7 +251,7 @@ Every full CLI run stores each file's import closure; only `--reuse` acts on it.
 "Reused N of M files" and tests the rest. Reuse needs the adapter to declare `fileTarget`, `describe` and
 `listImports`; without any of them every file is tested again. When reuse is wanted but cannot work the run says so once: "Reuse is off: the adapter has no List imports command, so every file is tested again" without `listImports`, "Reuse is off: List imports ran but printed no import graph, ..." when it prints no usable graph, and "Reuse is off: List imports failed, ..." when it fails. A run that did not ask for reuse is told nothing. Only source files (`sources.include`) are planned, plus any other file with earlier mutants; a source file with no mutants is tested every run and named in the summary (the first five, then "and N more"). Diff, sampled, narrowed and audit runs never reuse.
 
-Tests are judged by one rule: every test the run uses is a seed of every target file's closure (see ADR 0030, amendment 2026-11-29). On a restricted run of an adapter that declares `testSelection` those are the selected tests; otherwise every discovered test (`tests.include` minus excludes). Killed, Survived, NoCoverage, CompileError and Ignored results are reused when the closure is unchanged; Timeout, RuntimeError and Pending are never reused. The limits: on a run of several files an edit to any test the run uses, or to anything such a test imports, tests every file again; on an unrestricted run, or any run of an adapter without `testSelection`, any test edit does, and so does an edit to a source those tests import, including another target file. Staleness and reuse can disagree in both directions. Reuse is also off, with a note, when the run's tests are unknown ("Reuse is off: the tests the run uses are unknown, ..."), a test the run uses is not in the import graph ("... is not in the import graph, ..."), a file the run uses or its tests import cannot be read ("... cannot be read, ..."), or the adapter has no per-file target ("... the adapter has no per-file target, ...").
+Tests are judged by one rule: every test the run uses is a seed of every target file's closure (see ADR 0003). On a restricted run of an adapter that declares `testSelection` those are the selected tests; otherwise every discovered test (`tests.include` minus excludes). Killed, Survived, NoCoverage, CompileError and Ignored results are reused when the closure is unchanged; Timeout, RuntimeError and Pending are never reused. The limits: on a run of several files an edit to any test the run uses, or to anything such a test imports, tests every file again; on an unrestricted run, or any run of an adapter without `testSelection`, any test edit does, and so does an edit to a source those tests import, including another target file. Staleness and reuse can disagree in both directions. Reuse is also off, with a note, when the run's tests are unknown ("Reuse is off: the tests the run uses are unknown, ..."), a test the run uses is not in the import graph ("... is not in the import graph, ..."), a file the run uses or its tests import cannot be read ("... cannot be read, ..."), or the adapter has no per-file target ("... the adapter has no per-file target, ...").
 
 - Generate code (build_runner and the like) before the run. Generated files are inputs like any other, and a
   closure that names a file missing from the tree is never equal to a stored one, so the file is tested again.
@@ -273,7 +278,7 @@ Measured gain (`validation/measurement/RESULTS.md`, script `validation/measureme
 | stryker-net | 34% faster, 50 of 51 files reused | 0 of 51 reused, no gain (timings differ by up to 30% either way, which is noise) |
 
 Read these numbers for what they show:
-- **The 0% after an edit is the seeding rule, not the graph.** Every test the run uses seeds every closure (ADR 0030, amendment 2026-11-29), and the measured run is unrestricted, so an edit to any test, or to any source a test imports, tests every file again. That holds on dart_mutant too. The measurement therefore does not say whether package or project edges cost anything; only a run restricted to a few files with selected tests would. Package or project edges can only add to what the seeding rule already invalidates.
+- **The 0% after an edit is the seeding rule, not the graph.** Every test the run uses seeds every closure (ADR 0003), and the measured run is unrestricted, so an edit to any test, or to any source a test imports, tests every file again. That holds on dart_mutant too. The measurement therefore does not say whether package or project edges cost anything; only a run restricted to a few files with selected tests would. Package or project edges can only add to what the seeding rule already invalidates.
 - **The unchanged-rerun gain is the tool not starting.** When every file is reused the adapter is not started, so the time is the controller's own. One file with no mutants is tested on every run, and that starts the adapter, with its build and initial test run: on stryker-net `Core.cs` (`Base() => 3`) has none, which is why 50 of 51 saved 34% and not more. Real Java and C# code has interfaces, records and data classes with no mutants, so expect the stryker-net figure on both adapters.
 - The numbers belong to one synthetic workspace on one machine: cheap tests, so fixed tool overhead dominates.
 

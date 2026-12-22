@@ -60,7 +60,7 @@
           "properties": {
             "status": { "not": { "const": "Pending" } },
             "auditVerdict": {
-              "description": "Optional, Audit runs only (ADR 0027): noLongerNeeded, stillNeeded, inconclusive or uncovered. Not an enum, so a newer value is accepted and read as inconclusive; an older adapter omits it and the reason text is read instead.",
+              "description": "Optional, Audit runs only (ADR 0001): noLongerNeeded, stillNeeded, inconclusive or uncovered. Not an enum, so a newer value is accepted and read as inconclusive; an older adapter omits it and the reason text is read instead.",
               "type": "string"
             },
             "auditIgnore": {

@@ -69,7 +69,7 @@ data class HistoryEntry(
     val warnings: List<RunWarning>? = null,
     /** The tests the run found flaky, sorted and unique ([FlakyNames]); null for an entry written before they were recorded. */
     val flakyTests: List<String>? = null,
-    /** Run with ignores tested rather than skipped (ADR 0027): its results are not the target's real ones. */
+    /** Run with ignores tested rather than skipped (ADR 0001): its results are not the target's real ones. */
     val audit: Boolean = false,
     /** [MutantKeys.VERSION] the [statuses] keys are in; empty for an entry written before the composite key. */
     val keyVersion: String = "",

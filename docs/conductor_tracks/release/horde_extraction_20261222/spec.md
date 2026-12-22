@@ -84,10 +84,11 @@ process file assumes `mobile/app`, every cited ADR and process rule exists here,
 1. **Nothing is copied blindly.** Each item is read, then recreated with this repo's paths and only the parts that
    still hold. Monorepo-only content (Photomatch, `mobile/app`, Flutter app rules, conductor cost tooling) is left out.
 2. **ADRs are renumbered from 0001.** The seven carried-over ADRs become `docs/adr/0001-...` to `0007-...` in their
-   monorepo order: 0027 → 0001, 0029 → 0002, 0030 → 0003, 0031 → 0004, 0032 → 0005, 0033 → 0006, 0034 → 0007. Each gets
-   a header line "Recorded in the Photomatch monorepo as ADR 00xx; carried over 2026-12-22." Every `ADR 00xx` reference
-   in code and docs (about 90) is rewritten to the new number in the same task. 0028 (orchestrated track flow) is not
-   carried over: it is about the monorepo's Conductor tooling. Links to monorepo tracks become plain track names.
+   monorepo order: 0027 → 0001, 0029 → 0002, 0030 → 0003, 0031 → 0004, 0032 → 0005, 0033 → 0006, 0034 → 0007. None
+   mentions its origin: each is rewritten as a standalone record of the decision as it stands now, with its
+   amendments folded into the body and no amendment log, track names or monorepo references (Clarifications,
+   2026-12-22). Every `ADR 00xx` reference in code and docs (about 90) is rewritten to the new number in the same
+   task. 0028 (orchestrated track flow) is not carried over: it is about the monorepo's Conductor tooling.
 3. **Known issues, not a findings log.** Only open entries move, each re-checked against the current code; fixed or
    won't-fix entries stay in the monorepo.
 4. **The release track moves as a new track here** (`docs/conductor_tracks/release/horde_release_<date>/`) with its open
@@ -126,3 +127,8 @@ All answered 2026-12-22; see Clarifications.
 - 2026-12-22, `local.properties`: remove it from the index and ignore it (owner: yes).
 - 2026-12-22, agents and skill: carry `mutation-expert`, `mutation-plugin-reviewer`, `jetbrains-ux-expert` and
   `new-mutation-adapter` into `.claude/`, public with the repo (owner: ok).
+- 2026-12-22, ADR form (during Phase 4): the carried-over ADRs are standalone documents (owner: "ADRs should be
+  rewritten to be an independent, standalone document, without mentions about origin project, without amendments").
+  No origin line, no dated amendments (folded into the decision as it stands now), no monorepo track names or paths.
+  Later contract changes update the ADR in place or add a new ADR; references to an ADR's amendments are reworded.
+  Decision 2 and the Phase 4 ADR task updated.

@@ -10,7 +10,7 @@ import pl.rynasiewicz.mutationtesting.decoration.DocumentRanges
 /**
  * The "Ignore..." action's text: a marker above a survivor's line, shaped by the adapter's
  * [MarkerDescription] (prefix, reason separator, where the filter comes from, which characters it may not
- * hold); no tool's syntax is a branch here (ADR 0027). A diff filter is written the way the dart_mutant
+ * hold); no tool's syntax is a branch here (ADR 0001). A diff filter is written the way the dart_mutant
  * adapter reads a mutant's diff (`ignore_match.dart` `tokenDiffParts`), so the marker matches the mutant it
  * was written for; `test/support/ignore_marker_cases.json` holds cases both sides check.
  */

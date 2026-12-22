@@ -497,9 +497,9 @@ class CommandRunner(
          * this one; set only when there are any. An adapter that walks its root skips these trees.
          */
         const val NESTED_ROOTS_ENV = "MUTATION_NESTED_ROOTS"
-        /** Set to `1` for an audit run, only for an adapter with the `audit` capability (ADR 0027). */
+        /** Set to `1` for an audit run, only for an adapter with the `audit` capability (ADR 0001). */
         const val AUDIT_ENV = "MUTATION_AUDIT"
-        /** Set to `1` for an audit run over hand-narrowed tests, only for an adapter with `audit`: a survivor then proves nothing (ADR 0027). */
+        /** Set to `1` for an audit run over hand-narrowed tests, only for an adapter with `audit`: a survivor then proves nothing (ADR 0001). */
         const val TESTS_NARROWED_ENV = "MUTATION_TESTS_NARROWED"
         const val BASELINE_RUNS_ENV = "MUTATION_BASELINE_RUNS"
         const val CHANGED_LINES_ENV = "MUTATION_CHANGED_LINES"

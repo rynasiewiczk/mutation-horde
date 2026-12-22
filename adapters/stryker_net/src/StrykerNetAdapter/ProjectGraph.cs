@@ -7,7 +7,7 @@ namespace StrykerNetAdapter;
 /// The protocol's `listImports` graph for C#, at project level and without MSBuild evaluation: a file depends on
 /// every file of each project whose folder contains it (or that links it with `Compile Include`) and of the
 /// projects in those projects' `ProjectReference` closure. Edges that over-approximate are sound: they only make
-/// the controller test more (ADR 0030).
+/// the controller test more (ADR 0003).
 ///
 /// <para>Files outside every project, and files of a project that cannot be loaded or whose items need MSBuild
 /// evaluation (<see cref="ProjectInfo.Opaque"/>), get edges to every file and from every file. The output keeps those
@@ -20,7 +20,7 @@ public static class ProjectGraph
     /// <summary>
     /// A workspace-relative path that never exists. A project whose `ProjectReference` the graph cannot see (outside the
     /// workspace, in a skipped folder, missing) ties each of its files, and those of projects that reach it, to this
-    /// path, so the closure names a file that is not there and the controller tests those files again (ADR 0030).
+    /// path, so the closure names a file that is not there and the controller tests those files again (ADR 0003).
     /// </summary>
     public const string UnresolvedMarker = ".mutation/unresolved/";
 

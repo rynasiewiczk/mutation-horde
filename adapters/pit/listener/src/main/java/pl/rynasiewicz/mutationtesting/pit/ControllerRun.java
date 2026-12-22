@@ -53,7 +53,7 @@ final class ControllerRun {
   private final Map<String, Smap> smaps = new HashMap<>();
   static final String RERUN_ENV = "MUTATION_RERUN";
   static final String AUDIT_ENV = "MUTATION_AUDIT";
-  /** `1` on an Audit run over hand-narrowed tests: a survivor then proves nothing (ADR 0027). */
+  /** `1` on an Audit run over hand-narrowed tests: a survivor then proves nothing (ADR 0001). */
   static final String TESTS_NARROWED_ENV = "MUTATION_TESTS_NARROWED";
 
   private final CallSlices calls;

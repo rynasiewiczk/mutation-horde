@@ -18,7 +18,7 @@ data class RunFingerprint(val keys: Map<String, String> = emptyMap(), val os: St
 /**
  * Builds a [RunFingerprint] before a run from the adapter's `describe` keys and the parsed config.
  * Jobs and parallelism are left out of the key: they mostly change speed, but an absolute per-mutant
- * timeout can classify a slow mutant differently under more contention (ADR 0027), so a run made with
+ * timeout can classify a slow mutant differently under more contention (ADR 0001), so a run made with
  * other jobs is comparable only approximately. The timeout is part of the key only for an adapter that
  * enforces it (`mutantTimeout`); statusMap and thresholds are
  * presentation only; secrets in `adapter.env` are kept as hashes. Argv keys are taken before the

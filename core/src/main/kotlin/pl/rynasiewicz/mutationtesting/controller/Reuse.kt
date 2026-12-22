@@ -27,7 +27,7 @@ enum class RetestReason {
     ORIGIN,
 }
 
-/** How many runs in a row may carry one file's results forward before it is tested again (ADR 0030). */
+/** How many runs in a row may carry one file's results forward before it is tested again (ADR 0003). */
 const val MAX_REUSE_HOPS = 5
 
 sealed interface ReuseDecision {
@@ -70,7 +70,7 @@ data class ReusePlan(val decisions: Map<String, ReuseDecision>) {
 /**
  * Decides per file in [files] whether [prior] results can be carried forward. A file is reused only when its source,
  * the manifests, the fingerprint and its import closure all match what [prior] recorded. The closure is seeded with
- * every test the run uses, so the tests are judged by closure equality alone, for every reusable status (ADR 0030).
+ * every test the run uses, so the tests are judged by closure equality alone, for every reusable status (ADR 0003).
  * A partial, audit or subset run, or one whose mutant keys cannot be joined, is never a source. The decision is
  * conservative: every missing input is a re-test.
  */

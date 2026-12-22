@@ -8,7 +8,7 @@ open-source PIT 1.30.1 has no history implementation (it needs the commercial ar
 the parameters would be silently ignored. See https://pitest.org/quickstart/incremental_analysis/.
 
 Incremental runs rely on the controller's file-level reuse only (rules in
-ADR 0030, recorded in the original monorepo): files it reuses are not re-tested,
+[ADR 0003](../../docs/adr/0003-mutation-file-level-reuse.md)): files it reuses are not re-tested,
 and the rest are passed to PIT as `${target}`.
 
 The descriptors (`core/src/main/resources/adapters/pit-gradle.json`, `pit-maven.json`) are strict

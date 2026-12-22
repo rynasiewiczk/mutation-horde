@@ -140,14 +140,14 @@ public static class RuleAttribution
     public static string? AuditReason(string source, string? status, bool narrowed = false) => status switch
     {
         "Killed" => $"ignore {source} no longer needed",
-        // Detected for the score, but too weak to delete an ignore on (ADR 0027).
+        // Detected for the score, but too weak to delete an ignore on (ADR 0001).
         "Timeout" => $"ignore {source} (timed out, not proven)",
         "Survived" => narrowed ? $"ignore {source} not proven needed (narrowed tests)" : $"ignore {source} still needed",
         "NoCoverage" => $"ignore {source} not reached by the selected tests",
         _ => null,
     };
 
-    /// <summary>The `auditVerdict` of a mutant an ignore covers in an audit run (ADR 0027); null for Pending or no status.</summary>
+    /// <summary>The `auditVerdict` of a mutant an ignore covers in an audit run (ADR 0001); null for Pending or no status.</summary>
     public static string? AuditVerdict(string? status, bool narrowed = false) => status switch
     {
         "Killed" => "noLongerNeeded",

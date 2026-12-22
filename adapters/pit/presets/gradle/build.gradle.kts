@@ -11,7 +11,7 @@ plugins {
 }
 
 val ui = layout.projectDirectory.dir("../../../../ui")
-// ui/ depends on core (ADR 0029): its sources and test fixtures are compiled here too.
+// ui/ depends on core (ADR 0002): its sources and test fixtures are compiled here too.
 val core = layout.projectDirectory.dir("../../../../core")
 
 kotlin {

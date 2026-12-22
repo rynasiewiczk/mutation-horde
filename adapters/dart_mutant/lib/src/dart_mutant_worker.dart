@@ -447,7 +447,7 @@ Map<String, String> shardEnvironment({
 }
 
 /// The shim's own variables: only [shardEnvironment] may set them, so an
-/// inherited copy never skips a mutant (ADR 0027).
+/// inherited copy never skips a mutant (ADR 0001).
 const shimEnv = {ignoreFileEnv, lcovEnv, auditEnv, flakyEnv};
 
 /// The environment dart_mutant starts with: [parent] without any [shimEnv]

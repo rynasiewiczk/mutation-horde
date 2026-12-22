@@ -6,7 +6,7 @@ namespace StrykerNetAdapter;
 /// <summary>
 /// The protocol's `describe` output. Staleness stays adapter-agnostic: every solution, C# project and
 /// `Directory.Build.props` is an input (and a glob, so a new one is seen), and the test projects each source project runs plus the
-/// target-framework answer go into `fingerprint` (ADR 0027, amended 2026-11-08).
+/// target-framework answer go into `fingerprint` (ADR 0001).
 /// </summary>
 public static class Describe
 {

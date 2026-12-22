@@ -8,7 +8,7 @@ import java.nio.file.Files
 import java.nio.file.Path
 
 /**
- * The core and cli modules import nothing from the IntelliJ Platform (ADR 0029). The build is the
+ * The core and cli modules import nothing from the IntelliJ Platform (ADR 0002). The build is the
  * first check: neither module has the platform on its classpath. This is the text scan, which also
  * catches a stray import before a compile, and classifies the config files that stay in ui.
  */

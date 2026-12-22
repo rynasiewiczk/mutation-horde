@@ -14,7 +14,7 @@ repositories {
 }
 
 // No IntelliJ Platform plugin and no platform dependency: a com.intellij import in this module does not
-// compile (ADR 0029).
+// compile (ADR 0002).
 dependencies {
     api("com.fasterxml.jackson.core:jackson-databind:2.18.2")
     api("com.networknt:json-schema-validator:1.5.9")

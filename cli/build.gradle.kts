@@ -13,7 +13,7 @@ repositories {
     mavenCentral()
 }
 
-// Depends on core only (ADR 0029): no IntelliJ Platform artifact reaches this classpath.
+// Depends on core only (ADR 0002): no IntelliJ Platform artifact reaches this classpath.
 dependencies {
     implementation(project(":core"))
     testImplementation("org.junit.jupiter:junit-jupiter:5.13.4")

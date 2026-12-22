@@ -6,7 +6,7 @@ import java.nio.file.StandardCopyOption
 
 /**
  * A fresh project directory per scenario. The path holds a space on purpose: it catches unquoted paths in the
- * wizard, the adapter launch and the reports. Never shared between scenarios (ADR 0034).
+ * wizard, the adapter launch and the reports. Never shared between scenarios (ADR 0007).
  */
 object FixtureCopy {
     /** Built or developer-run state that must never leak from the source tree into a scenario. */

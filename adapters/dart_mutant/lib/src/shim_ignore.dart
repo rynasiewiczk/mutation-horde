@@ -11,7 +11,7 @@ import 'ignore_rules.dart';
 /// means ignores are disabled for the run: no rules, no markers, no guard.
 const ignoreFileEnv = 'MUTATION_IGNORE_FILE';
 
-/// Set to `1` by the controller for an audit run (ADR 0027, `audit`
+/// Set to `1` by the controller for an audit run (ADR 0001, `audit`
 /// capability): ignores are still matched, but every mutant is tested.
 const auditEnv = 'MUTATION_AUDIT';
 
@@ -19,7 +19,7 @@ const auditEnv = 'MUTATION_AUDIT';
 bool auditRequested(Map<String, String> env) => env[auditEnv] == '1';
 
 /// Set to `1` by the controller for an audit run over a narrowed test set
-/// (ADR 0027): a survivor then proves nothing about an ignore.
+/// (ADR 0001): a survivor then proves nothing about an ignore.
 const testsNarrowedEnv = 'MUTATION_TESTS_NARROWED';
 
 /// Whether [env] says an audit run's tests were narrowed.
@@ -36,7 +36,7 @@ class ShimIgnores {
 
 /// The ignores enabled by [env], or null when [ignoreFileEnv] is unset or
 /// the run is an audit: an audit tests every mutant, so a rules file
-/// inherited from the parent environment must not skip any (ADR 0027).
+/// inherited from the parent environment must not skip any (ADR 0001).
 /// [read] returns the file's text, or null when it does not exist.
 ShimIgnores? loadShimIgnores(
   Map<String, String> env, {

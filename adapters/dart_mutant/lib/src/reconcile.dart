@@ -48,7 +48,7 @@ class Reconciled {
 }
 
 /// The `auditVerdict` of a mutant an ignore covers in an audit run (spec
-/// "Verdict per status", ADR 0027): null for a status that carries none.
+/// "Verdict per status", ADR 0001): null for a status that carries none.
 /// A Killed with no live event may hide a compile error; a survivor of
 /// narrowed tests proves nothing; a Timeout is detected but not proven.
 String? auditVerdictFor(

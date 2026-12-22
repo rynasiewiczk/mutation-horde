@@ -5,7 +5,7 @@ import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import java.io.File
 
-/** The cli is built on core only; no IntelliJ Platform artifact reaches its runtime classpath (ADR 0029). */
+/** The cli is built on core only; no IntelliJ Platform artifact reaches its runtime classpath (ADR 0002). */
 class ClasspathBoundaryTest {
     private val classpath = System.getProperty("cli.runtimeClasspath").split(File.pathSeparator).filter { it.isNotBlank() }
 

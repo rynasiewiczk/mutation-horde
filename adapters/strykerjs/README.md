@@ -43,7 +43,7 @@ runtime dependencies.
   event. `cleanup` removes only `.stryker-tmp/` in the workspace and runs after every end, including a cancel.
 - **The sandbox.** `mutatesInPlace` is `false`: StrykerJS works on copies in `.stryker-tmp/`. A workspace config with
   `inPlace: true` is refused before Stryker starts. `incremental` is forced off; reuse is the controller's own
-  file-level reuse (ADR 0030).
+  file-level reuse (ADR 0003).
 
 ## Test runners and per-test data
 
