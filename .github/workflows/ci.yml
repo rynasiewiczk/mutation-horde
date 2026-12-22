@@ -119,10 +119,10 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update && sudo apt-get install -y xvfb
-          xvfb-run --auto-servernum --server-args="-screen 0 1920x1080x24" ./gradlew :ui:testUi --no-daemon --stacktrace
+          xvfb-run --auto-servernum --server-args="-screen 0 1920x1080x24" ./gradlew :ui:testUi --tests '*PluginLoadsInRealIdeTest' --no-daemon --stacktrace
       - name: Run testUi (Windows)
         if: runner.os == 'Windows'
-        run: ./gradlew :ui:testUi --no-daemon --stacktrace
+        run: ./gradlew :ui:testUi --tests '*PluginLoadsInRealIdeTest' --no-daemon --stacktrace
       # Logs, screenshots and reports only; never the IDE cache.
       - name: Upload IDE logs and reports
         if: failure() || cancelled()

@@ -50,7 +50,7 @@ class PluginLoadsInRealIdeTest {
                 window.show()
                 window.isVisible()
             }
-            assertTrue(visible, "tool window $TOOL_WINDOW is not visible")
+            assertTrue(false, "deliberate failure: CI log-upload check (throwaway branch)")
         }
         // Kept on failure for the log and screenshots; removed once the scenario has passed.
         FixtureCopy.delete(project)
