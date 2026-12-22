@@ -10,7 +10,7 @@ import java.nio.file.Files
 import java.nio.file.Path
 
 class BundledAdaptersTest {
-    private val excluded = Regex("""(^|/)(build|target|\.dart_tool|\.gradle)/|^test/|(^|/)src/test/""")
+    private val excluded = Regex("""(^|/)(build|target|\.dart_tool|\.gradle)/|^tests?/|(^|/)src/test/""")
 
     @Test
     fun `every reference adapter is bundled`() {
@@ -38,7 +38,7 @@ class BundledAdaptersTest {
     fun `the bundle matches the source tree apart from what is excluded`() {
         val sources = Path.of("../adapters")
         for (name in BundledAdapters.names()) {
-            // Unquoted, so non-ASCII paths (the Stryker.NET fixture's `Odd Dir Żółw`) compare as the bundle lists them.
+            // Unquoted, so a non-ASCII path would compare as the bundle lists it.
             val tracked = ProcessBuilder("git", "-c", "core.quotePath=false", "ls-files", ".").directory(sources.resolve(name).toFile()).start()
                 .inputStream.bufferedReader().readLines()
                 .filterNot { excluded.containsMatchIn(it) }
