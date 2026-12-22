@@ -265,7 +265,7 @@ From the Phase 5 review (2026-12-22), open for the owner:
 From Phase 5b (2026-12-22), decided by the owner:
 
 - **`testUi` budget: sharded.** The suite is split into shards by scenario class (`-PtestUiShard=<n>`, the shard
-  list in `ui/build.gradle.kts`, every scenario class in exactly one shard, checked by the build); CI runs one job per
+  list in `ui/src/testUi/shards.properties`, every scenario class in exactly one shard, checked by the build); CI runs one job per
   OS, IDE and shard. The 15-minute budget of ADR 0007 applies to each shard job's `testUi` step.
 - **`RerunMutantScenarioTest`: the scenario was wrong, not the product.** "Re-run this mutant" stores its result as a
   subset run (CONTEXT.md, Re-run this mutant); for StrykerJS (`fileTarget`, no `mutantTarget`) it reruns the

@@ -63,8 +63,10 @@ class RerunMutantScenarioTest {
             val rerunEntry = store.entryOf(reports.last())
             assertTrue(rerunEntry["subset"].asBoolean(), "the rerun is stored as a subset run: $rerunEntry")
             assertEquals("src/math.js", rerunEntry["target"].asText(), "the rerun tested the survivor's file")
-            assertEquals(rowsBefore, explorer.allRows(), "the shown scores and statuses are unchanged")
-            assertTrue(survivors.items().any { it.contains("line 10 · Replaced age >= 18 with true") }, "the mutant is still listed: ${survivors.items()}")
+            // The stored run makes the Explorer reload (tree rebuilt collapsed, Survivors list cleared), so both wait for it.
+            IdeScenario.eventually("the shown scores and statuses unchanged", describe = { "rows: ${explorer.allRows()} before: $rowsBefore" }) { explorer.allRows() == rowsBefore }
+            explorer.select("math.js")
+            IdeScenario.eventually("the mutant still listed", describe = { "items: ${survivors.items()}" }) { survivors.items().any { it.contains("line 10 · Replaced age >= 18 with true") } }
             assertEquals("", FixtureCopy.gitStatus(project), "the fixture is clean")
         }
         FixtureCopy.delete(project)

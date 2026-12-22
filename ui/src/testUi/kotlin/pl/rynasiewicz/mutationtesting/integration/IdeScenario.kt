@@ -85,7 +85,11 @@ object IdeScenario {
         context.addProjectToTrustedLocations(project)
         // The second start of a context shows a modal AI promotion that blocks the driver; it is the IDE's, not the plugin's.
         context.applyVMOptionsPatch { addSystemProperty("llm.show.ai.promotion.window.on.start", false) }
-        body(IdeSessions(context))
+        try {
+            body(IdeSessions(context))
+        } finally {
+            IntegrationIde.removeLicence(context)
+        }
     }
 
     /** Polls [condition] until it holds; a failure names [what] and the last value seen by [describe]. */

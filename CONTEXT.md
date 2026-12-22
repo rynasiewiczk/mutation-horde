@@ -198,7 +198,8 @@ _Avoid_: Higher-order mutation, mutants inside mutants, recursive
 
 **Re-run this mutant**:
 The Mutation Explorer action on one Survived or Timeout mutant. It runs only that mutant, against the
-tests selected for it, and reports the mutant's new status. How the adapter does it is its own (dart_mutant
+tests selected for it, and reports the mutant's new status. An adapter that takes a file target but no mutant
+target (StrykerJS) reruns the survivor's whole file instead. How the adapter does it is its own (dart_mutant
 applies the mutant to the target file in place; the descriptor key `mutantRunMutatesInPlace` says whether the
 editor is locked). The controller names the mutant to the adapter in the `MUTATION_RERUN` file. The result is a
 subset result: until the next full run, the score still counts the mutant as it was. Refused while

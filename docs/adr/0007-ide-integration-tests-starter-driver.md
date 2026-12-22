@@ -45,8 +45,8 @@ zip from `buildPlugin` installed, on a fixture copy in a fresh temp directory wh
 - **Fixtures** are separate copies under `ui/src/testUi/fixtures/` (outside `resources/`, so not on a classpath; a
   copy skips `node_modules`, reports, `HISTORY.md` and local config), pinned exactly, lockfile committed, installed
   with `npm ci`.
-- **Budget:** under 15 minutes per CI job. The suite takes about 40 minutes on a Windows runner and 22 on Linux
-  (2026-12-22), so CI runs it in shards: `-PtestUiShard=<n>` runs the scenario classes listed for shard n in
+- **Budget:** under 15 minutes for the `testUi` step of each CI job. The whole suite took about 28 minutes on
+  Windows and 24 on Linux in CI (2026-12-22), and a slow Windows runner took 47 for the job, so CI runs it in shards: `-PtestUiShard=<n>` runs the scenario classes listed for shard n in
   `ui/src/testUi/shards.properties`, every test class in exactly one shard (the `testUi` task checks it), one CI job
   per shard. A scenario that pushes a shard over the budget moves to another shard or a new one.
 

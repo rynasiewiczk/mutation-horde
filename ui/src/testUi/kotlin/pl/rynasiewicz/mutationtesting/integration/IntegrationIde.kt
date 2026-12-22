@@ -44,4 +44,9 @@ object IntegrationIde {
         }
         return context
     }
+
+    /** Removes the licence copy [newContext] put into [context]'s config directory, so no copy outlives the run. */
+    fun removeLicence(context: IDETestContext) {
+        keyFiles.values.forEach { Files.deleteIfExists(context.paths.configDir.resolve(it)) }
+    }
 }

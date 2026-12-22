@@ -106,7 +106,7 @@ object RunConsole {
      */
     fun running(driver: Driver): Boolean {
         val manager = driver.service(ExecutionManagerRef::class, driver.singleProject())
-        return manager.getRunningProcesses().any { !it.isProcessTerminated() }
+        return driver.withContext(OnDispatcher.EDT) { manager.getRunningProcesses().any { !it.isProcessTerminated() } }
     }
 
     /**

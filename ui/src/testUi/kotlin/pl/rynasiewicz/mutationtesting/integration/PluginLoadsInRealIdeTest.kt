@@ -32,18 +32,23 @@ class PluginLoadsInRealIdeTest {
             "built zip not unpacked into ${context.paths.pluginsDir}",
         )
 
-        context.runIdeWithDriver(runTimeout = 10.minutes).useDriverAndCloseIde {
-            waitForIndicators(5.minutes)
-            val plugin = requireNotNull(getPlugin(PLUGIN_ID)) { "plugin $PLUGIN_ID is not loaded" }
-            assertTrue(plugin.isEnabled(), "plugin $PLUGIN_ID is not enabled")
-            assertEquals(zipPluginVersion(zip), plugin.getVersion())
-            // Tool window state is Swing model state: show and read it on the EDT.
-            val visible = withContext(OnDispatcher.EDT) {
-                val window = getToolWindow(TOOL_WINDOW)
-                window.show()
-                window.isVisible()
+        // The licence copy of the local-only profile is removed even when the scenario fails.
+        try {
+            context.runIdeWithDriver(runTimeout = 10.minutes).useDriverAndCloseIde {
+                waitForIndicators(5.minutes)
+                val plugin = requireNotNull(getPlugin(PLUGIN_ID)) { "plugin $PLUGIN_ID is not loaded" }
+                assertTrue(plugin.isEnabled(), "plugin $PLUGIN_ID is not enabled")
+                assertEquals(zipPluginVersion(zip), plugin.getVersion())
+                // Tool window state is Swing model state: show and read it on the EDT.
+                val visible = withContext(OnDispatcher.EDT) {
+                    val window = getToolWindow(TOOL_WINDOW)
+                    window.show()
+                    window.isVisible()
+                }
+                assertTrue(visible, "tool window $TOOL_WINDOW is not visible")
             }
-            assertTrue(visible, "tool window $TOOL_WINDOW is not visible")
+        } finally {
+            IntegrationIde.removeLicence(context)
         }
         // Kept on failure for the log and screenshots; removed once the scenario has passed.
         FixtureCopy.delete(project)

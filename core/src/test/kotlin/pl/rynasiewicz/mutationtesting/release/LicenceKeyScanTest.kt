@@ -34,7 +34,8 @@ class LicenceKeyScanTest {
         val keyFiles = files.filter { it.endsWith(".key") }
         assertTrue(keyFiles.isEmpty(), "licence key files are tracked: $keyFiles")
         val holding = files.map(root::resolve).filter { Files.isRegularFile(it) && Files.size(it) < 5_000_000 }.filter { f ->
-            val text = runCatching { Files.readString(f) }.getOrNull() ?: return@filter false
+            // Latin-1 maps every byte to a char, so a binary or non-UTF-8 file is scanned too, never skipped.
+            val text = String(Files.readAllBytes(f), Charsets.ISO_8859_1)
             keyShape.containsMatchIn(text)
         }
         assertTrue(holding.isEmpty(), "text shaped like a JetBrains licence key in: ${holding.map { root.relativize(it) }}")
