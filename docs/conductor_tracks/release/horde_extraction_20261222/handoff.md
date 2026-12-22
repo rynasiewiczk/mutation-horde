@@ -13,7 +13,10 @@ Written 2026-12-22 for a fresh agent. Track `horde_extraction_20261222`: read [s
   (now `DartFixtureConfigTest`) to `validation/dart` via `mutation.dartFixtureDir`; `7d6aeced` runs
   `DartMutantAdapterContractTest` on a scratch git copy of `validation/dart`; `0dc351ce` points
   `jobs_option_test.dart` at the bundled descriptor.
-- **Phase 3 is not started. Do not start a phase without the owner's go-ahead,** and stop at every phase boundary
+- Phase 3 is done (2026-12-22): `bf9edc17` moves `history.dart` to `adapters/dart_mutant/test/support/` and drops
+  the root `import_graph.dart` copy; `5442a441` drops the pre-controller scripts; `2cf5ae92` moves the Stryker.NET
+  fixture and its `dotnet-tools.json` to `adapters/stryker_net/tests/` and removes `spikes/`.
+- **Phase 4 is not started. Do not start a phase without the owner's go-ahead,** and stop at every phase boundary
   for them to check (conductor rule).
 
 ## The two repositories
@@ -58,11 +61,6 @@ references in code and docs must be rewritten in the same task (`git grep -n "AD
 - **Monorepo-prefixed test data** (`DiffRunTest`, `ChangedLinesTest`, `HeadlessRunTest`, `ConfigLoaderTest`,
   `ConfigOverviewTest`, `shards_test.dart`, `spec-example.json`) uses `mobile/app` on purpose to test path
   prefixes. Leave it.
-- **`history.dart` / `import_graph.dart`** at the root are imported by the Dart adapter's tests; move them into
-  `adapters/dart_mutant/` before deleting the other legacy scripts.
-- **`spikes/stryker_net/fixture`** is a live fixture (`ProcessHygieneTests.cs`, `ResolutionTests.cs`,
-  `StrykerNetAdapterContractTest.kt`, `adapters/stryker_net/README.md`). Its folder name `Odd Dir ...` holds
-  non-ASCII characters on purpose; move it with `git mv`.
 - **Shell:** Windows 11. Bash tool is Git Bash; the owner prefers PowerShell syntax in suggestions. `validationTest`
   needs `VALIDATE_BASH` set to Git Bash.
 - **Gradle runs** take minutes; `./gradlew test` is the full fast tier. `adapterContractTest`, `testUi` and
@@ -81,5 +79,5 @@ references in code and docs must be rewritten in the same task (`git grep -n "AD
 
 ## Next step
 
-Ask the owner whether to start Phase 3 (legacy scripts and spikes: move `history.dart` / `import_graph.dart` into
-the Dart adapter, drop the pre-controller scripts, move `spikes/stryker_net/fixture` and remove `spikes/`).
+Ask the owner whether to start Phase 4 (design record, known issues, process files: ADRs 0001-0007,
+`docs/known-issues.md`, `IDEAS.md` references, conductor charter, root `CLAUDE.md`, agents and skill, monorepo wording).
