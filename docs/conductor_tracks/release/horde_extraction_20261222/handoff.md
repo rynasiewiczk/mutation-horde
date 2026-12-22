@@ -5,11 +5,12 @@ Written 2026-12-22 for a fresh agent. Track `horde_extraction_20261222`: read [s
 
 ## State
 
-- Branch `chore/finish-extraction` (from `main` at `fd2ed246`), not pushed. Its only commit, `b69e549b`, adds this track.
+- Branch `chore/finish-extraction` (from `main` at `fd2ed246`), not pushed.
 - Phase 0 is done: the owner approved the spec and answered the four open questions (spec § Clarifications).
-- **Phase 1 is not started. The owner said explicitly: do not start a phase without their go-ahead.** Ask before
-  you begin, and stop at every phase boundary for them to check (conductor rule).
-- Working tree clean apart from this file.
+- Phase 1 is done (2026-12-22): `0fe165d4` untracks `local.properties` and ignores it and `ui/out/`; `f0ddf865`
+  renames the root project to `mutation-horde` (`./gradlew test :ui:buildPlugin :cli:installDist` green).
+- **Phase 2 is not started. Do not start a phase without the owner's go-ahead,** and stop at every phase boundary
+  for them to check (conductor rule).
 
 ## The two repositories
 
@@ -76,5 +77,6 @@ references in code and docs must be rewritten in the same task (`git grep -n "AD
 
 ## Next step
 
-Ask the owner whether to start Phase 1 (repo hygiene: untrack `local.properties`, `.gitignore` for
-`local.properties` and `ui/out/`, rename the root project to `mutation-horde`).
+Ask the owner whether to start Phase 2 (tests that assume the monorepo: `mutation.appDir`, port or delete
+`RepoConfigTest` / `WizardEquivalenceTest` / the hand-written-config case, fix `DartMutantAdapterContractTest` and
+`jobs_option_test.dart`).
