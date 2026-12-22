@@ -108,9 +108,8 @@ These are settled; the plan cites them by number.
     pure Dart).
 13. **Tool versions:** PIT 1.30.0 and the newest 1.30.x, on Gradle and Maven (the Gradle preset takes a
     `-PpitestVersion` property). dart_mutant exactly 0.5.1, from its GitHub release asset with the SHA-256 hard-coded
-    in the workflow. Stryker.NET 5.0.0 and the newest 5.x, each built with .NET SDK 10 (the only supported SDK
-    since .NET 8 and 9 reached end of support on 2026-11-10), with the .NET 8 runtime installed for the adapter and the
-    fixtures' net8.0 test projects. StrykerJS 10.1.1
+    in the workflow. Stryker.NET 5.0.0 and the newest 5.x, each on .NET SDK 10 alone (the only supported SDK since
+    .NET 8 and 9 reached end of support on 2026-11-10; Stryker.NET 5 and the adapter run on net10.0). StrykerJS 10.1.1
     (and the newest 10.x, warning expected) on Node 22 and the newest LTS with the vitest runner, JS and TS fixtures.
     Every cell asserts that `describe` reports the version under test. Weekly canary, non-gating, opens or updates an
     issue: newest PIT 1.30.x and newest minor, newest dart_mutant, newest Stryker.NET major, newest StrykerJS 10.x and
@@ -170,7 +169,7 @@ These are settled; the plan cites them by number.
       run in the Mutation Explorer; opening a CI report (Stryker JSON); Copy as Prompt.
     - Requirements: IntelliJ-based IDE 2025.3+, language to IDE (Java/Kotlin and Dart/Flutter: IntelliJ IDEA or Android
       Studio; JavaScript/TypeScript: WebStorm or IntelliJ IDEA Ultimate; C#: Rider); PIT 1.30.x with Gradle or Maven
-      3.9+, dart_mutant 0.5.1 with Flutter, Stryker.NET 5.x with .NET SDK 8+, project-installed StrykerJS 10.x with
+      3.9+, dart_mutant 0.5.1 with Flutter, Stryker.NET 5.x with .NET SDK 10+, project-installed StrykerJS 10.x with
       Node 22+ (plus a vitest, jest or mocha runner plugin for per-test data); tested on Windows, Linux and macOS (Apple
       silicon). PhpStorm stays compatible but is not named. Rider scores are claimed only in the Mutation Explorer.
     - Tags: Testing, Code Quality, C#, Maven, Tools Integration, Mobile, JavaScript, TypeScript (any the Marketplace
@@ -251,10 +250,10 @@ Recorded 2026-12-22 during Phase 5, for the owner to confirm:
 
 From the Phase 5 review (2026-12-22), open for the owner:
 
-- **Decided 2026-12-22 (owner): .NET SDK 10 only** (spec 13 updated). SDK 8 stays installed in every Stryker.NET
-  cell for its .NET 8 runtime, because the adapter (`StrykerNetAdapter.csproj`) and the fixtures' test projects
-  target net8.0. Still open for the owner: retarget the adapter to net10.0, which also changes the `dotnet`
-  prerequisite hint ("SDK 8 or newer") users see.
+- **Decided 2026-12-22 (owner): .NET SDK 10 only** (spec 13 updated). The Stryker.NET adapter targets net10.0
+  (adapter 1.2.0; Stryker.NET 5 itself already needs the .NET 10 runtime), and so do the fixtures' and validation
+  projects; the multi-targeted `Multi` fixture keeps net8.0;net10.0 and is only built. The wizard's `dotnet`
+  prerequisite asks for SDK 10 or newer. CI installs SDK 10 alone.
 - **Decided 2026-12-22 (owner): the release workflow runs the fast tier.** Job `test` (`./gradlew test` on Ubuntu
   and Windows) on the tagged commit; `publish` needs it.
 - **A retried `publish` can stick:** if `publishPlugin` succeeded and `gh release create` failed, a rerun fails at

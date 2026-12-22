@@ -260,9 +260,7 @@ jobs:
       matrix:
         os: [windows-latest, ubuntu-latest, macos-latest]
         cell: [oldest, newest]
-        # .NET: SDK 10 (the supported LTS) builds in both cells; SDK 8 is installed only for its .NET 8 runtime, which
-        # the adapter and the fixtures' net8.0 test projects run on (contract-tools default). Node 22 against the
-        # newest Node LTS.
+        # .NET: SDK 10, the supported LTS, in both cells (contract-tools default). Node 22 against the newest Node LTS.
         include:
           - cell: oldest
             node: "22"

@@ -88,13 +88,14 @@ class ReleaseWorkflowTest {
     }
 
     @Test
-    fun `every Stryker_NET cell builds with SDK 10 and keeps the dotnet 8 runtime the net8_0 adapter runs on`() {
+    fun `every Stryker_NET cell runs on SDK 10 alone, as the net10_0 adapter needs`() {
         val action = text(".github/actions/contract-tools/action.yml")
-        val default = Regex("""(?s)dotnet-version:.*?default: \|\n((?:[ \t]+[0-9][0-9.x]*\n)+)""").find(action)!!.groupValues[1].lines().map(String::trim).filter(String::isNotEmpty)
-        assertEquals(listOf("8.0.x", "10.0.x"), default)
+        assertTrue(Regex("""(?s)dotnet-version:.*?default: 10\.0\.x\n""").containsMatchIn(action), "contract-tools installs SDK 10 only")
         for (workflow in listOf(".github/workflows/ci.yml", ".github/workflows/release.yml", ".github/workflows/weekly.yml")) {
             assertTrue("dotnet-version:" !in text(workflow), "$workflow overrides the contract-tools SDKs")
         }
+        val adapter = text("adapters/stryker_net/src/StrykerNetAdapter/StrykerNetAdapter.csproj")
+        assertTrue("<TargetFramework>net10.0</TargetFramework>" in adapter, "the adapter targets net10.0")
     }
 
     @Test

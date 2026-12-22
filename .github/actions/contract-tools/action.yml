@@ -12,11 +12,9 @@ inputs:
     default: "22"
   dotnet-version:
     description: >
-      .NET SDKs for setup-dotnet, one per line. The newest installed SDK builds (10, the supported LTS); SDK 8 is there
-      only for its .NET 8 runtime, which the adapter and the fixtures' net8.0 test projects run on.
-    default: |
-      8.0.x
-      10.0.x
+      .NET SDKs for setup-dotnet, one per line. SDK 10, the supported LTS: the adapter, Stryker.NET 5 and the fixtures'
+      test projects all run on net10.0.
+    default: 10.0.x
   strykerjs-version:
     description: StrykerJS to install into the fixture over its lockfile; empty keeps the locked version.
     default: ""
