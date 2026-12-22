@@ -23,9 +23,9 @@ file, keep what holds for this repo, rewrite paths and names, and leave out mono
 
 ## Phase 2: Tests that assume the monorepo
 
-- [ ] Task: Point `mutation.appDir` at a fixture in this repo, or remove it
+- [x] Task: Point `mutation.appDir` at a fixture in this repo, or remove it
     Tests: no `../../..` in `core/build.gradle.kts` or `ui/build.gradle.kts`; every test that read `mutation.appDir` either reads `validation/dart` or is removed with the next two tasks; `./gradlew test` green.
-- [ ] Task: Port or delete `RepoConfigTest`, `WizardEquivalenceTest` (+ `EquivalenceNormalisation.kt`) and `DartMutantDescriptorTest`'s hand-written-config case (Decision 6)
+- [x] Task: Port or delete `RepoConfigTest`, `WizardEquivalenceTest` (+ `EquivalenceNormalisation.kt`) and `DartMutantDescriptorTest`'s hand-written-config case (Decision 6)
     Tests: for each, the commit body says ported (what it now checks, against which fixture file) or deleted (why nothing real is left); no `assumeTrue` on a monorepo path remains (`git grep -n "onlyInTheMonorepo\|mobile/app's own"` is empty); a ported wizard-equivalence test fails when the `validation/dart` hand-written config drifts from the wizard output (checked by a deliberate one-line edit, reverted).
 - [ ] Task: Fix `DartMutantAdapterContractTest` to run on `validation/dart`
     Tests: `./gradlew :ui:adapterContractTest --tests '*DartMutantAdapterContractTest'` passes with dart_mutant installed and skips with a message without it; no path above the repo root; it writes no row to a committed `HISTORY.md`.

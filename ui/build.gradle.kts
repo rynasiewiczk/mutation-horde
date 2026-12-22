@@ -96,11 +96,6 @@ tasks.prepareTestSandbox {
     disabledPlugins.add("org.jetbrains.plugins.vue")
 }
 
-// The wizard equivalence test reads this repo's `mobile/app` (pubspec.yaml and hand-written config).
-tasks.withType<Test>().configureEach {
-    systemProperty("mutation.appDir", layout.projectDirectory.dir("../../..").asFile.canonicalPath)
-}
-
 tasks.test {
     useJUnitPlatform {
         excludeTags("adapter")

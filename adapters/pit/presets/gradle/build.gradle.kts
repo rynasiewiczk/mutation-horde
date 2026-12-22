@@ -104,8 +104,8 @@ pitest {
         val sandbox = layout.buildDirectory.dir("pit-sandbox").get().asFile
         tasks.test.get().allJvmArgs.filter { it.startsWith("--add-opens") || it.startsWith("--add-exports") } +
             listOf("system", "config", "log").map { "-Didea.$it.path=${sandbox.resolve(it)}" } +
-            // Set by ui/'s test tasks too: the wizard equivalence test reads this repo's mobile/app.
-            "-Dmutation.appDir=${ui.dir("../../..").asFile.canonicalPath}"
+            // Set by core/'s test task too: WizardEquivalenceTest reads the validation/dart fixture.
+            "-Dmutation.dartFixtureDir=${ui.dir("../validation/dart").asFile.canonicalPath}"
     })
     pluginConfiguration.putAll(provider {
         mapOf(
