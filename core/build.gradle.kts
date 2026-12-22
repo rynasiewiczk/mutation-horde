@@ -114,7 +114,7 @@ val generateDocsTag by tasks.registering {
     inputs.property("tag", tag)
     outputs.dir(docsTagDir)
     doLast {
-        docsTagDir.get().file("docs-tag.properties").asFile.apply { parentFile.mkdirs() }.writeText("tag=${tag.get()}\n")
+        docsTagDir.get().file("pl/rynasiewicz/mutationtesting/release/docs-tag.properties").asFile.apply { parentFile.mkdirs() }.writeText("tag=${tag.get()}\n")
     }
 }
 sourceSets.main {

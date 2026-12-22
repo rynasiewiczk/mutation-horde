@@ -17,7 +17,7 @@ object DocsLinks {
     val TEMPLATES = listOf(README, ADAPTER_AUTHORING)
 
     /** Written by the build (core/build.gradle.kts, `generateDocsTag`). */
-    const val RESOURCE = "/docs-tag.properties"
+    const val RESOURCE = "/pl/rynasiewicz/mutationtesting/release/docs-tag.properties"
     const val UNRELEASED = "main"
 
     /** The tag this build's links point at: the release tag, or `main` for a local build. */
