@@ -71,7 +71,7 @@ file, keep what holds for this repo, rewrite paths and names, and leave out mono
 
 - [x] Task: Recreate the release track here (Decision 4)
     Tests: `docs/conductor_tracks/release/horde_release_<date>/` with spec.md (the decisions Phases 5-7 rely on: CI release gates, signing, listing, changelog, schemas, first publication) and plan.md (Phases 5-7 open tasks, paths rewritten for this repo, Phase 4 replaced by a pointer to this track, the IDE-tests track's leftover items added); `wayfinder/map.md` carried over only as far as the plan cites it; the monorepo-only Phase 7 task is marked "owner, in the monorepo".
-- [ ] Task: List the monorepo follow-ups for the owner
+- [x] Task: List the monorepo follow-ups for the owner
     Tests: the track's report (in this plan's final section) lists, with exact paths: ADR stubs pointing here; release and IDE-tests track pointers; removing `.github/workflows/mutation-testui.yml`, the reviewer rule in `mobile/app/CLAUDE.md`, the plugin-version hook and the `.mutation-controller.json` pre-commit guard; and deleting `tool/mutation/` after the first publication (release track Phase 7). Nothing in the monorepo is changed by this track.
 
 ## Phase 7: Close
@@ -85,4 +85,50 @@ file, keep what holds for this repo, rewrite paths and names, and leave out mono
 
 ## Monorepo follow-ups (for the owner)
 
-(filled in by Phase 6)
+Collected 2026-12-22 by reading the monorepo (`C:\Users\rynas\PyCharmMiscProject`); nothing there was changed by this
+track. Paths are relative to the monorepo root. This repository's URL is the vendor URL in `plugin.xml`
+(`https://github.com/rynasiewiczk/mutation-horde`).
+
+**Now (any time after this track closes)**
+
+1. **ADR stubs.** Replace the body of each with a one-line pointer to this repository's file (title kept):
+   `docs/adr/0027-mutation-testing-controller.md` → `docs/adr/0001-mutation-testing-controller.md`;
+   `0029-mutation-controller-headless-cli.md` → `0002-...`; `0030-mutation-file-level-reuse.md` → `0003-...`;
+   `0031-mutation-partial-runs-and-ratchet-comparability.md` → `0004-...`; `0032-mutation-contract-compatibility.md`
+   → `0005-...`; `0033-mutation-config-version-2-inline-marker-description.md` → `0006-...`;
+   `0034-ide-integration-tests-starter-driver.md` → `0007-...`. `0028-orchestrated-track-flow.md` stays as it is.
+2. **Release track pointer.** `mobile/app/docs/conductor_tracks/mutation-controller/mobile_mutationrelease_20261122/plan.md`:
+   Phase 4 → "done by `horde_extraction_20261222` in mutation-horde"; Phases 5-7 → "continued in mutation-horde as
+   `docs/conductor_tracks/release/horde_release_20261222/`", except Phase 7 "Delete `tool/mutation/` here", which stays
+   (item 8). Its entry in `conductor/tracks.md` (the "Mutation Test Runner public release" line) gets the same note.
+3. **IDE-tests track pointer.** `mobile/app/docs/conductor_tracks/mutation-controller/mobile_mutationidetests_20261210/plan.md`
+   Phase 4: the CI job is done in mutation-horde (`.github/workflows/ci.yml`, job `testUi`); the coverage rule was
+   written into the release plan's Phase 3 on 2026-12-19; the `-PintegrationIde=WS|RD` profile, the budget and the
+   track's reviews continue in `horde_release_20261222` Phase 5b. The track can then close and move to
+   `mobile/app/docs/conductor_tracks_completed/mutation-controller/`, with its `conductor/tracks.md` entry ticked.
+4. **Findings log pointer.** `mobile/app/docs/conductor_tracks/mutation-controller-findings.md`: a line at the top
+   saying open controller gaps are tracked in mutation-horde's `docs/known-issues.md`.
+5. **Remove `.github/workflows/mutation-testui.yml`.** Recreated here as the `testUi` job of `ci.yml`; it only runs on
+   `mobile/app/tool/mutation/**`, which nobody edits after the extraction.
+6. **Remove the plugin-version hook.** `.claude/hooks/plugin-version-bump.mjs` (enforces the dropped `x.y.z+w` scheme)
+   and its registrations at `.claude/settings.json:51` and `mobile/app/.claude/settings.json:51`.
+7. **Remove the `.mutation-controller.json` pre-commit guard.** `.githooks/pre-commit` holds only that guard (it runs
+   `RepoConfigTest` when `mobile/app/.mutation-controller.json` is staged): delete the file; `.githooks/commit-msg`
+   stays. `RepoConfigTest` is ported here as `DartFixtureConfigTest` and checks `validation/dart`.
+
+Also seen: `mobile/app/docs/conductor_tracks/mutation-controller/mobile_mutationsetupproblems_20261221/` has every task
+ticked but is still active and unticked in `conductor/tracks.md`; close it there when convenient.
+
+**After the first publication (release track `horde_release_20261222` Phase 7, owner, in the monorepo)**
+
+8. **Delete `mobile/app/tool/mutation/`** in one commit, with:
+   - the reviewer rule in `mobile/app/CLAUDE.md` (the "**Mutation plugin:** run the `mutation-plugin-reviewer`
+     agent..." bullet, lines 221-224);
+   - the `tool/mutation/**` excludes in `mobile/app/analysis_options.yaml` (lines 19-21);
+   - the plugin-dev agents and skills, now maintained here: `.claude/agents/{mutation-expert,mutation-plugin-reviewer,jetbrains-ux-expert}.md`,
+     `mobile/app/.claude/skills/new-mutation-adapter/` and the obsolete `mobile/app/.claude/skills/mutation-status/`
+     (keep any agent `mobile/app` still uses for its own dogfooding);
+   - the release and IDE-tests tracks moved to `mobile/app/docs/conductor_tracks_completed/mutation-controller/`
+     and `conductor/tracks.md` updated.
+   Then `mobile/app` runs a mutation run from the Marketplace-installed plugin, and `flutter analyze` and
+   `flutter test -r failures-only` are clean.
