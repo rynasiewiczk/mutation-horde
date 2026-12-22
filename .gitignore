@@ -10,7 +10,8 @@ __pycache__/
 *.pyc
 bin/
 ui/allure-results/
-# Starter's IDE downloads and test runs (:ui:testUi)
+# Starter's IDE downloads and test runs (:ui:testUi): out/ide-tests under the repository root
+/out/
 ui/out/
 
 # IDE and secrets
