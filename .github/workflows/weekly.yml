@@ -60,12 +60,16 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
       - id: verify
         continue-on-error: true
-        run: ./gradlew :ui:verifyPlugin -PverifierIde=${{ matrix.ide }} -PverifierTier=release --stacktrace
+        env:
+          IDE: ${{ matrix.ide }}
+        run: ./gradlew :ui:verifyPlugin "-PverifierIde=$IDE" -PverifierTier=release --stacktrace
       - name: smRunner watch
         id: sm
+        env:
+          IDE: ${{ matrix.ide }}
         run: |
           if grep -rqs "Access to unresolved class com.intellij.execution.testframework.sm" ui/build/reports/pluginVerifier \
-             && [[ "${{ matrix.ide }}" != PS-263* ]] && [[ "${{ matrix.ide }}" != PS-2026.3* ]]; then
+             && [[ "$IDE" != PS-263* ]] && [[ "$IDE" != PS-2026.3* ]]; then
             echo "unresolved=true" >> "$GITHUB_OUTPUT"
           fi
       - name: Report

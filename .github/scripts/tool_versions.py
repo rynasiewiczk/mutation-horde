@@ -64,6 +64,10 @@ def main(argv):
         "sjs_newest": newest(sjs),
         "dart_mutant_newest": dart_mutant_newest(),
     }
+    # The registries are external input and the workflows expand these values in a shell: plain versions only.
+    bad = {k: v for k, v in values.items() if not re.fullmatch(r"[0-9]+(\.[0-9]+)*([-+][0-9A-Za-z.]+)?", v or "")}
+    if bad:
+        raise SystemExit(f"not a plain version from the registries: {bad!r}")
     lines = [f"{k}={v}" for k, v in values.items()]
     print("\n".join(lines))
     if "--github-output" in argv:

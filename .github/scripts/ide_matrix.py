@@ -18,6 +18,8 @@ PRODUCTS = {"IIU": "IU", "PCP": "PY", "WS": "WS", "PS": "PS", "GO": "GO", "CL": 
 EAP = ("IIU", "PCP")
 OLDEST = "2025.3"
 ANDROID_OLDEST = "AI-2025.3.1.7"
+# What a notation may look like: the feeds are external input and the workflow passes each one to a shell.
+NOTATION = re.compile(r"[A-Z]{2}-[0-9][0-9.]*")
 
 
 def fetch(url):
@@ -55,6 +57,9 @@ def main(argv):
                 ides.append(f"{kind}-{eap['build']}")
     ides += [ANDROID_OLDEST, android_newest()]
     ides = list(dict.fromkeys(ides))
+    bad = [ide for ide in ides if not NOTATION.fullmatch(ide)]
+    if bad:
+        raise SystemExit(f"not a Plugin Verifier notation from the feeds: {bad!r}")
     print(json.dumps(ides))
     if "--github-output" in argv:
         with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as out:
