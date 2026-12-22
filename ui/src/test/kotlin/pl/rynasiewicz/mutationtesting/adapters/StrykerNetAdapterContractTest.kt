@@ -51,6 +51,9 @@ class StrykerNetAdapterContractTest {
             Files.writeString(manifest, pinned.replace(text) { "${it.groupValues[1]}$version${it.groupValues[2]}" })
         }
         check(exec(listOf("dotnet", "tool", "restore"), workspace) == 0) { "dotnet tool restore failed" }
+        // The adapter runs Stryker.NET behind a closed proxy (README, "Fail closed"), so a NuGet restore inside its
+        // build fails on a cold cache. Restore here, as a user's IDE build would have, so the run never needs the network.
+        check(exec(listOf("dotnet", "restore", "Fixture.sln"), workspace) == 0) { "dotnet restore of the fixture failed" }
         writeConfig()
     }
 
