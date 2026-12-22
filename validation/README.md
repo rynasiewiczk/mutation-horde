@@ -88,7 +88,7 @@ Known gaps: the CLI prints no "newly killed" line, so the oracle has `newlySurvi
   2/3 score (`--break 66` passes, `67` fails). `Constants` is a compile-time constant that javac inlines, so on the JVM it is
   never loaded; it still yields zero mutants (exit 3). Pricing/Discount/Tax use `int`, only Loops uses `long` (spec FR 1 says
   `long`; the goldens were recorded with this shape).
-  Findings (see IDEAS.md): `per-test-view` targets `Discount.java` because a directory target `src/main/java/shop` gave
+  Findings: `per-test-view` targets `Discount.java` because a directory target `src/main/java/shop` gave
   "No related tests ... nothing to run" on PIT, and the PIT report's `testFiles` maps each killer to its test source file (golden: `src/test/java/shop/DiscountTest.java`); `unknown-mutator-glob` ends exit 4 with no report and no `warning:` line because PIT stops at the engine stage when
   it generates zero mutants, before the listener is built (Constants differs: its mutants exist but none are generated for it
   by a filter). The goldens pin today's behaviour; the fixes will turn them into FAILs.
@@ -104,7 +104,7 @@ Known gaps: the CLI prints no "newly killed" line, so the oracle has `newlySurvi
   Stryker.NET-applicable scenario maps). `Codes` switches on literal case labels: Stryker.NET does not mutate const fields, and a mutated
   label is not a constant expression or duplicates another, so it is CompileError 2, RuntimeError 0. Only the TFM is pinned; the host SDK
   is whatever is installed (recorded on 10.0.102). Thresholds are bracketed around Pricing 50% (`--break 50` passes) and Discount 75%
-  (`--break 76` fails). Pricing shows 3 Ignored from Stryker's block-already-covered filter. `unknown-mutator-glob` asserts stdout (IDEAS.md).
+  (`--break 76` fails). Pricing shows 3 Ignored from Stryker's block-already-covered filter. `unknown-mutator-glob` asserts stdout: the adapter's warnings reach stdout, not `warning:` lines.
 - .NET fixture (parity Phase 4, mobile_mutationparity_20261122): Audit and Checkout were added for the `call`-rule scenario; `MathUtil` no longer carries its `// Stryker disable` comment in the tree, the `stryker-disable-comment` and `inline-marker` scenarios add it by patch (the comment on line 7 is the source named in the golden). `ignore-rule-equivalent` uses a rule with a mutator filter, so its mutants are tested and relabelled Ignored; the audit run has no scenario (the CLI cannot start one, as for PIT). Stryker.NET 5.0.0 treats any `baseline` section as switching baseline mode on, so the adapter writes one only when the user's config has it; a real run found this, the fake-runner tests could not. Adapter warnings appear on stdout (`stdoutContains`), not as `warning:` lines.
 
 ## Dogfooding gate helpers

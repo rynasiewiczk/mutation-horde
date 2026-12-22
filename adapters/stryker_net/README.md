@@ -255,4 +255,4 @@ generated `-f` file. No other reporter that sends data over the network is enabl
 
 ## Limits
 
-- **Folder targets.** A target that is a folder becomes one `--mutate` glob equal to the folder, which matches no file: the run exits 0 and every mutant reads "Removed by mutate filter" (Ignored, so there is no score). A target equal to a project's own folder is refused ("is not in a C# source project"). Name the files instead. Tracked in IDEAS.md.
+- **Folder targets.** A target that is a folder becomes one `--mutate` glob equal to the folder, which matches no file: the run exits 0 and every mutant reads "Removed by mutate filter" (Ignored, so there is no score). A target equal to a project's own folder is refused ("is not in a C# source project"). Name the files instead. To be opened as a GitHub issue with the release track's backlog items.
