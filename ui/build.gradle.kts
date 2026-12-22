@@ -133,6 +133,10 @@ tasks.named<Test>("testUi") {
     systemProperty("junit.jupiter.execution.timeout.testable.method.default", "15m")
     systemProperty("integration.fixtures.dir", layout.projectDirectory.dir("src/testUi/fixtures").asFile.path)
     outputs.upToDateWhen { false }
+    // Each scenario's start and result in the console, so a CI log shows where a slow or hung suite spent its time.
+    testLogging {
+        events("started", "passed", "skipped", "failed")
+    }
 }
 
 // Starter and Driver stay out of the classpaths of `test` and `adapterContractTest` (ADR 0007); checked by artifact
