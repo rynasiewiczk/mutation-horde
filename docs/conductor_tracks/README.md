@@ -51,9 +51,12 @@ Commits go to a feature branch, never straight to `main`.
 
 | Track | Group | Status | Summary |
 |---|---|---|---|
-| [`horde_extraction_20261222`](release/horde_extraction_20261222/plan.md) | release | in progress | Finish the extraction from the Photomatch monorepo: repo hygiene, tests and docs that assumed the monorepo, design record, process files, CI. |
-| [`horde_release_20261222`](release/horde_release_20261222/plan.md) | release | planned | The release work's open phases (CI release gates, IDE-tests leftovers, listing, changelog, signing, first publication); starts when the extraction track closes. |
+| [`horde_release_20261222`](release/horde_release_20261222/plan.md) | release | planned | The release work's open phases (CI release gates, IDE-tests leftovers, listing, changelog, signing, first publication); the extraction track is closed. |
 
 ### Completed
 
-None yet. Tracks completed before the extraction stay in the monorepo and are cited by name only.
+| Track | Group | Status | Summary |
+|---|---|---|---|
+| [`horde_extraction_20261222`](../conductor_tracks_completed/release/horde_extraction_20261222/plan.md) | release | done 2026-12-22 | Finish the extraction from the Photomatch monorepo: repo hygiene, tests and docs that assumed the monorepo, design record, process files, CI. |
+
+Tracks completed before the extraction stay in the monorepo and are cited by name only.

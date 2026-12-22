@@ -81,8 +81,9 @@ file, keep what holds for this repo, rewrite paths and names, and leave out mono
     Done 2026-12-22 on `fd2ed246..8dfac89a`: approve with changes; five findings, one "no coverage lost" confirmation; Consults required: none.
 - [x] Task: Address review findings
     Tests: (1) StrykerJS from an 8.3 short path: every `planReady` and `mutantTested` event names `src/math.js` and `runFinished.report` is workspace-relative (`short-path.test.mjs` red, then green; `node --test` 93/93); (2) ADR 0001 and ADR 0007 no longer state the Verifier, IDEA newest in `testUi` or the 15-minute budget as current fact, and the release plan's Verifier, `testUi` newest and budget tasks check the wording goes when they land; the PR workflow task runs `short-path.test.mjs` on Windows; (3) no personal machine path in the tree (`git grep` for the user folder and drive paths is empty); (4) the stale `handoff.md` is deleted; (5) an adapter's root `tests/` is left out of the bundle (`AdapterBundleTest`, `BundledAdaptersTest`; `./gradlew test` green).
-- [ ] Task: Final check from a clean clone
+- [x] Task: Final check from a clean clone
     Tests: `git clone` into a temp dir whose path holds a space; `./gradlew test` and `./gradlew :ui:buildPlugin` green with no monorepo next to it; `git grep -n "mobile/app\|tool/mutation\|Photomatch"` shows only test data, the scan allow-list and the documented origin lines; the track moves to `docs/conductor_tracks_completed/release/`.
+    Done 2026-12-22: clone of `b31cb8af` into a folder named `clean clone`, no monorepo beside it; `./gradlew test :ui:buildPlugin` green (`ui-1.0.0-dev.b31cb8a.zip`); `git grep` hits are test data (`DiffRunTest`, `shards_test.dart`, `spec-example.json`, ...), the `HardCodedScanTest` allow-list, and this track's and the release track's records of the extraction.
 
 ## Monorepo follow-ups (for the owner)
 

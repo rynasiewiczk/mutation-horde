@@ -10,7 +10,7 @@ contract conformance, ADR and clarity; the owner confirms it when the review is 
 ## State (2026-12-22)
 
 - Phases 0-3 are done (spec § Origin). Phase 4 (extraction) is replaced by
-  [`horde_extraction_20261222`](../horde_extraction_20261222/plan.md); this track starts once that track is closed.
+  [`horde_extraction_20261222`](../../../conductor_tracks_completed/release/horde_extraction_20261222/plan.md); this track starts once that track is closed.
 - Already in place: IPGP 2.20.1 (`build.gradle.kts`); `-PreleaseVersion` and `PluginVersion` (`ui/build.gradle.kts`);
   `.github/workflows/ci.yml` runs `./gradlew test` on Ubuntu and Windows, the Dart and StrykerJS adapter tests, the
   `validation/` unit tests and `:ui:testUi` on both OS; `ConfigSchemaProviderFactory` registers the bundled config
@@ -20,7 +20,7 @@ contract conformance, ADR and clarity; the owner confirms it when the review is 
 
 ## Phase 4: Extraction
 
-Replaced by [`horde_extraction_20261222`](../horde_extraction_20261222/plan.md). No tasks here.
+Replaced by [`horde_extraction_20261222`](../../../conductor_tracks_completed/release/horde_extraction_20261222/plan.md). No tasks here.
 
 ## Phase 5: CI and release gates
 Goal: a tag runs every gate and publishes only when all pass.

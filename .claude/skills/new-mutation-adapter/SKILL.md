@@ -88,8 +88,8 @@ separators). Write `spec.md` and `plan.md`.
 - **Spec**: Track id, a link to the plan, `**Flow:** manual` on a line of its own, Goal, Decisions (the rules
   from `track-template.md` and the choices from step 5, numbered), Research (step 5, with sources), Open
   questions (the drift list among them), Out, and Definition of done.
-- **Plan**: the style of the tracks already under `docs/conductor_tracks/` (for example
-  `release/horde_extraction_20261222/plan.md`, or its copy in `docs/conductor_tracks_completed/` once archived):
+- **Plan**: the style of the tracks already under `docs/conductor_tracks/` and `docs/conductor_tracks_completed/` (for example
+  `docs/conductor_tracks_completed/release/horde_extraction_20261222/plan.md`):
   - a header line `Spec: [spec.md](spec.md). Flow: manual.`, then the working rules: every task is worked tests
     first; every task's commit carries its record (what changed, why, what was verified) in the body and ends with
     `AI-Assisted: Claude`; work stops at each phase boundary until the owner says to go on;

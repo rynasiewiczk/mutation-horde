@@ -17,7 +17,7 @@ The release work was planned in the monorepo as track `mobile_mutationrelease_20
 compatibility tests, History migration, trust gate, first-run states, icons), adapter distribution (bundled
 reproducible listener, `-I` init script and `maven.repo.local.tail`, pinned ranges, adapter extraction) and the
 dogfooding gate. Its Phase 4 (extraction) is replaced by
-[`horde_extraction_20261222`](../horde_extraction_20261222/plan.md). This track carries its open Phases 5-7 and the
+[`horde_extraction_20261222`](../../../conductor_tracks_completed/release/horde_extraction_20261222/plan.md). This track carries its open Phases 5-7 and the
 decisions they rely on; the decisions are restated below, so nothing here needs the monorepo to be read.
 
 ## Goal
