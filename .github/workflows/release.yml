@@ -202,6 +202,36 @@ jobs:
           if-no-files-found: warn
           path: ui/build/reports/pluginVerifier
 
+  # The fast tier on the tagged commit itself (spec 15), as the PR workflow runs it: a tag whose commit fails it never
+  # publishes, whatever its CI run showed.
+  test:
+    name: gradle test (${{ matrix.os }})
+    needs: info
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+      - uses: gradle/actions/setup-gradle@v4
+      - run: ./gradlew test --stacktrace
+      - name: Upload test reports
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-test-reports-${{ runner.os }}
+          retention-days: 14
+          if-no-files-found: warn
+          path: |
+            */build/reports/tests/test
+            */build/test-results/test
+
   # The newest tool versions of the "newest" contract cells, read from the registries at release time (spec 13).
   tools:
     name: newest tool versions
@@ -230,17 +260,14 @@ jobs:
       matrix:
         os: [windows-latest, ubuntu-latest, macos-latest]
         cell: [oldest, newest]
-        # The oldest cell keeps .NET SDK 8 and adds 10 only because the fixture also targets net10.0; the newest cell
-        # runs the newest LTS SDK. Node 22 against the newest Node LTS.
+        # .NET: SDK 10 (the supported LTS) builds in both cells; SDK 8 is installed only for its .NET 8 runtime, which
+        # the adapter and the fixtures' net8.0 test projects run on (contract-tools default). Node 22 against the
+        # newest Node LTS.
         include:
           - cell: oldest
             node: "22"
-            dotnet: |
-              8.0.x
-              10.0.x
           - cell: newest
             node: lts/*
-            dotnet: 10.0.x
     env:
       ADAPTERS: pit,dart_mutant,stryker-net,strykerjs
       PIT: ${{ matrix.cell == 'oldest' && '1.30.0' || needs.tools.outputs.pit }}
@@ -252,7 +279,6 @@ jobs:
         with:
           adapters: ${{ env.ADAPTERS }}
           node-version: ${{ matrix.node }}
-          dotnet-version: ${{ matrix.dotnet }}
           strykerjs-version: ${{ matrix.cell == 'oldest' && '' || needs.tools.outputs.sjs }}
       - run: >
           ./gradlew adapterContractTest --stacktrace -PcontractAdapters=$ADAPTERS -PrequireTools=true
@@ -335,7 +361,7 @@ jobs:
   # upload is skipped and the release is a draft carrying the signed zip and its SHA-256.
   publish:
     name: sign and publish
-    needs: [info, build, verifier, verifier-phpstorm-263, contract, listener]
+    needs: [info, build, test, verifier, verifier-phpstorm-263, contract, listener]
     if: needs.info.outputs.dry_run == 'false'
     runs-on: ubuntu-latest
     timeout-minutes: 30

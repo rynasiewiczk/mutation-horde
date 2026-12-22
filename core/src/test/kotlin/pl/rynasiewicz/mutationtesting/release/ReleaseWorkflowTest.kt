@@ -66,7 +66,8 @@ class ReleaseWorkflowTest {
             assertTrue("secrets.$secret" in publish, secret)
         }
         val needs = Regex("""needs: \[([^]]+)]""").find(publish)!!.groupValues[1].split(',').map(String::trim).toSet()
-        assertTrue(needs.containsAll(setOf("build", "verifier", "contract", "listener")), needs.toString())
+        assertTrue(needs.containsAll(setOf("build", "test", "verifier", "verifier-phpstorm-263", "contract", "listener")), needs.toString())
+        assertTrue("./gradlew test" in jobs.getValue("test"), "the release reruns the fast tier on the tagged commit")
         assertTrue("if: needs.info.outputs.dry_run == 'false'" in publish, "a dry run never publishes")
         assertTrue("secrets." !in ci, "the PR workflow uses no secrets")
     }
@@ -84,6 +85,25 @@ class ReleaseWorkflowTest {
         val ui = text("ui/build.gradle.kts")
         assertTrue("tasks.publishPlugin { archiveFiles.setFrom(signed) }" in ui && "inputArchiveFile = signed" in ui)
         assertTrue("needs: info" in jobs.getValue("tools"), "the release matrix starts only for a valid tag")
+    }
+
+    @Test
+    fun `every Stryker_NET cell builds with SDK 10 and keeps the dotnet 8 runtime the net8_0 adapter runs on`() {
+        val action = text(".github/actions/contract-tools/action.yml")
+        val default = Regex("""(?s)dotnet-version:.*?default: \|\n((?:[ \t]+[0-9][0-9.x]*\n)+)""").find(action)!!.groupValues[1].lines().map(String::trim).filter(String::isNotEmpty)
+        assertEquals(listOf("8.0.x", "10.0.x"), default)
+        for (workflow in listOf(".github/workflows/ci.yml", ".github/workflows/release.yml", ".github/workflows/weekly.yml")) {
+            assertTrue("dotnet-version:" !in text(workflow), "$workflow overrides the contract-tools SDKs")
+        }
+    }
+
+    @Test
+    fun `the nightly link check is first-party and never gates`() {
+        val links = text(".github/workflows/links.yml")
+        val actions = Regex("""uses: (\S+)""").findAll(links).map { it.groupValues[1] }.toList()
+        assertEquals(listOf("actions/checkout@v4"), actions, "the link check adds no third-party action")
+        assertTrue(".github/scripts/check_links.py" in links && "continue-on-error: true" in links)
+        assertTrue("links.yml" !in release && "check_links" !in release, "the release never waits for the link check")
     }
 
     @Test

@@ -1,0 +1,36 @@
+name: links
+
+# Nightly link check of the docs (release spec 20). Never gates anything: a broken link opens or updates one issue.
+# The in-IDE links are checked offline on every PR by DocsLinksTest; here check_links.py (Python standard library, no
+# third-party action) follows every link in the docs and each DocsLinks template resolved at main. The conductor
+# tracks are working notes and are not checked.
+
+on:
+  schedule:
+    - cron: "41 3 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  links:
+    name: docs links
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: check
+        continue-on-error: true
+        run: python3 .github/scripts/check_links.py --report "$RUNNER_TEMP/links.md"
+      - name: Report broken links
+        if: steps.check.outcome == 'failure'
+        env:
+          RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          { echo "The nightly link check found broken links ($RUN)."
+            echo; cat "$RUNNER_TEMP/links.md"; } > "$RUNNER_TEMP/body.md"
+          .github/scripts/report-issue.sh "Broken documentation links" "$RUNNER_TEMP/body.md"

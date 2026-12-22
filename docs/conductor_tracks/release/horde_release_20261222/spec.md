@@ -108,7 +108,9 @@ These are settled; the plan cites them by number.
     pure Dart).
 13. **Tool versions:** PIT 1.30.0 and the newest 1.30.x, on Gradle and Maven (the Gradle preset takes a
     `-PpitestVersion` property). dart_mutant exactly 0.5.1, from its GitHub release asset with the SHA-256 hard-coded
-    in the workflow. Stryker.NET 5.0.0 and the newest 5.x, each on .NET SDK 8 and the newest LTS SDK. StrykerJS 10.1.1
+    in the workflow. Stryker.NET 5.0.0 and the newest 5.x, each built with .NET SDK 10 (the only supported SDK
+    since .NET 8 and 9 reached end of support on 2026-11-10), with the .NET 8 runtime installed for the adapter and the
+    fixtures' net8.0 test projects. StrykerJS 10.1.1
     (and the newest 10.x, warning expected) on Node 22 and the newest LTS with the vitest runner, JS and TS fixtures.
     Every cell asserts that `describe` reports the version under test. Weekly canary, non-gating, opens or updates an
     issue: newest PIT 1.30.x and newest minor, newest dart_mutant, newest Stryker.NET major, newest StrykerJS 10.x and
@@ -154,7 +156,7 @@ These are settled; the plan cites them by number.
     bundles the config schema, registers it with a `JsonSchemaProviderFactory` and never fetches a schema URL.
     SchemaStore: config schema only, once v1 and the config file name are final.
 20. In-IDE docs links point at the release tag, the version put in at build time. An offline unit test checks each
-    link's format, tag placeholder and that the target file exists; a nightly lychee run opens an issue on failure and
+    link's format, tag placeholder and that the target file exists; a nightly first-party link check opens an issue on failure and
     never gates.
 
 **Listing**
@@ -238,10 +240,9 @@ Recorded 2026-12-22 during Phase 5, for the owner to confirm:
   explicitly (oldest and newest of each: 22 jobs).
 - PhpStorm newest is 2026.3.2 (PS-263.9005.83). The exemption file is scoped to PS-263.7307.215; the PS-2026.3.2
   job runs without it and may fail the release until the owner smoke-tests that build. **Owner decision.**
-- The Stryker.NET fixture targets net8.0 and net10.0, so the "SDK 8" contract cell also installs SDK 10.
 - Flutter for CI is pinned to 3.44.4 (the spec names no version).
-- `lycheeverse/lychee-action` (nightly link check) is a third-party action, pinned by SHA. **Owner to confirm** the new
-  dependency.
+- **Decided 2026-12-22 (owner): the nightly link check is first-party** (`.github/scripts/check_links.py`, Python
+  standard library only) instead of lychee, so it adds no dependency.
 - `ReleaseTag` accepts only `vX.Y.Z` and `vX.Y.Z-beta.N`; any other pre-release suffix is refused.
 - Wizard fixtures may carry `verifiedTargets` when verification lists more targets than discovery (dart_mutant
   `plain`: `listTargets` also lists the `lib` folder, 3 against 2).
@@ -250,13 +251,12 @@ Recorded 2026-12-22 during Phase 5, for the owner to confirm:
 
 From the Phase 5 review (2026-12-22), open for the owner:
 
-- **SDK 8 is not exercised as the build SDK.** The "oldest" Stryker.NET cell installs SDK 8 and 10 and `dotnet`
-  picks 10; the cells are also diagonal (Stryker.NET 5.0.0 with SDK 8+10 and Node 22, the newest 5.x with SDK 10
-  and Node LTS), where spec 13 reads "each on .NET SDK 8 and the newest LTS SDK". Either pin SDK 8 in the oldest cell
-  (a temporary `global.json` and a net8.0-only build there) or accept this reading. **Owner decision.**
-- **The release workflow does not rerun the fast tier.** A tag on a main commit whose CI is red can publish; the
-  gates are the Verifier, contract, listener and signing jobs. Add `./gradlew test` to `publish.needs`, or require
-  the commit's `ci` run to be green, or accept. **Owner decision.**
+- **Decided 2026-12-22 (owner): .NET SDK 10 only** (spec 13 updated). SDK 8 stays installed in every Stryker.NET
+  cell for its .NET 8 runtime, because the adapter (`StrykerNetAdapter.csproj`) and the fixtures' test projects
+  target net8.0. Still open for the owner: retarget the adapter to net10.0, which also changes the `dotnet`
+  prerequisite hint ("SDK 8 or newer") users see.
+- **Decided 2026-12-22 (owner): the release workflow runs the fast tier.** Job `test` (`./gradlew test` on Ubuntu
+  and Windows) on the tagged commit; `publish` needs it.
 - **A retried `publish` can stick:** if `publishPlugin` succeeded and `gh release create` failed, a rerun fails at
   the Marketplace (duplicate version). RELEASING.md (Phase 6) gets the manual recovery: create the GitHub release by
   hand from the job's signed zip.

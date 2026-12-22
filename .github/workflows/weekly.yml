@@ -144,7 +144,6 @@ jobs:
         with:
           adapters: pit,stryker-net,strykerjs
           node-version: lts/*
-          dotnet-version: 10.0.x
           strykerjs-version: ${{ steps.v.outputs.sjs_newest }}
       - id: run
         continue-on-error: true
