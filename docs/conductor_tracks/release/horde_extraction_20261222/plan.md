@@ -18,7 +18,7 @@ file, keep what holds for this repo, rewrite paths and names, and leave out mono
 - [x] Task: Stop tracking machine files and fix `.gitignore`
     Tests: `git ls-files local.properties` is empty; `.gitignore` lists `local.properties` and `ui/out/`; `git check-ignore` matches `local.properties` and a path under `ui/out/` (Starter's cache and test runs, `ui/out/ide-tests/`).
     Note: owner said yes (Clarifications). The file stays on disk. The `mutation-reports/*` lines go with `run.sh` (Phase 3, "Drop the pre-controller scripts").
-- [ ] Task: Rename the Gradle root project to `mutation-horde`
+- [x] Task: Rename the Gradle root project to `mutation-horde`
     Tests: `settings.gradle.kts` has `rootProject.name = "mutation-horde"`; `./gradlew test` green; the plugin zip name and the `mutation-controller` launcher name are unchanged (checked in `ui/build/distributions/` and `cli/build/install/`).
 
 ## Phase 2: Tests that assume the monorepo

@@ -1,4 +1,4 @@
-rootProject.name = "dart-mutation-testing"
+rootProject.name = "mutation-horde"
 
 pluginManagement {
     repositories {
