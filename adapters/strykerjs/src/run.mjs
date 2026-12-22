@@ -1,6 +1,6 @@
-import { mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { dirname, isAbsolute, join, resolve } from 'node:path';
+import { basename, dirname, isAbsolute, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { FALLBACK_MUTATE, buildRun } from './config.mjs';
 import { CORE_PACKAGE, failureMessage, installedCoreVersion } from './describe.mjs';
@@ -81,10 +81,25 @@ function parseJson(text, name) {
   }
 }
 
+/**
+ * The long form of [path] (no 8.3 short names), for a path that may not exist yet: its deepest existing ancestor
+ * is resolved and the rest appended.
+ */
+function longPath(path) {
+  const abs = resolve(path);
+  if (existsSync(abs)) return realpathSync.native(abs);
+  const parent = dirname(abs);
+  return parent === abs ? abs : join(longPath(parent), basename(abs));
+}
+
 /** Runs StrykerJS for the controller. Resolves to the number of warnings emitted. */
-export async function run({ workspace, params, env = process.env, importCore = (url) => import(url) }) {
-  const eventsFile = resolve(workspace, params.eventsFile);
-  const reportPath = isAbsolute(params.reportPath) ? params.reportPath : resolve(workspace, params.reportPath);
+export async function run({ workspace: given, params, env = process.env, importCore = (url) => import(url) }) {
+  // One long form for every path: Stryker builds file names from the cwd, which must be the long path (from an
+  // 8.3 short one, C:\\Users\\RUNNER~1\\..., Vitest's related-files lookup finds no test), and a short root
+  // would not prefix them.
+  const workspace = longPath(given);
+  const eventsFile = longPath(resolve(workspace, params.eventsFile));
+  const reportPath = isAbsolute(params.reportPath) ? longPath(params.reportPath) : resolve(workspace, params.reportPath);
   const emit = (event) => appendEvent(eventsFile, event);
   const warn = (message) => emit({ type: 'warning', message });
 
@@ -130,8 +145,7 @@ export async function run({ workspace, params, env = process.env, importCore = (
   rmSync(reportPath, { force: true });
   let failure;
   try {
-    // The long path: from an 8.3 short one (C:\\Users\\RUNNER~1\\...) Vitest's related-files lookup finds no test.
-    process.chdir(realpathSync.native(workspace));
+    process.chdir(workspace);
     const { Stryker } = await importCore(coreEntry(workspace));
     await new Stryker({ configFile }).runMutationTest();
   } catch (e) {

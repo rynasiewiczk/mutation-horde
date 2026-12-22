@@ -34,10 +34,17 @@ test('a workspace given as an 8.3 short path still runs its tests', { skip: proc
     const reportPath = join(short, 'out', 'report.json');
     const eventsFile = join(short, 'events.ndjson');
     const exit = await run({ workspace: short, params: { reportPath, eventsFile, target: 'src/math.js' }, env: {} });
-    const finished = readFileSync(eventsFile, 'utf8').trim().split('\n').map((l) => JSON.parse(l)).find((e) => e.type === 'runFinished');
+    const events = readFileSync(eventsFile, 'utf8').trim().split('\n').map((l) => JSON.parse(l));
+    const finished = events.find((e) => e.type === 'runFinished');
     assert.equal(exit, 0, JSON.stringify(finished));
     const report = JSON.parse(readFileSync(reportPath, 'utf8'));
     assert.ok(report.files['src/math.js'].mutants.some((m) => m.status === 'Killed'));
+    // Live events and the report path are workspace-relative too, not rebased from the long path onto the short one.
+    assert.equal(finished.report, 'out/report.json');
+    const planned = events.find((e) => e.type === 'planReady').mutants.map((m) => m.file);
+    const tested = events.filter((e) => e.type === 'mutantTested').map((e) => e.file);
+    assert.ok(tested.length > 0);
+    assert.deepEqual([...new Set([...planned, ...tested])], ['src/math.js']);
   } finally {
     rmSync(parent, { recursive: true, force: true });
   }
