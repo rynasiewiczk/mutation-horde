@@ -1,4 +1,4 @@
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, isAbsolute, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -130,7 +130,8 @@ export async function run({ workspace, params, env = process.env, importCore = (
   rmSync(reportPath, { force: true });
   let failure;
   try {
-    process.chdir(workspace);
+    // The long path: from an 8.3 short one (C:\\Users\\RUNNER~1\\...) Vitest's related-files lookup finds no test.
+    process.chdir(realpathSync.native(workspace));
     const { Stryker } = await importCore(coreEntry(workspace));
     await new Stryker({ configFile }).runMutationTest();
   } catch (e) {
