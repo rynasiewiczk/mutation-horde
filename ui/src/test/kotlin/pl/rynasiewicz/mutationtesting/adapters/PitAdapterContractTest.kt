@@ -120,6 +120,9 @@ class PitAdapterContractTest {
         // Maven 3.8 leaves *.lastUpdated markers of the failed lookup; no listener jar may arrive.
         val listenerJars = localRepo.resolve("pl/rynasiewicz").toFile().walkTopDown().filter { it.name.endsWith(".jar") }.toList()
         assertEquals(emptyList<java.io.File>(), listenerJars, "the listener never reaches the user's repository")
+        // Failed for the right reason: Maven looked the listener up and did not find it (not a download or build error).
+        val missed = localRepo.resolve("pl/rynasiewicz/mutationtesting/pit-listener").toFile().walkTopDown().filter { it.name.endsWith(".lastUpdated") }.toList()
+        assertTrue(missed.isNotEmpty(), "describe failed, but not on the missing pit-listener: no lookup marker under $localRepo")
     }
 
     @Test

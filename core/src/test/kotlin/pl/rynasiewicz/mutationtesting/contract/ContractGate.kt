@@ -76,6 +76,16 @@ object ContractGate {
         val tool = runCatching { ConfigJson.read(document)["tool"] }.getOrNull() ?: return
         val name = tool["name"]?.asText() ?: return
         val version = tool["version"]?.asText() ?: return
+        checkTool(name, version, expected, log)
+    }
+
+    /** [checkDescribe] for a tool already read from a describe document (the wizard's verification shows it). */
+    fun checkTool(
+        name: String,
+        version: String,
+        expected: Map<String, String> = expectedToolVersions(),
+        log: Path? = System.getProperty("mutation.describeLog")?.takeIf { it.isNotBlank() }?.let(Path::of),
+    ) {
         log?.let {
             Files.createDirectories(it.toAbsolutePath().parent)
             Files.writeString(it, "$name=$version\n", StandardOpenOption.CREATE, StandardOpenOption.APPEND)

@@ -8,6 +8,7 @@ import pl.rynasiewicz.mutationtesting.config.LayerSource
 import pl.rynasiewicz.mutationtesting.config.BuiltInDefaults
 import pl.rynasiewicz.mutationtesting.config.ConfigJson
 import pl.rynasiewicz.mutationtesting.config.ConfigMerge
+import pl.rynasiewicz.mutationtesting.contract.ContractGate
 import java.nio.file.Files
 import java.nio.file.Path
 import java.nio.file.StandardCopyOption
@@ -115,6 +116,32 @@ object WizardFixtures {
             else -> error("$fixture is not a PIT fixture")
         }
         return hint
+    }
+
+    /**
+     * Pins the tool versions a materialized fixture's build files name to the ones this contract run tests ([expected],
+     * from `-PexpectToolVersions`), so the release matrix's oldest and newest cells (spec 13) run what they claim:
+     * `pitestVersion` in a Gradle build, the PIT artifacts and the `pitestVersion` property in a pom, `dotnet-stryker`
+     * in a local tool manifest. A tool not in [expected] keeps the fixture's own version. Returns the files changed.
+     */
+    fun pinToolVersions(project: Path, expected: Map<String, String> = ContractGate.expectedToolVersions()): List<Path> {
+        val pins = buildList {
+            expected["pitest"]?.let { v ->
+                add(Triple("build.gradle.kts", Regex("""(pitestVersion\s*=\s*")[^"]+(")"""), v))
+                add(Triple("pom.xml", Regex("""(<pitestVersion>)[^<]+(</pitestVersion>)"""), v))
+                add(Triple("pom.xml", Regex("""(<artifactId>(?:pitest-maven|pitest-entry|pitest)</artifactId>\s*<version>)[^<$]+(</version>)"""), v))
+            }
+            expected["dotnet-stryker"]?.let { v ->
+                add(Triple(".config/dotnet-tools.json", Regex("""("dotnet-stryker":\s*\{\s*"version":\s*")[^"]+(")"""), v))
+            }
+        }
+        return pins.mapNotNull { (name, pattern, version) ->
+            val file = project.resolve(name)
+            if (!Files.isRegularFile(file)) return@mapNotNull null
+            val text = Files.readString(file)
+            val pinned = pattern.replace(text) { it.groupValues[1] + version + it.groupValues[2] }
+            if (pinned == text) null else file.also { Files.writeString(it, pinned) }
+        }.distinct()
     }
 
     /**

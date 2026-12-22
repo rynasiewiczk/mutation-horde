@@ -63,6 +63,8 @@ class WizardFixtureVerificationTest {
             Files.createDirectories(project.resolve(".mvn"))
             Files.writeString(project.resolve(".mvn/maven.config"), "-Dmaven.repo.local=${localRepo.invariantSeparatorsPathString}\n")
         }
+        // The tool version this run tests (release matrix cells), not the one the fixture's build happens to name.
+        WizardFixtures.pinToolVersions(project)
         val generated = WizardFixtures.generate(fixture, project)
         Files.writeString(project.resolve(ConfigFiles.COMMITTED), ConfigJson.mapper.writeValueAsString(generated.committed))
         Files.writeString(project.resolve(ConfigFiles.LOCAL), ConfigJson.mapper.writeValueAsString(generated.local))
@@ -78,6 +80,9 @@ class WizardFixtureVerificationTest {
 
         val steps = assertInstanceOf(WizardVerification.Result.Checked::class.java, result).steps
         assertEquals(emptyList<WizardVerification.Step>(), steps.filterNot { it.ok }, steps.toString())
+        // describe's identity line ends in "(<tool> <version>)" when the adapter names its tool.
+        val describe = steps.single { it.name == WizardVerification.DESCRIBE }.message
+        Regex("""\((\S+) (\S+)\)$""").find(describe)?.destructured?.let { (tool, version) -> ContractGate.checkTool(tool, version) }
         val targets = steps.single { it.name == WizardVerification.TARGETS }.message
         // An adapter's listTargets may also list folders (dart_mutant lists lib/): `verifiedTargets` then holds its count.
         val expectedTargets = (fixture.expected["verifiedTargets"] ?: fixture.expected["targets"]).asInt()
