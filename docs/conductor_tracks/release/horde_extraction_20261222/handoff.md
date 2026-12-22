@@ -9,7 +9,11 @@ Written 2026-12-22 for a fresh agent. Track `horde_extraction_20261222`: read [s
 - Phase 0 is done: the owner approved the spec and answered the four open questions (spec § Clarifications).
 - Phase 1 is done (2026-12-22): `0fe165d4` untracks `local.properties` and ignores it and `ui/out/`; `f0ddf865`
   renames the root project to `mutation-horde` (`./gradlew test :ui:buildPlugin :cli:installDist` green).
-- **Phase 2 is not started. Do not start a phase without the owner's go-ahead,** and stop at every phase boundary
+- Phase 2 is done (2026-12-22): `57e89430` ports `WizardEquivalenceTest` (now in `core`) and `RepoConfigTest`
+  (now `DartFixtureConfigTest`) to `validation/dart` via `mutation.dartFixtureDir`; `7d6aeced` runs
+  `DartMutantAdapterContractTest` on a scratch git copy of `validation/dart`; `0dc351ce` points
+  `jobs_option_test.dart` at the bundled descriptor.
+- **Phase 3 is not started. Do not start a phase without the owner's go-ahead,** and stop at every phase boundary
   for them to check (conductor rule).
 
 ## The two repositories
@@ -77,6 +81,5 @@ references in code and docs must be rewritten in the same task (`git grep -n "AD
 
 ## Next step
 
-Ask the owner whether to start Phase 2 (tests that assume the monorepo: `mutation.appDir`, port or delete
-`RepoConfigTest` / `WizardEquivalenceTest` / the hand-written-config case, fix `DartMutantAdapterContractTest` and
-`jobs_option_test.dart`).
+Ask the owner whether to start Phase 3 (legacy scripts and spikes: move `history.dart` / `import_graph.dart` into
+the Dart adapter, drop the pre-controller scripts, move `spikes/stryker_net/fixture` and remove `spikes/`).
