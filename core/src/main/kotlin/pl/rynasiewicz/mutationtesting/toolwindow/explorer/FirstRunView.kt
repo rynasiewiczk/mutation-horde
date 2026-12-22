@@ -6,6 +6,7 @@ import pl.rynasiewicz.mutationtesting.config.ConfigVersionGuard
 import pl.rynasiewicz.mutationtesting.config.FileLocation
 import pl.rynasiewicz.mutationtesting.config.LocatedError
 import pl.rynasiewicz.mutationtesting.controller.StartFailure
+import pl.rynasiewicz.mutationtesting.release.DocsLinks
 import pl.rynasiewicz.mutationtesting.run.ExecutionPolicy
 import java.nio.file.Path
 
@@ -73,7 +74,8 @@ object FirstRunView {
     /** [rootsEmpty] and [searching] say whether the tree has rows and whether a search filter is typed. */
     class Inputs(val projectRoot: Path, val loaded: Loaded, val rootsEmpty: Boolean, val searching: Boolean)
 
-    const val LEARN_MORE_URL = "https://github.com/rynasiewiczk/mutation-horde#readme"
+    /** The README of the release this build is (release spec 20). */
+    val LEARN_MORE_URL: String get() = DocsLinks.resolve(DocsLinks.README)
 
     /** Whether targets are listed at all: never without a config, never before trust. */
     fun listsTargets(trusted: Boolean, hasConfig: Boolean): Boolean = hasConfig && trusted

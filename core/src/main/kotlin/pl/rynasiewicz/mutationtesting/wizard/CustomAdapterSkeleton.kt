@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.node.ObjectNode
 import pl.rynasiewicz.mutationtesting.config.ConfigJson
 import pl.rynasiewicz.mutationtesting.config.ConfigSchema
 import pl.rynasiewicz.mutationtesting.config.ConfigVersionGuard
+import pl.rynasiewicz.mutationtesting.release.DocsLinks
 import java.nio.file.Path
 
 /** A custom-adapter workspace to finish by hand, and the guide the wizard links beside it. */
@@ -15,7 +16,8 @@ data class CustomSkeleton(val workspace: ObjectNode, val guide: String)
  * safe assumption for an unknown tool: the controller snapshots and restores the target files.
  */
 object CustomAdapterSkeleton {
-    const val AUTHORING_GUIDE = "https://github.com/rynasiewiczk/mutation-horde/blob/main/docs/adapter-authoring.md"
+    /** The adapter-authoring guide of the release this build is (release spec 20). */
+    val AUTHORING_GUIDE: String get() = DocsLinks.resolve(DocsLinks.ADAPTER_AUTHORING)
 
     fun create(name: String, root: String): CustomSkeleton {
         val workspace = ConfigJson.mapper.createObjectNode().put("name", name).put("root", root)

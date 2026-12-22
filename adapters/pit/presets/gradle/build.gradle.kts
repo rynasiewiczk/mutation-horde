@@ -26,6 +26,8 @@ sourceSets {
         resources.srcDir(core.dir("src/main/resources"))
         // Written by core/'s `bundleAdapters`; tests read bundled-adapters/ from the classpath.
         resources.srcDir(core.dir("build/generated/bundled-adapters"))
+        // Written by core/'s `generateDocsTag`; DocsLinks reads docs-tag.properties from the classpath.
+        resources.srcDir(core.dir("build/generated/docs-tag"))
     }
     test {
         kotlin.srcDir(ui.dir("src/test/kotlin"))

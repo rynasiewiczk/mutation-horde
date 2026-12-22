@@ -249,6 +249,21 @@ jobs:
             echo "contract=false" >> "$GITHUB_OUTPUT"
           fi
 
+  # A published schema major never changes (spec 19): no file under schema/<name>/vN that the base has may change.
+  published-schemas:
+    name: published schemas unchanged
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - env:
+          BASE: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          if [ -z "$BASE" ] || ! git cat-file -e "$BASE^{commit}" 2>/dev/null; then echo "no base commit; nothing to compare"; exit 0; fi
+          .github/scripts/check-published-schemas.sh "$BASE"
+
   # Adapter contract tests against the real tools (spec 12): Windows runs every adapter; Linux runs PIT (Gradle and
   # Maven), StrykerJS and the wizard verification of those. -PcontractAdapters selects the families (ContractGate).
   contract:

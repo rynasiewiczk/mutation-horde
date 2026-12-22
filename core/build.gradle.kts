@@ -105,6 +105,19 @@ val bundleAdapters by tasks.registering {
         root.resolve("index.json").writeText(groovy.json.JsonOutput.toJson(buildOutput.keys.toList()))
     }
 }
+// The tag the in-IDE docs links point at (DocsLinks, release spec 20): the release tag the release workflow passes as
+// -PreleaseTag, `main` for a local build.
+val docsTagDir = layout.buildDirectory.dir("generated/docs-tag")
+val generateDocsTag by tasks.registering {
+    description = "Writes the docs links' tag (-PreleaseTag, else main) into the controller's resources."
+    val tag = providers.gradleProperty("releaseTag").orElse("main")
+    inputs.property("tag", tag)
+    outputs.dir(docsTagDir)
+    doLast {
+        docsTagDir.get().file("docs-tag.properties").asFile.apply { parentFile.mkdirs() }.writeText("tag=${tag.get()}\n")
+    }
+}
 sourceSets.main {
     resources.srcDir(files(bundledAdaptersDir).builtBy(bundleAdapters))
+    resources.srcDir(files(docsTagDir).builtBy(generateDocsTag))
 }
