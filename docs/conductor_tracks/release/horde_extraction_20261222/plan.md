@@ -60,10 +60,11 @@ file, keep what holds for this repo, rewrite paths and names, and leave out mono
 
 ## Phase 5: CI
 
-- [ ] Task: PR workflow `.github/workflows/ci.yml`
+- [x] Task: PR workflow `.github/workflows/ci.yml`
     Tests: on pull requests and pushes to `main`: `./gradlew test` on Ubuntu and Windows (JDK 21 Temurin); Dart adapter `dart test` after `dart pub get`; StrykerJS adapter `node --test`; Python `unittest` of `validation/`; permissions `contents: read`; no secrets used; green on a first PR.
-- [ ] Task: `testUi` job, recreated from `monorepo:.github/workflows/mutation-testui.yml` and the IDE-tests track's open Phase 4
+- [x] Task: `testUi` job, recreated from `monorepo:.github/workflows/mutation-testui.yml` and the IDE-tests track's open Phase 4
     Tests: `:ui:testUi` on Ubuntu (xvfb) and Windows; Starter cache at `out/ide-tests/cache` (repository root; the first CI run showed Starter writes there, not under `ui/`) keyed by OS, IDE version and `ui/build.gradle.kts`; IDE logs, screenshots and reports uploaded on failure only, never the cache; pnpm on PATH for the wizard scenario; `-PintegrationIde` never selected; 45-minute timeout; a deliberately failing scenario on a throwaway branch uploads the log artifact.
+    Done 2026-12-22: green on PR #1 (run 51051379796, all seven jobs); the throwaway PR #2 uploaded `testui-logs-Windows` with `idea.log` and screenshots. CI found and the track fixed: missing executable bits (`gradlew`, PIT listener `gradlew`, scripts), the shard-lock pid offset on Linux, stale jvm patches, a Windows-only `FingerprintTest`, StrykerJS failing from an 8.3 short path, and the Windows runner's 1024x768 screen; Starter writes to `out/ide-tests` at the repository root. Suite time: about 28 minutes on Windows, 24 on Linux.
     Note: the IDE-tests track's remaining items that are not CI (coverage rule into the release track, its own reviews) go to the release track's task list in Phase 6.
 
 ## Phase 6: Release track handover

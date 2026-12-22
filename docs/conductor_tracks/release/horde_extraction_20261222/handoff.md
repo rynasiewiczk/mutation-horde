@@ -16,7 +16,10 @@ Written 2026-12-22 for a fresh agent. Track `horde_extraction_20261222`: read [s
 - Phase 3 is done (2026-12-22): `bf9edc17` moves `history.dart` to `adapters/dart_mutant/test/support/` and drops
   the root `import_graph.dart` copy; `5442a441` drops the pre-controller scripts; `2cf5ae92` moves the Stryker.NET
   fixture and its `dotnet-tools.json` to `adapters/stryker_net/tests/` and removes `spikes/`.
-- **Phase 4 is not started. Do not start a phase without the owner's go-ahead,** and stop at every phase boundary
+- Phases 4 and 5 are done (2026-12-22): design record and process files; CI in `.github/workflows/ci.yml`, green
+  on draft PR #1 (`chore/finish-extraction` pushed). Throwaway PR #2 (`throwaway/ci-testui-failure`) served the
+  log-upload check.
+- **Phase 6 is not started. Do not start a phase without the owner's go-ahead,** and stop at every phase boundary
   for them to check (conductor rule).
 
 ## The two repositories
