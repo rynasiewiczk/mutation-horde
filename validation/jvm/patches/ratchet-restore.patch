@@ -1,5 +1,5 @@
 diff --git a/src/test/java/shop/PricingTest.java b/src/test/java/shop/PricingTest.java
-index 7f16edc..f3d50b6 100644
+index ed57265..92dbebe 100644
 --- a/src/test/java/shop/PricingTest.java
 +++ b/src/test/java/shop/PricingTest.java
 @@ -9,6 +9,8 @@ class PricingTest {
@@ -10,4 +10,4 @@ index 7f16edc..f3d50b6 100644
 +    assertEquals(6, Pricing.total(List.of(1, 2, 3)));
      assertEquals(0, Pricing.total(List.of(-4, 4)));
    }
- }
+ 
