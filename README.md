@@ -146,6 +146,14 @@ directory whose path holds a space. It is not part of `check` or `test`. The fir
 in `out/` at the repository root, git-ignored). The IDE and Starter version is set once, in `ui/build.gradle.kts`
 (`integrationIdeVersion`, shared with the compile target).
 
+- `-PtestUiIdeVersion=<release>` starts another IntelliJ IDEA release (CI runs 2025.3 and the newest).
+- `-PtestUiShard=<n>` runs only shard n of `ui/src/testUi/shards.properties`, as each CI job does. A new scenario class
+  goes into exactly one shard; a sharded run fails otherwise.
+- `-PintegrationIde=WS` (WebStorm) or `RD` (Rider) runs the smoke scenario on your own licensed IDE, locally only:
+  set `MUTATION_IT_LICENSE` to the path of your licence key file, and add `-PintegrationIdePath=<install dir>` to use
+  an installed IDE instead of a download. Without the licence `checkIntegrationIde` fails before any scenario starts.
+  Never commit or print the key.
+
 ## CI
 
 `mutation-controller run` is the headless front-end (ADR 0002). Run it from the project root.

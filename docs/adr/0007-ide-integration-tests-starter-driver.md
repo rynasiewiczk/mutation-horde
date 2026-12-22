@@ -27,8 +27,8 @@ CI)** -> CLI oracles on pinned third-party projects (developer-run) -> human dog
 ## Decision
 
 **The IntelliJ Platform Gradle Plugin's `testUi` suite (2.20.x), source set `src/testUi` and task `testUi`, in
-`ui/`**, starts IntelliJ IDEA 2025.3 (the plugin's `sinceBuild` 253) with the zip from `buildPlugin` installed, on a
-fixture copy in a fresh temp directory whose path holds a space.
+`ui/`**, starts IntelliJ IDEA (2025.3, the plugin's `sinceBuild` 253, unless a newer release is selected) with the
+zip from `buildPlugin` installed, on a fixture copy in a fresh temp directory whose path holds a space.
 
 - **Versions pinned in one place** (`ui/build.gradle.kts`); a Starter/Driver version bump is its own commit.
 - **Gradle scoping.** Starter, Driver and JUnit come with the plugin's `testUi` suite and sit on its configurations
@@ -45,21 +45,27 @@ fixture copy in a fresh temp directory whose path holds a space.
 - **Fixtures** are separate copies under `ui/src/testUi/fixtures/` (outside `resources/`, so not on a classpath; a
   copy skips `node_modules`, reports, `HISTORY.md` and local config), pinned exactly, lockfile committed, installed
   with `npm ci`.
-- **Budget:** suite under 15 minutes per OS. Not met yet: about 28 minutes on Windows and 24 on Linux in CI
-  (2026-12-22); the release track's budget task brings it down or raises it here.
+- **Budget:** under 15 minutes per CI job. The suite takes about 40 minutes on a Windows runner and 22 on Linux
+  (2026-12-22), so CI runs it in shards: `-PtestUiShard=<n>` runs the scenario classes listed for shard n in
+  `ui/src/testUi/shards.properties`, every test class in exactly one shard (the `testUi` task checks it), one CI job
+  per shard. A scenario that pushes a shard over the budget moves to another shard or a new one.
 
 **Product split:**
 
-- **CI:** IntelliJ IDEA (2025.3 and newest; CI runs 2025.3 only until the release track adds newest) on Windows
-  and Linux; IDEA runs the plugin on the free tier. Android
-  Studio too once a release on platform build >= 253 is confirmed.
-- **Local only** (`-PintegrationIde=WS|RD`, developer's own licence, never selected in CI): WebStorm, and Rider once
-  Starter is shown to drive it (until then Rider is covered by human sessions only). A licence key is a secret: CI
-  secret store only, never in code or logs. In CI the Plugin Verifier covers WebStorm (newest) on every pull
-  request; it does not start an IDE.
+- **CI:** IntelliJ IDEA 2025.3 and the newest release (the newest IU the Plugin Verifier job checks) on Windows and
+  Linux, the release a Gradle property (`-PtestUiIdeVersion`); the plugin is built against 2025.3 either way. IDEA
+  runs the plugin on the free tier. Android Studio too once a release on platform build >= 253 is confirmed.
+- **Local only** (`-PintegrationIde=WS|RD`, never selected in CI): the smoke scenario on WebStorm, and on Rider once
+  Starter is shown to drive it (until then Rider is covered by human sessions only), with the developer's own
+  licence: `MUTATION_IT_LICENSE` names the licence key file, which the test copies into the test IDE's config
+  directory; `-PintegrationIdePath` uses an installed IDE instead of a download. Without a licence the
+  `checkIntegrationIde` task fails, naming it, before any scenario starts. A licence key is a secret: never in code,
+  the repository or logs. In CI the Plugin Verifier covers WebStorm (newest) on every pull request; it does not start
+  an IDE.
 
 ## Consequences
 
 - Experimental Driver API: one wrapper class per UI area, so a break stays local.
 - Timing: wait on state transitions with timeouts, never fixed sleeps.
-- A CI job on Windows and Linux runs `testUi` in the PR workflow; IDE downloads are cached per product and build.
+- The PR workflow runs `testUi` in one job per OS (Windows, Linux), IDEA release and shard; IDE downloads are cached
+  per OS and release.

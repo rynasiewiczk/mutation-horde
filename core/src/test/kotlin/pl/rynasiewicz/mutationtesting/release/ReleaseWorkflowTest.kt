@@ -146,7 +146,25 @@ class ReleaseWorkflowTest {
     }
 
     @Test
-    fun `the PR workflow never selects the local-only IDE profile`() {
-        assertTrue("integrationIde=" !in ci && "-PintegrationIde" !in release)
+    fun `no workflow selects the local-only IDE profile`() {
+        val workflows = Files.list(root.resolve(".github/workflows")).use { s -> s.filter { it.fileName.toString().endsWith(".yml") }.toList() }
+        assertTrue(workflows.size >= 4, workflows.toString())
+        for (workflow in workflows) {
+            // Comments may name the profile, as ci.yml's header does; only what runs counts.
+            val text = Files.readAllLines(workflow).filterNot { it.trimStart().startsWith("#") }.joinToString("\n")
+            assertTrue("integrationIde" !in text && "MUTATION_IT_LICENSE" !in text, "$workflow selects the local-only IDE profile (ADR 0007)")
+        }
+    }
+
+    @Test
+    fun `testUi runs every shard on both OSes, on IntelliJ IDEA 2025_3 and the newest release the Verifier checks`() {
+        val job = jobs(ci).getValue("testui")
+        fun list(key: String) = Regex("""(?m)^\s+$key: \[([^]]+)]""").find(job)?.groupValues?.get(1)?.split(',')?.map { it.trim().trim('"') }.orEmpty()
+        assertEquals(listOf("ubuntu-latest", "windows-latest"), list("os"))
+        val shards = java.util.Properties().apply { Files.newBufferedReader(root.resolve("ui/src/testUi/shards.properties")).use(::load) }.stringPropertyNames()
+        assertEquals(shards, list("shard").toSet(), "the matrix runs exactly the shards of ui/src/testUi/shards.properties")
+        val newestIu = matrixIdes(jobs(ci).getValue("verifier")).filter { it.startsWith("IU-") }.map { it.removePrefix("IU-") }.maxBy { v -> (v.split('.').map(String::toInt) + listOf(0, 0, 0)).take(3).fold(0L) { a, p -> a * 1000 + p } }
+        assertEquals(listOf("2025.3", newestIu), list("idea"))
+        assertTrue("-PtestUiIdeVersion=\${{ matrix.idea }} -PtestUiShard=\${{ matrix.shard }}" in job)
     }
 }

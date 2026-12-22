@@ -1,4 +1,5 @@
 import java.time.Duration
+import java.util.Properties
 import org.jetbrains.intellij.platform.gradle.TestFrameworkType
 
 import pl.rynasiewicz.mutationtesting.release.PluginVersion
@@ -176,12 +177,68 @@ val adapterContractTest by tasks.registering(Test::class) {
 
 // Real IDE with the built zip installed (ADR 0007): the platform plugin's UI-test suite, src/testUi.
 // Slow and needs a large IDE download on a cold cache, so it is not part of `check`; run it with
-// `./gradlew :ui:testUi`. The suite sets path.to.build.plugin and ide.test.version.
+// `./gradlew :ui:testUi`. The suite sets path.to.build.plugin and ide.test.version (integrationIdeVersion).
+//
+// -PtestUiIdeVersion=<release>: the IntelliJ IDEA release the scenarios start instead of integrationIdeVersion (CI runs
+//   2025.3 and the newest release); the plugin is still built against integrationIdeVersion.
+// -PtestUiShard=<n>: only the scenario classes of shard n in src/testUi/shards.properties (CI runs one job per shard).
+// -PintegrationIde=WS|RD: local only, never in CI (ADR 0007). The smoke scenario on WebStorm or Rider with the
+//   developer's own licence: MUTATION_IT_LICENSE names the licence key file; -PintegrationIdePath=<installed IDE> uses
+//   that installation instead of a download. checkIntegrationIde fails first when either is missing, so a missing
+//   licence fails that task, never a scenario.
+val testUiShards: Map<String, List<String>> = Properties().apply {
+    layout.projectDirectory.file("src/testUi/shards.properties").asFile.reader().use(::load)
+}.let { p -> p.stringPropertyNames().associateWith { p.getProperty(it).split(',').map(String::trim).filter(String::isNotEmpty) } }
+val testUiShard = providers.gradleProperty("testUiShard").orNull
+val integrationIde = providers.gradleProperty("integrationIde").orNull
+val localIdes = mapOf("WS" to "WebStorm", "RD" to "Rider")
+
+val checkIntegrationIde by tasks.registering {
+    description = "Checks the local-only -PintegrationIde profile: a known product, a licence key file, an installed IDE if named."
+    group = "verification"
+    val ide = integrationIde
+    val licence = providers.environmentVariable("MUTATION_IT_LICENSE")
+    val idePath = providers.gradleProperty("integrationIdePath")
+    onlyIf { ide != null }
+    doLast {
+        val product = localIdes[ide] ?: throw GradleException("-PintegrationIde=$ide: expected one of ${localIdes.keys.joinToString("|")}")
+        // The key file's path is named, never its content.
+        val key = licence.orNull?.takeIf(String::isNotBlank)
+            ?: throw GradleException("-PintegrationIde=$ide needs your own $product licence: set MUTATION_IT_LICENSE to the path of its licence key file")
+        if (!file(key).isFile) throw GradleException("-PintegrationIde=$ide: MUTATION_IT_LICENSE names no file ($key); it must be your $product licence key file")
+        idePath.orNull?.let { if (!file(it).isDirectory) throw GradleException("-PintegrationIdePath: no installed $product at $it") }
+    }
+}
+
 tasks.named<Test>("testUi") {
     timeout.set(Duration.ofMinutes(45))
     // A blocked IDE (a modal dialog) would otherwise hold a scenario for far longer than the task timeout.
     systemProperty("junit.jupiter.execution.timeout.testable.method.default", "15m")
     systemProperty("integration.fixtures.dir", layout.projectDirectory.dir("src/testUi/fixtures").asFile.path)
+    providers.gradleProperty("testUiIdeVersion").orNull?.let { systemProperty("integration.ide.version", it) }
+    if (integrationIde != null) {
+        check(testUiShard == null) { "-PintegrationIde runs the smoke scenario only; leave out -PtestUiShard" }
+        dependsOn(checkIntegrationIde)
+        systemProperty("integration.ide", integrationIde)
+        providers.gradleProperty("integrationIdePath").orNull?.let { systemProperty("integration.ide.path", it) }
+        // The licence key file reaches the test JVM through the inherited MUTATION_IT_LICENSE; no property, so no log.
+        filter { includeTestsMatching("*.PluginLoadsInRealIdeTest") }
+    }
+    if (testUiShard != null) {
+        val classes = testUiShards[testUiShard] ?: throw GradleException("-PtestUiShard=$testUiShard: expected one of ${testUiShards.keys}")
+        filter { classes.forEach { includeTestsMatching("*.$it") } }
+        // A test class in no shard would never run in CI; one in two would run twice.
+        val shards = testUiShards
+        val compiled = testClassesDirs
+        doFirst {
+            val names = compiled.asFileTree.matching { include("**/*Test.class") }.files.map { it.name.removeSuffix(".class") }.toSet()
+            val problems = names.mapNotNull { n ->
+                val inShards = shards.filterValues { n in it }.keys
+                if (inShards.size == 1) null else "$n is in ${if (inShards.isEmpty()) "no shard" else "shards $inShards"}"
+            } + shards.values.flatten().filter { it !in names }.map { "$it is in shards.properties but is no test class" }
+            check(problems.isEmpty()) { "src/testUi/shards.properties: ${problems.joinToString("; ")}" }
+        }
+    }
     outputs.upToDateWhen { false }
     // Each scenario's start and result in the console, so a CI log shows where a slow or hung suite spent its time.
     testLogging {
