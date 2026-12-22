@@ -132,3 +132,6 @@ All answered 2026-12-22; see Clarifications.
   No origin line, no dated amendments (folded into the decision as it stands now), no monorepo track names or paths.
   Later contract changes update the ADR in place or add a new ADR; references to an ADR's amendments are reworded.
   Decision 2 and the Phase 4 ADR task updated.
+- 2026-12-22, CI Dart SDK (Phase 5): `dart-lang/setup-dart@v1` in `ci.yml` (owner: recommended option). CI
+  verification (Phase 5): push `chore/finish-extraction`, open a draft PR against `main`, and push a throwaway branch
+  with a deliberately failing `testUi` scenario to check the log upload (owner: "Push + PR + throwaway").
