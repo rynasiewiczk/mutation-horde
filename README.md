@@ -46,7 +46,8 @@ Requires a JDK 21 (Gradle auto-detects it; no machine path is configured).
 
 - The Dart adapter's reuse tests need `dart pub get` in `adapters/dart_mutant` first; they skip with a
   message otherwise.
-- Local builds get the version `<pluginVersion>-dev.<shortsha>`; a release passes `-PreleaseVersion`.
+- Local builds get the version `<pluginVersion>-dev.<shortsha>`; a release passes its tag as `-PreleaseTag=vX.Y.Z`
+  (`vX.Y.Z-beta.N` publishes to the `beta` channel).
 
 ## Install the plugin
 

@@ -11,7 +11,7 @@ contract conformance, ADR and clarity; the owner confirms it when the review is 
 
 - Phases 0-3 are done (spec § Origin). Phase 4 (extraction) is replaced by
   [`horde_extraction_20261222`](../../../conductor_tracks_completed/release/horde_extraction_20261222/plan.md); this track starts once that track is closed.
-- Already in place: IPGP 2.20.1 (`build.gradle.kts`); `-PreleaseVersion` and `PluginVersion` (`ui/build.gradle.kts`);
+- Already in place: IPGP 2.20.1 (`build.gradle.kts`); `-PreleaseTag`, `PluginVersion` and `ReleaseTag` (`ui/build.gradle.kts`);
   `.github/workflows/ci.yml` runs `./gradlew test` on Ubuntu and Windows, the Dart and StrykerJS adapter tests, the
   `validation/` unit tests and `:ui:testUi` on both OS; `ConfigSchemaProviderFactory` registers the bundled config
   schema; `plugin.xml` carries the name, vendor and vendor URL.

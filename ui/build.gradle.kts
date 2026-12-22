@@ -2,6 +2,7 @@ import java.time.Duration
 import org.jetbrains.intellij.platform.gradle.TestFrameworkType
 
 import pl.rynasiewicz.mutationtesting.release.PluginVersion
+import pl.rynasiewicz.mutationtesting.release.ReleaseTag
 
 plugins {
     kotlin("jvm")
@@ -11,11 +12,12 @@ plugins {
 group = "pl.rynasiewicz"
 evaluationDependsOn(":core")
 val coreTestOutput = project(":core").extensions.getByType<SourceSetContainer>()["test"].output
-// Plain SemVer. CI passes -PreleaseVersion=<from the v tag>; a local build is <pluginVersion>-dev.<shortsha>
-// and never uploaded. Nothing here writes to the source tree.
-val releaseVersion = providers.gradleProperty("releaseVersion").orNull
-version = if (releaseVersion != null) {
-    PluginVersion.parse(releaseVersion).toString()
+// Plain SemVer. The release workflow passes -PreleaseTag=<the v tag>: vX.Y.Z publishes to the stable channel,
+// vX.Y.Z-beta.N to `beta` (ReleaseTag; spec 2-4). A local build is <pluginVersion>-dev.<shortsha> and never uploaded.
+// Nothing here writes to the source tree.
+val releaseTag = providers.gradleProperty("releaseTag").orNull?.let(ReleaseTag::parse)
+version = if (releaseTag != null) {
+    releaseTag.version.toString()
 } else {
     val sha = runCatching {
         ProcessBuilder("git", "rev-parse", "--short=7", "HEAD").directory(rootDir).redirectErrorStream(true).start()
@@ -87,6 +89,31 @@ intellijPlatform {
     }
     buildSearchableOptions = false
     instrumentCode = false
+    // Release spec 17: only the release workflow's publish job has these variables (GitHub `release` environment);
+    // its dry run signs with a throwaway certificate it makes itself. Nothing here reads a file or a default key.
+    signing {
+        certificateChain = providers.environmentVariable("CERTIFICATE_CHAIN")
+        privateKey = providers.environmentVariable("PRIVATE_KEY")
+        password = providers.environmentVariable("PRIVATE_KEY_PASSWORD")
+    }
+    // One channel per tag, from the tag (spec 4): stable to `default`, vX.Y.Z-beta.N to `beta`.
+    publishing {
+        token = providers.environmentVariable("PUBLISH_TOKEN")
+        channels = listOf(releaseTag?.channel ?: "default")
+    }
+}
+
+// -PpluginZip=<path>: verify and sign an already built zip instead of building one, so every release gate and the
+// upload see the same file (the release workflow builds it once).
+providers.gradleProperty("pluginZip").orNull?.let { zip ->
+    val archive = rootProject.layout.projectDirectory.file(zip)
+    tasks.verifyPlugin { archiveFile = archive }
+    tasks.signPlugin { archiveFile = archive }
+}
+
+// -PstructureIgnoreWarnings=false: the release workflow fails on plugin-structure warnings too (spec 9).
+tasks.verifyPluginStructure {
+    ignoreWarnings = providers.gradleProperty("structureIgnoreWarnings").map { it.toBoolean() }.orElse(true)
 }
 
 // Opening an editor in a platform test makes the LSP service ask every LSP provider about the file,

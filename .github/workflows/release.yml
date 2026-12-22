@@ -1,0 +1,400 @@
+name: release
+
+# A `vX.Y.Z` tag on main builds the plugin once, runs every release gate on that zip and, when all pass, signs and
+# publishes it (release spec 3-4, 8-17). `vX.Y.Z-beta.N` publishes to the `beta` channel only; a stable tag to the
+# default channel only. A manual run (workflow_dispatch) is the dry run: every gate, signing with a throwaway
+# certificate, never a publish and no secrets. FIRST_MANUAL_RELEASE (1.0.0) is uploaded by hand (Marketplace rule):
+# its tag runs every gate and attaches the signed zip to a draft GitHub release, and skips publishPlugin.
+#
+# Secrets: CERTIFICATE_CHAIN, PRIVATE_KEY, PRIVATE_KEY_PASSWORD and PUBLISH_TOKEN live in the `release` environment,
+# restricted to v* tags; only the `publish` job names that environment, so no other job, no pull request and no fork
+# can read them.
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Tag to dry-run as (vX.Y.Z or vX.Y.Z-beta.N); nothing is published. Empty = v<pluginVersion>.
+        required: false
+        default: ""
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+defaults:
+  run:
+    shell: bash
+
+env:
+  FIRST_MANUAL_RELEASE: "1.0.0"
+  # dart_mutant exactly 0.5.1, from its release assets, each checked against the SHA-256 below (spec 13).
+  DART_MUTANT_VERSION: "0.5.1"
+  DART_MUTANT_SHA256_LINUX: a7426df93ded5d898a7e748f85277242dd1428bde26f8b0e7d12483878ca6435
+  DART_MUTANT_SHA256_WINDOWS: 3337e0fd33b6081419fe60ee61673182795e49e5b1d249a66a38c350387cedb2
+  DART_MUTANT_SHA256_MACOS_ARM64: d6d9e0c5aca17e84b9d14455b22dd6d47a4e2effe7d86a770775aa3ea1140794
+  FLUTTER_VERSION: "3.44.4"
+
+jobs:
+  # The tag, its version and channel; a tag run must point at a commit on main.
+  info:
+    name: release info
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      tag: ${{ steps.info.outputs.tag }}
+      version: ${{ steps.info.outputs.version }}
+      beta: ${{ steps.info.outputs.beta }}
+      dry_run: ${{ steps.info.outputs.dry_run }}
+      manual_upload: ${{ steps.info.outputs.manual_upload }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - id: info
+        env:
+          EVENT: ${{ github.event_name }}
+          INPUT_TAG: ${{ inputs.tag }}
+          REF_NAME: ${{ github.ref_name }}
+        run: |
+          if [ "$EVENT" = push ]; then
+            tag="$REF_NAME"; dry_run=false
+            git fetch --quiet origin main
+            if ! git merge-base --is-ancestor "$GITHUB_SHA" origin/main; then
+              echo "::error::$tag is not on main; a release tag must point at a commit on main (spec 3)"
+              exit 1
+            fi
+          else
+            tag="${INPUT_TAG:-v$(sed -n 's/^pluginVersion=//p' ui/gradle.properties | tr -d '[:space:]')}"; dry_run=true
+          fi
+          if ! [[ "$tag" =~ ^v([0-9]+\.[0-9]+\.[0-9]+)(-beta\.[0-9]+)?$ ]]; then
+            echo "::error::$tag is not vX.Y.Z or vX.Y.Z-beta.N"
+            exit 1
+          fi
+          version="${tag#v}"
+          beta=false; [ -n "${BASH_REMATCH[2]}" ] && beta=true
+          manual_upload=false; [ "$version" = "$FIRST_MANUAL_RELEASE" ] && manual_upload=true
+          { echo "tag=$tag"; echo "version=$version"; echo "beta=$beta"; echo "dry_run=$dry_run"; echo "manual_upload=$manual_upload"; } | tee -a "$GITHUB_OUTPUT"
+
+  # The one zip every gate checks and the publish job signs and uploads.
+  build:
+    name: build the plugin zip
+    needs: info
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+      - uses: gradle/actions/setup-gradle@v4
+      - run: ./gradlew :ui:buildPlugin -PreleaseTag=${{ needs.info.outputs.tag }} --stacktrace
+      # Structure warnings fail a release (spec 9).
+      - run: ./gradlew :ui:verifyPluginStructure -PreleaseTag=${{ needs.info.outputs.tag }} -PstructureIgnoreWarnings=false --stacktrace
+      - name: Name and SHA-256
+        run: |
+          zip="ui/build/distributions/ui-${{ needs.info.outputs.version }}.zip"
+          test -f "$zip" || { ls ui/build/distributions; exit 1; }
+          sha256sum "$zip" | tee ui/build/distributions/plugin.sha256
+          python3 .github/scripts/bundled_listener_sha.py "$zip"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: plugin-zip
+          retention-days: 30
+          if-no-files-found: error
+          path: |
+            ui/build/distributions/ui-${{ needs.info.outputs.version }}.zip
+            ui/build/distributions/plugin.sha256
+
+  # Oldest and newest release of every product the plugin claims (sinceBuild 253, open untilBuild; spec 8), one IDE
+  # per job, pinned here; failureLevel `release` (spec 9). Newest as of 2026-12-17; Android Studio by its own numbers.
+  verifier:
+    name: Plugin Verifier (${{ matrix.ide }})
+    needs: [info, build]
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        ide:
+          - IU-2025.3
+          - IU-2026.3.2
+          - PY-2025.3
+          - PY-2026.3.2
+          - WS-2025.3
+          - WS-2026.3.2
+          - PS-2025.3
+          - PS-2026.3.2
+          - GO-2025.3
+          - GO-2026.3.2
+          - CL-2025.3
+          - CL-2026.3.2
+          - RD-2025.3
+          - RD-2026.3.2
+          - RM-2025.3
+          - RM-2026.3.2
+          - DB-2025.3
+          - DB-2026.3.2
+          - RR-2025.3
+          - RR-2026.3.3
+          - AI-2025.3.1.7
+          - AI-2026.2.3.6
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+      - uses: gradle/actions/setup-gradle@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: plugin-zip
+          path: dist
+      - run: >
+          ./gradlew :ui:verifyPlugin --stacktrace -PreleaseTag=${{ needs.info.outputs.tag }}
+          -PpluginZip=dist/ui-${{ needs.info.outputs.version }}.zip
+          -PverifierIde=${{ matrix.ide }} -PverifierTier=release
+      - name: Upload Verifier reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-verifier-${{ matrix.ide }}
+          retention-days: 30
+          if-no-files-found: warn
+          path: ui/build/reports/pluginVerifier
+
+  # PhpStorm 2026.3 (PS-263.7307.215) with the five SM test-runner classes ignored, the only job given an
+  # ignored-problems file (spec 11): a smoke test proved them false on this build. Any other problem here still fails,
+  # and the exemption never extends to another build (PhpStorm's newest has its own job above, without it).
+  verifier-phpstorm-263:
+    name: Plugin Verifier (PS-263.7307.215, exemption)
+    needs: [info, build]
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+      - uses: gradle/actions/setup-gradle@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: plugin-zip
+          path: dist
+      - run: >
+          ./gradlew :ui:verifyPlugin --stacktrace -PreleaseTag=${{ needs.info.outputs.tag }}
+          -PpluginZip=dist/ui-${{ needs.info.outputs.version }}.zip
+          -PverifierIde=PS-263.7307.215 -PverifierTier=release
+          -PverifierIgnoredProblems=ui/verifier/phpstorm-263-ignored-problems.txt
+      - name: Upload Verifier reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-verifier-PS-263.7307.215
+          retention-days: 30
+          if-no-files-found: warn
+          path: ui/build/reports/pluginVerifier
+
+  # The newest tool versions of the "newest" contract cells, read from the registries at release time (spec 13).
+  tools:
+    name: newest tool versions
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      pit: ${{ steps.v.outputs.pit_newest_130 }}
+      snet: ${{ steps.v.outputs.snet_newest_5 }}
+      sjs: ${{ steps.v.outputs.sjs_newest_10 }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: v
+        run: python3 .github/scripts/tool_versions.py --github-output
+
+  # Every adapter on Windows, Linux and macOS (Apple silicon: dart_mutant has no Intel-mac binary), at the oldest
+  # and the newest supported tool versions (spec 12-14). Every skip fails; each cell checks its test count and that
+  # describe reports the version it tests; leftovers fail the cell.
+  contract:
+    name: contract (${{ matrix.os }}, ${{ matrix.cell }})
+    needs: tools
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-latest, macos-latest]
+        cell: [oldest, newest]
+        # The oldest cell keeps .NET SDK 8 and adds 10 only because the fixture also targets net10.0; the newest cell
+        # runs the newest LTS SDK. Node 22 against the newest Node LTS.
+        include:
+          - cell: oldest
+            node: "22"
+            dotnet: |
+              8.0.x
+              10.0.x
+          - cell: newest
+            node: lts/*
+            dotnet: 10.0.x
+    env:
+      ADAPTERS: pit,dart_mutant,stryker-net,strykerjs
+      PIT: ${{ matrix.cell == 'oldest' && '1.30.0' || needs.tools.outputs.pit }}
+      SNET: ${{ matrix.cell == 'oldest' && '5.0.0' || needs.tools.outputs.snet }}
+      SJS: ${{ matrix.cell == 'oldest' && '10.1.1' || needs.tools.outputs.sjs }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/contract-tools
+        with:
+          adapters: ${{ env.ADAPTERS }}
+          node-version: ${{ matrix.node }}
+          dotnet-version: ${{ matrix.dotnet }}
+          strykerjs-version: ${{ matrix.cell == 'oldest' && '' || needs.tools.outputs.sjs }}
+      - run: >
+          ./gradlew adapterContractTest --stacktrace -PcontractAdapters=$ADAPTERS -PrequireTools=true
+          -PpitestVersion=$PIT -PstrykerNetVersion=$SNET
+          -PexpectToolVersions=pitest=$PIT,dotnet-stryker=$SNET,@stryker-mutator/core=$SJS,dart_mutant=$DART_MUTANT_VERSION
+      - name: Adapter tests run and describe versions
+        run: >
+          python3 .github/scripts/check_contract_results.py --executed 25
+          --describe pitest=$PIT --describe dotnet-stryker=$SNET --describe @stryker-mutator/core=$SJS
+          --describe dart_mutant=$DART_MUTANT_VERSION
+      - name: No leftovers in fixtures, worktrees or shard folders
+        if: success() || failure()
+        run: .github/scripts/check-leftovers.sh
+      - name: Upload contract test reports
+        if: failure() || cancelled()
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-contract-${{ runner.os }}-${{ matrix.cell }}
+          retention-days: 14
+          if-no-files-found: warn
+          path: |
+            */build/reports/tests/adapterContractTest
+            */build/test-results/adapterContractTest
+
+  # The listener the plugin bundles is reproducible: rebuilt from source on another OS it has the same SHA-256 as
+  # the jar inside the zip (spec 14).
+  listener:
+    name: reproducible PIT listener
+    needs: [info, build]
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+      - uses: actions/download-artifact@v4
+        with:
+          name: plugin-zip
+          path: dist
+      - run: adapters/pit/listener/gradlew -p adapters/pit/listener jar --no-daemon --stacktrace
+      - run: python .github/scripts/bundled_listener_sha.py dist/ui-${{ needs.info.outputs.version }}.zip adapters/pit/listener/build/libs/pit-listener-*.jar
+
+  # Dry run only: signs the gated zip with a certificate made here and thrown away, then verifies the signature,
+  # so the signing path is exercised without the release secrets.
+  signing-dry-run:
+    name: sign and verify (throwaway certificate)
+    needs: [info, build]
+    if: needs.info.outputs.dry_run == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+      - uses: gradle/actions/setup-gradle@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: plugin-zip
+          path: dist
+      - name: Throwaway certificate
+        run: |
+          pass="$(openssl rand -hex 16)"
+          openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:4096 -aes-256-cbc -pass "pass:$pass" -out "$RUNNER_TEMP/key.pem"
+          openssl req -x509 -new -key "$RUNNER_TEMP/key.pem" -passin "pass:$pass" -days 1 -subj "/CN=dry-run" -out "$RUNNER_TEMP/chain.crt"
+          echo "::add-mask::$pass"
+          { echo "PRIVATE_KEY_PASSWORD=$pass"
+            echo "CERTIFICATE_CHAIN<<EOF"; cat "$RUNNER_TEMP/chain.crt"; echo "EOF"
+            echo "PRIVATE_KEY<<EOF"; cat "$RUNNER_TEMP/key.pem"; echo "EOF"; } >> "$GITHUB_ENV"
+          rm "$RUNNER_TEMP/key.pem"
+      - run: >
+          ./gradlew :ui:signPlugin :ui:verifyPluginSignature --stacktrace -PreleaseTag=${{ needs.info.outputs.tag }}
+          -PpluginZip=dist/ui-${{ needs.info.outputs.version }}.zip
+
+  # Signs, verifies and uploads the gated zip; the only job with the release secrets. Runs for a tag only, after
+  # every gate. A GitHub release for the tag is created once the upload succeeded; for FIRST_MANUAL_RELEASE the
+  # upload is skipped and the release is a draft carrying the signed zip and its SHA-256.
+  publish:
+    name: sign and publish
+    needs: [info, build, verifier, verifier-phpstorm-263, contract, listener]
+    if: needs.info.outputs.dry_run == 'false'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment: release
+    permissions:
+      contents: write
+    env:
+      TAG: ${{ needs.info.outputs.tag }}
+      VERSION: ${{ needs.info.outputs.version }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          cache-read-only: true
+      - uses: actions/download-artifact@v4
+        with:
+          name: plugin-zip
+          path: dist
+      # A tag publishes once: a GitHub release for it means an earlier run already uploaded (spec 4, 16).
+      - name: Not published before
+        run: |
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            echo "::error::a GitHub release for $TAG exists; a tag is published once. Push a new patch tag instead."
+            exit 1
+          fi
+      - name: Sign and verify the signature
+        env:
+          CERTIFICATE_CHAIN: ${{ secrets.CERTIFICATE_CHAIN }}
+          PRIVATE_KEY: ${{ secrets.PRIVATE_KEY }}
+          PRIVATE_KEY_PASSWORD: ${{ secrets.PRIVATE_KEY_PASSWORD }}
+        run: >
+          ./gradlew :ui:signPlugin :ui:verifyPluginSignature --stacktrace -PreleaseTag=$TAG
+          -PpluginZip=dist/ui-$VERSION.zip
+      - name: Signed zip SHA-256
+        run: |
+          cd dist
+          sha256sum "ui-$VERSION-signed.zip" | tee "ui-$VERSION-signed.zip.sha256"
+      - name: Publish to the Marketplace
+        if: needs.info.outputs.manual_upload == 'false'
+        env:
+          CERTIFICATE_CHAIN: ${{ secrets.CERTIFICATE_CHAIN }}
+          PRIVATE_KEY: ${{ secrets.PRIVATE_KEY }}
+          PRIVATE_KEY_PASSWORD: ${{ secrets.PRIVATE_KEY_PASSWORD }}
+          PUBLISH_TOKEN: ${{ secrets.PUBLISH_TOKEN }}
+        run: ./gradlew :ui:publishPlugin --stacktrace -PreleaseTag=$TAG -PpluginZip=dist/ui-$VERSION.zip
+      - name: GitHub release
+        env:
+          BETA: ${{ needs.info.outputs.beta }}
+          MANUAL: ${{ needs.info.outputs.manual_upload }}
+        run: |
+          flags=(--verify-tag --title "$TAG")
+          [ "$BETA" = true ] && flags+=(--prerelease)
+          if [ "$MANUAL" = true ]; then
+            flags+=(--draft --notes "Signed zip for the manual first Marketplace upload. Publish this release once the upload succeeded.")
+          else
+            flags+=(--notes "Published to the JetBrains Marketplace ($([ "$BETA" = true ] && echo beta || echo stable) channel).")
+          fi
+          gh release create "$TAG" "dist/ui-$VERSION-signed.zip" "dist/ui-$VERSION-signed.zip.sha256" "${flags[@]}"

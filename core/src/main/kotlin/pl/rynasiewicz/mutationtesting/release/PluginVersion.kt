@@ -22,15 +22,21 @@ data class PluginVersion(val major: Int, val minor: Int, val patch: Int, val pre
     }
 }
 
-/** A release tag `vX.Y.Z[-beta.N]`: the version to build and the Marketplace channel (null = stable). */
+/**
+ * A release tag `vX.Y.Z` (stable channel, [channel] null) or `vX.Y.Z-beta.N` (the custom `beta` channel); any other
+ * pre-release suffix is refused, so a tag publishes to exactly one channel.
+ */
 data class ReleaseTag(val version: PluginVersion, val channel: String?) {
     companion object {
+        private val BETA = Regex("""beta\.\d+""")
+
         fun parse(tag: String): ReleaseTag {
             require(tag.startsWith("v")) { "Release tag '$tag' must start with v (e.g. v1.0.0)" }
             val version = PluginVersion.parse(tag.removePrefix("v"))
-            val channel = version.preRelease?.substringBefore('.')
-            require(channel != "dev") { "Release tag '$tag' is a dev version; dev builds are never released" }
-            return ReleaseTag(version, channel)
+            val pre = version.preRelease
+            require(pre == null || !pre.startsWith("dev")) { "Release tag '$tag' is a dev version; dev builds are never released" }
+            require(pre == null || BETA.matches(pre)) { "Release tag '$tag': the only pre-release tag is vX.Y.Z-beta.N" }
+            return ReleaseTag(version, pre?.let { "beta" })
         }
     }
 }

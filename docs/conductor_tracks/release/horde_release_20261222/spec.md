@@ -44,7 +44,7 @@ These are settled; the plan cites them by number.
 1. Name "Mutation Horde", Apache-2.0, plugin id `pl.rynasiewicz.mutationtestrunner` (immutable after the first upload;
    no code or config hard-codes it, it is read from `plugin.xml` or a Gradle property). Personal vendor `rynasiewicz`,
    a dedicated contact alias (never a work address), vendor URL this repository.
-2. Plain SemVer from `1.0.0`. The release version comes from the tag (`-PreleaseVersion`); a local build is
+2. Plain SemVer from `1.0.0`. The release version comes from the tag (`-PreleaseTag`); a local build is
    `x.y.z-dev.<shortsha>` and is never uploaded. Major = a protocol bump dropping N-1 or a config key removed;
    minor = a feature, a new protocol or config version while N-1 stays supported, or a `sinceBuild` raise;
    patch = fixes.
