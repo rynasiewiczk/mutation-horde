@@ -1,4 +1,5 @@
-// Parses the rows tool/mutation/run.sh appends to HISTORY.md.
+// Parses the HISTORY.md rows the adapter appends (lib/src/history_row.dart).
+// Test support: history_row_test.dart reads written rows back through it.
 
 /// One folder run, as recorded in HISTORY.md.
 class HistoryRow {

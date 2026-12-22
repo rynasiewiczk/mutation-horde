@@ -1,4 +1,4 @@
-/// The HISTORY.md table header row and its separator; `tool/mutation/history.dart`
+/// The HISTORY.md table header row and its separator; `test/support/history.dart`
 /// reads the columns by these names.
 const historyHeaderRow =
     '| Date (UTC) | Folder | Nested | Commit | Tests | Mutants | Killed | Survived | Timeout | '
@@ -25,7 +25,7 @@ $historyHeaderRow
 
 /// [text] (a HISTORY.md) with its table header row replaced by
 /// [historyHeaderRow] and the Ignored sentence added to its preamble. Data
-/// rows are kept as written: history.dart reads older widths by position.
+/// rows are kept as written: a reader takes older widths by position.
 String migrateHistory(String text) {
   final lines = text.split('\n');
   final at = lines.indexWhere((l) => l.startsWith('| Date (UTC) |'));
@@ -44,13 +44,13 @@ String migrateHistory(String text) {
   return out;
 }
 
-/// The Audit cell of an audit run's row; `history.dart` skips such rows when
-/// it picks a folder's latest run. Other runs leave the cell empty. Rows
+/// The Audit cell of an audit run's row; a reader of the history skips such
+/// rows when it picks a folder's latest run. Other runs leave the cell empty. Rows
 /// written before the column carry an `[audit]` prefix in Extra args.
 const auditCell = 'yes';
 
 /// The Extra args cell's mark on a diff run's row (only the changed lines were
-/// mutated); `history.dart` skips such rows like audit rows, because the score
+/// mutated); a reader skips such rows like audit rows, because the score
 /// covers those lines alone and is never a folder's result.
 const diffMark = '[diff]';
 

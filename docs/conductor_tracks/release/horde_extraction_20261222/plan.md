@@ -34,7 +34,7 @@ file, keep what holds for this repo, rewrite paths and names, and leave out mono
 
 ## Phase 3: Legacy scripts and spikes
 
-- [ ] Task: Move `history.dart` and `import_graph.dart` into the Dart adapter
+- [x] Task: Move `history.dart` and `import_graph.dart` into the Dart adapter
     Tests: `adapters/dart_mutant/test/src/history_row_test.dart` imports the adapter's own copy; `import_graph_copy_test.dart` is removed (one copy left); `dart test` in `adapters/dart_mutant` green; `adapters/dart_mutant/lib/src/{history_row,import_graph}.dart` comments no longer name `tool/mutation/`.
 - [ ] Task: Drop the pre-controller scripts (Decision 7)
     Tests: `run.sh`, `run_test.sh`, `run_timings.sh`, `measure_folder.sh`, `tree.dart`, `mutation_tree.dart`, `stryker_report.dart`, `compare_runs.py`, `test_compare_runs.py` are gone; the commit body lists each with its disposition; `git grep -n "run\.sh\|tree\.dart"` finds no live reference (the hard-coded-scan allow-list and test data excepted); README's "Legacy dart_mutant scripts" section is removed; `.gitignore`'s `mutation-reports/*` and `!mutation-reports/HISTORY.md` lines are removed; `adapters/dart_mutant/test/support/flutter_outcomes/run.sh` either runs from the adapter directory or is removed.

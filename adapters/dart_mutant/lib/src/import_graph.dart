@@ -1,6 +1,6 @@
-// The reverse import graph of a package's lib/ and test/ files, shared by
-// tool/related_tests.dart and tool/mutation/tree.dart. Paths are relative to
-// the package root, with forward slashes.
+// The reverse import graph of a package's lib/ and test/ files, used for
+// related-test selection (related.dart) and path dependencies. Paths are
+// relative to the package root, with forward slashes.
 import 'dart:io';
 
 final _importRe = RegExp(
