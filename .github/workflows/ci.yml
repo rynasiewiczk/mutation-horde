@@ -123,6 +123,14 @@ jobs:
         run: |
           sudo apt-get update && sudo apt-get install -y xvfb
           xvfb-run --auto-servernum --server-args="-screen 0 1920x1080x24" ./gradlew :ui:testUi --no-daemon --stacktrace
+      # Same screen as the Linux virtual display: at the runner's default 1024x768 the Explorer's survivor and
+      # audit sections leave the Targets tree no height, and scenarios cannot find it.
+      - name: Screen 1920x1080 (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          Set-DisplayResolution -Width 1920 -Height 1080 -Force
+          Get-CimInstance Win32_VideoController | Select-Object CurrentHorizontalResolution, CurrentVerticalResolution
       - name: Run testUi (Windows)
         timeout-minutes: 40
         if: runner.os == 'Windows'
