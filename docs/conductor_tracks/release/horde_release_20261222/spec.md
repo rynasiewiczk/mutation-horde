@@ -247,3 +247,18 @@ Recorded 2026-12-22 during Phase 5, for the owner to confirm:
   `plain`: `listTargets` also lists the `lib` folder, 3 against 2).
 - The smRunner-shim watch in `weekly.yml` is a proxy: the SM classes are unresolved on a non-PhpStorm IDE.
 - YouTrack MP report for the PS 263 Verifier problems: (link to be recorded by the owner).
+
+From the Phase 5 review (2026-12-22), open for the owner:
+
+- **SDK 8 is not exercised as the build SDK.** The "oldest" Stryker.NET cell installs SDK 8 and 10 and `dotnet`
+  picks 10; the cells are also diagonal (Stryker.NET 5.0.0 with SDK 8+10 and Node 22, the newest 5.x with SDK 10
+  and Node LTS), where spec 13 reads "each on .NET SDK 8 and the newest LTS SDK". Either pin SDK 8 in the oldest cell
+  (a temporary `global.json` and a net8.0-only build there) or accept this reading. **Owner decision.**
+- **The release workflow does not rerun the fast tier.** A tag on a main commit whose CI is red can publish; the
+  gates are the Verifier, contract, listener and signing jobs. Add `./gradlew test` to `publish.needs`, or require
+  the commit's `ci` run to be green, or accept. **Owner decision.**
+- **A retried `publish` can stick:** if `publishPlugin` succeeded and `gh release create` failed, a rerun fails at
+  the Marketplace (duplicate version). RELEASING.md (Phase 6) gets the manual recovery: create the GitHub release by
+  hand from the job's signed zip.
+- **The published-schemas check matches nothing yet:** no `schema/<name>/vN/` exists. Phase 6 publishes the schemas
+  exactly there and adds an assertion that the pattern matches at least one tracked file.
