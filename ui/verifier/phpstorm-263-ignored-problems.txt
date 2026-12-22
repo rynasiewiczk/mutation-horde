@@ -1,0 +1,21 @@
+// Plugin Verifier ignored problems for PhpStorm 2026.3 (PS-263.7307.215) only (release spec 11). Passed with
+// -PverifierIgnoredProblems by that one Verifier job; never by another build's job. ${pluginId} becomes the id in
+// ui/src/main/resources/META-INF/plugin.xml (the empty version matches every plugin version).
+//
+// Why: the Verifier builds PhpStorm 263's classpath from declared dependencies only and does not model the 263
+// implicit soft dependency of external plugins on intellij.platform.smRunner, so it reports these five SM test-runner
+// classes unresolved. IU 263 reaches the module through an incidental dependency chain and passes.
+// Bug report: YouTrack MP (Plugin Verifier), filed by the owner; its link is recorded in the release spec
+// § Clarifications and is the removal trigger. Precedent: MP-7234.
+// Review every release (RELEASING.md); the weekly sweep runs PS 263 without this file and opens an issue once it passes.
+
+// Smoke test PS-263.7307.215: a mutation run started from the plugin and its report opened; no class error.
+${pluginId}::Access to unresolved class com.intellij.execution.testframework.sm.runner.SMTestLocator
+// Smoke test PS-263.7307.215: a mutation run started from the plugin and its report opened; no class error.
+${pluginId}::Access to unresolved class com.intellij.execution.testframework.sm.runner.SMTRunnerConsoleProperties
+// Smoke test PS-263.7307.215: a mutation run started from the plugin and its report opened; no class error.
+${pluginId}::Access to unresolved class com.intellij.execution.testframework.sm.SMTestRunnerConnectionUtil
+// Smoke test PS-263.7307.215: a mutation run started from the plugin and its report opened; no class error.
+${pluginId}::Access to unresolved class com.intellij.execution.testframework.sm.ServiceMessageBuilder
+// Smoke test PS-263.7307.215: a mutation run started from the plugin and its report opened; no class error.
+${pluginId}::Access to unresolved class com.intellij.execution.testframework.sm.runner.SMTestProxy
