@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:test/test.dart';
@@ -40,11 +41,27 @@ void main() {
     }
   });
 
-  test('controller config passes \${jobs} in its single argv', () {
-    // One argv serves every platform; only the executable is per OS.
-    final config = File(
-      '../../../../.mutation-controller.json',
-    ).readAsStringSync();
-    expect(RegExp(r'"--jobs", "\$\{jobs\}"').allMatches(config).length, 1);
+  test('the bundled descriptor passes \${jobs} in its single argv', () {
+    // The wizard writes every dart_mutant config from this descriptor. One argv serves every platform;
+    // only the executable is per OS.
+    final descriptor =
+        jsonDecode(
+              File(
+                '../../core/src/main/resources/adapters/dart_mutant.json',
+              ).readAsStringSync(),
+            )
+            as Map<String, dynamic>;
+    final adapter =
+        (descriptor['workspace'] as Map<String, dynamic>)['adapter']
+            as Map<String, dynamic>;
+    final run = (adapter['run'] as List).cast<String>();
+    final at = [
+      for (var i = 0; i < run.length - 1; i++)
+        if (run[i] == '--jobs') i,
+    ];
+    expect(at, hasLength(1), reason: '$run');
+    expect(run[at.single + 1], r'${jobs}');
+    expect(adapter['windows'], {'executable': 'dart.bat'});
+    expect(adapter.containsKey('unix'), isFalse);
   });
 }

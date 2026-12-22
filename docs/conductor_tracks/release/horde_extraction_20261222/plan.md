@@ -29,7 +29,7 @@ file, keep what holds for this repo, rewrite paths and names, and leave out mono
     Tests: for each, the commit body says ported (what it now checks, against which fixture file) or deleted (why nothing real is left); no `assumeTrue` on a monorepo path remains (`git grep -n "onlyInTheMonorepo\|mobile/app's own"` is empty); a ported wizard-equivalence test fails when the `validation/dart` hand-written config drifts from the wizard output (checked by a deliberate one-line edit, reverted).
 - [x] Task: Fix `DartMutantAdapterContractTest` to run on `validation/dart`
     Tests: `./gradlew :ui:adapterContractTest --tests '*DartMutantAdapterContractTest'` passes with dart_mutant installed and skips with a message without it; no path above the repo root; it writes no row to a committed `HISTORY.md`.
-- [ ] Task: Fix `adapters/dart_mutant/test/jobs_option_test.dart` "controller config passes `${jobs}`"
+- [x] Task: Fix `adapters/dart_mutant/test/jobs_option_test.dart` "controller config passes `${jobs}`"
     Tests: reads the bundled descriptor (`core/src/main/resources/adapters/dart_mutant.json`) or `validation/dart`'s config instead of `../../../../.mutation-controller.json`; `dart test` in `adapters/dart_mutant` green.
 
 ## Phase 3: Legacy scripts and spikes
