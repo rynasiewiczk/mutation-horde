@@ -261,3 +261,17 @@ From the Phase 5 review (2026-12-22), open for the owner:
   hand from the job's signed zip.
 - **The published-schemas check matches nothing yet:** no `schema/<name>/vN/` exists. Phase 6 publishes the schemas
   exactly there and adds an assertion that the pattern matches at least one tracked file.
+
+From Phase 5b (2026-12-22), decided by the owner:
+
+- **`testUi` budget: sharded.** The suite is split into shards by scenario class (`-PtestUiShard=<n>`, the shard
+  list in `ui/build.gradle.kts`, every scenario class in exactly one shard, checked by the build); CI runs one job per
+  OS, IDE and shard. The 15-minute budget of ADR 0007 applies to each shard job's `testUi` step.
+- **`RerunMutantScenarioTest`: the scenario was wrong, not the product.** "Re-run this mutant" stores its result as a
+  subset run (CONTEXT.md, Re-run this mutant); for StrykerJS (`fileTarget`, no `mutantTarget`) it reruns the
+  survivor's file. The scenario took the streamed test summary and an enabled Run button for the end of the run and
+  usually asserted before the store, so it passed by luck; run 51130174284 asserted after it. The scenario now waits
+  for the run to end and asserts one new subset entry beside an unchanged full run.
+- **`-PintegrationIde=WS|RD`: licence from the environment.** `MUTATION_IT_LICENSE` names the developer's licence key
+  file, which the test copies into the test IDE's config directory and never prints; Starter downloads the IDE unless
+  `-PintegrationIdePath=<installed IDE>` names one.
