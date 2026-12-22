@@ -69,7 +69,7 @@ file, keep what holds for this repo, rewrite paths and names, and leave out mono
 
 ## Phase 6: Release track handover
 
-- [ ] Task: Recreate the release track here (Decision 4)
+- [x] Task: Recreate the release track here (Decision 4)
     Tests: `docs/conductor_tracks/release/horde_release_<date>/` with spec.md (the decisions Phases 5-7 rely on: CI release gates, signing, listing, changelog, schemas, first publication) and plan.md (Phases 5-7 open tasks, paths rewritten for this repo, Phase 4 replaced by a pointer to this track, the IDE-tests track's leftover items added); `wayfinder/map.md` carried over only as far as the plan cites it; the monorepo-only Phase 7 task is marked "owner, in the monorepo".
 - [ ] Task: List the monorepo follow-ups for the owner
     Tests: the track's report (in this plan's final section) lists, with exact paths: ADR stubs pointing here; release and IDE-tests track pointers; removing `.github/workflows/mutation-testui.yml`, the reviewer rule in `mobile/app/CLAUDE.md`, the plugin-version hook and the `.mutation-controller.json` pre-commit guard; and deleting `tool/mutation/` after the first publication (release track Phase 7). Nothing in the monorepo is changed by this track.
