@@ -28,7 +28,7 @@ Decisions: spec 8-16 (CI release gates), spec 11 (PhpStorm exemption), spec 17 (
 In scope: `.github/workflows/`, `build.gradle.kts`, `ui/build.gradle.kts`, `core/build.gradle.kts`, `validation/`,
 contract tests.
 
-- [ ] Task: Pinned Verifier and `NOT_DYNAMIC` fixture on IPGP 2.20.x
+- [x] Task: Pinned Verifier and `NOT_DYNAMIC` fixture on IPGP 2.20.x
     Tests: a deliberately non-dynamic fixture plugin fails the build with `NOT_DYNAMIC`; ignored problems do not count toward `failureLevel` on 2.20.x (verified, not assumed; result recorded in spec § Facts); Verifier version is explicit in the build, not `latest`; the IDE to verify is a Gradle property.
 - [ ] Task: Verifier and contract-test jobs in the PR workflow
     Tests: `ci.yml` gains one Verifier job per IDE (IU 2025.3, IU newest, PyCharm newest, WebStorm newest; spec 8) pinned with `create(...)` and a Gradle property; `failureLevel` per spec 9 (report-only SCHEDULED_FOR_REMOVAL and PLUGIN_STRUCTURE_WARNINGS on PR); Verifier reports uploaded as artifacts; contract tests path-filtered to `core/`, `ui/`, `adapters/`, `validation/` and the build files (spec 12: Windows every adapter; Linux PIT Gradle and Maven, StrykerJS, wizard verification); StrykerJS adapter `node --test` with an 80% line-coverage gate, and on Windows with the fixture installed (`npm ci` in `adapters/strykerjs/test/fixture`) so `short-path.test.mjs` runs instead of skipping; the existing jobs (test, Dart, StrykerJS, Python, `testUi`) unchanged; permissions `contents: read`; green on a PR; ADR 0001 and ADR 0007 no longer say the Verifier is not in CI yet.

@@ -207,7 +207,14 @@ Written as `RELEASING.md` in Phase 6, executed for 1.0.0 in Phase 7:
 
 - The exact label and gesture for running from the Project view (`MutationRunConfigurationProducer`) before the
   Getting-started text is final.
-- Whether ignored problems count toward `failureLevel` on IPGP 2.20.x.
+- Whether ignored problems count toward `failureLevel` on IPGP 2.20.x. **Verified 2026-12-22: they do not**, on IPGP
+  2.20.1 with Verifier 1.411 against IU-253.28294.334. IPGP reads each IDE's `verification-verdict.txt` (and
+  `report.md` for NOT_DYNAMIC); an ignored problem is left out of the verdict ("Compatible") and listed in the
+  report's `ignored-problems.txt`. `ui/verifier-fixture/check.sh` proves it: without ignores the fixture fails with
+  `[COMPATIBILITY_PROBLEMS, NOT_DYNAMIC]`, with its one unresolved class ignored it fails with `[NOT_DYNAMIC]` only.
+  The ignored-problems file accepts `//` comment lines. A package missing as a whole is reported as "Package '<p>'
+  is not found", not "Access to unresolved class <FQN>"; an ignore entry has to match the description the Verifier
+  prints.
 - Whether the bundled config schema registration (`ConfigSchemaProviderFactory`) already meets decision 19 or still
   needs the published `$id`.
 
