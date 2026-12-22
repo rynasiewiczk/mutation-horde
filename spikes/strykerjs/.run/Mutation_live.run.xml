@@ -1,5 +1,0 @@
-<component name="ProjectRunConfigurationManager">
-  <configuration default="false" name="Mutation (live)" type="MutationTestSpike" factoryName="Mutation Test (spike)" argv="node|../smtrunner/fake-adapter.mjs|reports/reporter-run.json|${eventsFile}|150">
-    <method v="2" />
-  </configuration>
-</component>

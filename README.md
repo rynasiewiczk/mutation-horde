@@ -24,7 +24,6 @@ Writing a new adapter: [`docs/adapter-authoring.md`](docs/adapter-authoring.md).
 | `buildSrc/` | `AdapterBundle`: packs the adapters into the plugin's resources. |
 | `validation/` | One fixture per adapter (Dart, Maven PIT, .NET) and a driver that checks controller behaviour against recorded oracles. |
 | `docs/` | `adapter-authoring.md`, kept in step with the code by `AdapterAuthoringGuideTest`. |
-| `spikes/` | Throwaway feasibility probes per tool. Not built. |
 
 The design decisions cited as "ADR 00xx" in code and docs (0027 controller, 0029 core/cli/ui split,
 0030 file-level reuse, 0033 marker dialects, 0034 IDE tests) were recorded in the original monorepo and are

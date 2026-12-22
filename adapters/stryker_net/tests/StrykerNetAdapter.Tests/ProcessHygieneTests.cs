@@ -23,22 +23,23 @@ public sealed class DotnetFactAttribute : FactAttribute
 }
 
 /// <summary>
-/// Runs the adapter against a copy of the spike fixture with the real Stryker.NET (version pinned by the
-/// spike's tool manifest): the build output it leaves behind and the processes that outlive a kill.
+/// Runs the adapter against a copy of the test fixture (`tests/fixture`) with the real Stryker.NET (version pinned
+/// by `tests/dotnet-tools.json`): the build output it leaves behind and the processes that outlive a kill.
 /// </summary>
 [Trait("Category", "adapter")]
 [Collection(RealStryker.Collection)]
 public sealed class ProcessHygieneTests : IDisposable
 {
     private const string Marker = "ActiveMutantNotInitValue";
-    internal static readonly string Spike = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "../../../../../../../spikes/stryker_net"));
+    /// <summary>`adapters/stryker_net/tests`: the fixture solution and the tool manifest that pins Stryker.NET.</summary>
+    internal static readonly string TestsDir = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "../../../.."));
     private readonly string _dir = Directory.CreateTempSubdirectory("stryker-net-hygiene-").FullName;
     private string Fixture => Path.Combine(_dir, "fixture");
 
     public ProcessHygieneTests()
     {
-        File.Copy(Path.Combine(Spike, "dotnet-tools.json"), Path.Combine(_dir, "dotnet-tools.json"));
-        Copy(Path.Combine(Spike, "fixture"), Fixture);
+        File.Copy(Path.Combine(TestsDir, "dotnet-tools.json"), Path.Combine(_dir, "dotnet-tools.json"));
+        Copy(Path.Combine(TestsDir, "fixture"), Fixture);
         Must("dotnet", "tool restore", _dir);
         Must("dotnet", "build Fixture.sln -nodeReuse:false -v q", Fixture);
     }

@@ -38,7 +38,8 @@ class BundledAdaptersTest {
     fun `the bundle matches the source tree apart from what is excluded`() {
         val sources = Path.of("../adapters")
         for (name in BundledAdapters.names()) {
-            val tracked = ProcessBuilder("git", "ls-files", ".").directory(sources.resolve(name).toFile()).start()
+            // Unquoted, so non-ASCII paths (the Stryker.NET fixture's `Odd Dir Żółw`) compare as the bundle lists them.
+            val tracked = ProcessBuilder("git", "-c", "core.quotePath=false", "ls-files", ".").directory(sources.resolve(name).toFile()).start()
                 .inputStream.bufferedReader().readLines()
                 .filterNot { excluded.containsMatchIn(it) }
                 .sorted()

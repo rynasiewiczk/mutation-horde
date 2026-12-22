@@ -1,9 +1,0 @@
-{
-  "name": "pit-spike",
-  "private": true,
-  "type": "module",
-  "devDependencies": {
-    "ajv": "^8.17.1",
-    "mutation-testing-report-schema": "^3.5.1"
-  }
-}

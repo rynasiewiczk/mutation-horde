@@ -186,7 +186,8 @@ Observed in the spike and not overridden:
 ## Tests
 
 - `dotnet test tests/StrykerNetAdapter.Tests`: unit tests plus the `adapter`-category tests. Those run
-  the real Stryker.NET on a copy of `../../spikes/stryker_net/fixture` and are skipped without `dotnet`.
+  the real Stryker.NET on a copy of `tests/fixture` (Stryker.NET pinned by `tests/dotnet-tools.json`) and are
+  skipped without `dotnet`.
 - `./gradlew adapterContractTest` (from `../../ui`): the protocol contract suite over the same fixture.
 
 ## Unmutated test runs (flaky tests)
