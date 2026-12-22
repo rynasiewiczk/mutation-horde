@@ -22,6 +22,4 @@ local.properties
 .mutation-controller.local.json
 .mutation-controller*.tmp
 .mutation/history/
-mutation-reports/*
-!mutation-reports/HISTORY.md
 .dart_tool/

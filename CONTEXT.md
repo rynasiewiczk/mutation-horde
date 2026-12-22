@@ -228,7 +228,7 @@ It is stored as a subset: never the shown score, never clears Outdated, never a 
 A Diff run with no changed lines ends with the root label "nothing to mutate" (with the shared "nothing changed" sentence, plus "(N files changed outside this workspace)" when git reports changes elsewhere), not a score.
 Changed tests are mapped to the source files they are related to, and those run in full. When nothing maps, the run ends with no score for one of two reasons: "only tests changed, no source file found" or "only tests changed, cannot map tests to sources" (the CLI exits 3 on both).
 Gated by the Diff gate.
-_Avoid_: PR run, incremental run, changed-files run (that one is the `run.sh changed` script)
+_Avoid_: PR run, incremental run, changed-files run
 
 **Diff gate**:
 The CI gate of a Diff run: `--max-survivors <n>` fails the run (exit 2) when more than `n` mutants are

@@ -25,7 +25,6 @@ Writing a new adapter: [`docs/adapter-authoring.md`](docs/adapter-authoring.md).
 | `validation/` | One fixture per adapter (Dart, Maven PIT, .NET) and a driver that checks controller behaviour against recorded oracles. |
 | `docs/` | `adapter-authoring.md`, kept in step with the code by `AdapterAuthoringGuideTest`. |
 | `spikes/` | Throwaway feasibility probes per tool. Not built. |
-| `*.dart`, `run*.sh`, `measure_folder.sh`, `compare_runs.py` | Legacy dart_mutant scripts from the monorepo this project came from (see [Legacy scripts](#legacy-dart_mutant-scripts)). |
 
 The design decisions cited as "ADR 00xx" in code and docs (0027 controller, 0029 core/cli/ui split,
 0030 file-level reuse, 0033 marker dialects, 0034 IDE tests) were recorded in the original monorepo and are
@@ -282,22 +281,3 @@ Read these numbers for what they show:
 On PIT and Stryker.NET, expect reuse for an unchanged rerun (a retry after a failed CI step), not after an edit. `listImports` still ships for them so import-driven Outdated works.
 
 `staleness.transitiveDepth` counts hops of the graph the adapter prints. On PIT and Stryker.NET each package or project is printed as a ring (one chain through its files, plus the edges to the rings it imports), so a depth below the package or project size can miss dependants of an edited file, which then lack the Outdated badge. Reuse is not affected: it follows closures to the end, whatever the depth.
-
-
-## Legacy dart_mutant scripts
-
-`run.sh` and the root `*.dart` helpers (`tree.dart`, `history.dart`, `import_graph.dart`, `mutation_tree.dart`,
-`stryker_report.dart`) predate the controller. They expect the original monorepo layout: this repository at
-`mobile/app/tool/mutation/` of a Flutter app, run from `mobile/app` (`run.sh` exits 64 otherwise). They are kept
-for that app and are not used by the plugin or the CLI.
-
-```bash
-tool/mutation/run.sh path lib/comparison [--no-recursive] [-- --sample 20]   # a folder (or one file) under lib/
-tool/mutation/run.sh changed [--staged]                                    # lib/ files changed vs HEAD, plus untracked
-```
-
-Options before `--`: `--tests 'a_test.dart;b_test.dart'` (instead of import tracing by `tool/related_tests.dart`),
-`--history FILE` (default `mutation-reports/HISTORY.md`), `--reports-dir DIR` (default `mutation-reports/runs`),
-`--timeout SECS` (default 120). Anything after `--` goes to dart_mutant. Each run except `--dry-run` appends a
-row to the history file and keeps the reconciled Stryker-format JSON report as
-`<reports-dir>/<utc-timestamp>_<folder>.json`. `run_test.sh` checks these flags with one real `--sample 1` run.
