@@ -17,8 +17,10 @@ import kotlin.io.path.name
 /**
  * One fresh-project fixture: `wizard-fixtures/<descriptorId>/<case>/` holding `project/` (the minimal
  * project the wizard is run on) and `expected.json`:
- * `{"missingInBuild": [ids], "copy": {...}, "committed": {...}, "local": {...}, "targets": N}`.
- * `local` and `targets` are optional; `committed` is compared whole.
+ * `{"missingInBuild": [ids], "copy": {...}, "committed": {...}, "local": {...}, "targets": N, "verifiedTargets": M}`.
+ * `local`, `targets` and `verifiedTargets` are optional; `committed` is compared whole. `targets` is what discovery
+ * finds from the sources globs; `verifiedTargets`, when the adapter's listTargets also lists folders, is the count
+ * the wizard's verification reports (`targets` otherwise).
  */
 data class WizardFixture(val descriptorId: String, val case: String, val dir: Path, val expected: JsonNode) {
     val project: Path get() = dir.resolve("project")
@@ -80,6 +82,39 @@ object WizardFixtures {
         val noTools = VersionProbe { _, _, _ -> VersionProbe.Output.NotStarted }
         return PrerequisiteCheck.check(descriptor, project, probe = noTools)
             .filter { it.prerequisite is Prerequisite.BuildFileContains && it.status != PrerequisiteCheck.Status.OK }
+    }
+
+    /**
+     * A vanilla PIT fixture after the user follows the `listener` hint, which carries the whole setup: Gradle gets
+     * the hint's `plugins` lines in its own `plugins` block and the rest appended, its base package for
+     * `your.base.package`; Maven gets the hint's `<plugin>` elements under `<build><plugins>` and the empty
+     * properties it names under `<properties>`. Returns the hint applied. Only the build file is changed.
+     */
+    fun applyListenerHint(fixture: WizardFixture, project: Path, basePackage: String = "demo"): String {
+        val hint = failingBuildPrerequisites(fixture, project).single { it.prerequisite.id == "listener" }.hint
+        when (fixture.descriptorId) {
+            "pit-gradle" -> {
+                val code = hint.substringAfter("\n\n").replace("your.base.package", basePackage)
+                val plugins = Regex("""(?s)^plugins \{\n(.*?)\n}\n""").find(code) ?: error("no plugins block in the hint:\n$hint")
+                val build = project.resolve("build.gradle.kts")
+                val text = Files.readString(build)
+                check("plugins {\n" in text) { "$build has no plugins block" }
+                Files.writeString(build, text.replaceFirst("plugins {\n", "plugins {\n${plugins.groupValues[1]}\n") + "\n" + code.removePrefix(plugins.value))
+            }
+            "pit-maven" -> {
+                val code = hint.substring(hint.indexOf("<plugin>"))
+                val properties = Regex("""empty properties ([^<]*?) under <properties>""").find(hint.replace('\n', ' '))
+                    ?.groupValues?.get(1)?.split(", ", " and ")?.map { it.trim() } ?: error("no property list in the hint:\n$hint")
+                val pom = project.resolve("pom.xml")
+                val text = Files.readString(pom)
+                check("</properties>" in text && "<build>" !in text) { "$pom: expected <properties> and no <build>" }
+                Files.writeString(pom, text
+                    .replaceFirst("</properties>", properties.joinToString("") { "  <$it/>\n  " } + "</properties>")
+                    .replaceFirst("</project>", "  <build>\n    <plugins>\n$code\n    </plugins>\n  </build>\n</project>"))
+            }
+            else -> error("$fixture is not a PIT fixture")
+        }
+        return hint
     }
 
     /**

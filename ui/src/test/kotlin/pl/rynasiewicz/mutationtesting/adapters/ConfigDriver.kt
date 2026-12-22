@@ -1,5 +1,6 @@
 package pl.rynasiewicz.mutationtesting.adapters
 
+import pl.rynasiewicz.mutationtesting.contract.ContractGate
 import pl.rynasiewicz.mutationtesting.config.Adapter
 import pl.rynasiewicz.mutationtesting.config.Capability
 import pl.rynasiewicz.mutationtesting.config.ConfigLoader
@@ -72,6 +73,7 @@ class ConfigDriver(
         val out = process.inputStream.bufferedReader().readText()
         check(process.waitFor(TIMEOUT_MINUTES, TimeUnit.MINUTES)) { "$argv did not finish" }
         check(process.exitValue() == 0) { "$argv exited with ${process.exitValue()}" }
+        ContractGate.checkDescribe(out)
         out
     }
     override fun cleanup() = adapter.cleanup?.let(::exec)

@@ -16,6 +16,7 @@ import pl.rynasiewicz.mutationtesting.wizard.AdapterDescriptors
 import pl.rynasiewicz.mutationtesting.wizard.AdapterExtraction
 import pl.rynasiewicz.mutationtesting.wizard.BundledAdapters
 import pl.rynasiewicz.mutationtesting.wizard.ExtractionResult
+import pl.rynasiewicz.mutationtesting.wizard.PrerequisiteCheck
 import pl.rynasiewicz.mutationtesting.wizard.WizardFixtures
 import java.nio.file.Files
 import java.nio.file.Path
@@ -87,6 +88,38 @@ class PitAdapterContractTest {
         assertTrue(driver.output.any { "PIT mutation score: " in it }, driver.output.toString())
         assertTrue(Files.isDirectory(localRepo.resolve("org/pitest")), "the run used the empty repository")
         assertTrue(!Files.exists(localRepo.resolve("pl/rynasiewicz")), "the listener is read from the tail, never copied into the user's repository")
+    }
+
+    @Test
+    @Tag("adapter")
+    fun `Maven 3_8 is refused by the wizard check and cannot reach the bundled listener for real`() {
+        ContractGate.assumeSelected("pit")
+        val root = Path.of("build/pit-maven-38-scratch").toAbsolutePath()
+        root.toFile().deleteRecursively()
+        val project = root.resolve("jvm 3.8")
+        copyTree(Path.of("../validation/jvm").toAbsolutePath().normalize(), project) { it != "target" && it != ".mutation" }
+        for ((name, bytes) in BundledAdapters.contents("pit").filterKeys { it == "listener.init.gradle" || it.startsWith("lib/") || it.startsWith("m2/") }) {
+            val target = project.resolve(".mutation/adapters/pit/$name")
+            Files.createDirectories(target.parent)
+            Files.write(target, bytes)
+        }
+        val properties = project.resolve(".mvn/wrapper/maven-wrapper.properties")
+        Files.writeString(properties, Files.readString(properties).replace(Regex("apache-maven/[0-9.]+/apache-maven-[0-9.]+-bin"), "apache-maven/3.8.8/apache-maven-3.8.8-bin"))
+        val localRepo = root.resolve("local-repo")
+        Files.writeString(project.resolve(".mvn/maven.config"), "-Dmaven.repo.local=${localRepo.invariantSeparatorsPathString}\n")
+
+        val wrapper = PrerequisiteCheck.check(AdapterDescriptors.bundled().single { it.id == "pit-maven" }, project)
+            .single { it.prerequisite.id == "mavenWrapper" }
+        assertEquals(PrerequisiteCheck.Status.TOO_OLD, wrapper.status, wrapper.toString())
+
+        // Maven 3.8 ignores maven.repo.local.tail, so the listener the plugin ships is not found: why the wizard refuses.
+        val driver = ConfigDriver(project, "", scratch, mapOf("tests" to ""))
+        val failed = runCatching { driver.describe() }
+        assertTrue(failed.isFailure, "describe on Maven 3.8 succeeded: ${failed.getOrNull()}")
+        assertTrue(Files.isDirectory(localRepo.resolve("org/apache/maven")) || Files.isDirectory(localRepo.resolve("org/codehaus")), "Maven 3.8 ran against the empty repository")
+        // Maven 3.8 leaves *.lastUpdated markers of the failed lookup; no listener jar may arrive.
+        val listenerJars = localRepo.resolve("pl/rynasiewicz").toFile().walkTopDown().filter { it.name.endsWith(".jar") }.toList()
+        assertEquals(emptyList<java.io.File>(), listenerJars, "the listener never reaches the user's repository")
     }
 
     @Test

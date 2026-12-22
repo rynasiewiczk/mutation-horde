@@ -5,7 +5,6 @@ import com.fasterxml.jackson.databind.JsonNode
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
-import org.junit.jupiter.api.Assumptions.assumeTrue
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Tag
 import org.junit.jupiter.api.Test
@@ -38,8 +37,8 @@ class StrykerJsAdapterContractTest {
     @BeforeEach
     fun setUp() {
         ContractGate.assumeSelected("strykerjs")
-        assumeTrue(nodeAvailable(), "node is not installed")
-        assumeTrue(Files.isDirectory(fixture.resolve("node_modules/@stryker-mutator/core")), "fixture has no @stryker-mutator/core: run npm ci in $fixture")
+        ContractGate.requireTool(nodeAvailable()) { "node is not installed" }
+        ContractGate.requireTool(Files.isDirectory(fixture.resolve("node_modules/@stryker-mutator/core"))) { "fixture has no @stryker-mutator/core: run npm ci in $fixture" }
         workspace = scratch.resolve("ws dir")
         copyTree(fixture, workspace, setOf("reports", ".stryker-tmp"))
         copyTree(adapterDir.resolve("src"), scratch.resolve("adapter/src"), emptySet())

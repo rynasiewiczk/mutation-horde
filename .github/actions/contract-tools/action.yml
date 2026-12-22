@@ -1,0 +1,51 @@
+name: contract tools
+description: >
+  Installs what the adapter contract tests run (release spec 12-13): JDK 21 and Gradle, Node and the StrykerJS fixture
+  (npm ci from its lockfile, then an optional StrykerJS version on top), the .NET SDKs, Flutter and dart_mutant from
+  its release asset (SHA-256 checked against the workflow's DART_MUTANT_SHA256_* variables).
+inputs:
+  adapters:
+    description: Adapter families, as -PcontractAdapters takes them.
+    required: true
+  node-version:
+    description: Node version for setup-node.
+    default: "22"
+  dotnet-version:
+    description: .NET SDKs for setup-dotnet, one per line.
+    default: |
+      8.0.x
+      10.0.x
+  strykerjs-version:
+    description: StrykerJS to install into the fixture over its lockfile; empty keeps the locked version.
+    default: ""
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-java@v4
+      with:
+        distribution: temurin
+        java-version: "21"
+    - uses: gradle/actions/setup-gradle@v4
+    - uses: actions/setup-node@v4
+      with:
+        node-version: ${{ inputs.node-version }}
+    - name: Install the StrykerJS fixture
+      shell: bash
+      working-directory: adapters/strykerjs/test/fixture
+      env:
+        SJS: ${{ inputs.strykerjs-version }}
+      run: |
+        npm ci
+        if [ -n "$SJS" ]; then
+          npm install --no-save "@stryker-mutator/core@$SJS" "@stryker-mutator/vitest-runner@$SJS" "@stryker-mutator/typescript-checker@$SJS"
+        fi
+        node -e "console.log('StrykerJS', require('@stryker-mutator/core/package.json').version)"
+    - name: .NET SDKs (Stryker.NET)
+      if: contains(inputs.adapters, 'stryker-net')
+      uses: actions/setup-dotnet@v4
+      with:
+        dotnet-version: ${{ inputs.dotnet-version }}
+    - name: Flutter and dart_mutant
+      if: contains(inputs.adapters, 'dart_mutant')
+      shell: bash
+      run: .github/scripts/install-dart-mutant.sh "$RUNNER_TEMP/tools"

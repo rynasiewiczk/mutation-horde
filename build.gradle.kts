@@ -76,6 +76,30 @@ subprojects {
         }
     }
 }
+// The adapter contract tests of core and ui (`adapterContractTest`), configured alike (release spec 12-14):
+// -PcontractAdapters=pit,strykerjs   the adapter families the run covers (ContractGate); all when absent.
+// -PrequireTools=true                a missing tool fails instead of skipping.
+// -PexpectToolVersions=pitest=1.30.0,...  describe must report these tool versions.
+// -PpitestVersion=1.30.0             the PIT the Gradle preset and the Maven fixtures run (Maven 3.9+ reads MAVEN_ARGS).
+// -PstrykerNetVersion=5.0.0          the Stryker.NET the contract test's tool manifest installs.
+// Every describe checked goes to build/contract/describe.log (`<tool>=<version>`), emptied before each run.
+subprojects {
+    tasks.withType<Test>().matching { it.name == "adapterContractTest" }.configureEach {
+        fun prop(name: String) = providers.gradleProperty(name).orNull
+        systemProperty("mutation.adapters", prop("contractAdapters") ?: "")
+        systemProperty("mutation.requireTools", prop("requireTools") ?: "false")
+        systemProperty("mutation.expectToolVersions", prop("expectToolVersions") ?: "")
+        systemProperty("mutation.strykerNetVersion", prop("strykerNetVersion") ?: "")
+        prop("pitestVersion")?.let {
+            environment("ORG_GRADLE_PROJECT_pitestVersion", it)
+            environment("MAVEN_ARGS", "-DpitestVersion=$it")
+        }
+        val describeLog = layout.buildDirectory.file("contract/describe.log")
+        systemProperty("mutation.describeLog", describeLog.get().asFile.path)
+        doFirst { describeLog.get().asFile.delete() }
+    }
+}
+
 // Manual validation run against the real tools (ADR 0001). Deliberately not a dependency of check or test:
 // it takes minutes and needs dart, flutter, mvn and dotnet. Pass options with -PvalidationArgs="--adapter dart_mutant"
 // (split on single spaces, so a value with a space cannot be passed; run validate.sh directly for that).

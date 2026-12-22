@@ -8,7 +8,6 @@ import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Assertions.fail
 import org.junit.jupiter.api.AfterEach
-import org.junit.jupiter.api.Assumptions.assumeTrue
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Tag
 import org.junit.jupiter.api.Test
@@ -60,7 +59,7 @@ class DartMutantAdapterContractTest {
             results.joinToString("; ") { "${(it.prerequisite as Prerequisite.Tool).command.first()}: ${it.detail}" }
         tools.filter { it.status == PrerequisiteCheck.Status.TOO_OLD }.takeIf { it.isNotEmpty() }?.let { fail<Unit>("too old: ${shown(it)}") }
         val missing = tools.filter { it.status == PrerequisiteCheck.Status.MISSING }
-        assumeTrue(missing.isEmpty()) { "dart_mutant contract test skipped, not installed: ${shown(missing)}" }
+        ContractGate.requireTool(missing.isEmpty()) { "dart_mutant contract test skipped, not installed: ${shown(missing)}" }
 
         for (rel in FIXTURE_FILES) copy(fixture.resolve(rel), workspace.resolve(rel))
         assertInstanceOf(ExtractionResult.Extracted::class.java, AdapterExtraction.extract(workspace, descriptor))

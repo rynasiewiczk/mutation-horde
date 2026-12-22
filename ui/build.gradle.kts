@@ -121,8 +121,6 @@ val adapterContractTest by tasks.registering(Test::class) {
     systemProperty("idea.system.path", sandbox.resolve("system").path)
     systemProperty("idea.config.path", sandbox.resolve("config").path)
     systemProperty("idea.log.path", sandbox.resolve("log").path)
-    // -PcontractAdapters=pit,strykerjs: the adapter families this run covers (ContractGate); all when absent.
-    systemProperty("mutation.adapters", providers.gradleProperty("contractAdapters").getOrElse(""))
     outputs.upToDateWhen { false }
 }
 

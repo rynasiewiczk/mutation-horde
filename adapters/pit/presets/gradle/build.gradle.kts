@@ -74,7 +74,8 @@ fun required(name: String) = providers.gradleProperty(name).orNull
     ?: throw GradleException("-P$name is required; the mutation controller passes it")
 
 pitest {
-    pitestVersion = "1.30.1"
+    // -PpitestVersion picks another 1.30.x (the contract matrix tests 1.30.0 and the newest 1.30.x, release spec 13).
+    pitestVersion = providers.gradleProperty("pitestVersion").getOrElse("1.30.1")
     junit5PluginVersion = "1.2.3"
     targetClasses = listOf("pl.rynasiewicz.mutationtesting.*")
     // Platform tests need a sandbox IDE that PIT's minions cannot start; the contract and
