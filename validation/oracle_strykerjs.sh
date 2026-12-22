@@ -28,7 +28,7 @@ done
 [[ -n "$repo" && -n "$workspace" && -n "$target" ]] || die "usage: oracle_strykerjs.sh --repo <dir> --workspace <name> --target <file> [--launcher <file>]"
 [[ -d "$repo/.git" ]] || die "not a git checkout: $repo"
 [[ -f "$repo/.mutation-controller.json" ]] || die "no .mutation-controller.json in $repo (run the setup wizard first)"
-[[ -x "$launcher" || -f "$launcher" ]] || die "launcher not found: $launcher (./gradlew :cli:installDist in tool/mutation)"
+[[ -x "$launcher" || -f "$launcher" ]] || die "launcher not found: $launcher (./gradlew :cli:installDist at the repository root)"
 command -v node >/dev/null || die "node not on PATH"
 [[ -d "$repo/node_modules/@stryker-mutator/core" ]] || die "@stryker-mutator/core not installed in $repo (npm install, then add it as a dev dependency)"
 # The setup wizard's files, the plugin's own folders and the install are the only allowed changes.

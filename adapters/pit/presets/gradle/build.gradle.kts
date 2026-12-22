@@ -113,7 +113,7 @@ pitest {
             "reportPath" to required("reportPath"),
             "workspaceRoot" to required("workspaceRoot"),
             "target" to (providers.gradleProperty("target").orNull ?: ""),
-            // Kotlin's null checks on parameters: equivalent mutants (spec.md, PIT spike).
+            // Kotlin's null checks on parameters: equivalent mutants (found in the PIT spike).
             "excludeDescriptions" to "removed call to kotlin/jvm/internal/Intrinsics::.*",
         )
     })

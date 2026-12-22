@@ -1,6 +1,6 @@
 """Checker for the mutation controller validation fixtures (standard library only).
 
-    python tool/mutation/validation/check.py <subcommand> ...
+    python validation/check.py <subcommand> ...
 
 Exit codes: 0 pass, 1 a checked value failed, 2 setup or input error
 (malformed or unreadable manifest, catalogue or descriptor).

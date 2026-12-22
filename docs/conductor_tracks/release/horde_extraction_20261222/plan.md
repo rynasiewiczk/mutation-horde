@@ -55,7 +55,7 @@ file, keep what holds for this repo, rewrite paths and names, and leave out mono
     Tests: covers build and test commands (`./gradlew test`, `:ui:buildPlugin`, `:cli:installDist`, `adapterContractTest`, `testUi`, `validationTest`), the core/cli/ui boundary (ADR 0002: no IntelliJ type in `core`), the glossary rule (`CONTEXT.md` terms, `MutationTerms.kt`), the adapter-authoring guide rule, and "run `mutation-plugin-reviewer` once per track on the whole diff, and on any spec or plan"; nothing from the monorepo's Flutter or Photomatch rules.
 - [x] Task: Recreate the agents and the `new-mutation-adapter` skill (owner: ok)
     Tests: `.claude/agents/{mutation-expert,mutation-plugin-reviewer,jetbrains-ux-expert}.md` and `.claude/skills/new-mutation-adapter/{SKILL.md,track-template.md}` exist; no `mobile/app`, `tool/mutation/`, `conductor_audit`, `conductor-track` or `IDEAS.md` in them; the skill writes tracks under `docs/conductor_tracks/adapters/` in manual flow; the reviewer's scope paths are `ui/`, `adapters/` and `core/.../{console,runconfig,toolwindow}/`.
-- [ ] Task: Reword the remaining monorepo comments and usage strings
+- [x] Task: Reword the remaining monorepo comments and usage strings
     Tests: `git grep -n "mobile/app\|tool/mutation"` outside test data, the hard-coded-scan allow-list and `CONTEXT.md`'s origin line is empty (`validation/*.py`, `validation/*.sh`, `MutationTerms.kt`, the PIT Gradle preset comment); `python -m unittest validation/test_check.py validation/test_gate.py validation/test_validate.py` green.
 
 ## Phase 5: CI

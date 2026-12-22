@@ -49,7 +49,7 @@ done
 [[ -n "$repo" && -n "$workspace" && -n "$adapter" && -n "$target" && -n "$line" ]] \
   || die "usage: cli_session.sh --repo <dir> --workspace <name> --adapter pit|dotnet|dart|strykerjs --target <file> --ignore-line <N>"
 config="${config:-$repo/.mutation-controller.json}"
-[[ -f "$launcher" ]] || die "launcher not found: $launcher (gradlew :cli:installDist in tool/mutation)"
+[[ -f "$launcher" ]] || die "launcher not found: $launcher (./gradlew :cli:installDist at the repository root)"
 [[ -f "$config" ]] || die "no $config (run the setup wizard first)"
 [[ -f "$repo/$target" ]] || die "no such target: $target"
 plan="$(oracle plan --config "$config" --workspace "$workspace" --adapter "$adapter" 2>&1)" || die "$plan"

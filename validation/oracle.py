@@ -1,6 +1,6 @@
 """Oracle check: a standalone tool's Stryker report against the plugin's (standard library only).
 
-    python tool/mutation/validation/oracle.py compare --standalone A.json --plugin B.json [--files-only]
+    python validation/oracle.py compare --standalone A.json --plugin B.json [--files-only]
 
 Both reports are mutation-testing-elements JSON. Compares only the files the plugin report covers. Compares total mutants, the per-status counts (Killed and Timeout counted together) and the score
 (killed+timeout over killed+survived+noCoverage+timeout; Ignored, CompileError and RuntimeError are out of it).

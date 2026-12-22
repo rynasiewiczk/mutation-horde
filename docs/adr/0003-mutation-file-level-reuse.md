@@ -29,7 +29,7 @@ re-tested in full.
 4. A fresh `describe`. A key present in the stored fingerprint and absent now is a mismatch (reason "settings"),
    and every file is re-tested.
 
-The mtime dependency check is not used: it compares mtimes, and a fresh CI clone gives every file a new mtime.
+The time dependency check is not used: it compares mtimes, and a fresh CI clone gives every file a new mtime.
 
 **Unknown input.** An unknown or empty test set, a seed missing from the import graph, or an unreadable file the
 run's tests reach makes every closure unknown: every file is tested again, with a "Reuse is off" note. A target

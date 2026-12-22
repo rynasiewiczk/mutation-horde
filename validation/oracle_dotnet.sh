@@ -29,7 +29,7 @@ done
 [[ -n "$repo" && -n "$workspace" && -n "$target" ]] || die "usage: oracle_dotnet.sh --repo <dir> --workspace <name> --target <file> [--test-project <dir>] [--launcher <file>]"
 [[ -d "$repo/.git" ]] || die "not a git checkout: $repo"
 [[ -f "$repo/.mutation-controller.json" ]] || die "no .mutation-controller.json in $repo (run the setup wizard first)"
-[[ -x "$launcher" || -f "$launcher" ]] || die "launcher not found: $launcher (./gradlew :cli:installDist in tool/mutation)"
+[[ -x "$launcher" || -f "$launcher" ]] || die "launcher not found: $launcher (./gradlew :cli:installDist at the repository root)"
 command -v dotnet >/dev/null || die "dotnet not on PATH"
 dotnet stryker --help >/dev/null 2>&1 || die "dotnet-stryker not installed (dotnet tool install -g dotnet-stryker --version 5.0.0)"
 # The setup wizard's own files (config, extracted adapter, .gitignore entry) and the plugin's own mutation-reports/ are the only allowed changes.
