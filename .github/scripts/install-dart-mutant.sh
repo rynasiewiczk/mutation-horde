@@ -21,14 +21,14 @@ case "$RUNNER_OS/$RUNNER_ARCH" in
 esac
 
 curl -fsSL -o "$dir/$asset" "https://github.com/Nimblesite/dart_mutant/releases/download/v$DART_MUTANT_VERSION/$asset"
-actual="$( (sha256sum "$dir/$asset" 2>/dev/null || shasum -a 256 "$dir/$asset") | cut -d' ' -f1)"
+actual="$( (sha256sum 2>/dev/null || shasum -a 256) < "$dir/$asset" | cut -d' ' -f1)"
 if [ "$actual" != "$sha" ]; then
   echo "SHA-256 mismatch for $asset: expected $sha, got $actual" >&2
   exit 1
 fi
 mkdir -p "$dir/dart_mutant"
 case "$asset" in
-  *.zip) unzip -q -o "$dir/$asset" -d "$dir/dart_mutant" ;;
+  *.zip) pwsh -NoProfile -Command "Expand-Archive -Force -LiteralPath '$(cygpath -w "$dir/$asset")' -DestinationPath '$(cygpath -w "$dir/dart_mutant")'" ;;
   *) tar -xzf "$dir/$asset" -C "$dir/dart_mutant" ;;
 esac
 bin="$(dirname "$(find "$dir/dart_mutant" -type f \( -name dart_mutant -o -name dart_mutant.exe \) | head -n 1)")"
