@@ -122,7 +122,8 @@ object WizardFixtures {
      * Pins the tool versions a materialized fixture's build files name to the ones this contract run tests ([expected],
      * from `-PexpectToolVersions`), so the release matrix's oldest and newest cells (spec 13) run what they claim:
      * `pitestVersion` in a Gradle build, the PIT artifacts and the `pitestVersion` property in a pom, `dotnet-stryker`
-     * in a local tool manifest. A tool not in [expected] keeps the fixture's own version. Returns the files changed.
+     * in a local tool manifest, each `@stryker-mutator` package in a `package.json`. A tool not in [expected] keeps
+     * the fixture's own version. Returns the files changed.
      */
     fun pinToolVersions(project: Path, expected: Map<String, String> = ContractGate.expectedToolVersions()): List<Path> {
         val pins = buildList {
@@ -130,6 +131,10 @@ object WizardFixtures {
                 add(Triple("build.gradle.kts", Regex("""(pitestVersion\s*=\s*")[^"]+(")"""), v))
                 add(Triple("pom.xml", Regex("""(<pitestVersion>)[^<]+(</pitestVersion>)"""), v))
                 add(Triple("pom.xml", Regex("""(<artifactId>(?:pitest-maven|pitest-entry|pitest)</artifactId>\s*<version>)[^<$]+(</version>)"""), v))
+            }
+            // StrykerJS plugins are released in lockstep with core: a caret range would install the newest 10.x.
+            expected["@stryker-mutator/core"]?.let { v ->
+                add(Triple("package.json", Regex("""("@stryker-mutator/[a-z0-9-]+"\s*:\s*")[^"]+(")"""), v))
             }
             expected["dotnet-stryker"]?.let { v ->
                 add(Triple(".config/dotnet-tools.json", Regex("""("dotnet-stryker":\s*\{\s*"version":\s*")[^"]+(")"""), v))

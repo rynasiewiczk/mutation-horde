@@ -199,7 +199,11 @@ class WizardFixturesTest {
         )
         val dotnet = root.resolve("dotnet").also { it.resolve(".config").createDirectories() }
         dotnet.resolve(".config/dotnet-tools.json").writeText("""{"tools": {"dotnet-stryker": {"version": "5.0.0", "commands": ["dotnet-stryker"]}}}""")
-        val expected = mapOf("pitest" to "1.30.0", "dotnet-stryker" to "5.2.0")
+        val node = root.resolve("node").also { it.createDirectories() }
+        node.resolve("package.json").writeText(
+            """{"devDependencies": {"@stryker-mutator/core": "^10.1.1", "@stryker-mutator/vitest-runner": "^10.1.1", "vitest": "^3.0.0"}}""",
+        )
+        val expected = mapOf("pitest" to "1.30.0", "dotnet-stryker" to "5.2.0", "@stryker-mutator/core" to "10.1.1")
 
         assertEquals(listOf(gradle.resolve("build.gradle.kts")), WizardFixtures.pinToolVersions(gradle, expected))
         assertEquals("pitest {\n    pitestVersion = \"1.30.0\"\n    junit5PluginVersion = \"1.2.3\"\n}\n", Files.readString(gradle.resolve("build.gradle.kts")))
@@ -209,6 +213,11 @@ class WizardFixturesTest {
         assertTrue("1.30.1" !in pom && "<version>1.2.3</version>" in pom && "<version>1.1.4</version>" in pom, pom)
         WizardFixtures.pinToolVersions(dotnet, expected)
         assertTrue("\"version\": \"5.2.0\"" in Files.readString(dotnet.resolve(".config/dotnet-tools.json")))
+        WizardFixtures.pinToolVersions(node, expected)
+        assertEquals(
+            """{"devDependencies": {"@stryker-mutator/core": "10.1.1", "@stryker-mutator/vitest-runner": "10.1.1", "vitest": "^3.0.0"}}""",
+            Files.readString(node.resolve("package.json")),
+        )
         // Nothing expected: the fixture keeps its own versions.
         assertEquals(emptyList<Path>(), WizardFixtures.pinToolVersions(dotnet, emptyMap()))
     }
