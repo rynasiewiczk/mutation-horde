@@ -232,4 +232,18 @@ Written as `RELEASING.md` in Phase 6, executed for 1.0.0 in Phase 7:
 
 ## Clarifications
 
-(none yet)
+Recorded 2026-12-22 during Phase 5, for the owner to confirm:
+
+- IPGP's `select {}` defaults to the project's own product type, so the release Verifier matrix lists its 11 products
+  explicitly (oldest and newest of each: 22 jobs).
+- PhpStorm newest is 2026.3.2 (PS-263.9005.83). The exemption file is scoped to PS-263.7307.215; the PS-2026.3.2
+  job runs without it and may fail the release until the owner smoke-tests that build. **Owner decision.**
+- The Stryker.NET fixture targets net8.0 and net10.0, so the "SDK 8" contract cell also installs SDK 10.
+- Flutter for CI is pinned to 3.44.4 (the spec names no version).
+- `lycheeverse/lychee-action` (nightly link check) is a third-party action, pinned by SHA. **Owner to confirm** the new
+  dependency.
+- `ReleaseTag` accepts only `vX.Y.Z` and `vX.Y.Z-beta.N`; any other pre-release suffix is refused.
+- Wizard fixtures may carry `verifiedTargets` when verification lists more targets than discovery (dart_mutant
+  `plain`: `listTargets` also lists the `lib` folder, 3 against 2).
+- The smRunner-shim watch in `weekly.yml` is a proxy: the SM classes are unresolved on a non-PhpStorm IDE.
+- YouTrack MP report for the PS 263 Verifier problems: (link to be recorded by the owner).
