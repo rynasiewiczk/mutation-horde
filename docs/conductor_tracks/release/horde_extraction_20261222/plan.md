@@ -76,16 +76,17 @@ file, keep what holds for this repo, rewrite paths and names, and leave out mono
 
 ## Phase 7: Close
 
-- [ ] Task: `mutation-plugin-reviewer` on the whole track's diff; act on its "Consults required" line
+- [x] Task: `mutation-plugin-reviewer` on the whole track's diff; act on its "Consults required" line
     Tests: none (review).
-- [ ] Task: Address review findings
-    Tests: (filled in once the review is back)
+    Done 2026-12-22 on `fd2ed246..8dfac89a`: approve with changes; five findings, one "no coverage lost" confirmation; Consults required: none.
+- [x] Task: Address review findings
+    Tests: (1) StrykerJS from an 8.3 short path: every `planReady` and `mutantTested` event names `src/math.js` and `runFinished.report` is workspace-relative (`short-path.test.mjs` red, then green; `node --test` 93/93); (2) ADR 0001 and ADR 0007 no longer state the Verifier, IDEA newest in `testUi` or the 15-minute budget as current fact, and the release plan's Verifier, `testUi` newest and budget tasks check the wording goes when they land; the PR workflow task runs `short-path.test.mjs` on Windows; (3) no personal machine path in the tree (`git grep` for the user folder and drive paths is empty); (4) the stale `handoff.md` is deleted; (5) an adapter's root `tests/` is left out of the bundle (`AdapterBundleTest`, `BundledAdaptersTest`; `./gradlew test` green).
 - [ ] Task: Final check from a clean clone
     Tests: `git clone` into a temp dir whose path holds a space; `./gradlew test` and `./gradlew :ui:buildPlugin` green with no monorepo next to it; `git grep -n "mobile/app\|tool/mutation\|Photomatch"` shows only test data, the scan allow-list and the documented origin lines; the track moves to `docs/conductor_tracks_completed/release/`.
 
 ## Monorepo follow-ups (for the owner)
 
-Collected 2026-12-22 by reading the monorepo (`C:\Users\rynas\PyCharmMiscProject`); nothing there was changed by this
+Collected 2026-12-22 by reading the monorepo (`<monorepo root>`); nothing there was changed by this
 track. Paths are relative to the monorepo root. This repository's URL is the vendor URL in `plugin.xml`
 (`https://github.com/rynasiewiczk/mutation-horde`).
 

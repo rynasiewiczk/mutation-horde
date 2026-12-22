@@ -31,7 +31,7 @@ contract tests.
 - [ ] Task: Pinned Verifier and `NOT_DYNAMIC` fixture on IPGP 2.20.x
     Tests: a deliberately non-dynamic fixture plugin fails the build with `NOT_DYNAMIC`; ignored problems do not count toward `failureLevel` on 2.20.x (verified, not assumed; result recorded in spec § Facts); Verifier version is explicit in the build, not `latest`; the IDE to verify is a Gradle property.
 - [ ] Task: Verifier and contract-test jobs in the PR workflow
-    Tests: `ci.yml` gains one Verifier job per IDE (IU 2025.3, IU newest, PyCharm newest, WebStorm newest; spec 8) pinned with `create(...)` and a Gradle property; `failureLevel` per spec 9 (report-only SCHEDULED_FOR_REMOVAL and PLUGIN_STRUCTURE_WARNINGS on PR); Verifier reports uploaded as artifacts; contract tests path-filtered to `core/`, `ui/`, `adapters/`, `validation/` and the build files (spec 12: Windows every adapter; Linux PIT Gradle and Maven, StrykerJS, wizard verification); StrykerJS adapter `node --test` with an 80% line-coverage gate; the existing jobs (test, Dart, StrykerJS, Python, `testUi`) unchanged; permissions `contents: read`; green on a PR.
+    Tests: `ci.yml` gains one Verifier job per IDE (IU 2025.3, IU newest, PyCharm newest, WebStorm newest; spec 8) pinned with `create(...)` and a Gradle property; `failureLevel` per spec 9 (report-only SCHEDULED_FOR_REMOVAL and PLUGIN_STRUCTURE_WARNINGS on PR); Verifier reports uploaded as artifacts; contract tests path-filtered to `core/`, `ui/`, `adapters/`, `validation/` and the build files (spec 12: Windows every adapter; Linux PIT Gradle and Maven, StrykerJS, wizard verification); StrykerJS adapter `node --test` with an 80% line-coverage gate, and on Windows with the fixture installed (`npm ci` in `adapters/strykerjs/test/fixture`) so `short-path.test.mjs` runs instead of skipping; the existing jobs (test, Dart, StrykerJS, Python, `testUi`) unchanged; permissions `contents: read`; green on a PR; ADR 0001 and ADR 0007 no longer say the Verifier is not in CI yet.
 - [ ] Task: Fast tier in `./gradlew test`
     Tests: the ADR 0005 compatibility tests (six assertions in five groups) run in `./gradlew test`; report schema validation; the bundled report schema equals the pinned upstream version; the dart_mutant descriptor does not declare `sample`. Each is checked present (and added where missing), with the test names listed in the commit body.
 - [ ] Task: `adapterContractTest` strictness, fixtures and tool versions
@@ -56,8 +56,10 @@ In scope: `ui/build.gradle.kts`, `ui/src/testUi/`, `.github/workflows/ci.yml` (t
 - [ ] Task: Local-only profile `-PintegrationIde=WS|RD`
     Tests: `-PintegrationIde=WS` runs the smoke scenario under Starter on WebStorm, and `RD` on Rider (the Starter-drives-Rider spike); without a local IDE or licence it fails naming the missing licence, with an exit distinct from a test failure; CI never selects it (`ci.yml` has no `integrationIde`); no licence key in the repo or job logs (secret scan).
     Note: needs a licensed WebStorm and Rider on the owner's machine; the owner runs the `RD` case.
+- [ ] Task: `testUi` on IntelliJ IDEA newest
+    Tests: the `testUi` job runs on IDEA 2025.3 and the newest release (ADR 0007 product split) on both OSes, the IDE version a Gradle property; ADR 0007 no longer says CI runs 2025.3 only.
 - [ ] Task: `testUi` suite budget
-    Tests: the suite stays under 15 minutes per OS in CI (measured 2026-12-22: about 28 on Windows, 24 on Linux), or the owner raises the budget in ADR 0007 with the measured times and the reason; the choice is recorded in spec § Clarifications.
+    Tests: the suite stays under 15 minutes per OS in CI (measured 2026-12-22: about 28 on Windows, 24 on Linux), or the owner raises the budget in ADR 0007 with the measured times and the reason; the choice is recorded in spec § Clarifications; ADR 0007's "Not met yet" line goes either way.
 - [ ] Task: `mutation-plugin-reviewer` on the IDE-tests code (`ui/src/testUi/`, the `testUi` task and CI job); act on its "Consults required" line
     Tests: none (review).
 - [ ] Task: Address IDE-tests review findings

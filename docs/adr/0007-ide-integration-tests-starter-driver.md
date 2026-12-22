@@ -45,15 +45,18 @@ fixture copy in a fresh temp directory whose path holds a space.
 - **Fixtures** are separate copies under `ui/src/testUi/fixtures/` (outside `resources/`, so not on a classpath; a
   copy skips `node_modules`, reports, `HISTORY.md` and local config), pinned exactly, lockfile committed, installed
   with `npm ci`.
-- **Budget:** suite under 15 minutes per OS.
+- **Budget:** suite under 15 minutes per OS. Not met yet: about 28 minutes on Windows and 24 on Linux in CI
+  (2026-12-22); the release track's budget task brings it down or raises it here.
 
 **Product split:**
 
-- **CI:** IntelliJ IDEA (2025.3 and newest) on Windows and Linux; IDEA runs the plugin on the free tier. Android
+- **CI:** IntelliJ IDEA (2025.3 and newest; CI runs 2025.3 only until the release track adds newest) on Windows
+  and Linux; IDEA runs the plugin on the free tier. Android
   Studio too once a release on platform build >= 253 is confirmed.
 - **Local only** (`-PintegrationIde=WS|RD`, developer's own licence, never selected in CI): WebStorm, and Rider once
   Starter is shown to drive it (until then Rider is covered by human sessions only). A licence key is a secret: CI
-  secret store only, never in code or logs. The Plugin Verifier covers these products in CI.
+  secret store only, never in code or logs. The Plugin Verifier is to cover these products in CI (release track
+  `horde_release_20261222`, Phase 5; not in place yet).
 
 ## Consequences
 
