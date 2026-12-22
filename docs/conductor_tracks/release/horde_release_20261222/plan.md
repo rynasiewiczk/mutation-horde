@@ -60,6 +60,10 @@ In scope: `ui/build.gradle.kts`, `ui/src/testUi/`, `.github/workflows/ci.yml` (t
     Tests: the `testUi` job runs on IDEA 2025.3 and the newest release (ADR 0007 product split) on both OSes, the IDE version a Gradle property; ADR 0007 no longer says CI runs 2025.3 only.
 - [ ] Task: `testUi` suite budget
     Tests: the suite stays under 15 minutes per OS in CI (measured 2026-12-22: about 28 on Windows, 24 on Linux), or the owner raises the budget in ADR 0007 with the measured times and the reason; the choice is recorded in spec § Clarifications; ADR 0007's "Not met yet" line goes either way.
+    Note: on 2026-12-22 a Windows run timed out at the 40-minute step limit (run 51130174284): same runner image, same plugin code, every step 1.3-1.6x slower than run 51116873042 (29.5 min). A slow host alone exceeds the limit, so a sharded job beats a higher limit.
+- [ ] Task: `RerunMutantScenarioTest` intermittently finds a stored report after a mutant rerun
+    Tests: the cause is named (the product stores a rerun's result, or the scenario starts a full run) and fixed where it lies; a regression test reproduces it without the IDE if the cause is in `core`; the scenario passes 10 consecutive Linux CI runs.
+    Note: run 51130174284 (Ubuntu, 395bb0b6) failed at line 52: a second report and history entry `20261222T181851793Z` appeared 23 s after the full run's; it passed on Ubuntu at 6346cb3d, 59629051 and fddd8dac with the same `ui/` code. idea.log does not show what wrote it; the artifact `testui-logs-Linux` of that run has the screenshot.
 - [ ] Task: `mutation-plugin-reviewer` on the IDE-tests code (`ui/src/testUi/`, the `testUi` task and CI job); act on its "Consults required" line
     Tests: none (review).
 - [ ] Task: Address IDE-tests review findings
