@@ -109,6 +109,29 @@ providers.gradleProperty("pluginZip").orNull?.let { zip ->
     val archive = rootProject.layout.projectDirectory.file(zip)
     tasks.verifyPlugin { archiveFile = archive }
     tasks.signPlugin { archiveFile = archive }
+    // IPGP points verifyPluginSignature at build/distributions and lets publishPlugin fall back to a fresh
+    // buildPlugin zip when signPlugin did no work; here both take signPlugin's output and nothing else.
+    val signed = tasks.signPlugin.flatMap { it.signedArchiveFile }
+    tasks.verifyPluginSignature {
+        inputArchiveFile = signed
+        dependsOn(tasks.signPlugin)
+    }
+    tasks.publishPlugin { archiveFiles.setFrom(signed) }
+    // Fails unless publishPlugin uploads exactly the signed gated zip; the release dry run runs it without uploading.
+    val checkPublishArchive by tasks.registering {
+        description = "Checks that publishPlugin uploads the signed -PpluginZip and nothing else."
+        dependsOn(tasks.verifyPluginSignature)
+        val uploads = tasks.publishPlugin.map { it.archiveFiles }
+        val expected = signed.map { it.asFile }
+        doLast {
+            val files = uploads.get().files
+            check(files == setOf(expected.get()) && expected.get().isFile) {
+                "publishPlugin would upload $files, not the signed gated zip ${expected.get()}"
+            }
+            logger.lifecycle("publishPlugin uploads ${expected.get()}")
+        }
+    }
+    tasks.publishPlugin { setDependsOn(listOf(checkPublishArchive)) }
 }
 
 // -PstructureIgnoreWarnings=false: the release workflow fails on plugin-structure warnings too (spec 9).

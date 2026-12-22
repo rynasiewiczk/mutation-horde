@@ -10,3 +10,6 @@ gradlew text eol=lf
 *.md text eol=lf
 *.dart text eol=lf
 *.cs text eol=lf
+*.java text eol=lf
+# The PIT listener jar is rebuilt on Windows and must equal the bundled one byte for byte (release spec 14).
+adapters/pit/listener/src/main/** text eol=lf

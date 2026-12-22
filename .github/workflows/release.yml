@@ -205,6 +205,7 @@ jobs:
   # The newest tool versions of the "newest" contract cells, read from the registries at release time (spec 13).
   tools:
     name: newest tool versions
+    needs: info
     runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:
@@ -326,7 +327,7 @@ jobs:
             echo "PRIVATE_KEY<<EOF"; cat "$RUNNER_TEMP/key.pem"; echo "EOF"; } >> "$GITHUB_ENV"
           rm "$RUNNER_TEMP/key.pem"
       - run: >
-          ./gradlew :ui:signPlugin :ui:verifyPluginSignature --stacktrace -PreleaseTag=${{ needs.info.outputs.tag }}
+          ./gradlew :ui:signPlugin :ui:verifyPluginSignature :ui:checkPublishArchive --stacktrace -PreleaseTag=${{ needs.info.outputs.tag }}
           -PpluginZip=dist/ui-${{ needs.info.outputs.version }}.zip
 
   # Signs, verifies and uploads the gated zip; the only job with the release secrets. Runs for a tag only, after
@@ -371,7 +372,7 @@ jobs:
           PRIVATE_KEY: ${{ secrets.PRIVATE_KEY }}
           PRIVATE_KEY_PASSWORD: ${{ secrets.PRIVATE_KEY_PASSWORD }}
         run: >
-          ./gradlew :ui:signPlugin :ui:verifyPluginSignature --stacktrace -PreleaseTag=$TAG
+          ./gradlew :ui:signPlugin :ui:verifyPluginSignature :ui:checkPublishArchive --stacktrace -PreleaseTag=$TAG
           -PpluginZip=dist/ui-$VERSION.zip
       - name: Signed zip SHA-256
         run: |

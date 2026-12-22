@@ -72,6 +72,21 @@ class ReleaseWorkflowTest {
     }
 
     @Test
+    fun `the dry run and the publish job sign, verify and check the upload of the same -PpluginZip`() {
+        val jobs = jobs(release)
+        for (id in listOf("signing-dry-run", "publish")) {
+            val sign = jobs.getValue(id).lines().single { ":ui:signPlugin" in it }
+            assertTrue(":ui:verifyPluginSignature :ui:checkPublishArchive" in sign, "$id: $sign")
+            assertTrue("-PpluginZip=" in jobs.getValue(id), id)
+        }
+        val upload = jobs.getValue("publish").lines().single { ":ui:publishPlugin" in it }
+        assertTrue("-PpluginZip=" in upload, upload)
+        val ui = text("ui/build.gradle.kts")
+        assertTrue("tasks.publishPlugin { archiveFiles.setFrom(signed) }" in ui && "inputArchiveFile = signed" in ui)
+        assertTrue("needs: info" in jobs.getValue("tools"), "the release matrix starts only for a valid tag")
+    }
+
+    @Test
     fun `the PhpStorm 263 exemption lists exactly the five SM classes and goes to one job only`() {
         val file = text("ui/verifier/phpstorm-263-ignored-problems.txt").lines()
         val entries = file.filter { it.isNotBlank() && !it.startsWith("//") }
