@@ -20,6 +20,7 @@ import pl.rynasiewicz.mutationtesting.config.Variables
 import pl.rynasiewicz.mutationtesting.config.Workspace
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.io.TempDir
+import java.io.File
 import java.nio.file.Files
 import java.nio.file.Path
 
@@ -94,8 +95,10 @@ class FingerprintTest {
 
     @Test
     fun `the same project at two absolute paths has an equal fingerprint`() {
-        val a = of(workspace("C:\\work\\one"), Path.of("C:\\work\\one"))
-        val b = of(workspace("C:\\elsewhere\\two"), Path.of("C:\\elsewhere\\two"))
+        // Roots are resolved on the host file system, so each host uses its own absolute form.
+        val (one, two) = if (File.separatorChar == '\\') "C:\\work\\one" to "C:\\elsewhere\\two" else "/work/one" to "/elsewhere/two"
+        val a = of(workspace(one), Path.of(one))
+        val b = of(workspace(two), Path.of(two))
         assertEquals(a.keys, b.keys)
         assertTrue(a.keys.getValue(Fingerprint.RUN_ARGV).contains("tool/run"))
     }

@@ -117,11 +117,14 @@ jobs:
           key: starter-ide-${{ runner.os }}-2025.3-${{ hashFiles('ui/build.gradle.kts') }}
           restore-keys: starter-ide-${{ runner.os }}-2025.3-
       - name: Run testUi (Linux, virtual display)
+        # Below the job's 45 minutes, so a hung suite still fails this step and the logs are uploaded.
+        timeout-minutes: 40
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update && sudo apt-get install -y xvfb
           xvfb-run --auto-servernum --server-args="-screen 0 1920x1080x24" ./gradlew :ui:testUi --tests '*PluginLoadsInRealIdeTest' --no-daemon --stacktrace
       - name: Run testUi (Windows)
+        timeout-minutes: 40
         if: runner.os == 'Windows'
         run: ./gradlew :ui:testUi --tests '*PluginLoadsInRealIdeTest' --no-daemon --stacktrace
       # Logs (screenshots included), heap dumps and reports only; never the IDE cache.
