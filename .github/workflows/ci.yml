@@ -242,7 +242,7 @@ jobs:
           BASE: ${{ github.event.pull_request.base.sha }}
         run: |
           if [ "$EVENT" != pull_request ]; then echo "contract=true" >> "$GITHUB_OUTPUT"; exit 0; fi
-          pattern='^(core|ui|adapters|validation|buildSrc|gradle)/|^(build|settings)\.gradle\.kts$|^gradle\.properties$|^\.github/workflows/ci\.yml$'
+          pattern='^(core|ui|adapters|validation|buildSrc|gradle)/|^(build|settings)\.gradle\.kts$|^gradle\.properties$|^\.github/workflows/ci\.yml$|^\.github/(actions|scripts)/'
           if git diff --name-only "$BASE" HEAD | grep -qE "$pattern"; then
             echo "contract=true" >> "$GITHUB_OUTPUT"
           else
