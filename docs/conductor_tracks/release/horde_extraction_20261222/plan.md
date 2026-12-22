@@ -49,7 +49,7 @@ file, keep what holds for this repo, rewrite paths and names, and leave out mono
     Tests: every entry marked `open` in `monorepo:mobile/app/docs/conductor_tracks/mutation-controller-findings.md` is re-checked against the current code and either carried over (symptom, evidence at this repo's paths, impact, suggested fix) or dropped with a reason in the commit body; `adapter-authoring.md` § 9 links it.
 - [x] Task: Replace the `IDEAS.md` references
     Tests: `git grep -n "IDEAS.md"` is empty; each of the seven references (`validation/README.md`, `validation/IDE-CHECKLIST.md`, `validation/measurement/measure.py`) points at `docs/known-issues.md` or a GitHub issue, or the sentence is reworded to stand alone; `measure.py` tells the reader to open an issue instead of editing IDEAS.md.
-- [ ] Task: Conductor charter and track index (Decision 5)
+- [x] Task: Conductor charter and track index (Decision 5)
     Tests: `docs/conductor_tracks/README.md` states the layout, the archive folder, the manual flow, TDD, the task record in the commit body and the `AI-Assisted: Claude` line; it lists this track and the release track; no reference to `tools.conductor_*` or orchestrated-flow skills.
 - [ ] Task: Root `CLAUDE.md` for this repo
     Tests: covers build and test commands (`./gradlew test`, `:ui:buildPlugin`, `:cli:installDist`, `adapterContractTest`, `testUi`, `validationTest`), the core/cli/ui boundary (ADR 0002: no IntelliJ type in `core`), the glossary rule (`CONTEXT.md` terms, `MutationTerms.kt`), the adapter-authoring guide rule, and "run `mutation-plugin-reviewer` once per track on the whole diff, and on any spec or plan"; nothing from the monorepo's Flutter or Photomatch rules.
