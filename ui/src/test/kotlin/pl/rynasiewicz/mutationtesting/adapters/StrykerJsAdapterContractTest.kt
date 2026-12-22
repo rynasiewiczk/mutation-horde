@@ -1,5 +1,6 @@
 package pl.rynasiewicz.mutationtesting.adapters
 
+import pl.rynasiewicz.mutationtesting.contract.ContractGate
 import com.fasterxml.jackson.databind.JsonNode
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
@@ -36,6 +37,7 @@ class StrykerJsAdapterContractTest {
 
     @BeforeEach
     fun setUp() {
+        ContractGate.assumeSelected("strykerjs")
         assumeTrue(nodeAvailable(), "node is not installed")
         assumeTrue(Files.isDirectory(fixture.resolve("node_modules/@stryker-mutator/core")), "fixture has no @stryker-mutator/core: run npm ci in $fixture")
         workspace = scratch.resolve("ws dir")

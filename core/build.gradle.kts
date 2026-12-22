@@ -44,6 +44,8 @@ val adapterContractTest by tasks.registering(Test::class) {
     useJUnitPlatform {
         includeTags("adapter")
     }
+    // -PcontractAdapters=pit,strykerjs: the adapter families this run covers (ContractGate); all when absent.
+    systemProperty("mutation.adapters", providers.gradleProperty("contractAdapters").getOrElse(""))
     outputs.upToDateWhen { false }
 }
 

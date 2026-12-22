@@ -55,8 +55,8 @@ fixture copy in a fresh temp directory whose path holds a space.
   Studio too once a release on platform build >= 253 is confirmed.
 - **Local only** (`-PintegrationIde=WS|RD`, developer's own licence, never selected in CI): WebStorm, and Rider once
   Starter is shown to drive it (until then Rider is covered by human sessions only). A licence key is a secret: CI
-  secret store only, never in code or logs. The Plugin Verifier is to cover these products in CI (release track
-  `horde_release_20261222`, Phase 5; not in place yet).
+  secret store only, never in code or logs. In CI the Plugin Verifier covers WebStorm (newest) on every pull
+  request; it does not start an IDE.
 
 ## Consequences
 

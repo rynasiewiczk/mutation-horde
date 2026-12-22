@@ -1,5 +1,6 @@
 package pl.rynasiewicz.mutationtesting.wizard
 
+import pl.rynasiewicz.mutationtesting.contract.ContractGate
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertInstanceOf
@@ -44,6 +45,7 @@ class WizardFixtureVerificationTest {
     @ParameterizedTest(name = "{0}")
     @MethodSource("fixtures")
     fun `default answers reach a passing verification with the expected target count`(fixture: WizardFixture) {
+        ContractGate.assumeSelected(ContractGate.familyOf(fixture.descriptorId))
         when (val gate = WizardFixtures.toolGate(fixture)) {
             is WizardFixtures.ToolGate.Skip -> assumeTrue(false, gate.reason)
             is WizardFixtures.ToolGate.TooOld -> fail(gate.reason)

@@ -219,8 +219,9 @@ to another host fails. A test suite that calls external hosts is not supported w
 - An adapter whose tool writes no `coveredBy` keeps its own `listTargets`.
 - SMTRunner's main entry points are not internal API, so the Plugin Verifier is a check, not the main risk. The
   risks are feeding the console from an events file, Rerun Failed with a custom run profile, tree performance at
-  thousands of mutants and the inverted "passed = killed" reading. `verifyPlugin` is to run in CI; it does not
-  yet (release track `horde_release_20261222`, Phase 5).
+  thousands of mutants and the inverted "passed = killed" reading. `verifyPlugin` runs in CI on every pull
+  request, one job per IDE (IntelliJ IDEA 2025.3 and newest, PyCharm and WebStorm newest), with a pinned Verifier
+  version and a `failureLevel` that includes `NOT_DYNAMIC`.
 - A config that runs commands is gated on project trust.
 - Scores follow Stryker's mutation score, so they can be lower than a tool's own "covered code" score for the
   same run.

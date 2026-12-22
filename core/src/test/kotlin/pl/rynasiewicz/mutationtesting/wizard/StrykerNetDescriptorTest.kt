@@ -1,5 +1,6 @@
 package pl.rynasiewicz.mutationtesting.wizard
 
+import pl.rynasiewicz.mutationtesting.contract.ContractGate
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
@@ -175,6 +176,7 @@ class StrykerNetDescriptorTest {
     @Test
     @Tag("adapter")
     fun `prepare builds a fresh extract into a runnable adapter`() {
+        ContractGate.assumeSelected("stryker-net")
         assumeTrue(dotnetInstalled(), "dotnet is not installed")
         assertTrue(AdapterExtraction.extract(root, descriptor) is ExtractionResult.Extracted)
         val generated = DescriptorWorkspace.generate(descriptor, "w", ".", DescriptorWorkspace.defaultAnswers(descriptor, root))

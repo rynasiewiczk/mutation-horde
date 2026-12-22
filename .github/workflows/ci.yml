@@ -2,7 +2,8 @@ name: ci
 
 # Pull-request and main-branch checks. `test` is the fast tier (core, cli, ui unit tests); `testui` starts a real
 # IntelliJ IDEA with the built zip (ADR 0007). Never selects -PintegrationIde (local-only WebStorm/Rider profile).
-# No secrets are used.
+# `verifier` runs the Plugin Verifier, one IDE per job (release spec 8-9); `contract` runs the adapter contract tests
+# against the real tools when the plugin, controller, adapter or build sources change (spec 12). No secrets are used.
 
 on:
   pull_request:
@@ -20,6 +21,14 @@ concurrency:
 defaults:
   run:
     shell: bash
+
+# dart_mutant exactly 0.5.1, from its release assets, each checked against the SHA-256 below (release spec 13).
+env:
+  DART_MUTANT_VERSION: "0.5.1"
+  DART_MUTANT_SHA256_LINUX: a7426df93ded5d898a7e748f85277242dd1428bde26f8b0e7d12483878ca6435
+  DART_MUTANT_SHA256_WINDOWS: 3337e0fd33b6081419fe60ee61673182795e49e5b1d249a66a38c350387cedb2
+  DART_MUTANT_SHA256_MACOS_ARM64: d6d9e0c5aca17e84b9d14455b22dd6d47a4e2effe7d86a770775aa3ea1140794
+  FLUTTER_VERSION: "3.44.4"
 
 jobs:
   test:
@@ -65,9 +74,13 @@ jobs:
       - run: dart test
 
   strykerjs-adapter:
-    name: StrykerJS adapter (node --test)
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
+    name: StrykerJS adapter (node --test, ${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
     defaults:
       run:
         working-directory: adapters/strykerjs
@@ -76,7 +89,13 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
-      - run: node --test test/*.test.mjs
+      # On Windows the fixture is installed so short-path.test.mjs runs instead of skipping.
+      - name: Install the fixture (Windows)
+        if: runner.os == 'Windows'
+        working-directory: adapters/strykerjs/test/fixture
+        run: npm ci
+      # Line coverage of the adapter's src/ at 80% or more fails below it; the tests themselves are not counted.
+      - run: node --test --experimental-test-coverage --test-coverage-exclude='test/**' --test-coverage-lines=80 test/*.test.mjs
 
   validation-python:
     name: validation (python unittest)
@@ -153,3 +172,130 @@ jobs:
             out/ide-tests/tests/*/*/log
             out/ide-tests/tests/*/*/*.hprof.zip
             !out/ide-tests/cache
+
+  # The Plugin Verifier, one IDE per job, pinned here and passed as a Gradle property (spec 8); failureLevel `pr`
+  # (spec 9): SCHEDULED_FOR_REMOVAL and PLUGIN_STRUCTURE_WARNINGS are reported, not failed. Reports always uploaded.
+  verifier:
+    name: Plugin Verifier (${{ matrix.ide }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        ide: [IU-2025.3, IU-2026.3.2, PY-2026.3.2, WS-2026.3.2]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+      - uses: gradle/actions/setup-gradle@v4
+      - run: ./gradlew :ui:verifyPlugin -PverifierIde=${{ matrix.ide }} -PverifierTier=pr --stacktrace
+      - name: Upload Verifier reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: verifier-reports-${{ matrix.ide }}
+          retention-days: 14
+          if-no-files-found: warn
+          path: ui/build/reports/pluginVerifier
+
+  # The gate itself: a deliberately non-dynamic plugin must fail NOT_DYNAMIC, and an ignored problem must not count
+  # (spec 10; ui/verifier-fixture/check.sh).
+  verifier-fixture:
+    name: Plugin Verifier gate (NOT_DYNAMIC fixture)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+      - uses: gradle/actions/setup-gradle@v4
+      - run: ui/verifier-fixture/check.sh IU-2025.3
+      - name: Upload the fixture's logs and reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: verifier-fixture
+          retention-days: 7
+          if-no-files-found: warn
+          path: |
+            ui/verifier-fixture/build/check
+            ui/verifier-fixture/build/reports/pluginVerifier
+
+  # Whether a pull request touches what the contract tests exercise; pushes and manual runs always run them.
+  changes:
+    name: changed paths
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      contract: ${{ steps.filter.outputs.contract }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - id: filter
+        env:
+          EVENT: ${{ github.event_name }}
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          if [ "$EVENT" != pull_request ]; then echo "contract=true" >> "$GITHUB_OUTPUT"; exit 0; fi
+          pattern='^(core|ui|adapters|validation|buildSrc|gradle)/|^(build|settings)\.gradle\.kts$|^gradle\.properties$|^\.github/workflows/ci\.yml$'
+          if git diff --name-only "$BASE" HEAD | grep -qE "$pattern"; then
+            echo "contract=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "contract=false" >> "$GITHUB_OUTPUT"
+          fi
+
+  # Adapter contract tests against the real tools (spec 12): Windows runs every adapter; Linux runs PIT (Gradle and
+  # Maven), StrykerJS and the wizard verification of those. -PcontractAdapters selects the families (ContractGate).
+  contract:
+    name: adapter contract tests (${{ matrix.os }})
+    needs: changes
+    if: needs.changes.outputs.contract == 'true'
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            adapters: pit,dart_mutant,stryker-net,strykerjs
+          - os: ubuntu-latest
+            adapters: pit,strykerjs
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+      - uses: gradle/actions/setup-gradle@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Install the StrykerJS fixture
+        working-directory: adapters/strykerjs/test/fixture
+        run: npm ci
+      - name: .NET SDKs (Stryker.NET)
+        if: contains(matrix.adapters, 'stryker-net')
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: |
+            8.0.x
+            10.0.x
+      - name: Flutter and dart_mutant 0.5.1
+        if: contains(matrix.adapters, 'dart_mutant')
+        run: .github/scripts/install-dart-mutant.sh "$RUNNER_TEMP/tools"
+      - run: ./gradlew adapterContractTest -PcontractAdapters=${{ matrix.adapters }} --stacktrace
+      - name: Upload contract test reports
+        if: failure() || cancelled()
+        uses: actions/upload-artifact@v4
+        with:
+          name: contract-reports-${{ runner.os }}
+          retention-days: 7
+          if-no-files-found: warn
+          path: |
+            */build/reports/tests/adapterContractTest
+            */build/test-results/adapterContractTest

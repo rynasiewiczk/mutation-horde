@@ -1,5 +1,6 @@
 package pl.rynasiewicz.mutationtesting.adapters
 
+import pl.rynasiewicz.mutationtesting.contract.ContractGate
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertInstanceOf
@@ -49,6 +50,7 @@ class DartMutantAdapterContractTest {
 
     @BeforeEach
     fun setUp() {
+        ContractGate.assumeSelected("dart_mutant")
         // dart_mutant names its shard folder after the first 16 characters of the repo folder (on Windows
         // `<drive>:/mshards/<name>`): a per-run name keeps a stale shard of an earlier, deleted copy from colliding.
         workspace = scratch.resolve("ct${java.lang.Long.toString(System.nanoTime(), 36).takeLast(6)}-shop")

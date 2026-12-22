@@ -1,5 +1,6 @@
 package pl.rynasiewicz.mutationtesting.adapters
 
+import pl.rynasiewicz.mutationtesting.contract.ContractGate
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
@@ -23,6 +24,7 @@ class PitGradleInitScriptTest {
 
     @BeforeEach
     fun emptyScratch() {
+        ContractGate.assumeSelected("pit")
         scratch.toFile().deleteRecursively()
         Files.createDirectories(scratch)
     }

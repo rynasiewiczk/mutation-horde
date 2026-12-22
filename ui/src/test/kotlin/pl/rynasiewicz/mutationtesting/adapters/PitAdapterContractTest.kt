@@ -1,5 +1,6 @@
 package pl.rynasiewicz.mutationtesting.adapters
 
+import pl.rynasiewicz.mutationtesting.contract.ContractGate
 import com.fasterxml.jackson.databind.JsonNode
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertInstanceOf
@@ -46,6 +47,7 @@ class PitAdapterContractTest {
     @Test
     @Tag("adapter")
     fun `the Gradle fixture passes the contract suite on the plugin's own Kotlin code`() {
+        ContractGate.assumeSelected("pit")
         // One small file keeps the two runs the suite makes to check stableIds short.
         val driver = ConfigDriver(Path.of("").toAbsolutePath(), "src/main/kotlin/pl/rynasiewicz/mutationtesting/config/NamingPattern.kt", scratch, workspaceName = "core")
         val result = ContractSuite().check(driver)
@@ -59,6 +61,7 @@ class PitAdapterContractTest {
     @Test
     @Tag("adapter")
     fun `the Maven validation fixture passes the contract suite on its Java sample with an empty local repository`() {
+        ContractGate.assumeSelected("pit")
         // Under build/, emptied first and left behind: Maven's repository can stay locked a moment on Windows.
         val root = Path.of("build/pit-maven-route-scratch").toAbsolutePath()
         root.toFile().deleteRecursively()
@@ -89,6 +92,7 @@ class PitAdapterContractTest {
     @Test
     @Tag("adapter")
     fun `a fresh clone configured by the wizard reaches describe and a run with an empty local repository and no prepare step`() {
+        ContractGate.assumeSelected("pit")
         val root = Path.of("build/pit-fresh-clone-scratch").toAbsolutePath()
         root.toFile().deleteRecursively()
         val fixture = WizardFixtures.discover(Path.of("../core/src/test/resources/wizard-fixtures")).single { it.descriptorId == "pit-maven" && it.case == "configured" }
