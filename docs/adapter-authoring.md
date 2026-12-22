@@ -415,13 +415,13 @@ wizard writes:
 ## 8. Controller changes
 
 An adapter track may change the controller or a schema only as a **generic, adapter-neutral extension**,
-recorded by updating ADR 0001. A gap that is not such an extension goes into the findings log rather than
+recorded by updating ADR 0001. A gap that is not such an extension goes into
+[`known-issues.md`](known-issues.md) rather than
 being fixed in the adapter's track. When you change a schema, the capability enum, the `MUTATION_*` variables,
 the argv variables, the event decoder, the rerun argv or the descriptor validation, update this guide in the
 same track; `mutation-plugin-reviewer` checks for it.
 
 ## 9. Known quirks
 
-Gaps in the controller that an adapter author can trip over were logged, with evidence, in the original
-monorepo's findings log (`docs/conductor_tracks/mutation-controller-findings.md`), which is not part of this
-repository. The adapter READMEs under `adapters/` record the quirks that matter per tool.
+Gaps in the controller that an adapter author can trip over are listed, with evidence, in
+[`known-issues.md`](known-issues.md). The adapter READMEs under `adapters/` record the quirks that matter per tool.
