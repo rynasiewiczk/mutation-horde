@@ -4,6 +4,7 @@ import org.jetbrains.changelog.Changelog
 import org.jetbrains.intellij.platform.gradle.TestFrameworkType
 
 import pl.rynasiewicz.mutationtesting.release.ChangelogRules
+import pl.rynasiewicz.mutationtesting.release.DocsLinks
 import pl.rynasiewicz.mutationtesting.release.PluginVersion
 import pl.rynasiewicz.mutationtesting.release.ReleaseTag
 
@@ -125,8 +126,15 @@ tasks.patchChangelog {
 // <change-notes>: a stable tag renders its own section, and a missing section fails the build (changelog.get); a beta
 // tag renders [Unreleased] under a pre-release header; a local build renders [Unreleased] unchecked. A tagged build also
 // fails when the section lacks the Adapter contract lines or Known issues (ChangelogRules).
+// The description's docs links point at the release tag, as the in-IDE ones do (spec 20, 21): main for a local build.
+val pluginXmlFile = layout.projectDirectory.file("src/main/resources/META-INF/plugin.xml")
 intellijPlatform {
     pluginConfiguration {
+        description = providers.fileContents(pluginXmlFile).asText.map { xml ->
+            val text = xml.substringAfter("<description><![CDATA[", "").substringBefore("]]></description>")
+            check(text.isNotBlank()) { "no <description><![CDATA[...]]></description> in plugin.xml" }
+            text.replace(DocsLinks.TAG, providers.gradleProperty("releaseTag").getOrElse(DocsLinks.UNRELEASED))
+        }
         changeNotes = provider {
             val tag = releaseTag
             val item = (if (tag == null || tag.channel != null) changelog.getUnreleased() else changelog.get(tag.version.toString()))

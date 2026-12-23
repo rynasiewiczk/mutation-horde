@@ -49,16 +49,20 @@ Requires a JDK 21 (Gradle auto-detects it; no machine path is configured).
 - Local builds get the version `<pluginVersion>-dev.<shortsha>`; a release passes its tag as `-PreleaseTag=vX.Y.Z`
   (`vX.Y.Z-beta.N` publishes to the `beta` channel).
 
-## Install the plugin
+## Getting started
 
-1. `./gradlew :ui:buildPlugin`
-2. *Settings > Plugins >* gear icon *> Install Plugin from Disk...*, pick the zip from `ui/build/distributions/`.
-3. Restart the IDE. The **Mutation Explorer** tool window appears on the right.
+1. Install **Mutation Horde** from *Settings > Plugins > Marketplace* (no restart needed). To try a local build
+   instead: `./gradlew :ui:buildPlugin`, then *Settings > Plugins >* gear icon *> Install Plugin from Disk...* and pick
+   the zip from `ui/build/distributions/`.
+2. Choose *Tools > Set Up Mutation Testing...* (or the Mutation Explorer's first-run link) to start the Configuration
+   wizard. It detects workspaces, checks prerequisites, extracts the chosen adapter into
+   `.mutation/adapters/<adapter>/` and writes `.mutation-controller.json` (committed) and
+   `.mutation-controller.local.json` (gitignored, machine paths and `jobs`).
+3. In the Project view, right-click a source file or folder and choose *Run 'Mutate <name>'*. Results fill the Run
+   window, survivors are highlighted in the editor, and the **Mutation Explorer** tool window (right) shows the score
+   per folder.
 
-Run **Set Up Mutation Testing...** (Explorer first-run link) to start the Configuration wizard. It detects
-workspaces, checks prerequisites, extracts the chosen adapter into `.mutation/adapters/<adapter>/` and writes
-`.mutation-controller.json` (committed) and `.mutation-controller.local.json` (gitignored, machine paths and
-`jobs`). Settings live under *Settings > Tools > Mutation Settings*.
+Settings live under *Settings > Tools > Mutation Settings*.
 
 ## Adapters
 

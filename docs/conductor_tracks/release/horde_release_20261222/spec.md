@@ -207,7 +207,9 @@ Written as `RELEASING.md` in Phase 6, executed for 1.0.0 in Phase 7:
 ## Facts to verify while doing the work
 
 - The exact label and gesture for running from the Project view (`MutationRunConfigurationProducer`) before the
-  Getting-started text is final.
+  Getting-started text is final. **Read from the code 2026-12-23:** a `LazyRunConfigurationProducer`, so the Project view's
+  context menu offers *Run 'Mutate <target>'* (the configuration name, `Mutate ` plus the file or folder, or the
+  workspace) for a file or folder of a configured, trusted workspace.
 - Whether ignored problems count toward `failureLevel` on IPGP 2.20.x. **Verified 2026-12-22: they do not**, on IPGP
   2.20.1 with Verifier 1.411 against IU-253.28294.334. IPGP reads each IDE's `verification-verdict.txt` (and
   `report.md` for NOT_DYNAMIC); an ignored problem is left out of the verdict ("Compatible") and listed in the

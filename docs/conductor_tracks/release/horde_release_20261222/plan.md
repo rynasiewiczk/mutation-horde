@@ -82,9 +82,10 @@ schemas, `.github/`.
     Note: the protocol schema is open, the config schema strict (spec § Clarifications, 2026-12-23); the Pages site is served from `main` / root once the owner enables it.
 - [ ] Task: Config reference generated from the schema, README and adapter-authoring guide updates
     Tests: generated config reference lists every schema property (a test fails on a missing one); `docs/adapter-authoring.md` states the N/N-1 rules, additive-only, the `stableIds` promise and the deprecation window (spec 18); README tells beta users to switch back to Stable after the fix ships; README states the Maven >= 3.9, PIT 1.30.x, dart_mutant 0.5.1, Stryker.NET 5.x, Node >= 22 and project-installed StrykerJS 10.x (plus a vitest, jest or mocha runner plugin for per-test data) requirements and the privacy statement; the config reference lists the `stryker-js` dialect; `AdapterAuthoringGuideTest` green.
-- [ ] Task: Listing content in `plugin.xml` and Marketplace fields
+- [x] Task: Listing content in `plugin.xml` and Marketplace fields
     Tests: description opens with exactly "Mutation testing for Java, JS/TS, Dart and C#." (46 characters) then Features, Getting started (3 steps), Requirements, adapter-protocol pointer, Privacy, as spec 21; tags as spec 21; Source, Issues, Documentation (tag-pinned), License and Getting Started URLs public and reachable.
     Note: check the exact label and gesture for running from the Project view (`MutationRunConfigurationProducer`) before the Getting-started text is final.
+    Note: done 2026-12-23. Tags and URLs in `docs/marketplace-listing.md`; the repository is public with issues enabled, and the `vX.Y.Z` URLs resolve once the tag is pushed (checked again at the Phase 7 upload). The gesture is read from the producer (context menu Run 'Mutate <target>'), not yet seen in a running IDE.
 - [ ] Task: Screenshots and GIF
     Tests: five stills plus one GIF as spec 21 (order, size, light theme, captions, synthetic sample project, four IDEs); a scan of each image for paths and names finds none.
     Note: Human captures.
