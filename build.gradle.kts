@@ -6,6 +6,8 @@ import org.jetbrains.intellij.platform.gradle.tasks.VerifyPluginTask.FailureLeve
 plugins {
     kotlin("jvm") version "2.3.20" apply false
     id("org.jetbrains.intellij.platform") version "2.20.1" apply false
+    // Renders CHANGELOG.md into <change-notes> (release spec 18; an approved dependency).
+    id("org.jetbrains.changelog") version "2.5.0" apply false
 }
 
 // Plugin Verifier (release spec 8-10), the same for every project that applies the platform plugin: the plugin in

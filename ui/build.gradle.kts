@@ -1,13 +1,16 @@
 import java.time.Duration
 import java.util.Properties
+import org.jetbrains.changelog.Changelog
 import org.jetbrains.intellij.platform.gradle.TestFrameworkType
 
+import pl.rynasiewicz.mutationtesting.release.ChangelogRules
 import pl.rynasiewicz.mutationtesting.release.PluginVersion
 import pl.rynasiewicz.mutationtesting.release.ReleaseTag
 
 plugins {
     kotlin("jvm")
     id("org.jetbrains.intellij.platform")
+    id("org.jetbrains.changelog")
 }
 
 group = "pl.rynasiewicz"
@@ -101,6 +104,42 @@ intellijPlatform {
     publishing {
         token = providers.environmentVariable("PUBLISH_TOKEN")
         channels = listOf(releaseTag?.channel ?: "default")
+    }
+}
+
+// CHANGELOG.md (release spec 18). Hand-written; CI only reads it. The release PR runs
+// `:ui:patchChangelog -PreleaseTag=vX.Y.Z` to turn [Unreleased] into the version's section.
+changelog {
+    path = rootProject.file("CHANGELOG.md").path
+    version = project.version.toString()
+    groups = listOf("Added", "Changed", "Deprecated", "Removed", "Fixed", "Security", "Platform support", ChangelogRules.ADAPTER_CONTRACT, ChangelogRules.KNOWN_ISSUES)
+    repositoryUrl = "https://github.com/rynasiewiczk/mutation-horde"
+}
+tasks.patchChangelog {
+    doFirst {
+        if (releaseTag == null || releaseTag.channel != null) {
+            throw GradleException("patchChangelog makes a release section: pass the stable tag, -PreleaseTag=vX.Y.Z (a beta creates no section)")
+        }
+    }
+}
+// <change-notes>: a stable tag renders its own section, and a missing section fails the build (changelog.get); a beta
+// tag renders [Unreleased] under a pre-release header; a local build renders [Unreleased] unchecked. A tagged build also
+// fails when the section lacks the Adapter contract lines or Known issues (ChangelogRules).
+intellijPlatform {
+    pluginConfiguration {
+        changeNotes = provider {
+            val tag = releaseTag
+            val item = (if (tag == null || tag.channel != null) changelog.getUnreleased() else changelog.get(tag.version.toString()))
+                .withHeader(false).withEmptySections(false)
+            if (tag != null) {
+                val problems = ChangelogRules.problems(changelog.renderItem(item, Changelog.OutputType.MARKDOWN))
+                if (problems.isNotEmpty()) {
+                    throw GradleException("CHANGELOG.md section for ${tag.version}: " + problems.joinToString("; "))
+                }
+            }
+            val html = changelog.renderItem(item, Changelog.OutputType.HTML)
+            if (tag == null) html else "<h2>${ChangelogRules.header(tag)}</h2>\n$html"
+        }
     }
 }
 

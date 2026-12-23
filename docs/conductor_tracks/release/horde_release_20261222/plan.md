@@ -73,9 +73,10 @@ Decisions: spec 18 (changelog), spec 19-20 (schemas, docs links), spec 21 (listi
 In scope: `ui/src/main/resources/META-INF/plugin.xml`, `CHANGELOG.md`, `README.md`, `docs/`, `RELEASING.md`,
 schemas, `.github/`.
 
-- [ ] Task: Changelog tooling
+- [x] Task: Changelog tooling
     Tests: `org.jetbrains.changelog` renders the current version's section into `<change-notes>`; `get(version)` on a missing section fails the release job; a CI check fails a section lacking the four "Adapter contract" lines (protocol, config, report schema, mutant ids), each "no change" or change plus migration; a beta tag renders `[Unreleased]` with a pre-release header and creates no section; Known issues section present; "Platform support" section format documented.
     Note: the Gradle plugin is a new dependency, approved (spec 18).
+    Note: the CI check is `ChangelogRulesTest` in the fast tier (every released section) plus the release build itself (the section it renders, beta included); `patchChangelog` refuses to run without a stable `-PreleaseTag`.
 - [x] Task: Schemas on GitHub Pages and bundled config schema
     Tests: `schema/protocol/v1.json` and `schema/config/v1.json` published with the URL as `$id`; schemas allow unknown properties; the plugin bundles the config schema, registers it through a `JsonSchemaProviderFactory` and never fetches a URL; report schema not republished (upstream `$id` and pinned version referenced).
     Note: the protocol schema is open, the config schema strict (spec § Clarifications, 2026-12-23); the Pages site is served from `main` / root once the owner enables it.
