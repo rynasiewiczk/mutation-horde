@@ -166,5 +166,8 @@ class ReleaseWorkflowTest {
         val newestIu = matrixIdes(jobs(ci).getValue("verifier")).filter { it.startsWith("IU-") }.map { it.removePrefix("IU-") }.maxBy { v -> (v.split('.').map(String::toInt) + listOf(0, 0, 0)).take(3).fold(0L) { a, p -> a * 1000 + p } }
         assertEquals(listOf("2025.3", newestIu), list("idea"))
         assertTrue("-PtestUiIdeVersion=\${{ matrix.idea }} -PtestUiShard=\${{ matrix.shard }}" in job)
+        // The budget is enforced: every testUi run step times out at 20 minutes (15 plus slack), below the job's limit.
+        val steps = Regex("""(?m)^\s{8}timeout-minutes: (\d+)""").findAll(job).map { it.groupValues[1].toInt() }.toList()
+        assertEquals(listOf(20, 20), steps, "testUi run step timeouts")
     }
 }

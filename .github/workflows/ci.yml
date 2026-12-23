@@ -112,7 +112,7 @@ jobs:
   testui:
     name: testUi (${{ matrix.os }}, IntelliJ IDEA ${{ matrix.idea }}, shard ${{ matrix.shard }})
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 75
+    timeout-minutes: 35
     strategy:
       fail-fast: false
       matrix:
@@ -141,8 +141,9 @@ jobs:
           key: starter-ide-${{ runner.os }}-${{ matrix.idea }}-${{ hashFiles('ui/build.gradle.kts') }}
           restore-keys: starter-ide-${{ runner.os }}-${{ matrix.idea }}-
       - name: Run testUi (Linux, virtual display)
-        # Below the job's 75 minutes, so a hung suite still fails this step and the logs are uploaded.
-        timeout-minutes: 60
+        # The 15-minute budget (ADR 0007) plus slack for a slow runner: an overrun fails here, not unnoticed. Below the
+        # job's 35 minutes, so a hung suite still fails this step and the logs are uploaded.
+        timeout-minutes: 20
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update && sudo apt-get install -y xvfb
@@ -156,7 +157,7 @@ jobs:
           Set-DisplayResolution -Width 1920 -Height 1080 -Force
           Get-CimInstance Win32_VideoController | Select-Object CurrentHorizontalResolution, CurrentVerticalResolution
       - name: Run testUi (Windows)
-        timeout-minutes: 60
+        timeout-minutes: 20
         if: runner.os == 'Windows'
         run: ./gradlew :ui:testUi -PtestUiIdeVersion=${{ matrix.idea }} -PtestUiShard=${{ matrix.shard }} --no-daemon --stacktrace
       # A step timeout leaves the IDE running and its system/.port locked, which fails the upload (EACCES).
