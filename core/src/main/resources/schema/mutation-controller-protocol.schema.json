@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://rynasiewicz.pl/mutation-controller/protocol.schema.json",
+  "$id": "https://rynasiewiczk.github.io/mutation-horde/schema/protocol/v1.json",
   "title": "Mutation controller adapter protocol",
   "description": "What an adapter emits: newline-delimited events from `run`, the final report `runFinished` names, the `listTargets` output and the `describe` output. Mutants reuse the Stryker mutation-testing-report-schema shapes; the report schema is pinned at mutation-testing-report-schema 3.9.0.",
   "protocolVersion": 2,
@@ -133,20 +133,17 @@
     "nameVersion": {
       "type": "object",
       "required": ["name", "version"],
-      "additionalProperties": false,
       "properties": { "name": { "type": "string", "minLength": 1 }, "version": { "type": "string", "minLength": 1 } }
     },
     "describe": {
       "description": "The `describe` output: what a run depends on, computable before a run. `mutators` is the effective set, or null when the tool cannot report it. `inputs` are files (workspace-relative or absolute) whose change makes this output stale, such as the tool executable or a global package lock. `fingerprint` carries any other resolved inputs as strings.",
       "type": "object",
       "required": ["adapter"],
-      "additionalProperties": false,
       "properties": {
         "protocolVersion": { "$ref": "#/$defs/protocolVersion" },
         "adapter": {
           "type": "object",
           "required": ["id", "version"],
-          "additionalProperties": false,
           "properties": { "id": { "type": "string", "minLength": 1 }, "version": { "type": "string", "minLength": 1 } }
         },
         "tool": { "$ref": "#/$defs/nameVersion" },
@@ -171,7 +168,6 @@
       "items": {
         "type": "object",
         "required": ["target", "tests"],
-        "additionalProperties": false,
         "properties": {
           "target": { "type": "string", "minLength": 1 },
           "tests": { "type": "array", "items": { "type": "string", "minLength": 1 } }

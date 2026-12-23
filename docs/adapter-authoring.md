@@ -96,6 +96,13 @@ Event shapes are in `core/src/main/resources/schema/mutation-controller-protocol
 `protocolVersion` that must equal the controller's when present. An unknown `type` is logged and ignored; an
 invalid event is logged and the run goes on; anything after `runFinished` is ignored with a warning.
 
+The protocol schema is published at <https://rynasiewiczk.github.io/mutation-horde/schema/protocol/v1.json> (its
+`$id`) and the config schema at <https://rynasiewiczk.github.io/mutation-horde/schema/config/v1.json>; a published
+major never changes. The protocol schema is open: an event, the `describe` output or a `listTargets` entry may carry
+fields a later protocol adds, and the controller ignores them. The config schema is closed: an unknown config key is an
+error (ADR 0006). The report schema is not republished; the protocol schema references the upstream
+`http://stryker-mutator.io/report.schema.json`.
+
 | `type` | Required | Meaning |
 |---|---|---|
 | `planReady` | no | The mutants about to be tested, every one with status `Pending`, so the tree is built before any result. |

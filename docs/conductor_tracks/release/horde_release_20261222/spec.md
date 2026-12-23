@@ -150,8 +150,8 @@ These are settled; the plan cites them by number.
     `[Unreleased]` with a pre-release header and create no section.
 19. The protocol and config schemas are published on GitHub Pages at one fixed URL per contract major
     (`.../schema/protocol/v1.json`, `.../schema/config/v1.json`), the URL being the schema's `$id`. A published major
-    never changes (a CI check fails on any change under a published `vN/`). Schemas stay open (unknown properties
-    allowed). The report schema is not republished: the upstream `$id` and pinned version are referenced. The plugin
+    never changes (a CI check fails on any change under a published `vN/`). The protocol schema stays open (unknown
+    properties allowed, ADR 0005); the config schema stays closed (an unknown key is an error, ADR 0006). The report schema is not republished: the upstream `$id` and pinned version are referenced. The plugin
     bundles the config schema, registers it with a `JsonSchemaProviderFactory` and never fetches a schema URL.
     SchemaStore: config schema only, once v1 and the config file name are final.
 20. In-IDE docs links point at the release tag, the version put in at build time. An offline unit test checks each
@@ -284,3 +284,14 @@ From Phase 5b (2026-12-22), decided by the owner:
 - **2026-12-23 (owner): `testUi` steps time out at 20 minutes, the job at 35**, so a shard over the 15-minute budget
   fails instead of passing unnoticed. The Starter IDE cache is keyed by OS and IDE release only: keyed by the build
   file's hash it stored a new 1.5 GB copy on every edit and filled the repository's 10 GB cache limit.
+
+From Phase 6 (2026-12-23), decided by the owner:
+
+- **Schema openness: the protocol schema is open, the config schema strict.** The protocol schema no longer closes
+  `describe`, its `adapter`, `nameVersion` and the `listTargets` entries (ADR 0005: both sides ignore unknown
+  fields). The config schema keeps `additionalProperties: false`, so a typo is an error and an older plugin refuses a
+  newer config key (ADR 0006). Decision 19 says so.
+- **`org.jetbrains.changelog` added** (confirmed again in this session, as the org rules ask).
+- **Pages URL:** `https://rynasiewiczk.github.io/mutation-horde/schema/<name>/v1.json`, the repository's own Pages
+  site served from `main`, root folder. **Owner action:** enable GitHub Pages for `main` / root before the first
+  release, so the `$id` URLs resolve (Phase 6 Listing and Phase 7 check them).

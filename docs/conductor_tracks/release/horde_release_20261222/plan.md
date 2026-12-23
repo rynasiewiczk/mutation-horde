@@ -76,8 +76,9 @@ schemas, `.github/`.
 - [ ] Task: Changelog tooling
     Tests: `org.jetbrains.changelog` renders the current version's section into `<change-notes>`; `get(version)` on a missing section fails the release job; a CI check fails a section lacking the four "Adapter contract" lines (protocol, config, report schema, mutant ids), each "no change" or change plus migration; a beta tag renders `[Unreleased]` with a pre-release header and creates no section; Known issues section present; "Platform support" section format documented.
     Note: the Gradle plugin is a new dependency, approved (spec 18).
-- [ ] Task: Schemas on GitHub Pages and bundled config schema
+- [x] Task: Schemas on GitHub Pages and bundled config schema
     Tests: `schema/protocol/v1.json` and `schema/config/v1.json` published with the URL as `$id`; schemas allow unknown properties; the plugin bundles the config schema, registers it through a `JsonSchemaProviderFactory` and never fetches a URL; report schema not republished (upstream `$id` and pinned version referenced).
+    Note: the protocol schema is open, the config schema strict (spec § Clarifications, 2026-12-23); the Pages site is served from `main` / root once the owner enables it.
 - [ ] Task: Config reference generated from the schema, README and adapter-authoring guide updates
     Tests: generated config reference lists every schema property (a test fails on a missing one); `docs/adapter-authoring.md` states the N/N-1 rules, additive-only, the `stableIds` promise and the deprecation window (spec 18); README tells beta users to switch back to Stable after the fix ships; README states the Maven >= 3.9, PIT 1.30.x, dart_mutant 0.5.1, Stryker.NET 5.x, Node >= 22 and project-installed StrykerJS 10.x (plus a vitest, jest or mocha runner plugin for per-test data) requirements and the privacy statement; the config reference lists the `stryker-js` dialect; `AdapterAuthoringGuideTest` green.
 - [ ] Task: Listing content in `plugin.xml` and Marketplace fields
