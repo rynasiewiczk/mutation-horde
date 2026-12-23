@@ -40,6 +40,12 @@ class ChangelogRulesTest {
     }
 
     @Test
+    fun `a wrapped line keeps its migration`() {
+        val wrapped = complete.replace("- Protocol: no change", "- Protocol: version 3.\n  Migration: emit protocolVersion 3.")
+        assertEquals(emptyList<String>(), ChangelogRules.problems(wrapped))
+    }
+
+    @Test
     fun `missing Adapter contract and Known issues sections are named`() {
         assertEquals(
             listOf("no \"### Adapter contract\" section", "no \"### Known issues\" section, or it is empty"),
@@ -61,10 +67,13 @@ class ChangelogRulesTest {
     }
 
     @Test
-    fun `every released section of CHANGELOG md meets the rules and Unreleased exists`() {
+    fun `every released section and a non-empty Unreleased of CHANGELOG md meet the rules`() {
         val sections = ChangelogRules.sections(Files.readString(Path.of("../CHANGELOG.md")))
         assertTrue("Unreleased" in sections, "CHANGELOG.md has no [Unreleased] section")
-        sections.filterKeys { it != "Unreleased" }.forEach { (version, body) ->
+        // A beta tag renders [Unreleased], so once it holds an entry it must already meet the rules; right after
+        // patchChangelog it holds only empty headings and is left alone.
+        val unreleasedHasEntries = sections.getValue("Unreleased").lines().any { it.isNotBlank() && !it.startsWith("#") }
+        sections.filterKeys { it != "Unreleased" || unreleasedHasEntries }.forEach { (version, body) ->
             assertEquals(emptyList<String>(), ChangelogRules.problems(body), "CHANGELOG.md [$version]")
         }
     }

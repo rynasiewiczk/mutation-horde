@@ -28,7 +28,9 @@ On a branch from `main`:
    `Migration: ...`) and **Known issues** (`- None.` when there are none). A `sinceBuild` raise also gets a
    **Platform support** line (format in the changelog's preamble) and a one-line minimum-IDE note in the listing.
 2. `./gradlew :ui:patchChangelog -PreleaseTag=vX.Y.Z` turns `[Unreleased]` into `[X.Y.Z] - <date>`.
-3. Set `pluginVersion` in `ui/gradle.properties` to the next planned version if it is not already X.Y.Z.
+3. Make sure `pluginVersion` in `ui/gradle.properties` is `X.Y.Z`. `main` always holds the version being prepared: the
+   release PR sets it to the release's version, and the first commit after the tag sets it to the next planned one
+   (the next patch unless a minor or major is planned).
 4. `./gradlew test` (it runs `ChangelogRulesTest`) and `./gradlew :ui:buildPlugin -PreleaseTag=vX.Y.Z` (it fails
    when the section is missing or incomplete). On Windows PowerShell, quote it: `'-PreleaseTag=vX.Y.Z'`.
 5. Open the PR titled "release X.Y.Z"; merge it when CI is green.
@@ -54,14 +56,16 @@ git push origin vX.Y.Z
 The tag runs [`release.yml`](.github/workflows/release.yml): the tag must be on `main`; one zip is built; every
 Verifier job (oldest and newest of every product, release `failureLevel`, structure warnings fail), the fast tier, the
 adapter contract matrix (Windows, Linux, macOS arm64), the reproducible-listener check
-([`bundled_listener_sha.py`](.github/scripts/bundled_listener_sha.py)) and the signing dry run all run on it;
-`publish` needs every one of them. `publish` signs the zip, verifies the signature, uploads it to the Marketplace and
-then creates the GitHub release with the signed zip and its SHA-256.
+([`bundled_listener_sha.py`](.github/scripts/bundled_listener_sha.py)) all run on it; `publish` needs every one of
+them. `publish` signs the zip with the real certificate, verifies the signature, uploads it to the Marketplace and then
+creates the GitHub release with the signed zip and its SHA-256. (The signing dry run with a throwaway certificate runs
+only in the dry run below, never on a tag.)
 
 - **Dry run:** run `release.yml` by hand (*Actions > release > Run workflow*) on a branch. It runs every gate, signs
   with a throwaway certificate and never publishes; it reads no secret. Its `tag` input defaults to
   `v<pluginVersion>`, which needs that version's changelog section; before the release PR is merged, dry-run a beta
   tag such as `vX.Y.Z-beta.0`.
+- **After the tag:** on a branch from `main`, set `pluginVersion` to the next planned version (step 1.3).
 - **1.0.0 only:** the tag runs every gate and attaches the signed zip to a **draft** GitHub release; `publishPlugin`
   is skipped (`FIRST_MANUAL_RELEASE` in `release.yml`). Upload that zip through the Marketplace UI, then publish the
   draft release. The automated publish path is first exercised by 1.0.1 (or a beta).
@@ -90,15 +94,18 @@ update, fix what it asks and release the next patch tag. Never delete or move a 
   exemption in the same release.
 - [ ] **Token expiry reminder:** the Marketplace `PUBLISH_TOKEN` expires on: *(recorded at vendor setup, Phase 7)*. Rotate
   it yearly or on any suspicion: create a new token, update the `release` environment secret, revoke the old one.
+- [ ] **Beta repository URL** (once, after 1.0.0): put the plugin's numeric Marketplace id (from its Marketplace page
+  URL) into the README's Beta channel URL in place of `<plugin id>`.
 - [ ] **Post-launch tag request** (once, after 1.0.0): email marketplace@jetbrains.com asking for the Java, Kotlin,
   Dart, JavaScript and TypeScript tags the Marketplace does not offer yet.
 
 ## Recovery
 
 - **A rerun of `publish` fails at the Marketplace (duplicate version).** `publishPlugin` succeeded and `gh release
-  create` failed, so the "Not published before" check passed on the rerun. Do not rerun again. Download the
-  `plugin-zip-signed` artifact of the failed run (`gh run download <run-id> --name plugin-zip-signed`) and create
-  the release by hand:
+  create` failed, so the "Not published before" check passed on the rerun. Do not rerun again. Each attempt keeps its
+  signed zip as artifact `plugin-zip-signed-<attempt>`; download the one of the attempt whose upload succeeded (the
+  first attempt that got past "Publish to the Marketplace"; `gh run download <run-id> --name plugin-zip-signed-1`)
+  and create the release by hand:
   `gh release create vX.Y.Z ui-X.Y.Z-signed.zip ui-X.Y.Z-signed.zip.sha256 --verify-tag --title vX.Y.Z --notes "Published to the JetBrains Marketplace (stable channel)."`
   (add `--prerelease` for a beta).
 - **A gate fails on the tag.** Nothing was published. Fix on `main` and push the next patch tag; a transient failure

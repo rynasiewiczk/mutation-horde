@@ -58,7 +58,8 @@ Requires a JDK 21 (Gradle auto-detects it; no machine path is configured).
    wizard. It detects workspaces, checks prerequisites, extracts the chosen adapter into
    `.mutation/adapters/<adapter>/` and writes `.mutation-controller.json` (committed) and
    `.mutation-controller.local.json` (gitignored, machine paths and `jobs`).
-3. In the Project view, right-click a source file or folder and choose *Run 'Mutate <name>'*. Results fill the Run
+3. In the Project view, right-click a source file or folder and choose *Run 'Mutate <path>'*, or select it in the
+   **Mutation Explorer** and click *Run*. Results fill the Run
    window, survivors are highlighted in the editor, and the **Mutation Explorer** tool window (right) shows the score
    per folder.
 
@@ -72,7 +73,7 @@ config schema.
 - An IntelliJ-based IDE 2025.3 or newer. By language: Java/Kotlin and Dart/Flutter in IntelliJ IDEA or Android Studio;
   JavaScript/TypeScript in WebStorm or IntelliJ IDEA Ultimate; C# in Rider (scores in the Mutation Explorer).
 - Java/Kotlin: PIT 1.30.x, with Gradle or Maven >= 3.9.
-- Dart/Flutter: dart_mutant 0.5.1.
+- Dart/Flutter: dart_mutant 0.5.1 with Flutter.
 - C#: Stryker.NET 5.x with .NET SDK 10 or newer.
 - JavaScript/TypeScript: StrykerJS 10.x installed in the project, Node >= 22, plus a vitest, jest or mocha runner
   plugin for per-test data.
@@ -85,11 +86,12 @@ dotnet, dart) may download dependencies as they always do.
 
 ## Beta channel
 
-Risky releases (a protocol bump, a new adapter, a major) go first to the `beta` channel. To try one, add
-`https://plugins.jetbrains.com/plugins/beta/list` under *Settings > Plugins >* gear icon *> Manage Plugin
-Repositories...* and update. **Once the stable release with the fix ships, remove that repository again** so you are
-back on the Stable channel; otherwise every later beta installs too. Releases are listed in
-[`CHANGELOG.md`](CHANGELOG.md).
+Risky releases (a protocol bump, a new adapter, a major) go first to the `beta` channel. To try one, add this
+plugin's beta repository, `https://plugins.jetbrains.com/plugins/beta/<plugin id>` (the numeric id in the plugin's
+Marketplace page URL), under *Settings > Plugins >* gear icon *> Manage Plugin Repositories...* and update. While
+that repository is added the IDE follows the beta channel only and does not offer stable updates, and a stable release
+is published to the Stable channel only. **So once the stable release with the fix ships, remove that repository
+again** to get back on the Stable channel. Releases are listed in [`CHANGELOG.md`](CHANGELOG.md).
 
 ## Adapters
 

@@ -22,6 +22,11 @@ different: it is a local cache, not a contract with third parties.
   to rewrite the file and shows the diff first, because the file is checked into the user's repo.
 - **Newer than known: refuse.** A newer configVersion, or an adapter declaring a newer protocol, is refused with an
   "update the plugin to X" message. There is no best-effort read.
+- **Published schemas: one contract major per change.** The protocol and config schemas are published at
+  `.../schema/<name>/v<N>.json`, that URL being their `$id`. The major N is numbered apart from `protocolVersion` and
+  `configVersion` (v1 covers versions 1 and 2 of both). A published major never changes: any edit to the bundled
+  schema, an additive field or a description included, is published as N+1 beside the old ones, and the plugin
+  bundles the newest.
 - **Report schemaVersion follows the pin.** The plugin accepts whatever the pinned
   `mutation-testing-report-schema` validates (currently 1–2). Moving to a new schema package ships in a plugin
   release, with no compatibility window of its own.
@@ -32,9 +37,11 @@ different: it is a local cache, not a contract with third parties.
   the whole `HistoryEntry`. An entry from a newer plugin is skipped with one notice instead of being refused.
 - **Unmigratable entries are discarded with a notice** that a fresh baseline was taken. The plugin never keeps two
   formats readable.
-- **An adapter or tool version change resets the baseline.** The run fingerprint already blocks reuse. The Newly
-  survived delta also skips runs from before the change and shows "baseline reset: adapter X a → b", because
-  changed ids or mutator names would make the mutants look new, or wrongly look newly survived.
+- **A version change resets the baseline as far as ids can change.** The Newly survived delta stops at a run from
+  before a tool version change, any version change of an adapter without `stableIds`, or a major version change of a
+  `stableIds` adapter, and shows "baseline reset: adapter X a → b", because changed ids or mutator names would make
+  the mutants look new, or wrongly look newly survived. A minor change of a `stableIds` adapter keeps the delta (its
+  ids are promised stable within the major). The run fingerprint refuses reuse on any adapter or tool version change.
 - **Stable ids are an adapter promise.** An adapter that declares `stableIds` keeps ids and mutator names stable
   within its major version. A rename is breaking for the adapter, not a protocol bump.
 - **Learned `killedBy`/`coveredBy` links survive version changes.** They are test paths, not mutant ids, and the

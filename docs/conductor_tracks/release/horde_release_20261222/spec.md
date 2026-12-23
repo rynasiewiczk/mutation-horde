@@ -296,4 +296,8 @@ From Phase 6 (2026-12-23), decided by the owner:
 - **`org.jetbrains.changelog` added** (confirmed again in this session, as the org rules ask).
 - **Pages URL:** `https://rynasiewiczk.github.io/mutation-horde/schema/<name>/v1.json`, the repository's own Pages
   site served from `main`, root folder. **Owner action:** enable GitHub Pages for `main` / root before the first
-  release, so the `$id` URLs resolve (Phase 6 Listing and Phase 7 check them).
+  release, so the `$id` URLs resolve (Phase 6 Listing and Phase 7 check them). A root `.nojekyll` keeps Jekyll from
+  processing the repository's Markdown, so one stray `{{` in a doc cannot fail the Pages build.
+- **Contract major (review, 2026-12-23):** a published `schema/<name>/vN.json` is numbered apart from
+  `protocolVersion` and `configVersion` (v1 covers 1 and 2 of both); any edit to a bundled schema, descriptions
+  included, is published as the next major, and the plugin bundles the newest (ADR 0005, CONTEXT.md).

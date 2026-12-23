@@ -33,9 +33,10 @@ class ConfigReferenceTest {
 
     @Test
     fun `every schema property is listed`() {
-        val listed = ConfigReferenceMarkdown(schema).rows().map { it.path.substringAfterLast('.').removeSuffix("[]") }.toSet()
-        val declared = propertyNames(schema)
-        assertEquals(emptySet<String>(), declared - listed, "schema properties missing from the reference")
+        val listed = ConfigReferenceMarkdown(schema).rows().map { it.source }.toSet()
+        val declared = declarations(schema, "")
+        assertTrue(declared.size > 50, declared.toString())
+        assertEquals(emptySet<String>(), declared - listed, "schema property definitions (JSON pointers) missing from the reference")
     }
 
     @Test
@@ -44,20 +45,35 @@ class ConfigReferenceTest {
         listOf("mutation-ignore", "pit", "stryker", "stryker-js").forEach { assertTrue("`$it`" in row.type, row.type) }
     }
 
-    private fun propertyNames(node: JsonNode): Set<String> = when {
+    /**
+     * The JSON pointer of every property definition (`<object>/properties/<name>`), at any depth. Conditions (`if`,
+     * `not`, `contains`, `dependentSchemas`) only constrain properties declared elsewhere, so they are left out.
+     */
+    private fun declarations(node: JsonNode, pointer: String): Set<String> = when {
         node.isObject -> node.properties().flatMap { (key, value) ->
-            (if (key == "properties" && value.isObject) value.fieldNames().asSequence().toSet() else emptySet()) + propertyNames(value)
+            when {
+                key in CONDITIONS -> emptySet()
+                key == "properties" && value.isObject -> value.properties().flatMap { (name, definition) ->
+                    setOf("$pointer/properties/$name") + declarations(definition, "$pointer/properties/$name")
+                }
+                else -> declarations(value, "$pointer/$key")
+            }
         }.toSet()
-        node.isArray -> node.flatMap(::propertyNames).toSet()
+        node.isArray -> node.flatMapIndexed { i, item -> declarations(item, "$pointer/$i") }.toSet()
         else -> emptySet()
+    }
+
+    private companion object {
+        val CONDITIONS = setOf("if", "not", "contains", "dependentSchemas")
     }
 }
 
 /** The config reference: one row per property path, its type and description, from the schema alone. */
 class ConfigReferenceMarkdown(private val schema: JsonNode) {
-    data class Row(val path: String, val type: String, val description: String)
+    /** One key path; [source] is the JSON pointer of the property definition it comes from. */
+    data class Row(val path: String, val type: String, val description: String, val source: String)
 
-    fun rows(): List<Row> = buildList { walk(schema, "", emptyList(), this) }
+    fun rows(): List<Row> = buildList { walk(schema, "", "", emptyList(), this) }
 
     fun render(): String = buildString {
         append("# Configuration reference\n\n")
@@ -80,29 +96,38 @@ class ConfigReferenceMarkdown(private val schema: JsonNode) {
         return schema.path("\$defs").path(name) to name
     }
 
-    private fun walk(node: JsonNode, path: String, seen: List<String>, out: MutableList<Row>) {
+    /** The JSON pointer of [node] after [resolve]: its `$defs` entry, or [pointer] when it is no reference. */
+    private fun pointerOf(ref: String?, pointer: String) = ref?.let { "/\$defs/$it" } ?: pointer
+
+    private fun walk(node: JsonNode, path: String, pointer: String, seen: List<String>, out: MutableList<Row>) {
         for ((key, raw) in node.path("properties").properties()) {
             val (child, ref) = resolve(raw)
             if (ref != null && ref in seen) continue
             val childPath = if (path.isEmpty()) key else "$path.$key"
+            val source = "$pointer/properties/$key"
             val description = raw.path("description").asText().ifEmpty { child.path("description").asText() }
-            out += Row(childPath, type(child, ref), description)
-            descend(child, childPath, seen + listOfNotNull(ref), out)
+            out += Row(childPath, type(child, ref), description, source)
+            descend(child, childPath, pointerOf(ref, source), seen + listOfNotNull(ref), out)
         }
     }
 
-    private fun descend(node: JsonNode, path: String, seen: List<String>, out: MutableList<Row>) {
-        walk(node, path, seen, out)
-        for (branch in node.path("oneOf") + node.path("anyOf")) walk(resolve(branch).first, path, seen, out)
+    private fun descend(node: JsonNode, path: String, pointer: String, seen: List<String>, out: MutableList<Row>) {
+        walk(node, path, pointer, seen, out)
+        for (key in listOf("oneOf", "anyOf")) {
+            node.path(key).forEachIndexed { i, branch ->
+                val (resolved, ref) = resolve(branch)
+                walk(resolved, path, pointerOf(ref, "$pointer/$key/$i"), seen, out)
+            }
+        }
         val items = node.path("items")
         if (items.isObject) {
             val (item, ref) = resolve(items)
-            if (ref == null || ref !in seen) descend(item, "$path[]", seen + listOfNotNull(ref), out)
+            if (ref == null || ref !in seen) descend(item, "$path[]", pointerOf(ref, "$pointer/items"), seen + listOfNotNull(ref), out)
         }
         val values = node.path("additionalProperties")
         if (values.isObject) {
             val (value, ref) = resolve(values)
-            if (value.has("properties")) descend(value, "$path.*", seen + listOfNotNull(ref), out)
+            if (value.has("properties")) descend(value, "$path.*", pointerOf(ref, "$pointer/additionalProperties"), seen + listOfNotNull(ref), out)
         }
     }
 

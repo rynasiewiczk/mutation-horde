@@ -21,7 +21,7 @@ object ChangelogRules {
             add("no \"$SUBSECTION_HEADING$ADAPTER_CONTRACT\" section")
         } else {
             for (name in CONTRACT_LINES) {
-                val value = contract.firstOrNull { it.startsWith("- $name:") }?.substringAfter(':')?.trim()
+                val value = bullet(contract, "- $name:")
                 when {
                     value == null -> add("$ADAPTER_CONTRACT: no \"- $name:\" line")
                     !value.trimEnd('.').equals(NO_CHANGE, ignoreCase = true) && value.substringAfter(MIGRATION, "").isBlank() ->
@@ -58,6 +58,14 @@ object ChangelogRules {
         if (start < 0) return null
         val rest = all.drop(start + 1)
         return rest.takeWhile { !it.startsWith("## ") && !it.startsWith(SUBSECTION_HEADING) }
+    }
+
+    /** The text of the bullet starting with [prefix], its indented continuation lines joined, or null without one. */
+    private fun bullet(lines: List<String>, prefix: String): String? {
+        val start = lines.indexOfFirst { it.startsWith(prefix) }
+        if (start < 0) return null
+        val continuation = lines.drop(start + 1).takeWhile { it.isNotBlank() && it.first().isWhitespace() }
+        return (listOf(lines[start].removePrefix(prefix)) + continuation).joinToString(" ") { it.trim() }.trim()
     }
 
     private fun lines(text: String): List<String> = text.replace("\r\n", "\n").split('\n')

@@ -39,8 +39,8 @@ How this file is kept (release spec 18):
 
 ### Adapter contract
 
-- Protocol: version 2, schema published at `schema/protocol/v1.json`. Migration: none, first public release.
-- Config: version 2, schema published at `schema/config/v1.json`. Migration: none, first public release.
+- Protocol: `protocolVersion` 2 (1 still accepted), schema published as contract major v1 (`schema/protocol/v1.json`). Migration: none, first public release.
+- Config: `configVersion` 2 (1 still accepted), schema published as contract major v1 (`schema/config/v1.json`). Migration: none, first public release.
 - Report schema: mutation-testing-report-schema 3.9.0 (schemaVersion 1 and 2). Migration: none, first public release.
 - Mutant ids: no change
 

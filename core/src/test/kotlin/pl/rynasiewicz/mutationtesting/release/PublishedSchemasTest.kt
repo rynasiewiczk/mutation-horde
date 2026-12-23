@@ -13,7 +13,6 @@ import pl.rynasiewicz.mutationtesting.protocol.ProtocolSchema
 import java.nio.file.Files
 import java.nio.file.Path
 import kotlin.io.path.exists
-import kotlin.io.path.isRegularFile
 
 /**
  * Release spec 19: the protocol and config schemas are published on GitHub Pages at one URL per contract major, that
@@ -24,18 +23,33 @@ import kotlin.io.path.isRegularFile
 class PublishedSchemasTest {
     private val repo = Path.of("..")
 
-    private fun published(name: String): Path = repo.resolve("schema/$name/v1.json")
+    /** The published majors of [name], `schema/<name>/v<N>.json`, by N. */
+    private fun published(name: String): Map<Int, Path> = Files.list(repo.resolve("schema/$name")).use { files ->
+        files.toList().mapNotNull { file -> MAJOR.matchEntire(file.fileName.toString())?.let { it.groupValues[1].toInt() to file } }.toMap()
+    }
 
     private fun bundled(resource: String): JsonNode = ConfigJson.read(javaClass.getResource(resource)!!.readText())
 
     @Test
-    fun `each published v1 schema has its Pages URL as id and equals the bundled schema`() {
-        for ((name, resource) in mapOf("protocol" to ProtocolSchema.RESOURCE, "config" to ConfigSchema.RESOURCE)) {
-            val file = published(name)
-            assertTrue(file.isRegularFile(), "missing $file")
-            val tree = ConfigJson.read(Files.readString(file))
-            assertEquals("$PAGES/schema/$name/v1.json", tree["\$id"].asText(), "$file \$id")
-            assertEquals(bundled(resource), tree, "$file differs from the bundled $resource: a published major never changes, publish v2")
+    fun `every published major has its own Pages URL as id`() {
+        for (name in SCHEMAS.keys) {
+            val majors = published(name)
+            assertTrue(1 in majors, "schema/$name/v1.json is published (spec 19)")
+            assertEquals((1..majors.keys.max()).toSet(), majors.keys, "schema/$name majors have no gap")
+            majors.forEach { (n, file) -> assertEquals("$PAGES/schema/$name/v$n.json", ConfigJson.read(Files.readString(file))["\$id"].asText(), "$file \$id") }
+        }
+    }
+
+    @Test
+    fun `the bundled schema is the newest published major`() {
+        for ((name, resource) in SCHEMAS) {
+            val (n, newest) = published(name).maxBy { it.key }
+            assertEquals(
+                ConfigJson.read(Files.readString(newest)),
+                bundled(resource),
+                "the bundled $resource differs from schema/$name/v$n.json: a published major never changes, so publish " +
+                    "the edited schema as schema/$name/v${n + 1}.json with that URL as \$id (contract major, ADR 0005)",
+            )
         }
     }
 
@@ -77,5 +91,7 @@ class PublishedSchemasTest {
 
     private companion object {
         const val PAGES = "https://rynasiewiczk.github.io/mutation-horde"
+        val MAJOR = Regex("""v(\d+)\.json""")
+        val SCHEMAS = mapOf("protocol" to ProtocolSchema.RESOURCE, "config" to ConfigSchema.RESOURCE)
     }
 }

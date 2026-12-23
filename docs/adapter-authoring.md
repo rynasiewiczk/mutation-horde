@@ -98,11 +98,14 @@ Event shapes are in `core/src/main/resources/schema/mutation-controller-protocol
 invalid event is logged and the run goes on; anything after `runFinished` is ignored with a warning.
 
 The protocol schema is published at <https://rynasiewiczk.github.io/mutation-horde/schema/protocol/v1.json> (its
-`$id`) and the config schema at <https://rynasiewiczk.github.io/mutation-horde/schema/config/v1.json>; a published
-major never changes. The protocol schema is open: an event, the `describe` output or a `listTargets` entry may carry
+`$id`) and the config schema at <https://rynasiewiczk.github.io/mutation-horde/schema/config/v1.json>. Each is a
+**contract major** (`CONTEXT.md`), numbered apart from the versions inside it: v1 covers `protocolVersion` 1 and 2
+and `configVersion` 1 and 2. A published major never changes; any edit to the bundled schema, a description
+included, is published as the next major beside the old ones. The protocol schema is open: an event, the `describe` output or a `listTargets` entry may carry
 fields a later protocol adds, and the controller ignores them. The config schema is closed: an unknown config key is an
 error (ADR 0006). The report schema is not republished; the protocol schema references the upstream
-`http://stryker-mutator.io/report.schema.json`.
+`http://stryker-mutator.io/report.schema.json`, so a validator outside the plugin registers that schema itself: it
+is `mutation-testing-report-schema.json` in the npm package `mutation-testing-report-schema` 3.9.0.
 
 | `type` | Required | Meaning |
 |---|---|---|
@@ -451,9 +454,12 @@ Protocol, Config, Report schema and Mutant ids, each "no change" or the change p
   plugin offers the rewrite with a diff, never silently.
 - **The `stableIds` promise.** An adapter that declares `stableIds` keeps mutant ids and mutator names stable for
   unchanged input within its own major version. Renaming them is a breaking change of the adapter (its major
-  version), not a protocol bump. An adapter or tool version change resets the history baseline either way.
+  version), not a protocol bump. The Newly survived delta resets on a major version change of a `stableIds`
+  adapter, on any version change of an adapter without it, and on any tool version change; reuse is refused on any
+  adapter or tool version change, minor ones included.
 - **Deprecation window.** A protocol or config feature is deprecated in a minor plugin release: the changelog
   announces it and a run-time warning names the version that removes it. It is removed no earlier than the next
   protocol major.
 - **Published schemas never change.** The protocol and config schemas are published per contract major
-  (section 2); a change that needs a different schema publishes the next major beside the old one.
+  (section 2). Any schema edit, an additive field or a description included, publishes the next major beside the
+  old ones; the bundled schema is always the newest major (`PublishedSchemasTest`).

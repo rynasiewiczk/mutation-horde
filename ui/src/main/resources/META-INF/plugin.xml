@@ -8,19 +8,20 @@
 <p>Mutation Horde runs your mutation testing tool from the IDE and shows which mutants your tests did not catch.</p>
 <h3>Features</h3>
 <ul>
-  <li>A setup wizard that detects your workspaces, checks the tools and writes the configuration.</li>
+  <li>The Configuration wizard: it detects your workspaces, checks the tools and writes the configuration.</li>
   <li>Results in the Run window, live for PIT, dart_mutant and StrykerJS and at the end of the run for Stryker.NET,
     with Open Test to jump to the test that killed or covered a mutant.</li>
   <li>Surviving mutants highlighted in the editor.</li>
   <li>The Mutation Explorer: a score per folder and its change since the previous run.</li>
   <li>Open a mutation report from CI (Stryker JSON) as a run.</li>
-  <li>Copy as Prompt: the surviving mutants of a file or folder in your own prompt template, ready for an AI
-    assistant.</li>
+  <li>Copy as Prompt: the surviving mutants of a file or folder filled into the workspace's prompt template (a default
+    one is added on first use), ready for an AI assistant.</li>
 </ul>
 <h3>Getting started</h3>
 <ol>
   <li>Choose <b>Tools | Set Up Mutation Testing...</b> and follow the wizard.</li>
-  <li>In the Project view, right-click a source file or folder and choose <b>Run 'Mutate &lt;name&gt;'</b>.</li>
+  <li>In the Project view, right-click a source file or folder and choose <b>Run 'Mutate &lt;path&gt;'</b>, or select
+    it in the Mutation Explorer and click <b>Run</b>.</li>
   <li>Read the results in the Run window, the editor and the Mutation Explorer.</li>
 </ol>
 <p>More in the <a href="https://github.com/rynasiewiczk/mutation-horde/blob/{tag}/README.md#getting-started">README</a>.</p>
