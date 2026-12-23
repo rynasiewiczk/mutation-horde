@@ -402,6 +402,16 @@ jobs:
         run: |
           cd dist
           sha256sum "ui-$VERSION-signed.zip" | tee "ui-$VERSION-signed.zip.sha256"
+      # Kept for the recovery in RELEASING.md: if the upload succeeds and the GitHub release fails, a rerun stops at the
+      # Marketplace (duplicate version) and the release is made by hand from this artifact.
+      - uses: actions/upload-artifact@v4
+        with:
+          name: plugin-zip-signed
+          retention-days: 90
+          if-no-files-found: error
+          path: |
+            dist/ui-${{ needs.info.outputs.version }}-signed.zip
+            dist/ui-${{ needs.info.outputs.version }}-signed.zip.sha256
       - name: Publish to the Marketplace
         if: needs.info.outputs.manual_upload == 'false'
         env:

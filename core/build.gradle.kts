@@ -32,8 +32,8 @@ tasks.test {
     // An edit to the fixture's config must rerun the test, not leave it up to date.
     inputs.files(dartFixture.file(".mutation-controller.json"), dartFixture.file("wizard-local.json"), dartFixture.file("pubspec.yaml"), dartFixture.file(".gitignore"))
         .withPathSensitivity(PathSensitivity.RELATIVE).withPropertyName("dartFixture")
-    // ChangelogRulesTest and PublishedSchemasTest read these repository files: an edit must rerun them.
-    inputs.files(layout.projectDirectory.file("../CHANGELOG.md"), fileTree(layout.projectDirectory.dir("../schema")))
+    // ChangelogRulesTest, ReleasingDocTest and PublishedSchemasTest read these repository files: an edit must rerun them.
+    inputs.files(layout.projectDirectory.file("../CHANGELOG.md"), layout.projectDirectory.file("../RELEASING.md"), fileTree(layout.projectDirectory.dir("../schema")))
         .withPathSensitivity(PathSensitivity.RELATIVE).withPropertyName("releaseFiles")
 }
 

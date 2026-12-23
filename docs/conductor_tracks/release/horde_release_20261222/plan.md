@@ -88,8 +88,9 @@ schemas, `.github/`.
 - [ ] Task: Screenshots and GIF
     Tests: five stills plus one GIF as spec 21 (order, size, light theme, captions, synthetic sample project, four IDEs); a scan of each image for paths and names finds none.
     Note: Human captures.
-- [ ] Task: `RELEASING.md`
+- [x] Task: `RELEASING.md`
     Tests: contains the five steps of spec § Release process and each checklist item (dynamic-unload smoke, smRunner-shim watch, PhpStorm exemption review, token expiry reminder, post-launch tag request); a link test confirms every referenced workflow and script exists.
+    Note: also holds the `publish` retry recovery recorded in Phase 5; `release.yml` keeps the signed zip as the `plugin-zip-signed` artifact for it.
 - [ ] Task: Address Phase 6 review findings
     Tests: (filled in once the review is back)
 
