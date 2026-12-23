@@ -169,5 +169,7 @@ class ReleaseWorkflowTest {
         // The budget is enforced: every testUi run step times out at 20 minutes (15 plus slack), below the job's limit.
         val steps = Regex("""(?m)^\s{8}timeout-minutes: (\d+)""").findAll(job).map { it.groupValues[1].toInt() }.toList()
         assertEquals(listOf(20, 20), steps, "testUi run step timeouts")
+        // One IDE cache entry per OS and release: a key that hashes a build file stores a new 1.5 GB copy on every edit.
+        assertTrue("key: starter-ide-\${{ runner.os }}-\${{ matrix.idea }}-v1" in job && "hashFiles" !in job, "Starter cache key")
     }
 }

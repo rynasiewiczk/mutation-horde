@@ -55,9 +55,8 @@ zip from `buildPlugin` installed, on a fixture copy in a fresh temp directory wh
 - **CI:** IntelliJ IDEA 2025.3 and the newest release (the newest IU the Plugin Verifier job checks) on Windows and
   Linux, the release a Gradle property (`-PtestUiIdeVersion`); the plugin is built against 2025.3 either way. IDEA
   runs the plugin on the free tier. Android Studio too once a release on platform build >= 253 is confirmed.
-- **Local only** (`-PintegrationIde=WS|RD`, never selected in CI): the smoke scenario on WebStorm, and on Rider once
-  Starter is shown to drive it (until then Rider is covered by human sessions only), with the developer's own
-  licence: `MUTATION_IT_LICENSE` names the licence key file, which the test copies into the test IDE's config
+- **Local only** (`-PintegrationIde=WS|RD`, never selected in CI): the smoke scenario on WebStorm or Rider (Starter drives
+  both, shown 2026-12-23), with the developer's own licence: `MUTATION_IT_LICENSE` names the licence key file, which the test copies into the test IDE's config
   directory; `-PintegrationIdePath` uses an installed IDE instead of a download. Without a licence the
   `checkIntegrationIde` task fails, naming it, before any scenario starts. A licence key is a secret: never in code,
   the repository or logs. In CI the Plugin Verifier covers WebStorm (newest) on every pull request; it does not start
