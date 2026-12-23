@@ -275,3 +275,8 @@ From Phase 5b (2026-12-22), decided by the owner:
 - **`-PintegrationIde=WS|RD`: licence from the environment.** `MUTATION_IT_LICENSE` names the developer's licence key
   file, which the test copies into the test IDE's config directory and never prints; Starter downloads the IDE unless
   `-PintegrationIdePath=<installed IDE>` names one.
+- **2026-12-23 (owner): the local profile runs on WebStorm and Rider** ("all works"): the owner ran
+  `-PintegrationIde=WS` and `RD` with their own licences, so Starter is shown to drive Rider.
+- **2026-12-23 (owner): `testUi` steps time out at 20 minutes, the job at 35**, so a shard over the 15-minute budget
+  fails instead of passing unnoticed. The Starter IDE cache is keyed by OS and IDE release only: keyed by the build
+  file's hash it stored a new 1.5 GB copy on every edit and filled the repository's 10 GB cache limit.

@@ -38,9 +38,6 @@ contract tests.
     Tests: `:core:adapterContractTest` runs `WizardFixtureVerificationTest` and the `vanilla` PIT fixtures end to end (the `missingInBuild` filter removed); with `-Dmutation.requireTools=true` every skip listed in spec 14 fails; the StrykerJS fixture is installed with `npm ci` from its lockfile; each cell asserts its executed-test count and that `describe` reports the version under test; the job fails on leftover changes under a fixture's `lib/`, `test/`, `HISTORY.md` or leftover `mshards` worktrees; the bundled listener jar runs through real `-I` and `maven.repo.local.tail` with an empty temporary `~/.m2`, including the Maven 3.8 refusal; the PIT Gradle preset takes `-PpitestVersion`.
 - [x] Task: Release workflow
     Tests: tag `vX.Y.Z` on `main` only; oldest and newest of every product in `select { sinceBuild = "253" }` (about 18 jobs) with release `failureLevel` (spec 9) plus `verifyPluginStructure` with `ignoreWarnings=false`; contract matrix Windows, Linux, macOS-arm64 with the tool versions of spec 13 (dart_mutant 0.5.1 from the release asset with a hard-coded SHA-256, on `validation/dart`); `signPlugin` then `verifyPluginSignature`; listener rebuild SHA-256 equals the jar in the zip; `publishPlugin` `needs:` every gate; a `workflow_dispatch` dry run runs every gate and never publishes; GitHub release created when the upload succeeds; the four secrets read only by the publish job in the `release` environment, PRs and forks get none; `-beta.N` tags publish to `beta` only and a stable tag never double-publishes; a `publishFirstRelease` switch (or equivalent) skips `publishPlugin` for `v1.0.0` (Phase 7).
-- [ ] Task: PhpStorm 2026.3 exemption and report to JetBrains
-    Tests: ignored-problems file with exactly the five classes of spec 11 as `<plugin id>::Access to unresolved class <FQN>`, the id substituted from `plugin.xml` or a Gradle property (not a literal), passed only to the PS-263 job; each entry commented with the smoke-test evidence and the bug link; a different problem on PS 263 or any problem on another build still fails; YouTrack MP report filed and its link recorded in spec § Clarifications as the removal trigger.
-    Note: Human files the YouTrack report, after searching for an existing one.
 - [x] Task: Weekly non-gating workflow
     Tests: full `select` plus newest EAP of IU and PyCharm without the exemption; opens an issue when PS 263 passes or when the smRunner shim goes (spec 7); canary of the tool versions in spec 13 opens or updates an issue; never gates a release.
 - [x] Task: Docs and link checks
@@ -56,7 +53,7 @@ In scope: `ui/build.gradle.kts`, `ui/src/testUi/`, `.github/workflows/ci.yml` (t
 - [ ] Task: Local-only profile `-PintegrationIde=WS|RD`
     Tests: `-PintegrationIde=WS` runs the smoke scenario under Starter on WebStorm, and `RD` on Rider (the Starter-drives-Rider spike); without a local IDE or licence it fails naming the missing licence, with an exit distinct from a test failure; CI never selects it (`ci.yml` has no `integrationIde`); no licence key in the repo or job logs (secret scan).
     Note: needs a licensed WebStorm and Rider on the owner's machine; the owner runs the `RD` case.
-- [ ] Task: `testUi` on IntelliJ IDEA newest
+- [x] Task: `testUi` on IntelliJ IDEA newest
     Tests: the `testUi` job runs on IDEA 2025.3 and the newest release (ADR 0007 product split) on both OSes, the IDE version a Gradle property; ADR 0007 no longer says CI runs 2025.3 only.
 - [ ] Task: `testUi` suite budget
     Tests: the suite stays under 15 minutes per OS in CI (measured 2026-12-22: about 28 on Windows, 24 on Linux), or the owner raises the budget in ADR 0007 with the measured times and the reason; the choice is recorded in spec § Clarifications; ADR 0007's "Not met yet" line goes either way.
@@ -65,10 +62,10 @@ In scope: `ui/build.gradle.kts`, `ui/src/testUi/`, `.github/workflows/ci.yml` (t
 - [ ] Task: `RerunMutantScenarioTest` intermittently finds a stored report after a mutant rerun
     Tests: the cause is named (the product stores a rerun's result, or the scenario starts a full run) and fixed where it lies; a regression test reproduces it without the IDE if the cause is in `core`; the scenario passes 10 consecutive Linux CI runs.
     Note: run 51130174284 (Ubuntu, 395bb0b6) failed at line 52: a second report and history entry `20261222T181851793Z` appeared 23 s after the full run's; it passed on Ubuntu at 6346cb3d, 59629051 and fddd8dac with the same `ui/` code. idea.log does not show what wrote it; the artifact `testui-logs-Linux` of that run has the screenshot.
-- [ ] Task: `mutation-plugin-reviewer` on the IDE-tests code (`ui/src/testUi/`, the `testUi` task and CI job); act on its "Consults required" line
+- [x] Task: `mutation-plugin-reviewer` on the IDE-tests code (`ui/src/testUi/`, the `testUi` task and CI job); act on its "Consults required" line
     Tests: none (review).
-- [ ] Task: Address IDE-tests review findings
-    Tests: (filled in once the review is back)
+- [x] Task: Address IDE-tests review findings
+    Tests: (review of 2026-12-23, `mutation-plugin-reviewer`, approve with changes; consults required: none) the Re-run this mutant scenario waits through the Explorer's reload after the stored rerun; `Survivors.perform` waits until the queued action ran or was rejected (no fixed sleep); `RunConsole.running` reads on the EDT; the licence copy of the local profile is removed after the run; `LicenceKeyScanTest` scans every tracked file; the shard check's naming rule is stated; ADR 0007, the spec and CONTEXT.md ("Re-run this mutant" reruns the file for a file-target-only adapter) agree; the testUi steps time out at 20 minutes (budget enforced); the IDE cache is keyed by OS and release only (within the 10 GB repository limit). Fixture copies stay on a failed scenario on purpose (its logs); text lookups stay (low).
 
 ## Phase 6: Listing, docs and changelog
 Goal: everything a Marketplace visitor and a first-time user reads exists and is accurate.
