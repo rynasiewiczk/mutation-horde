@@ -66,6 +66,14 @@ class AdapterAuthoringGuideTest {
     }
 
     @Test
+    fun `the guide states the compatibility rules`() {
+        val section = Files.readString(guide).replace("\r\n", "\n").substringAfter("\n## 10. Compatibility and versions\n", "")
+        assertTrue(section.isNotEmpty(), "no \"## 10. Compatibility and versions\" section")
+        listOf("N/N-1", "Additive-only", "`stableIds` promise", "Deprecation window", "names the version that removes it", "Adapter contract")
+            .forEach { assertTrue(it in section, "the compatibility section does not state: $it") }
+    }
+
+    @Test
     fun `every contract set is read from a non-empty source`() {
         assertTrue(Capability.entries.isNotEmpty())
         assertTrue(ProtocolSchema.eventTypes.isNotEmpty())

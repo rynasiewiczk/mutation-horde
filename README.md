@@ -64,6 +64,33 @@ Requires a JDK 21 (Gradle auto-detects it; no machine path is configured).
 
 Settings live under *Settings > Tools > Mutation Settings*.
 
+Every configuration key is listed in the [configuration reference](docs/config-reference.md), generated from the
+config schema.
+
+## Requirements
+
+- An IntelliJ-based IDE 2025.3 or newer. By language: Java/Kotlin and Dart/Flutter in IntelliJ IDEA or Android Studio;
+  JavaScript/TypeScript in WebStorm or IntelliJ IDEA Ultimate; C# in Rider (scores in the Mutation Explorer).
+- Java/Kotlin: PIT 1.30.x, with Gradle or Maven >= 3.9.
+- Dart/Flutter: dart_mutant 0.5.1.
+- C#: Stryker.NET 5.x with .NET SDK 10 or newer.
+- JavaScript/TypeScript: StrykerJS 10.x installed in the project, Node >= 22, plus a vitest, jest or mocha runner
+  plugin for per-test data.
+- Tested on Windows, Linux and macOS (Apple silicon).
+
+## Privacy
+
+The plugin sends no telemetry and makes no network calls of its own. The build tools it runs (Gradle, Maven, npm,
+dotnet, dart) may download dependencies as they always do.
+
+## Beta channel
+
+Risky releases (a protocol bump, a new adapter, a major) go first to the `beta` channel. To try one, add
+`https://plugins.jetbrains.com/plugins/beta/list` under *Settings > Plugins >* gear icon *> Manage Plugin
+Repositories...* and update. **Once the stable release with the fix ships, remove that repository again** so you are
+back on the Stable channel; otherwise every later beta installs too. Releases are listed in
+[`CHANGELOG.md`](CHANGELOG.md).
+
 ## Adapters
 
 The plugin's configuration wizard bundles these reference adapters and extracts the chosen one

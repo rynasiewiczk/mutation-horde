@@ -31,7 +31,8 @@ The reference adapters are worked examples of everything here:
 A workspace's `adapter` block (`core/src/main/resources/schema/mutation-controller.schema.json`,
 `$defs/workspace/properties/adapter`) holds argv templates. `CommandRunner` (core `controller/CommandRunner.kt`)
 runs each one **without a shell**, with `${workspaceRoot}` as the working directory, after expanding
-variables (section 4). Each argv element expands to exactly one argument.
+variables (section 4). Each argv element expands to exactly one argument. Every config key, the adapter block's
+included, is listed in the generated [configuration reference](config-reference.md).
 
 | Command | Required | What it does |
 |---|---|---|
@@ -432,3 +433,27 @@ same track; `mutation-plugin-reviewer` checks for it.
 
 Gaps in the controller that an adapter author can trip over are listed, with evidence, in
 [`known-issues.md`](known-issues.md). The adapter READMEs under `adapters/` record the quirks that matter per tool.
+
+## 10. Compatibility and versions
+
+The rules a published adapter can rely on ([ADR 0005](adr/0005-mutation-contract-compatibility.md), release spec 18).
+Each plugin release states what changed for adapters in its `CHANGELOG.md` section, under **Adapter contract**:
+Protocol, Config, Report schema and Mutant ids, each "no change" or the change plus its migration.
+
+- **N/N-1.** A plugin release supports the current `protocolVersion` (N) and the previous one (N-1). An N-1 adapter
+  runs, with a deprecation notice. Support for N-1 ends when N+1 ships, which is a major plugin release.
+- **Additive-only within a version.** Within one `protocolVersion` a change may only add optional fields or
+  messages. Removing something or changing its meaning needs a protocol bump. Both sides ignore unknown fields:
+  the published protocol schema is open, so emitting a field a later protocol defines does not break an older
+  plugin.
+- **Newer than known is refused.** An adapter declaring a newer `protocolVersion`, or a config with a newer
+  `configVersion`, is refused with an "update the plugin" message; an older config is migrated in memory and the
+  plugin offers the rewrite with a diff, never silently.
+- **The `stableIds` promise.** An adapter that declares `stableIds` keeps mutant ids and mutator names stable for
+  unchanged input within its own major version. Renaming them is a breaking change of the adapter (its major
+  version), not a protocol bump. An adapter or tool version change resets the history baseline either way.
+- **Deprecation window.** A protocol or config feature is deprecated in a minor plugin release: the changelog
+  announces it and a run-time warning names the version that removes it. It is removed no earlier than the next
+  protocol major.
+- **Published schemas never change.** The protocol and config schemas are published per contract major
+  (section 2); a change that needs a different schema publishes the next major beside the old one.
