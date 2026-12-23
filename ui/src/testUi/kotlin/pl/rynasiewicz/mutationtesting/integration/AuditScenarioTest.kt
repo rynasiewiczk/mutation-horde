@@ -91,9 +91,9 @@ class AuditScenarioTest {
             )
             invokeAction("Synchronize", now = false)
             explorer.refreshAndExpand()
-            IdeScenario.eventually("the Explorer shows the changed tests", describe = { "rows: ${explorer.allRows()}" }) { explorer.allRows() != rowsBaseline }
+            // A refresh can show a tree that differs from the baseline before staleness is worked out: wait for Outdated itself.
+            IdeScenario.eventually("the changed tests show as Outdated", describe = { "rows: ${explorer.allRows()} baseline: $rowsBaseline" }) { explorer.allRows().any { it.contains("Outdated") } }
             val rowsOutdated = explorer.allRows()
-            assertTrue(rowsOutdated.any { it.contains("Outdated") }, "the changed tests show as Outdated: $rowsOutdated")
             explorer.audit(store, 4)
             val audit2 = store.reportsInOrder()[3]
             assertEquals(

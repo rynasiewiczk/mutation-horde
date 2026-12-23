@@ -36,6 +36,10 @@ object IntegrationIde {
         val release = base.copy(version = version, buildNumber = "", buildType = "release")
         val info = System.getProperty("integration.ide.path")?.let { installed -> release.copy(getInstaller = { ExistingIdeInstaller(Path.of(installed)) }) } ?: release
         val context = Starter.newContext(name, TestCase(info, LocalProjectInfo(project)))
+        // Trusted under both spellings: a Windows runner's temp path is an 8.3 short name (RUNNER~1), and IDEA 2026.3
+        // matches the trusted location against the long path, so with the short one alone it asks "Trust and Open Project"
+        // in a modal that blocks the driver (CI run 51196510782).
+        setOf(project, project.toRealPath()).forEach { context.addProjectToTrustedLocations(it) }
         keyFiles[code]?.let { key ->
             // checkIntegrationIde has already named a missing licence; the key itself is copied, never read or printed.
             val licence = Path.of(requireNotNull(System.getenv("MUTATION_IT_LICENSE")) { "MUTATION_IT_LICENSE not set" })

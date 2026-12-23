@@ -82,7 +82,6 @@ object IdeScenario {
         check(Files.isRegularFile(zip)) { "built plugin zip missing: $zip" }
         val context = IntegrationIde.newContext(name, project)
         PluginConfigurator(context).installPluginFromPath(zip)
-        context.addProjectToTrustedLocations(project)
         // The second start of a context shows a modal AI promotion that blocks the driver; it is the IDE's, not the plugin's.
         context.applyVMOptionsPatch { addSystemProperty("llm.show.ai.promotion.window.on.start", false) }
         try {

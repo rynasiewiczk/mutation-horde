@@ -25,7 +25,6 @@ class PluginLoadsInRealIdeTest {
         // IntelliJ IDEA in CI; the smoke scenario of the local-only -PintegrationIde=WS|RD profile on WebStorm or Rider.
         val context = IntegrationIde.newContext("plugin-loads", project)
         PluginConfigurator(context).installPluginFromPath(zip)
-        context.addProjectToTrustedLocations(project)
         // The plugin comes from the zip only: the context's plugins dir holds the unpacked distribution.
         assertTrue(
             Files.list(context.paths.pluginsDir).use { dirs -> dirs.anyMatch { Files.isDirectory(it.resolve("lib")) } },
