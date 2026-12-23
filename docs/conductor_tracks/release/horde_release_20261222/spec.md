@@ -277,6 +277,10 @@ From Phase 5b (2026-12-22), decided by the owner:
   `-PintegrationIdePath=<installed IDE>` names one.
 - **2026-12-23 (owner): the local profile runs on WebStorm and Rider** ("all works"): the owner ran
   `-PintegrationIde=WS` and `RD` with their own licences, so Starter is shown to drive Rider.
+- **2026-12-23 (owner): "an exit distinct from a test failure" is met by a distinct failing task.** Gradle exits 1
+  for every failure; a missing licence fails `:ui:checkIntegrationIde` with a message naming the licence and
+  `MUTATION_IT_LICENSE`, before any scenario starts, while a test failure fails `:ui:testUi` with "There were failing
+  tests". No custom exit code.
 - **2026-12-23 (owner): `testUi` steps time out at 20 minutes, the job at 35**, so a shard over the 15-minute budget
   fails instead of passing unnoticed. The Starter IDE cache is keyed by OS and IDE release only: keyed by the build
   file's hash it stored a new 1.5 GB copy on every edit and filled the repository's 10 GB cache limit.

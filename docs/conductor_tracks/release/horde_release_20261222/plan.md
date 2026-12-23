@@ -50,7 +50,7 @@ Goal: the IDE-tests work is finished here: its local profile, its budget and its
 Decisions: spec 22.
 In scope: `ui/build.gradle.kts`, `ui/src/testUi/`, `.github/workflows/ci.yml` (the `testUi` job), `README.md`.
 
-- [ ] Task: Local-only profile `-PintegrationIde=WS|RD`
+- [x] Task: Local-only profile `-PintegrationIde=WS|RD`
     Tests: `-PintegrationIde=WS` runs the smoke scenario under Starter on WebStorm, and `RD` on Rider (the Starter-drives-Rider spike); without a local IDE or licence it fails naming the missing licence, with an exit distinct from a test failure; CI never selects it (`ci.yml` has no `integrationIde`); no licence key in the repo or job logs (secret scan).
     Note: needs a licensed WebStorm and Rider on the owner's machine; the owner runs the `RD` case.
 - [x] Task: `testUi` on IntelliJ IDEA newest
