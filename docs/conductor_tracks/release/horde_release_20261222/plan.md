@@ -59,9 +59,10 @@ In scope: `ui/build.gradle.kts`, `ui/src/testUi/`, `.github/workflows/ci.yml` (t
     Tests: the suite stays under 15 minutes per OS in CI (measured 2026-12-22: about 28 on Windows, 24 on Linux), or the owner raises the budget in ADR 0007 with the measured times and the reason; the choice is recorded in spec § Clarifications; ADR 0007's "Not met yet" line goes either way.
     Note: on 2026-12-22 a Windows run timed out at the 40-minute step limit (run 51130174284): same runner image, same plugin code, every step 1.3-1.6x slower than run 51116873042 (29.5 min). A slow host alone exceeds the limit, so a sharded job beats a higher limit.
     Note: until then the owner raised the CI limits on 2026-12-22: both `testUi` run steps 60 minutes, the job 75 (Windows timed out at 40 in 2 of 3 runs with every test that ran passing). The 15-minute suite budget is unchanged; this task stays open.
-- [ ] Task: `RerunMutantScenarioTest` intermittently finds a stored report after a mutant rerun
+- [x] Task: `RerunMutantScenarioTest` intermittently finds a stored report after a mutant rerun
     Tests: the cause is named (the product stores a rerun's result, or the scenario starts a full run) and fixed where it lies; a regression test reproduces it without the IDE if the cause is in `core`; the scenario passes 10 consecutive Linux CI runs.
     Note: run 51130174284 (Ubuntu, 395bb0b6) failed at line 52: a second report and history entry `20261222T181851793Z` appeared 23 s after the full run's; it passed on Ubuntu at 6346cb3d, 59629051 and fddd8dac with the same `ui/` code. idea.log does not show what wrote it; the artifact `testui-logs-Linux` of that run has the screenshot.
+    Note: done 2026-12-23. The cause was in the scenario: "Re-run this mutant" stores a subset run by design and the scenario raced that store (`acebf2ae`, `583bb79b`); nothing in `core`. 10 consecutive green Linux shard-5 jobs (2025.3 and 2026.3.2): run 51326528186; run 51333681741 attempts 1-5; run 51433626277.
 - [x] Task: `mutation-plugin-reviewer` on the IDE-tests code (`ui/src/testUi/`, the `testUi` task and CI job); act on its "Consults required" line
     Tests: none (review).
 - [x] Task: Address IDE-tests review findings
