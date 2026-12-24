@@ -268,7 +268,7 @@ From Phase 5b (2026-12-22), decided by the owner:
 
 - **`testUi` budget: sharded.** The suite is split into shards by scenario class (`-PtestUiShard=<n>`, the shard
   list in `ui/src/testUi/shards.properties`, every scenario class in exactly one shard, checked by the build); CI runs one job per
-  OS, IDE and shard. The 15-minute budget of ADR 0007 applies to each shard job's `testUi` step.
+  OS, IDE and shard. The budget of ADR 0007 applies to each shard job's `testUi` step.
 - **`RerunMutantScenarioTest`: the scenario was wrong, not the product.** "Re-run this mutant" stores its result as a
   subset run (CONTEXT.md, Re-run this mutant); for StrykerJS (`fileTarget`, no `mutantTarget`) it reruns the
   survivor's file. The scenario took the streamed test summary and an enabled Run button for the end of the run and
@@ -283,9 +283,12 @@ From Phase 5b (2026-12-22), decided by the owner:
   for every failure; a missing licence fails `:ui:checkIntegrationIde` with a message naming the licence and
   `MUTATION_IT_LICENSE`, before any scenario starts, while a test failure fails `:ui:testUi` with "There were failing
   tests". No custom exit code.
-- **2026-12-23 (owner): `testUi` steps time out at 20 minutes, the job at 35**, so a shard over the 15-minute budget
+- **2026-12-23 (owner): `testUi` steps time out at 20 minutes, the job at 35**, so a shard over the budget
   fails instead of passing unnoticed. The Starter IDE cache is keyed by OS and IDE release only: keyed by the build
   file's hash it stored a new 1.5 GB copy on every edit and filled the repository's 10 GB cache limit.
+- **2026-12-24 (owner): the `testUi` budget is 20 minutes per step, not 15** (ADR 0007), equal to the step limit.
+  With warm caches (run 51433626277) Windows with IDEA 2026.3.2 took 12.9-15.8 minutes per step (Linux 6.5-9.3,
+  Windows with 2025.3 9.9-13.7); the owner chose the higher budget over a sixth shard, which costs four more jobs.
 
 From Phase 6 (2026-12-23), decided by the owner:
 

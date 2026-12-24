@@ -45,8 +45,11 @@ zip from `buildPlugin` installed, on a fixture copy in a fresh temp directory wh
 - **Fixtures** are separate copies under `ui/src/testUi/fixtures/` (outside `resources/`, so not on a classpath; a
   copy skips `node_modules`, reports, `HISTORY.md` and local config), pinned exactly, lockfile committed, installed
   with `npm ci`.
-- **Budget:** under 15 minutes for the `testUi` step of each CI job. The whole suite took about 28 minutes on
-  Windows and 24 on Linux in CI (2026-12-22), and a slow Windows runner took 47 for the job, so CI runs it in shards: `-PtestUiShard=<n>` runs the scenario classes listed for shard n in
+- **Budget:** under 20 minutes for the `testUi` step of each CI job, the step's time limit, so an overrun fails the
+  job. Unsharded, the whole suite took about 28 minutes on Windows and 24 on Linux in CI (2026-12-22), and a slow
+  Windows runner took 47 for the job. With five shards and warm caches (run 51433626277, 2026-12-23) a step took
+  6.5-9.3 minutes on Linux, 9.9-13.7 on Windows with IDEA 2025.3 and 12.9-15.8 on Windows with IDEA 2026.3.2; the
+  owner raised the budget from 15 to 20 rather than add a sixth shard (four more jobs). CI runs the suite in shards: `-PtestUiShard=<n>` runs the scenario classes listed for shard n in
   `ui/src/testUi/shards.properties`, every test class in exactly one shard (the `testUi` task checks it), one CI job
   per shard. A scenario that pushes a shard over the budget moves to another shard or a new one.
 

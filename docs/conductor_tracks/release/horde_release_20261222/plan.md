@@ -55,10 +55,11 @@ In scope: `ui/build.gradle.kts`, `ui/src/testUi/`, `.github/workflows/ci.yml` (t
     Note: needs a licensed WebStorm and Rider on the owner's machine; the owner runs the `RD` case.
 - [x] Task: `testUi` on IntelliJ IDEA newest
     Tests: the `testUi` job runs on IDEA 2025.3 and the newest release (ADR 0007 product split) on both OSes, the IDE version a Gradle property; ADR 0007 no longer says CI runs 2025.3 only.
-- [ ] Task: `testUi` suite budget
+- [x] Task: `testUi` suite budget
     Tests: the suite stays under 15 minutes per OS in CI (measured 2026-12-22: about 28 on Windows, 24 on Linux), or the owner raises the budget in ADR 0007 with the measured times and the reason; the choice is recorded in spec § Clarifications; ADR 0007's "Not met yet" line goes either way.
     Note: on 2026-12-22 a Windows run timed out at the 40-minute step limit (run 51130174284): same runner image, same plugin code, every step 1.3-1.6x slower than run 51116873042 (29.5 min). A slow host alone exceeds the limit, so a sharded job beats a higher limit.
     Note: until then the owner raised the CI limits on 2026-12-22: both `testUi` run steps 60 minutes, the job 75 (Windows timed out at 40 in 2 of 3 runs with every test that ran passing). The 15-minute suite budget is unchanged; this task stays open.
+    Note: done 2026-12-24. Five shards (`3c44da5d`); warm-cache run 51433626277: every `testUi` step 6.5-15.8 minutes, Windows IDEA 2026.3.2 shard 1 at 15.8. The owner raised the budget to 20 minutes in ADR 0007, equal to the step limit (spec § Clarifications); no sixth shard. ADR 0007 has no "Not met yet" line any more.
 - [x] Task: `RerunMutantScenarioTest` intermittently finds a stored report after a mutant rerun
     Tests: the cause is named (the product stores a rerun's result, or the scenario starts a full run) and fixed where it lies; a regression test reproduces it without the IDE if the cause is in `core`; the scenario passes 10 consecutive Linux CI runs.
     Note: run 51130174284 (Ubuntu, 395bb0b6) failed at line 52: a second report and history entry `20261222T181851793Z` appeared 23 s after the full run's; it passed on Ubuntu at 6346cb3d, 59629051 and fddd8dac with the same `ui/` code. idea.log does not show what wrote it; the artifact `testui-logs-Linux` of that run has the screenshot.
