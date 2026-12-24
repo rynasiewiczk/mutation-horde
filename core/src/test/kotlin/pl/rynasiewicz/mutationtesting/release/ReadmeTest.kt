@@ -22,12 +22,8 @@ class ReadmeTest {
     }
 
     @Test
-    fun `privacy and the way back from the beta channel`() {
+    fun `privacy is stated`() {
         assertTrue("no telemetry" in section("Privacy"))
-        val beta = section("Beta channel")
-        assertTrue("Stable" in beta && "remove that repository" in beta, beta)
-        assertTrue("https://plugins.jetbrains.com/plugins/beta/<plugin id>" in beta || Regex("""https://plugins\.jetbrains\.com/plugins/beta/\d+""").containsMatchIn(beta), "the beta repository is scoped to this plugin")
-        assertTrue("/plugins/beta/list" !in beta, "the channel-wide list offers every plugin's betas")
     }
 
     @Test

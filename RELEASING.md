@@ -94,8 +94,6 @@ update, fix what it asks and release the next patch tag. Never delete or move a 
   exemption in the same release.
 - [ ] **Token expiry reminder:** the Marketplace `PUBLISH_TOKEN` expires on: *(recorded at vendor setup, Phase 7)*. Rotate
   it yearly or on any suspicion: create a new token, update the `release` environment secret, revoke the old one.
-- [ ] **Beta repository URL** (once, after 1.0.0): put the plugin's numeric Marketplace id (from its Marketplace page
-  URL) into the README's Beta channel URL in place of `<plugin id>`.
 - [ ] **Post-launch tag request** (once, after 1.0.0): email marketplace@jetbrains.com asking for the Java, Kotlin,
   Dart, JavaScript and TypeScript tags the Marketplace does not offer yet.
 

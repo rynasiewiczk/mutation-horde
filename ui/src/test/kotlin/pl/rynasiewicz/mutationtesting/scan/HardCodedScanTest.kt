@@ -146,6 +146,7 @@ class HardCodedScanTest {
         ("controller/GitChangedLines.kt" to "124") to "exit code reported when git is killed on timeout; the timeout(1) convention, not configuration",
         ("controller/GitChangedLines.kt" to "130") to "exit code reported when git is killed by Stop; the SIGINT shell convention, not configuration",
         ("controller/GitChangedLines.kt" to "50L") to "milliseconds between checks of a running git for exit, Stop and timeout; plumbing, no effect on results",
+        ("controller/GitChangedLines.kt" to "5L") to "seconds to wait for a killed git to exit, so it releases its working directory on Windows; plumbing, no effect on results",
         ("controller/ToolHistoryDir.kt" to "\"[^A-Za-z0-9._-]\"") to "characters a directory name cannot keep; file-system syntax, not configuration",
     )
 
@@ -165,6 +166,7 @@ class HardCodedScanTest {
         ("controller/GitChangedLines.kt" to "124") to "TIMED_OUT = 124",
         ("controller/GitChangedLines.kt" to "130") to "CANCELLED = 130",
         ("controller/GitChangedLines.kt" to "50L") to "POLL_MILLIS = 50L",
+        ("controller/GitChangedLines.kt" to "5L") to "KILL_WAIT_SECONDS = 5L",
     )
 
     private fun lineText(v: Violation): String = Files.readAllLines(owner(v.file).resolve(v.file))[v.line - 1]

@@ -52,7 +52,7 @@ These are settled; the plan cites them by number.
    back-port is needed. The first upload is manual (Marketplace rule); no local publishing after it.
 4. Stable by default. A `vX.Y.Z-beta.N` tag publishes to a custom `beta` channel for risky releases (protocol bump, new
    adapter, major); promotion is a normal `vX.Y.Z` tag at the owner's discretion. No double-publishing. The README
-   tells beta users to switch back to Stable once the fix ships.
+   does not document the beta channel.
 5. `sinceBuild` 253, open `untilBuild`. Raised only when forced (the smRunner implicit-dependency shim removed, an API
    gone), as a minor bump, announced in the changelog's "Platform support" section (naming the last release that
    supports the dropped build) plus a one-line minimum-IDE note in the listing. No backports, except security fixes
