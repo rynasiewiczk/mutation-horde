@@ -77,6 +77,7 @@ interface ExecutionManagerRef {
 @Remote("com.intellij.execution.process.ProcessHandler")
 interface ProcessHandlerRef {
     fun destroyProcess()
+    fun isProcessTerminated(): Boolean
 }
 
 /** The Run tool window's own controls. */
@@ -98,6 +99,15 @@ object RunConsole {
     /** The result line the Run window shows for the last run (for example "1 test failed"), or null while there is none. */
     fun summary(driver: Driver): String? =
         driver.ui.xx("//div[@class='IdeFrameImpl']").list().flatMap { f -> f.getAllTexts().map { it.text } }.firstNotNullOfOrNull { SUMMARY.find(it)?.value }
+
+    /**
+     * Whether a run of the project is still going: a mutation run's process ends only after the controller stored its
+     * result, so this, not the Run window's summary, says the result is on disk.
+     */
+    fun running(driver: Driver): Boolean {
+        val manager = driver.service(ExecutionManagerRef::class, driver.singleProject())
+        return driver.withContext(OnDispatcher.EDT) { manager.getRunningProcesses().any { !it.isProcessTerminated() } }
+    }
 
     /**
      * Does what the Run window's Stop button does: destroys the running process handlers of the project. The button's

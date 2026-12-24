@@ -37,5 +37,6 @@
     "configVersion": 2,
     "protocolVersion": 1,
     "workspaces": [{ "name": "vanilla" }]
-  }
+  },
+  "targets": 11
 }

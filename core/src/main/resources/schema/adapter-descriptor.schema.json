@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://github.com/rynasiewiecz/mutation-test-runner/schema/adapter-descriptor.schema.json",
+  "$id": "urn:mutation-horde:adapter-descriptor",
   "title": "Adapter descriptor",
   "description": "How the configuration wizard detects, checks, extracts and configures one bundled adapter. The wizard has no per-adapter code; everything adapter-specific is here.",
   "type": "object",

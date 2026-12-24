@@ -12,9 +12,10 @@ that stale. Progress from `dart run` goes to stderr; stdout is only the JSON doc
 
 What it compensates for (spec decision 12 of track `mobile_mutationcontroller_20261026`):
 
-- **`dart test` only.** dart_mutant ignores `--test-command`. `bin/shim.dart` is compiled
-  to `build/shim/dart(.exe)` and put first on PATH: `dart test` becomes `flutter test` on
-  the selected tests, anything else goes to the real SDK.
+- **`dart test` only.** dart_mutant ignores `--test-command` and always spawns `dart test`
+  ([issue #8](https://github.com/Nimblesite/dart_mutant/issues/8)); on Windows it also can't launch Flutter's
+  `dart.bat`. `bin/shim.dart` is compiled to `build/shim/dart(.exe)` and put first on PATH: `dart test` becomes
+  `flutter test` on the selected tests, anything else goes to the real SDK's `dart` executable.
 - **Unmutated test runs (dart_mutant only).** Each shard runs `flutter test` `MUTATION_BASELINE_RUNS` times (default 2, minimum 1) and
   warns of tests that pass in one run and fail in another; red only if a test fails in every run. Cost, measured on `lib/navigation` with `--jobs 2` (Ryzen 5 1600, 32 GB): the second run adds about 17 to 20 s once per shard (whole run 814 s with 1 baseline, 914 s with 2, within noise of each other).
 - **No live events.** The shim snapshots the lib dir at the baseline and diffs it before
@@ -33,7 +34,11 @@ What it compensates for (spec decision 12 of track `mobile_mutationcontroller_20
   `<drive>:/mshards/<repo>` on Windows), synced to the real tree and hash-verified first, one
   dart_mutant per target file from a shared queue. The real tree is never touched, so the
   config declares `mutatesInPlace: false`; a run is refused while another holds the shard
-  lock (in the git common dir). There is no `cleanup`.
+  lock (in the git common dir). There is no `cleanup`. A single-mutant re-run (`MUTATION_RERUN`) is the
+  exception: it edits the real tree in place (`mutantRunMutatesInPlace: true`), so the controller journals and
+  restores the file.
+- **Newer Dart syntax.** dart_mutant's tree-sitter grammar lags the language. A file it rejects gives no
+  mutants (`lib/src/no_mutants.dart`), and mutant discovery in a file it warns about may be incomplete.
 - **Statuses.** Killed only when the test reporter shows a failed or errored test. A file that
   fails to load where the baseline loaded fine is Killed with a reason. A compile failure is
   CompileError. Other runner failures (a missing asset, a tool failure, a non-zero exit with no

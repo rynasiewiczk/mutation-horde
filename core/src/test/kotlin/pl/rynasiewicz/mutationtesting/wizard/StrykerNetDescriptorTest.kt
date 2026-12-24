@@ -1,9 +1,9 @@
 package pl.rynasiewicz.mutationtesting.wizard
 
+import pl.rynasiewicz.mutationtesting.contract.ContractGate
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
-import org.junit.jupiter.api.Assumptions.assumeTrue
 import org.junit.jupiter.api.Tag
 import kotlin.io.path.invariantSeparatorsPathString
 import org.junit.jupiter.api.Test
@@ -175,7 +175,8 @@ class StrykerNetDescriptorTest {
     @Test
     @Tag("adapter")
     fun `prepare builds a fresh extract into a runnable adapter`() {
-        assumeTrue(dotnetInstalled(), "dotnet is not installed")
+        ContractGate.assumeSelected("stryker-net")
+        ContractGate.requireTool(dotnetInstalled()) { "dotnet is not installed" }
         assertTrue(AdapterExtraction.extract(root, descriptor) is ExtractionResult.Extracted)
         val generated = DescriptorWorkspace.generate(descriptor, "w", ".", DescriptorWorkspace.defaultAnswers(descriptor, root))
         fun argv(key: String) = generated["adapter"][key].map { it.asText().replace("\${workspaceRoot}", root.toString()) }

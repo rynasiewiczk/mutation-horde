@@ -133,7 +133,8 @@ class ProtocolSchemaTest {
         assertEquals(emptyList<ProtocolError>(), ProtocolSchema.validateDescribe(ConfigJson.read(full)))
         assertEquals(emptyList<ProtocolError>(), ProtocolSchema.validateDescribe(ConfigJson.read("""{"adapter":{"id":"a","version":"1"},"mutators":null}""")))
         assertTrue(ProtocolSchema.validateDescribe(ConfigJson.read("""{"tool":{"name":"t","version":"1"}}""")).isNotEmpty())
-        assertTrue(ProtocolSchema.validateDescribe(ConfigJson.read("""{"adapter":{"id":"a","version":"1"},"extra":1}""")).isNotEmpty())
+        // ADR 0005: unknown fields are ignored, so a later protocol's field does not reject the output.
+        assertEquals(emptyList<ProtocolError>(), ProtocolSchema.validateDescribe(ConfigJson.read("""{"adapter":{"id":"a","version":"1"},"extra":1}""")))
     }
 
     @Test

@@ -39,8 +39,8 @@
         "--version"
       ],
       "versionPattern": "^(\\d+\\.\\d+\\.\\d+)",
-      "minVersion": "8",
-      "hint": "Install the .NET SDK 8 or newer (https://dotnet.microsoft.com/download) and put dotnet on PATH",
+      "minVersion": "10",
+      "hint": "Install the .NET SDK 10 or newer (https://dotnet.microsoft.com/download) and put dotnet on PATH",
       "install": {
         "docs": "https://dotnet.microsoft.com/download",
         "runBy": "user"
@@ -146,7 +146,7 @@
       ],
       "describe": [
         "dotnet",
-        "${adapterDir}/src/StrykerNetAdapter/bin/Release/net8.0/stryker-net-adapter.dll",
+        "${adapterDir}/src/StrykerNetAdapter/bin/Release/net10.0/stryker-net-adapter.dll",
         "describe",
         "--workspace",
         "${workspaceRoot}",
@@ -155,21 +155,21 @@
       ],
       "listTargets": [
         "dotnet",
-        "${adapterDir}/src/StrykerNetAdapter/bin/Release/net8.0/stryker-net-adapter.dll",
+        "${adapterDir}/src/StrykerNetAdapter/bin/Release/net10.0/stryker-net-adapter.dll",
         "listTargets",
         "--workspace",
         "${workspaceRoot}"
       ],
       "listImports": [
         "dotnet",
-        "${adapterDir}/src/StrykerNetAdapter/bin/Release/net8.0/stryker-net-adapter.dll",
+        "${adapterDir}/src/StrykerNetAdapter/bin/Release/net10.0/stryker-net-adapter.dll",
         "listImports",
         "--workspace",
         "${workspaceRoot}"
       ],
       "run": [
         "dotnet",
-        "${adapterDir}/src/StrykerNetAdapter/bin/Release/net8.0/stryker-net-adapter.dll",
+        "${adapterDir}/src/StrykerNetAdapter/bin/Release/net10.0/stryker-net-adapter.dll",
         "run",
         "--workspace",
         "${workspaceRoot}",
@@ -190,7 +190,7 @@
       ],
       "cleanup": [
         "dotnet",
-        "${adapterDir}/src/StrykerNetAdapter/bin/Release/net8.0/stryker-net-adapter.dll",
+        "${adapterDir}/src/StrykerNetAdapter/bin/Release/net10.0/stryker-net-adapter.dll",
         "cleanup",
         "--workspace",
         "${workspaceRoot}"

@@ -32,6 +32,9 @@ tasks.test {
     // An edit to the fixture's config must rerun the test, not leave it up to date.
     inputs.files(dartFixture.file(".mutation-controller.json"), dartFixture.file("wizard-local.json"), dartFixture.file("pubspec.yaml"), dartFixture.file(".gitignore"))
         .withPathSensitivity(PathSensitivity.RELATIVE).withPropertyName("dartFixture")
+    // ChangelogRulesTest, ReleasingDocTest, ConfigReferenceTest, ReadmeTest and PublishedSchemasTest read these repository files: an edit must rerun them.
+    inputs.files(layout.projectDirectory.file("../CHANGELOG.md"), layout.projectDirectory.file("../RELEASING.md"), layout.projectDirectory.file("../docs/config-reference.md"), layout.projectDirectory.file("../README.md"), fileTree(layout.projectDirectory.dir("../schema")))
+        .withPathSensitivity(PathSensitivity.RELATIVE).withPropertyName("releaseFiles")
 }
 
 // Tests tagged "adapter" in this module run real tools (the wizard fixtures, Stryker.NET's prepare); `test`
@@ -105,6 +108,19 @@ val bundleAdapters by tasks.registering {
         root.resolve("index.json").writeText(groovy.json.JsonOutput.toJson(buildOutput.keys.toList()))
     }
 }
+// The tag the in-IDE docs links point at (DocsLinks, release spec 20): the release tag the release workflow passes as
+// -PreleaseTag, `main` for a local build.
+val docsTagDir = layout.buildDirectory.dir("generated/docs-tag")
+val generateDocsTag by tasks.registering {
+    description = "Writes the docs links' tag (-PreleaseTag, else main) into the controller's resources."
+    val tag = providers.gradleProperty("releaseTag").orElse("main")
+    inputs.property("tag", tag)
+    outputs.dir(docsTagDir)
+    doLast {
+        docsTagDir.get().file("pl/rynasiewicz/mutationtesting/release/docs-tag.properties").asFile.apply { parentFile.mkdirs() }.writeText("tag=${tag.get()}\n")
+    }
+}
 sourceSets.main {
     resources.srcDir(files(bundledAdaptersDir).builtBy(bundleAdapters))
+    resources.srcDir(files(docsTagDir).builtBy(generateDocsTag))
 }

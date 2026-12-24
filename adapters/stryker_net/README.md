@@ -5,9 +5,12 @@ the mutation controller. Commands: `describe`, `listTargets`, `run`, `cleanup` (
 
 ## Behaviour to know
 
-- **Results arrive at the end of the run.** Stryker.NET has no usable live event source, so the
+- **Results arrive at the end of the run.** Stryker.NET has no usable live event source by default, so the
   adapter reads its JSON report after the run and only then emits `planReady` and each
-  `mutantTested`. A cancelled run gives no partial results.
+  `mutantTested`. A cancelled run gives no partial results. Live events are opt-in; see
+  [Live events](#live-events-run---live-on).
+- **`StrykerOutput/` is gitignored.** The wizard adds it to the project's `.gitignore` for hand-run
+  `dotnet stryker`.
 - **Build output is restored after every run.** Stryker.NET puts the mutated assembly into each
   referencing test project's `bin/`. `cleanup` (and the end of every `run`) rebuilds the solution
   with node reuse off. A failed rebuild is a warning that does not replace the run's result.

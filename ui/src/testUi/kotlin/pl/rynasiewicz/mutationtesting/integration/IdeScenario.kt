@@ -9,11 +9,7 @@ import com.intellij.driver.sdk.ui.components.elements.dialog
 import com.intellij.driver.sdk.ui.ui
 import com.intellij.driver.sdk.waitForIndicators
 import com.intellij.ide.starter.driver.engine.runIdeWithDriver
-import com.intellij.ide.starter.ide.IdeProductProvider
-import com.intellij.ide.starter.models.TestCase
 import com.intellij.ide.starter.plugins.PluginConfigurator
-import com.intellij.ide.starter.project.LocalProjectInfo
-import com.intellij.ide.starter.runner.Starter
 import java.nio.file.Files
 import java.nio.file.Path
 import kotlin.concurrent.thread
@@ -84,16 +80,15 @@ object IdeScenario {
     fun sessions(name: String, project: Path, body: (IdeSessions) -> Unit) {
         val zip = Path.of(requireNotNull(System.getProperty("path.to.build.plugin")) { "path.to.build.plugin not set" })
         check(Files.isRegularFile(zip)) { "built plugin zip missing: $zip" }
-        val ideVersion = requireNotNull(System.getProperty("ide.test.version")) { "ide.test.version not set" }
-        val context = Starter.newContext(
-            name,
-            TestCase(IdeProductProvider.IU.copy(version = ideVersion, buildNumber = "", buildType = "release"), LocalProjectInfo(project)),
-        )
+        val context = IntegrationIde.newContext(name, project)
         PluginConfigurator(context).installPluginFromPath(zip)
-        context.addProjectToTrustedLocations(project)
         // The second start of a context shows a modal AI promotion that blocks the driver; it is the IDE's, not the plugin's.
         context.applyVMOptionsPatch { addSystemProperty("llm.show.ai.promotion.window.on.start", false) }
-        body(IdeSessions(context))
+        try {
+            body(IdeSessions(context))
+        } finally {
+            IntegrationIde.removeLicence(context)
+        }
     }
 
     /** Polls [condition] until it holds; a failure names [what] and the last value seen by [describe]. */

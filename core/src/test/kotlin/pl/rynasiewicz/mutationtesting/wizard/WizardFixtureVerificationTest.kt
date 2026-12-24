@@ -1,12 +1,12 @@
 package pl.rynasiewicz.mutationtesting.wizard
 
+import pl.rynasiewicz.mutationtesting.contract.ContractGate
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertInstanceOf
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Assertions.fail
-import org.junit.jupiter.api.Assumptions.assumeTrue
 import org.junit.jupiter.api.Tag
 import org.junit.jupiter.api.io.TempDir
 import org.junit.jupiter.params.ParameterizedTest
@@ -44,12 +44,18 @@ class WizardFixtureVerificationTest {
     @ParameterizedTest(name = "{0}")
     @MethodSource("fixtures")
     fun `default answers reach a passing verification with the expected target count`(fixture: WizardFixture) {
+        ContractGate.assumeSelected(ContractGate.familyOf(fixture.descriptorId))
         when (val gate = WizardFixtures.toolGate(fixture)) {
-            is WizardFixtures.ToolGate.Skip -> assumeTrue(false, gate.reason)
+            is WizardFixtures.ToolGate.Skip -> ContractGate.toolMissing(gate.reason)
             is WizardFixtures.ToolGate.TooOld -> fail(gate.reason)
             WizardFixtures.ToolGate.Ready -> Unit
         }
         val project = WizardFixtures.materialize(fixture, scratch.resolve(fixture.case))
+        // A vanilla project gets the snippet the wizard shows, as a user pastes it; then nothing may still be missing.
+        if (fixture.missingInBuild.isNotEmpty()) {
+            val hint = WizardFixtures.applyListenerHint(fixture, project)
+            assertEquals(emptyList<String>(), WizardFixtures.failingBuildPrerequisites(fixture, project).map { it.prerequisite.id }, hint)
+        }
         // A fresh clone on a machine that never ran Maven: an empty local repository, so nothing the build needs may
         // come from `~/.m2`, and no `prepare` step may install the listener there.
         val localRepo = scratch.resolve("local-repo")
@@ -57,6 +63,8 @@ class WizardFixtureVerificationTest {
             Files.createDirectories(project.resolve(".mvn"))
             Files.writeString(project.resolve(".mvn/maven.config"), "-Dmaven.repo.local=${localRepo.invariantSeparatorsPathString}\n")
         }
+        // The tool version this run tests (release matrix cells), not the one the fixture's build happens to name.
+        WizardFixtures.pinToolVersions(project)
         val generated = WizardFixtures.generate(fixture, project)
         Files.writeString(project.resolve(ConfigFiles.COMMITTED), ConfigJson.mapper.writeValueAsString(generated.committed))
         Files.writeString(project.resolve(ConfigFiles.LOCAL), ConfigJson.mapper.writeValueAsString(generated.local))
@@ -72,8 +80,13 @@ class WizardFixtureVerificationTest {
 
         val steps = assertInstanceOf(WizardVerification.Result.Checked::class.java, result).steps
         assertEquals(emptyList<WizardVerification.Step>(), steps.filterNot { it.ok }, steps.toString())
+        // describe's identity line ends in "(<tool> <version>)" when the adapter names its tool.
+        val describe = steps.single { it.name == WizardVerification.DESCRIBE }.message
+        Regex("""\((\S+) (\S+)\)$""").find(describe)?.destructured?.let { (tool, version) -> ContractGate.checkTool(tool, version) }
         val targets = steps.single { it.name == WizardVerification.TARGETS }.message
-        assertEquals("${fixture.expected["targets"].asInt()} targets", targets)
+        // An adapter's listTargets may also list folders (dart_mutant lists lib/): `verifiedTargets` then holds its count.
+        val expectedTargets = (fixture.expected["verifiedTargets"] ?: fixture.expected["targets"]).asInt()
+        assertEquals("$expectedTargets targets", targets)
         if (fixture.descriptorId.startsWith("pit-")) assertNull(workspace.adapter?.prepare, "the PIT routes need no prepare step")
         if (fixture.descriptorId == "pit-maven") {
             assertTrue(Files.isDirectory(localRepo.resolve("org/pitest")), "describe resolved PIT into the empty repository")
@@ -83,7 +96,6 @@ class WizardFixtureVerificationTest {
 
     companion object {
         @JvmStatic
-        /** Vanilla cases stop at the listener prerequisite; the generation test asserts that. */
-        fun fixtures() = WizardFixtures.discover().filter { it.missingInBuild.isEmpty() }
+        fun fixtures() = WizardFixtures.discover()
     }
 }

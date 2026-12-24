@@ -37,7 +37,10 @@ class HardCodedScanTest {
         ("controller/CommandRunner.kt" to "10") to "how many trailing stderr lines a failed capture keeps; plumbing, no effect on results",
         ("run/ExecutionPolicy.kt" to "\"Mutation runs and test discovery stay off until you trust this project\"") to "user-facing Explorer headline, not configuration",
         ("run/ExecutionPolicy.kt" to "\"\"\"\\\$\\{(workspaceRoot|adapterDir|projectRoot|configDir)}|^\\.{1,2}[/\\\\]\"\"\"") to "recognises a probe program found through the checked-out repo; command syntax, not configuration",
-        ("toolwindow/explorer/FirstRunView.kt" to "\"https://github.com/rynasiewiczk/mutation-horde#readme\"") to "Learn more link target; a documentation URL, not a workspace path",
+        ("release/DocsLinks.kt" to "\"https://github.com/rynasiewiczk/mutation-horde\"") to "the repository the docs links point at; a documentation URL, not a workspace path",
+        ("release/DocsLinks.kt" to "\"\$REPOSITORY/blob/\$TAG/README.md\"") to "the Learn more link template, pinned to the release tag (release spec 20); a documentation URL",
+        ("release/DocsLinks.kt" to "\"\$REPOSITORY/blob/\$TAG/docs/adapter-authoring.md\"") to "the authoring-guide link template, pinned to the release tag (release spec 20); a documentation URL",
+        ("release/PluginVersion.kt" to "\"\"\"beta\\.\\d+\"\"\"") to "the only pre-release a release tag may carry, vX.Y.Z-beta.N; a tag format, not workspace configuration",
         ("controller/CommandRunner.kt" to "50") to "poll interval of the run loop in ms; plumbing, no effect on results",
         ("controller/CommandRunner.kt" to "8192") to "stream read buffer size; plumbing, no effect on results",
         ("controller/ProcessTree.kt" to "3") to "seconds a killed process tree gets before a forced kill; plumbing, no effect on results",
@@ -111,7 +114,6 @@ class HardCodedScanTest {
         ("wizard/ConfigGenerator.kt" to "\"\"\"=([A-Za-z]:[\\\\/]|[\\\\/]|~[\\\\/])\"\"\"") to "the same, also after `=` in an argv option; syntax, not configuration",
         ("config/ConfigLayers.kt" to "\"\"\"^/[A-Za-z?]+$\"\"\"") to "a shell switch such as cmd /c, not a path; syntax, not configuration",
         ("wizard/ConfigGenerator.kt" to "4") to "the jobs prefill divisor, a wizard suggestion the user edits",
-        ("wizard/CustomAdapterSkeleton.kt" to "\"https://github.com/rynasiewiczk/mutation-horde/blob/main/docs/adapter-authoring.md\"") to "the authoring-guide link, one constant by the 2026-11-07 clarification",
         ("wizard/PrerequisiteCheck.kt" to "5") to "seconds the version probe waits for its output readers after exit; a leftover child can hold the pipe",
         ("wizard/PrerequisiteCheck.kt" to "4096") to "stream read buffer size; plumbing, no effect on results",
         ("wizard/PrerequisiteCheck.kt" to "15") to "version-command timeout; a prerequisite probe, not an adapter command",
@@ -144,6 +146,7 @@ class HardCodedScanTest {
         ("controller/GitChangedLines.kt" to "124") to "exit code reported when git is killed on timeout; the timeout(1) convention, not configuration",
         ("controller/GitChangedLines.kt" to "130") to "exit code reported when git is killed by Stop; the SIGINT shell convention, not configuration",
         ("controller/GitChangedLines.kt" to "50L") to "milliseconds between checks of a running git for exit, Stop and timeout; plumbing, no effect on results",
+        ("controller/GitChangedLines.kt" to "5L") to "seconds to wait for a killed git to exit, so it releases its working directory on Windows; plumbing, no effect on results",
         ("controller/ToolHistoryDir.kt" to "\"[^A-Za-z0-9._-]\"") to "characters a directory name cannot keep; file-system syntax, not configuration",
     )
 
@@ -163,6 +166,7 @@ class HardCodedScanTest {
         ("controller/GitChangedLines.kt" to "124") to "TIMED_OUT = 124",
         ("controller/GitChangedLines.kt" to "130") to "CANCELLED = 130",
         ("controller/GitChangedLines.kt" to "50L") to "POLL_MILLIS = 50L",
+        ("controller/GitChangedLines.kt" to "5L") to "KILL_WAIT_SECONDS = 5L",
     )
 
     private fun lineText(v: Violation): String = Files.readAllLines(owner(v.file).resolve(v.file))[v.line - 1]

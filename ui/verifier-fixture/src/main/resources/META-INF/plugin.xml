@@ -1,0 +1,15 @@
+<idea-plugin>
+    <id>pl.rynasiewicz.verifierfixture</id>
+    <name>Verifier Fixture</name>
+    <vendor>rynasiewicz</vendor>
+    <description>A deliberately non-dynamic plugin that the Plugin Verifier must reject. Never published.</description>
+
+    <depends>com.intellij.modules.platform</depends>
+
+    <!-- Application components cannot be loaded or unloaded without a restart: NOT_DYNAMIC. -->
+    <application-components>
+        <component>
+            <implementation-class>fixture.NotDynamicComponent</implementation-class>
+        </component>
+    </application-components>
+</idea-plugin>

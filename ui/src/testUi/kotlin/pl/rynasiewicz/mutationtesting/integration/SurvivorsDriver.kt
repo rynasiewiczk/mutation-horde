@@ -98,7 +98,12 @@ class Survivors(private val driver: Driver) {
         repeat(MENU_ATTEMPTS) {
             reselect()
             last = menu()
-            if (last[name] == true && !choose(name).also { Thread.sleep(500) }.isRejected()) return last
+            if (last[name] == true) {
+                // Queued, not run at once (now = false): wait until the platform has run or rejected it.
+                val callback = choose(name)
+                IdeScenario.eventually("'$name' run or rejected") { callback.isDone() || callback.isRejected() }
+                if (!callback.isRejected()) return last
+            }
             closeMenu()
         }
         throw AssertionError("'$name' could not be run from the Survivors menu; last menu: $last")

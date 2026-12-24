@@ -1,5 +1,6 @@
 package pl.rynasiewicz.mutationtesting.adapters
 
+import pl.rynasiewicz.mutationtesting.contract.ContractGate
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertInstanceOf
@@ -7,7 +8,6 @@ import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Assertions.fail
 import org.junit.jupiter.api.AfterEach
-import org.junit.jupiter.api.Assumptions.assumeTrue
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Tag
 import org.junit.jupiter.api.Test
@@ -49,6 +49,7 @@ class DartMutantAdapterContractTest {
 
     @BeforeEach
     fun setUp() {
+        ContractGate.assumeSelected("dart_mutant")
         // dart_mutant names its shard folder after the first 16 characters of the repo folder (on Windows
         // `<drive>:/mshards/<name>`): a per-run name keeps a stale shard of an earlier, deleted copy from colliding.
         workspace = scratch.resolve("ct${java.lang.Long.toString(System.nanoTime(), 36).takeLast(6)}-shop")
@@ -58,7 +59,7 @@ class DartMutantAdapterContractTest {
             results.joinToString("; ") { "${(it.prerequisite as Prerequisite.Tool).command.first()}: ${it.detail}" }
         tools.filter { it.status == PrerequisiteCheck.Status.TOO_OLD }.takeIf { it.isNotEmpty() }?.let { fail<Unit>("too old: ${shown(it)}") }
         val missing = tools.filter { it.status == PrerequisiteCheck.Status.MISSING }
-        assumeTrue(missing.isEmpty()) { "dart_mutant contract test skipped, not installed: ${shown(missing)}" }
+        ContractGate.requireTool(missing.isEmpty()) { "dart_mutant contract test skipped, not installed: ${shown(missing)}" }
 
         for (rel in FIXTURE_FILES) copy(fixture.resolve(rel), workspace.resolve(rel))
         assertInstanceOf(ExtractionResult.Extracted::class.java, AdapterExtraction.extract(workspace, descriptor))

@@ -1,0 +1,193 @@
+name: weekly
+
+# Non-gating weekly checks (release spec 7, 8, 11, 13). Never a release gate: nothing here is needed by release.yml,
+# and a failure opens or updates an issue instead of blocking anything.
+# - Verifier sweep: oldest and newest release of every product plus the newest EAP of IntelliJ IDEA and PyCharm,
+#   resolved each week (.github/scripts/ide_matrix.py), without any exemption.
+# - smRunner watch: an SM test-runner class unresolved on any IDE but PhpStorm 263 may mean the platform's implicit
+#   smRunner dependency for external plugins is gone (spec 7: raise sinceBuild and declare the module).
+# - PhpStorm 263 without the exemption: an issue once it passes, so the exemption is deleted (spec 11).
+# - Tool canary: the contract tests at the newest PIT, Stryker.NET and StrykerJS, and a list of newer tool versions.
+
+on:
+  schedule:
+    - cron: "17 4 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+concurrency:
+  group: weekly
+  cancel-in-progress: false
+
+defaults:
+  run:
+    shell: bash
+
+env:
+  GH_TOKEN: ${{ github.token }}
+  DART_MUTANT_VERSION: "0.5.1"
+
+jobs:
+  ides:
+    name: IDEs to verify
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      ides: ${{ steps.m.outputs.ides }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: m
+        run: python3 .github/scripts/ide_matrix.py --github-output
+
+  verifier:
+    name: Verifier sweep (${{ matrix.ide }})
+    needs: ides
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        ide: ${{ fromJSON(needs.ides.outputs.ides) }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+      - uses: gradle/actions/setup-gradle@v4
+      - id: verify
+        continue-on-error: true
+        env:
+          IDE: ${{ matrix.ide }}
+        run: ./gradlew :ui:verifyPlugin "-PverifierIde=$IDE" -PverifierTier=release --stacktrace
+      - name: smRunner watch
+        id: sm
+        env:
+          IDE: ${{ matrix.ide }}
+        run: |
+          if grep -rqs "Access to unresolved class com.intellij.execution.testframework.sm" ui/build/reports/pluginVerifier \
+             && [[ "$IDE" != PS-263* ]] && [[ "$IDE" != PS-2026.3* ]]; then
+            echo "unresolved=true" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Report
+        if: steps.verify.outcome == 'failure' || steps.sm.outputs.unresolved == 'true'
+        env:
+          IDE: ${{ matrix.ide }}
+          RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          SM: ${{ steps.sm.outputs.unresolved }}
+        run: |
+          {
+            echo "The weekly Plugin Verifier sweep fails on **$IDE** ($RUN)."
+            if [ "$SM" = true ]; then
+              echo
+              echo "SM test-runner classes are unresolved: check whether the platform still gives external plugins the"
+              echo "implicit smRunner dependency (release spec 7). If it is gone, raise sinceBuild to 262 or later and declare"
+              echo "the module, as a minor release announced under Platform support."
+            fi
+            echo
+            echo '```'
+            find ui/build/reports/pluginVerifier -name '*.txt' -path '*plugins*' -exec sh -c 'echo "== $1"; head -n 40 "$1"' _ {} \;
+            echo '```'
+          } > "$RUNNER_TEMP/body.md"
+          title="Weekly Verifier: $IDE"
+          [ "$SM" = true ] && title="smRunner watch: SM classes unresolved on $IDE"
+          .github/scripts/report-issue.sh "$title" "$RUNNER_TEMP/body.md"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: weekly-verifier-${{ matrix.ide }}
+          retention-days: 14
+          if-no-files-found: warn
+          path: ui/build/reports/pluginVerifier
+
+  # The exempted build without its exemption: once it passes, the exemption has no reason left.
+  phpstorm-263:
+    name: PhpStorm 263 without the exemption
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+      - uses: gradle/actions/setup-gradle@v4
+      - id: verify
+        continue-on-error: true
+        run: ./gradlew :ui:verifyPlugin -PverifierIde=PS-263.7307.215 -PverifierTier=release --stacktrace
+      - name: Report a pass
+        if: steps.verify.outcome == 'success'
+        env:
+          RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          {
+            echo "PS-263.7307.215 passes the Plugin Verifier without ui/verifier/phpstorm-263-ignored-problems.txt ($RUN)."
+            echo
+            echo "Delete the file and the release workflow's verifier-phpstorm-263 job, and close the bug report"
+            echo "(release spec 11)."
+          } > "$RUNNER_TEMP/body.md"
+          .github/scripts/report-issue.sh "PhpStorm 263 passes without the Verifier exemption" "$RUNNER_TEMP/body.md"
+
+  # The contract tests at the newest tool versions, beyond the supported ranges, and the list of newer versions.
+  canary:
+    name: tool canary
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - id: v
+        run: python3 .github/scripts/tool_versions.py --github-output
+      - uses: ./.github/actions/contract-tools
+        with:
+          adapters: pit,stryker-net,strykerjs
+          node-version: lts/*
+          strykerjs-version: ${{ steps.v.outputs.sjs_newest }}
+      - id: run
+        continue-on-error: true
+        env:
+          PIT: ${{ steps.v.outputs.pit_newest }}
+          SNET: ${{ steps.v.outputs.snet_newest }}
+          SJS: ${{ steps.v.outputs.sjs_newest }}
+        run: >
+          ./gradlew adapterContractTest --stacktrace -PcontractAdapters=pit,stryker-net,strykerjs -PrequireTools=true
+          -PpitestVersion=$PIT -PstrykerNetVersion=$SNET
+          -PexpectToolVersions=pitest=$PIT,dotnet-stryker=$SNET,@stryker-mutator/core=$SJS
+      - name: Report
+        env:
+          OUTCOME: ${{ steps.run.outcome }}
+          RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          PIT130: ${{ steps.v.outputs.pit_newest_130 }}
+          PIT: ${{ steps.v.outputs.pit_newest }}
+          SNET: ${{ steps.v.outputs.snet_newest }}
+          SJS10: ${{ steps.v.outputs.sjs_newest_10 }}
+          SJS: ${{ steps.v.outputs.sjs_newest }}
+          DM: ${{ steps.v.outputs.dart_mutant_newest }}
+        run: |
+          newer=()
+          [ "$PIT" != "$PIT130" ] && newer+=("PIT $PIT (a new minor; supported: 1.30.x, newest $PIT130)")
+          [ "${SNET%%.*}" != 5 ] && newer+=("Stryker.NET $SNET (a new major; supported: 5.x)")
+          [ "$SJS" != "$SJS10" ] && newer+=("StrykerJS $SJS (a new major; supported: 10.x, newest $SJS10)")
+          [ "$DM" != "$DART_MUTANT_VERSION" ] && newer+=("dart_mutant $DM (pinned: $DART_MUTANT_VERSION)")
+          if [ "$OUTCOME" = success ] && [ ${#newer[@]} -eq 0 ]; then
+            echo "Nothing new and the contract tests pass at the newest versions."
+            exit 0
+          fi
+          {
+            echo "Weekly tool canary ($RUN): contract tests at PIT $PIT, Stryker.NET $SNET, StrykerJS $SJS: **$OUTCOME**."
+            if [ ${#newer[@]} -gt 0 ]; then
+              echo; echo "Newer than the supported ranges:"
+              printf -- '- %s\n' "${newer[@]}"
+            fi
+          } > "$RUNNER_TEMP/body.md"
+          .github/scripts/report-issue.sh "Weekly tool canary" "$RUNNER_TEMP/body.md"
+      - uses: actions/upload-artifact@v4
+        if: steps.run.outcome == 'failure'
+        with:
+          name: canary-reports
+          retention-days: 14
+          path: |
+            */build/reports/tests/adapterContractTest
+            */build/test-results/adapterContractTest

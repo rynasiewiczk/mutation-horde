@@ -530,6 +530,29 @@ class DiffRunTest {
     }
 
     @Test
+    fun `a cancelled git has exited when the runner returns, so its working directory can be deleted`() {
+        // On Windows a killed process that has not exited yet still holds its working directory open, so a caller that
+        // deletes it right after Stop fails. This process, like a slow host's, stays alive after the kill until waited on.
+        val killedButRunning = object : Process() {
+            var killed = false
+            var exited = false
+            override fun getOutputStream() = java.io.OutputStream.nullOutputStream()
+            override fun getInputStream(): InputStream = ByteArrayInputStream(ByteArray(0))
+            override fun getErrorStream(): InputStream = ByteArrayInputStream(ByteArray(0))
+            override fun waitFor(): Int { if (killed) exited = true; return exitValue() }
+            override fun waitFor(timeout: Long, unit: java.util.concurrent.TimeUnit): Boolean { if (killed) exited = true; return exited }
+            override fun exitValue(): Int = if (exited) 1 else throw IllegalThreadStateException()
+            override fun isAlive() = !exited
+            override fun destroy() { killed = true }
+            override fun destroyForcibly(): Process = also { killed = true }
+        }
+        val result = ProcessGitRunner(isCancelled = { true }, start = { _, _ -> killedButRunning }).run(root, emptyList())
+        assertEquals(ProcessGitRunner.CANCELLED, result.exitCode)
+        assertTrue(killedButRunning.killed)
+        assertFalse(killedButRunning.isAlive, "the runner returned before the killed git exited")
+    }
+
+    @Test
     fun `a git runner that is already cancelled returns CANCELLED without waiting for git`() {
         val sleeper = root.resolve("Sleep2.java")
         sleeper.writeText("public class Sleep2 { public static void main(String[] a) throws Exception { Thread.sleep(60000); } }")

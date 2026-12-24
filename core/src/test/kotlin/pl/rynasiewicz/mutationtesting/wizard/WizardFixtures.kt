@@ -8,6 +8,7 @@ import pl.rynasiewicz.mutationtesting.config.LayerSource
 import pl.rynasiewicz.mutationtesting.config.BuiltInDefaults
 import pl.rynasiewicz.mutationtesting.config.ConfigJson
 import pl.rynasiewicz.mutationtesting.config.ConfigMerge
+import pl.rynasiewicz.mutationtesting.contract.ContractGate
 import java.nio.file.Files
 import java.nio.file.Path
 import java.nio.file.StandardCopyOption
@@ -17,8 +18,10 @@ import kotlin.io.path.name
 /**
  * One fresh-project fixture: `wizard-fixtures/<descriptorId>/<case>/` holding `project/` (the minimal
  * project the wizard is run on) and `expected.json`:
- * `{"missingInBuild": [ids], "copy": {...}, "committed": {...}, "local": {...}, "targets": N}`.
- * `local` and `targets` are optional; `committed` is compared whole.
+ * `{"missingInBuild": [ids], "copy": {...}, "committed": {...}, "local": {...}, "targets": N, "verifiedTargets": M}`.
+ * `local`, `targets` and `verifiedTargets` are optional; `committed` is compared whole. `targets` is what discovery
+ * finds from the sources globs; `verifiedTargets`, when the adapter's listTargets also lists folders, is the count
+ * the wizard's verification reports (`targets` otherwise).
  */
 data class WizardFixture(val descriptorId: String, val case: String, val dir: Path, val expected: JsonNode) {
     val project: Path get() = dir.resolve("project")
@@ -80,6 +83,70 @@ object WizardFixtures {
         val noTools = VersionProbe { _, _, _ -> VersionProbe.Output.NotStarted }
         return PrerequisiteCheck.check(descriptor, project, probe = noTools)
             .filter { it.prerequisite is Prerequisite.BuildFileContains && it.status != PrerequisiteCheck.Status.OK }
+    }
+
+    /**
+     * A vanilla PIT fixture after the user follows the `listener` hint, which carries the whole setup: Gradle gets
+     * the hint's `plugins` lines in its own `plugins` block and the rest appended, its base package for
+     * `your.base.package`; Maven gets the hint's `<plugin>` elements under `<build><plugins>` and the empty
+     * properties it names under `<properties>`. Returns the hint applied. Only the build file is changed.
+     */
+    fun applyListenerHint(fixture: WizardFixture, project: Path, basePackage: String = "demo"): String {
+        val hint = failingBuildPrerequisites(fixture, project).single { it.prerequisite.id == "listener" }.hint
+        when (fixture.descriptorId) {
+            "pit-gradle" -> {
+                val code = hint.substringAfter("\n\n").replace("your.base.package", basePackage)
+                val plugins = Regex("""(?s)^plugins \{\n(.*?)\n}\n""").find(code) ?: error("no plugins block in the hint:\n$hint")
+                val build = project.resolve("build.gradle.kts")
+                val text = Files.readString(build)
+                check("plugins {\n" in text) { "$build has no plugins block" }
+                Files.writeString(build, text.replaceFirst("plugins {\n", "plugins {\n${plugins.groupValues[1]}\n") + "\n" + code.removePrefix(plugins.value))
+            }
+            "pit-maven" -> {
+                val code = hint.substring(hint.indexOf("<plugin>"))
+                val properties = Regex("""empty properties ([^<]*?) under <properties>""").find(hint.replace('\n', ' '))
+                    ?.groupValues?.get(1)?.split(", ", " and ")?.map { it.trim() } ?: error("no property list in the hint:\n$hint")
+                val pom = project.resolve("pom.xml")
+                val text = Files.readString(pom)
+                check("</properties>" in text && "<build>" !in text) { "$pom: expected <properties> and no <build>" }
+                Files.writeString(pom, text
+                    .replaceFirst("</properties>", properties.joinToString("") { "  <$it/>\n  " } + "</properties>")
+                    .replaceFirst("</project>", "  <build>\n    <plugins>\n$code\n    </plugins>\n  </build>\n</project>"))
+            }
+            else -> error("$fixture is not a PIT fixture")
+        }
+        return hint
+    }
+
+    /**
+     * Pins the tool versions a materialized fixture's build files name to the ones this contract run tests ([expected],
+     * from `-PexpectToolVersions`), so the release matrix's oldest and newest cells (spec 13) run what they claim:
+     * `pitestVersion` in a Gradle build, the PIT artifacts and the `pitestVersion` property in a pom, `dotnet-stryker`
+     * in a local tool manifest, each `@stryker-mutator` package in a `package.json`. A tool not in [expected] keeps
+     * the fixture's own version. Returns the files changed.
+     */
+    fun pinToolVersions(project: Path, expected: Map<String, String> = ContractGate.expectedToolVersions()): List<Path> {
+        val pins = buildList {
+            expected["pitest"]?.let { v ->
+                add(Triple("build.gradle.kts", Regex("""(pitestVersion\s*=\s*")[^"]+(")"""), v))
+                add(Triple("pom.xml", Regex("""(<pitestVersion>)[^<]+(</pitestVersion>)"""), v))
+                add(Triple("pom.xml", Regex("""(<artifactId>(?:pitest-maven|pitest-entry|pitest)</artifactId>\s*<version>)[^<$]+(</version>)"""), v))
+            }
+            // StrykerJS plugins are released in lockstep with core: a caret range would install the newest 10.x.
+            expected["@stryker-mutator/core"]?.let { v ->
+                add(Triple("package.json", Regex("""("@stryker-mutator/[a-z0-9-]+"\s*:\s*")[^"]+(")"""), v))
+            }
+            expected["dotnet-stryker"]?.let { v ->
+                add(Triple(".config/dotnet-tools.json", Regex("""("dotnet-stryker":\s*\{\s*"version":\s*")[^"]+(")"""), v))
+            }
+        }
+        return pins.mapNotNull { (name, pattern, version) ->
+            val file = project.resolve(name)
+            if (!Files.isRegularFile(file)) return@mapNotNull null
+            val text = Files.readString(file)
+            val pinned = pattern.replace(text) { it.groupValues[1] + version + it.groupValues[2] }
+            if (pinned == text) null else file.also { Files.writeString(it, pinned) }
+        }.distinct()
     }
 
     /**

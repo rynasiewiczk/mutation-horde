@@ -57,6 +57,14 @@ class PluginVersionTest {
     }
 
     @Test
+    fun `only numbered beta tags are pre-releases, any other suffix is refused`() {
+        assertThrows<IllegalArgumentException> { ReleaseTag.parse("v1.0.0-rc.1") }
+        assertThrows<IllegalArgumentException> { ReleaseTag.parse("v1.0.0-beta") }
+        assertThrows<IllegalArgumentException> { ReleaseTag.parse("v1.0.0-beta.x") }
+        assertEquals("1.1.0-beta.12", ReleaseTag.parse("v1.1.0-beta.12").version.toString())
+    }
+
+    @Test
     fun `the version logic has no Swing or platform import`() {
         val dir = Path.of("src/main/kotlin/pl/rynasiewicz/mutationtesting/release")
         Files.list(dir).use { it.toList() }.forEach {
@@ -68,6 +76,6 @@ class PluginVersionTest {
     fun `a local buildPlugin never writes the version file`() {
         val build = Path.of("../ui/build.gradle.kts").readText()
         assertTrue(!build.contains("writeText") && !build.contains("bump"), "ui/build.gradle.kts must not write the version")
-        assertTrue(Path.of("../ui/gradle.properties").readText().contains(Regex("""(?m)^pluginVersion=\d+\.\d+\.\d+?$""")))
+        assertTrue(Path.of("../ui/gradle.properties").readText().contains(Regex("""(?m)^pluginVersion=\d+\.\d+\.\d+\r?$""")))
     }
 }

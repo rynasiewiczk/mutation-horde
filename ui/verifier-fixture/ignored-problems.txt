@@ -1,0 +1,3 @@
+// Verifier ignored-problems template for ui/verifier-fixture/check.sh, run B. ${pluginId} becomes the id in plugin.xml.
+// The fixture leaves fixture.Missing out of its zip on purpose; ignoring it must leave only NOT_DYNAMIC.
+${pluginId}::Access to unresolved class fixture.Missing

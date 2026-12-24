@@ -198,7 +198,8 @@ _Avoid_: Higher-order mutation, mutants inside mutants, recursive
 
 **Re-run this mutant**:
 The Mutation Explorer action on one Survived or Timeout mutant. It runs only that mutant, against the
-tests selected for it, and reports the mutant's new status. How the adapter does it is its own (dart_mutant
+tests selected for it, and reports the mutant's new status. An adapter that takes a file target but no mutant
+target (StrykerJS) reruns the survivor's whole file instead. How the adapter does it is its own (dart_mutant
 applies the mutant to the target file in place; the descriptor key `mutantRunMutatesInPlace` says whether the
 editor is locked). The controller names the mutant to the adapter in the `MUTATION_RERUN` file. The result is a
 subset result: until the next full run, the score still counts the mutant as it was. Refused while
@@ -360,3 +361,16 @@ _Avoid_: file:// plugin repository
 **Supported range**:
 The tool versions a descriptor says the adapter is tested with (`supported`, `from` inclusive, `before` exclusive). Outside it the prerequisite guide warns and the status stays OK. With `refuseOutsideMajor` a different major is Unsupported in the guide; refusing the run is not implemented yet.
 _Avoid_: Compatible versions, version gate (that is the Adapter version gate, a different check)
+
+### Release
+
+**Contract major**:
+One published version of the protocol or config schema, `schema/<name>/v<N>.json` on the project's GitHub Pages, its URL being the schema's `$id`. It is numbered on its own, apart from `protocolVersion` and `configVersion`: v1 covers protocol versions 1 and 2 and config versions 1 and 2. A published major never changes; any edit to the bundled schema, a description included, is published as the next major beside the old ones.
+_Avoid_: Schema version (ambiguous with `protocolVersion`, `configVersion` and the report's `schemaVersion`)
+
+**Adapter contract** (changelog):
+The section of every `CHANGELOG.md` release section with four lines, Protocol, Config, Report schema and Mutant ids, each "no change" or the change plus "Migration: ...". A release section without it, or without Known issues, fails the release build.
+
+**Beta channel**:
+The Marketplace's custom `beta` channel, where a `vX.Y.Z-beta.N` tag publishes. A user joins by adding the plugin's beta repository and leaves by removing it once the stable fix ships; a stable tag publishes to the default channel only.
+_Avoid_: EAP, preview

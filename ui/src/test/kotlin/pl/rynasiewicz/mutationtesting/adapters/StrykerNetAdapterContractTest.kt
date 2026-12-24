@@ -1,10 +1,10 @@
 package pl.rynasiewicz.mutationtesting.adapters
 
+import pl.rynasiewicz.mutationtesting.contract.ContractGate
 import com.fasterxml.jackson.databind.JsonNode
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
-import org.junit.jupiter.api.Assumptions.assumeTrue
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Tag
 import org.junit.jupiter.api.Test
@@ -35,13 +35,25 @@ class StrykerNetAdapterContractTest {
 
     @BeforeEach
     fun setUp() {
-        assumeTrue(dotnetAvailable(), "dotnet is not installed")
+        ContractGate.assumeSelected("stryker-net")
+        ContractGate.requireTool(dotnetAvailable()) { "dotnet is not installed" }
         workspace = scratch.resolve("ws dir")
         copyTree(testsDir.resolve("fixture"), workspace)
         copyTree(adapterProject.parent, scratch.resolve("adapter-src"))
         // The adapter reads the Stryker.NET version from the local tool manifest at or above the Workspace.
         Files.copy(testsDir.resolve("dotnet-tools.json"), workspace.resolve("dotnet-tools.json"))
+        // -PstrykerNetVersion: the release matrix tests 5.0.0 and the newest 5.x (spec 13) with the same fixture.
+        System.getProperty("mutation.strykerNetVersion")?.takeIf { it.isNotBlank() }?.let { version ->
+            val manifest = workspace.resolve("dotnet-tools.json")
+            val pinned = Regex("""("dotnet-stryker":\s*\{\s*"version":\s*")[^"]+(")""")
+            val text = Files.readString(manifest)
+            check(pinned.containsMatchIn(text)) { "no dotnet-stryker version in $manifest" }
+            Files.writeString(manifest, pinned.replace(text) { "${it.groupValues[1]}$version${it.groupValues[2]}" })
+        }
         check(exec(listOf("dotnet", "tool", "restore"), workspace) == 0) { "dotnet tool restore failed" }
+        // The adapter runs Stryker.NET behind a closed proxy (README, "Fail closed"), so a NuGet restore inside its
+        // build fails on a cold cache. Restore here, as a user's IDE build would have, so the run never needs the network.
+        check(exec(listOf("dotnet", "restore", "Fixture.sln"), workspace) == 0) { "dotnet restore of the fixture failed" }
         writeConfig()
     }
 

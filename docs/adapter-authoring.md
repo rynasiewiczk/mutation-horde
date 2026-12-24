@@ -31,7 +31,8 @@ The reference adapters are worked examples of everything here:
 A workspace's `adapter` block (`core/src/main/resources/schema/mutation-controller.schema.json`,
 `$defs/workspace/properties/adapter`) holds argv templates. `CommandRunner` (core `controller/CommandRunner.kt`)
 runs each one **without a shell**, with `${workspaceRoot}` as the working directory, after expanding
-variables (section 4). Each argv element expands to exactly one argument.
+variables (section 4). Each argv element expands to exactly one argument. Every config key, the adapter block's
+included, is listed in the generated [configuration reference](config-reference.md).
 
 | Command | Required | What it does |
 |---|---|---|
@@ -95,6 +96,16 @@ Event shapes are in `core/src/main/resources/schema/mutation-controller-protocol
 `EventDecoder` in `controller/AdapterEvents.kt`. Every event is one JSON object on one line, with an optional
 `protocolVersion` that must equal the controller's when present. An unknown `type` is logged and ignored; an
 invalid event is logged and the run goes on; anything after `runFinished` is ignored with a warning.
+
+The protocol schema is published at <https://rynasiewiczk.github.io/mutation-horde/schema/protocol/v1.json> (its
+`$id`) and the config schema at <https://rynasiewiczk.github.io/mutation-horde/schema/config/v1.json>. Each is a
+**contract major** (`CONTEXT.md`), numbered apart from the versions inside it: v1 covers `protocolVersion` 1 and 2
+and `configVersion` 1 and 2. A published major never changes; any edit to the bundled schema, a description
+included, is published as the next major beside the old ones. The protocol schema is open: an event, the `describe` output or a `listTargets` entry may carry
+fields a later protocol adds, and the controller ignores them. The config schema is closed: an unknown config key is an
+error (ADR 0006). The report schema is not republished; the protocol schema references the upstream
+`http://stryker-mutator.io/report.schema.json`, so a validator outside the plugin registers that schema itself: it
+is `mutation-testing-report-schema.json` in the npm package `mutation-testing-report-schema` 3.9.0.
 
 | `type` | Required | Meaning |
 |---|---|---|
@@ -425,3 +436,30 @@ same track; `mutation-plugin-reviewer` checks for it.
 
 Gaps in the controller that an adapter author can trip over are listed, with evidence, in
 [`known-issues.md`](known-issues.md). The adapter READMEs under `adapters/` record the quirks that matter per tool.
+
+## 10. Compatibility and versions
+
+The rules a published adapter can rely on ([ADR 0005](adr/0005-mutation-contract-compatibility.md), release spec 18).
+Each plugin release states what changed for adapters in its `CHANGELOG.md` section, under **Adapter contract**:
+Protocol, Config, Report schema and Mutant ids, each "no change" or the change plus its migration.
+
+- **N/N-1.** A plugin release supports the current `protocolVersion` (N) and the previous one (N-1). An N-1 adapter
+  runs, with a deprecation notice. Support for N-1 ends when N+1 ships, which is a major plugin release.
+- **Additive-only within a version.** Within one `protocolVersion` a change may only add optional fields or
+  messages. Removing something or changing its meaning needs a protocol bump. Both sides ignore unknown fields:
+  the published protocol schema is open, so emitting a field a later protocol defines does not break an older
+  plugin.
+- **Newer than known is refused.** An adapter declaring a newer `protocolVersion`, or a config with a newer
+  `configVersion`, is refused with an "update the plugin" message; an older config is migrated in memory and the
+  plugin offers the rewrite with a diff, never silently.
+- **The `stableIds` promise.** An adapter that declares `stableIds` keeps mutant ids and mutator names stable for
+  unchanged input within its own major version. Renaming them is a breaking change of the adapter (its major
+  version), not a protocol bump. The Newly survived delta resets on a major version change of a `stableIds`
+  adapter, on any version change of an adapter without it, and on any tool version change; reuse is refused on any
+  adapter or tool version change, minor ones included.
+- **Deprecation window.** A protocol or config feature is deprecated in a minor plugin release: the changelog
+  announces it and a run-time warning names the version that removes it. It is removed no earlier than the next
+  protocol major.
+- **Published schemas never change.** The protocol and config schemas are published per contract major
+  (section 2). Any schema edit, an additive field or a description included, publishes the next major beside the
+  old ones; the bundled schema is always the newest major (`PublishedSchemasTest`).
