@@ -16,14 +16,16 @@ fun interface GitRunner {
 /**
  * Runs the real `git` executable; a git that outlives [TIMEOUT_SECONDS] is killed and reported as exit 124, and one
  * running when [isCancelled] turns true is killed and reported as exit 130, so Stop returns without waiting for git.
- * [executable] is the command line git is started with, a parameter only so a test can substitute a slow process.
+ * [executable] is the command line git is started with, a parameter only so a test can substitute a slow process;
+ * [start] likewise lets a test substitute the process itself. A killed git is waited for before [run] returns.
  */
 class ProcessGitRunner(
     private val isCancelled: () -> Boolean = { false },
     private val executable: List<String> = listOf("git"),
+    private val start: (List<String>, Path) -> Process = { command, dir -> ProcessBuilder(command).directory(dir.toFile()).start() },
 ) : GitRunner {
     override fun run(dir: Path, args: List<String>): GitResult = try {
-        val process = ProcessBuilder(executable + args).directory(dir.toFile()).start()
+        val process = start(executable + args, dir)
         val out = CompletableFuture.supplyAsync { process.inputStream.readBytes().toString(Charsets.UTF_8) }
         val err = CompletableFuture.supplyAsync { process.errorStream.readBytes().toString(Charsets.UTF_8) }
         val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(TIMEOUT_SECONDS)
@@ -36,7 +38,10 @@ class ProcessGitRunner(
                 else -> null
             }
         }
-        if (process.isAlive) process.destroyForcibly()
+        if (process.isAlive) {
+            // Wait for the kill to land: on Windows a process that has not exited still holds its working directory.
+            process.destroyForcibly().waitFor(KILL_WAIT_SECONDS, TimeUnit.SECONDS)
+        }
         result
     } catch (e: java.io.IOException) {
         GitResult(NOT_FOUND, "", e.message.orEmpty())
@@ -46,6 +51,7 @@ class ProcessGitRunner(
         const val TIMEOUT_SECONDS = 120L
         const val CANCELLED = 130
         private const val POLL_MILLIS = 50L
+        private const val KILL_WAIT_SECONDS = 5L
         private const val NOT_FOUND = 127
         private const val TIMED_OUT = 124
     }
